@@ -100,6 +100,7 @@ var Rules = map[string][]string{
 	"resolve":                       {"pkg/locator"},
 	"runtime":                       {"bytecode", "index", "internal/execution", "internal/spike", "special", "syntax"},
 	"special":                       {"syntax"},
+	"x/testkit":                     {".", "internal/testrun"},
 	"x/storybook":                   {".", "resolve", "x/storybook/fixture"},
 	"x/storybook/fixture":           {"runtime"},
 	"syntax":                        {},

@@ -32,8 +32,8 @@ v, err := e.Run(ctx, "./script", "Main") // dir, file, or import path + entry fu
   faithful model of Go's concurrency; see `TODO.md` for the gaps
 
 A `minigo` CLI is included (`./cmd/minigo`): `minigo run <ref> [--entry F]`,
-`minigo repl`, `minigo vet <ref>`, `minigo gen-intrinsics`, or the
-`minigo <ref> [func]` shorthand (`minigo help [command]` or `-h` prints
+`minigo test <dir>`, `minigo repl`, `minigo vet <ref>`,
+`minigo gen-intrinsics`, or the `minigo <ref> [func]` shorthand (`minigo help [command]` or `-h` prints
 usage). See `docs/sketch/plan-minigo-vm.md` for the
 design, `TODO.md` for current coverage and remaining gaps, and
 `examples/task-run` for an embedding example and `examples/convert-define`
@@ -110,6 +110,31 @@ Go cannot enumerate a package's members at run time, so the map lists the
 symbols scripts use. To bind every exported member, generate the table:
 `minigo gen-intrinsics -output <dir> <pkg>` writes `<dir>/<path>/install.go`
 with a `Bind(*minigo.Engine)` function.
+
+## Running script tests from Go
+
+`x/testkit` exposes the same test runner as `minigo test` to applications
+embedding minigo. `Options.Setup` runs once before the target package
+initializes, so a small native Go test can install application host bindings
+or source replacements and then use the runner's tagged-test discovery,
+isolation, reporting, and timeout behavior:
+
+```go
+func TestStories(t *testing.T) {
+	err := testkit.Run(t.Context(), testkit.Options{
+		Dir:    ".",
+		Out:    os.Stdout,
+		Tagged: "story",
+		Setup: func(e *minigo.Engine) error {
+			e.Bind("modernc.org/sqlite", nil) // blank-imported driver package
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+```
 
 ## Import resolution
 

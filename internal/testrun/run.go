@@ -15,35 +15,6 @@ import (
 	"github.com/podhmo/minigo/runtime"
 )
 
-// Options is one `minigo test <dir>` invocation.
-type Options struct {
-	Dir string // package directory; a filesystem path, not an import path
-	Out io.Writer
-
-	Verbose bool   // -v: stream === RUN / --- / log lines like go test -v
-	Short   bool   // -short: bound to testing.Short()
-	Run     string // -run: "/" separated unanchored regexps
-	Count   int    // -count: run the whole suite this many times (<=0 runs it once)
-	Timeout time.Duration
-	// TestTimeout bounds each top-level test invocation. It is a library
-	// harness control, not go test's suite-wide -timeout semantics.
-	TestTimeout time.Duration
-	FailFast    bool // -failfast: stop scheduling after the first failing test
-	Isolate     bool // fork an isolated engine session for each test
-
-	// Modes/Tags carry `minigo run`'s --src/--deny/--tags plumbing:
-	// Modes is minigo.WithPackageModes, Tags the build tag list.
-	Modes  map[string]minigo.PackageMode
-	Tags   []string
-	GOROOT string
-
-	// Tagged (--tagged <tag>) adds the tag to the build config AND
-	// restricts the run set to tests declared in files the tag selects
-	// (x/storybook's "tag-gated test" semantics). Others are still
-	// built — shared helpers compile — but reported as skipped in -v.
-	Tagged string
-}
-
 // ErrFailed is Run's result when the suite ran but did not pass:
 // cmd/minigo maps it to exit 1 without printing again (the report
 // already said FAIL).
@@ -164,6 +135,11 @@ func Run(ctx context.Context, o Options) error {
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))
 	e.Bind("flag", mtesting.FlagSymbols(suite))
+	if o.Setup != nil {
+		if err := o.Setup(e); err != nil {
+			return fmt.Errorf("minigo test: setup failed: %w", err)
+		}
+	}
 
 	pkg, err := e.Package(ctx, abs)
 	if err != nil {
