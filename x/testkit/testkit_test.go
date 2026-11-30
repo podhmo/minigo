@@ -14,6 +14,8 @@ import (
 	"github.com/podhmo/minigo/x/testkit"
 )
 
+const depImportPath = "github.com/podhmo/minigo/x/testkit/testdata/setup/dep"
+
 func runSetupFixture(t *testing.T, isolate bool, count int) (string, int, error) {
 	t.Helper()
 	ctx := context.Background()
@@ -30,6 +32,7 @@ func runSetupFixture(t *testing.T, isolate bool, count int) (string, int, error)
 		Tagged:  "story",
 		Isolate: isolate,
 		Count:   count,
+		Modes:   map[string]minigo.PackageMode{depImportPath: minigo.ModeSource},
 		Setup: func(e *minigo.Engine) error {
 			setupCalls++
 			testingPkg, err := e.Package(ctx, "testing")
@@ -50,6 +53,9 @@ func runSetupFixture(t *testing.T, isolate bool, count int) (string, int, error)
 			e.Bind("example.com/hostonly", map[string]any{
 				"Answer": func() int { return 42 },
 			})
+			e.Bind(depImportPath, map[string]any{
+				"Value": func() string { return "host" },
+			})
 			return e.ReplaceSourceFunc(ctx, dir, "message", func() string { return "replacement" })
 		},
 	})
@@ -67,6 +73,7 @@ func TestRunSetupConfiguresTaggedTests(t *testing.T) {
 	for _, want := range []string{
 		"--- PASS: TestHostBinding",
 		"--- PASS: TestSourceReplacement",
+		"--- PASS: TestPackageMode",
 		"ok  \tgithub.com/podhmo/minigo/x/testkit/testdata/setup",
 	} {
 		if !strings.Contains(got, want) {
@@ -88,6 +95,9 @@ func TestRunSetupIsInheritedByIsolatedSessions(t *testing.T) {
 	}
 	if diff := cmp.Diff(2, strings.Count(got, "--- PASS: TestSourceReplacement")); diff != "" {
 		t.Errorf("isolated TestSourceReplacement count mismatch (-want +got):\n%s\noutput:\n%s", diff, got)
+	}
+	if diff := cmp.Diff(2, strings.Count(got, "--- PASS: TestPackageMode")); diff != "" {
+		t.Errorf("isolated TestPackageMode count mismatch (-want +got):\n%s\noutput:\n%s", diff, got)
 	}
 }
 

@@ -15,3 +15,9 @@ func TestSourceReplacement(t *testing.T) {
 		t.Errorf("Message = %q, want replacement", Message)
 	}
 }
+
+func TestPackageMode(t *testing.T) {
+	if DepValue != "source" {
+		t.Errorf("DepValue = %q, want source", DepValue)
+	}
+}
