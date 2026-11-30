@@ -380,13 +380,11 @@ func ScriptVal(v any) runtime.Value {
 				return tn
 			}
 		}
-		// a fixed-size host array (sha256.Sum256's [32]byte) unboxes to a
-		// script slice so `sum[:]` and encoders consume it, matching the
-		// handwritten adapters' `sum[:]` result.
+		// an unnamed fixed-size host array (sha256.Sum256's [32]byte)
+		// unboxes to a script array: the fixed-length typedef drives copy
+		// semantics, comparability, and slicing.
 		if rv := reflect.ValueOf(x); rv.Kind() == reflect.Array {
-			sl := reflect.MakeSlice(reflect.SliceOf(rv.Type().Elem()), rv.Len(), rv.Len())
-			reflect.Copy(sl, rv)
-			return ScriptVal(sl.Interface())
+			return hostbridge.GoValueOf(rv)
 		}
 		return &runtime.GoValue{V: x}
 	}

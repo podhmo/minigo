@@ -343,7 +343,7 @@ var FileBudgets = map[string]int{
 	"vm/trap.go":                                     63,
 	"vm/trace.go":                                    216,
 	"vm/vm.go":                                       1042,
-	"internal/stdlib/bind.go":                        543,
+	"internal/stdlib/bind.go":                        541,
 	"internal/stdlib/num.go":                         147,
 	"internal/stdlib/bytealg/bytealg.go":             92,
 	"internal/stdlib/godebug/godebug.go":             63,

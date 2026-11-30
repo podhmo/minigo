@@ -3121,6 +3121,7 @@ func TestFuzzFixes(t *testing.T) {
 		{"IoReadFullFill", `8 "abcdefgh" <nil>`},
 		{"IoCopy", "2 xy <nil>"},
 		{"Sha256Bind", "2cf24dba 2cf24dba"},
+		{"Sha256ArrayAssign", true},
 		{"CsvBind", "[[a b]] <nil>"},
 		{"BufioBind", "[a b] <nil>"},
 		{"TemplateBind", "hi ann <nil>"},
