@@ -1319,7 +1319,10 @@ func TestFSIntrinsics(t *testing.T) {
 
 func TestVirtualCwd(t *testing.T) {
 	e := newEngine(t)
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	// script chdirs into dir, writes relatively, then restores: the file
 	// lands inside dir and the engine cwd comes back to the repo root.
 	got := run(t, e, "./testdata/fsops", "ChdirRoundtrip", dir)
