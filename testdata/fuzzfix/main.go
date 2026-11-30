@@ -441,6 +441,15 @@ func Sha256Bind() string {
 	return fmt.Sprintf("%x %x", sum[:4], h.Sum(nil)[:4])
 }
 
+// sha256.Sum256's fixed-size array result binds a [32]byte variable
+// directly and works as a map key.
+func Sha256ArrayAssign() bool {
+	var key [32]byte
+	key = sha256.Sum256([]byte("x"))
+	m := map[[32]byte]bool{key: true}
+	return m[key]
+}
+
 // encoding/csv round-trip through host reader/writer.
 func CsvBind() string {
 	var sb strings.Builder
