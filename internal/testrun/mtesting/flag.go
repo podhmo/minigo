@@ -51,6 +51,7 @@ func flagFn(name string, f func(runtime.VMCaller, []runtime.Value) (runtime.Valu
 type flagDef struct {
 	name     string
 	usage    string
+	defValue string
 	value    runtime.Value // *runtime.Cell or the flag.Value impl
 	vx       flagValue     // Var's script impl + caller
 	parse    func(string) (runtime.Value, error)
@@ -107,6 +108,7 @@ func (fs *flagState) flagScalar(as scalarArg, zero runtime.Value, parse func(str
 		c := &runtime.Cell{Elem: def}
 		name := flagName(args)
 		fs.register(name, flagUsage(args, 2), c)
+		fs.defs[name].defValue = flagValueString(c)
 		fs.defs[name].parse = parse
 		_, fs.defs[name].boolFlag = zero.(bool)
 		return c, nil
@@ -136,25 +138,9 @@ func (fs *flagState) setDefault(args []runtime.Value, def runtime.Value) (runtim
 	if len(args) < 1 || !runtime.SetRef(args[0], def) {
 		return nil, fmt.Errorf("flag: first argument must be a pointer")
 	}
-	fs.register(flagName(args[1:]), flagUsage(args[1:], 2), args[0])
-	return runtime.NIL, nil
-}
-
-// Var registers a script flag.Value: name -> the impl, kept with its
-// VMCaller so flag.Set can call back into it.
-func (fs *flagState) varFlag(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-	if len(args) < 3 {
-		return nil, fmt.Errorf("flag.Var: got %d argument(s), want 3", len(args))
-	}
-	d := &flagDef{name: stdlib.Str(args[1]), usage: flagUsage(args, 2), value: args[0],
-		vx: flagValue{vc: vc, v: args[0]}}
-	if m, ok := vc.Member(args[0], "IsBoolFlag"); ok {
-		if ret, err := vc.Call(m, nil); err == nil {
-			d.boolFlag, _ = runtime.Unwrap(ret).(bool)
-		}
-	}
-	fs.defs[d.name] = d
-	fs.order = append(fs.order, d)
+	name := flagName(args[1:])
+	fs.register(name, flagUsage(args[1:], 2), args[0])
+	fs.defs[name].defValue = flagValueString(args[0])
 	return runtime.NIL, nil
 }
 

@@ -57,6 +57,16 @@ func TestFlagSetTypes(t *testing.T) {
 	if *level != 8 {
 		t.Errorf("level = %d after a failed Set, want 8", *level)
 	}
+	lf := flag.Lookup("level")
+	if lf == nil {
+		t.Fatal("flag.Lookup(level) = nil")
+	}
+	if lf.Name != "level" || lf.Usage != "test level" || lf.DefValue != "7" {
+		t.Errorf("flag.Lookup(level) metadata = %q %q %q", lf.Name, lf.Usage, lf.DefValue)
+	}
+	if got := lf.Value.String(); got != "8" {
+		t.Errorf("flag.Lookup(level).Value.String() = %q, want 8", got)
+	}
 }
 
 type smallFlag int
@@ -128,6 +138,23 @@ func TestNewFlagSet(t *testing.T) {
 	}
 	if fs.Lookup("name") == nil || fs.Lookup("missing") != nil {
 		t.Error("Lookup did not distinguish defined and missing flags")
+	}
+	f := fs.Lookup("name")
+	if f.Name != "name" || f.Usage != "name value" || f.DefValue != "default" {
+		t.Errorf("Lookup(name) metadata = %q %q %q", f.Name, f.Usage, f.DefValue)
+	}
+	if got := f.Value.String(); got != "bob" {
+		t.Errorf("Lookup(name).Value.String() = %q, want bob", got)
+	}
+	if err := f.Value.Set("carol"); err != nil {
+		t.Fatalf("Lookup(name).Value.Set: %v", err)
+	}
+	if *name != "carol" {
+		t.Fatalf("name after Lookup Value.Set = %q, want carol", *name)
+	}
+	smallMeta := fs.Lookup("small")
+	if smallMeta.DefValue != "small" || smallMeta.Value.String() != "small" {
+		t.Errorf("Lookup(small) custom value metadata = %q %q", smallMeta.DefValue, smallMeta.Value.String())
 	}
 	if err := fs.Set("name", "ann"); err != nil {
 		t.Fatalf("Set: %v", err)

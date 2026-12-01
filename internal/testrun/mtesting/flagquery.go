@@ -7,8 +7,7 @@ import (
 	"github.com/podhmo/minigo/runtime"
 )
 
-// Lookup returns the flag's storage cell (an approximation — the real
-// Lookup returns a *Flag descriptor).
+// Lookup returns a facade of the standard library's *flag.Flag descriptor.
 func (fs *flagState) lookup(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if len(args) == 0 {
 		return runtime.NIL, nil
@@ -17,7 +16,7 @@ func (fs *flagState) lookup(_ runtime.VMCaller, args []runtime.Value) (runtime.V
 	if !ok {
 		return runtime.NIL, nil
 	}
-	return d.value, nil
+	return fs.lookupFacade(d), nil
 }
 
 func (fs *flagState) printDefaults(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
