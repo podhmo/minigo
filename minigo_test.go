@@ -78,6 +78,23 @@ func run(t *testing.T, e *minigo.Engine, ref, fn string, args ...runtime.Value) 
 	return v
 }
 
+func TestPromotedNilEmbeddedWriterPanics(t *testing.T) {
+	e := newEngine(t)
+	e.Bind("example.com/hostio", map[string]runtime.Value{
+		"WriteString": minigo.WrapFunc("hostio.WriteString", func(w io.Writer) {
+			_, _ = io.WriteString(w, "x")
+		}),
+	})
+	for _, fn := range []string{"NilWriteStringProvider", "NilWriteStringIface", "NilWriteProvider", "StdlibNilWriteStringProvider", "StdlibNilWriteStringIface"} {
+		t.Run(fn, func(t *testing.T) {
+			got := run(t, e, "./testdata/iopromoted", fn)
+			if diff := cmp.Diff("panic", got); diff != "" {
+				t.Fatalf("%s() mismatch (-want +got):\n%s", fn, diff)
+			}
+		})
+	}
+}
+
 func TestEntryPoints(t *testing.T) {
 	e := newEngine(t)
 	cases := []struct {

@@ -59,7 +59,7 @@ func (s *scriptIface) ScriptValue() runtime.Value { return s.recv }
 
 func (s *scriptIface) call(name string, args ...runtime.Value) ([]runtime.Value, error) {
 	vc := s.m.AnchorMember(s.vc)
-	m, ok := vc.Member(s.recv, name)
+	m, ok := runtime.StrictIfaceMember(vc, s.recv, name)
 	if !ok || m == nil || m == runtime.NIL {
 		return nil, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
@@ -105,19 +105,7 @@ func (s *scriptIface) Close() error {
 
 func (s *scriptIface) hasWriteString(vc runtime.MemberCaller) bool {
 	s.writeStringOnce.Do(func() {
-		if full, ok := vc.(runtime.VMCaller); ok {
-			// Name-only method probes cannot tell io.StringWriter from a
-			// different method that happens to be called WriteString. Convert
-			// through the script interface type itself so signature identity
-			// decides whether the fast path exists; a nil embedded provider
-			// still satisfies the static interface and must fail on invocation.
-			if from := full.TypeOf(s.recv); from != nil {
-				if td, err := full.ResolveType(from, writeStringIfaceExpr); err == nil {
-					_, err = full.Convert(td, s.recv)
-					s.writeStringOK = err == nil
-				}
-			}
-		}
+		s.writeStringOK = HasWriteString(vc, s.recv)
 	})
 	return s.writeStringOK
 }
@@ -250,12 +238,12 @@ func (s *scriptIface) copyN(name string, stream any) (int64, error) {
 // probes: fs.GlobFS/fs.StatFS stay unadopted, so host helpers asserting
 // them fall back through Open.
 func (m *Marshal) scriptFSFor(vc runtime.MemberCaller, v runtime.Value) any {
-	if _, ok := runtime.IfaceMember(vc, v, "Open"); !ok {
+	if !runtime.HasIfaceMethod(vc, v, "Open") {
 		return nil
 	}
 	sfs := &scriptFS{scriptIface: &scriptIface{vc: vc, recv: v, m: m}}
-	_, hasDir := runtime.IfaceMember(vc, v, "ReadDir")
-	_, hasFile := runtime.IfaceMember(vc, v, "ReadFile")
+	hasDir := runtime.HasIfaceMethod(vc, v, "ReadDir")
+	hasFile := runtime.HasIfaceMethod(vc, v, "ReadFile")
 	switch {
 	case hasDir && hasFile:
 		return scriptFSRDRF{sfs}
@@ -272,7 +260,7 @@ func (m *Marshal) scriptFSFor(vc runtime.MemberCaller, v runtime.Value) any {
 // otherwise, so a non-file value keeps the generic error. fileOf does
 // the per-file variant probing.
 func (m *Marshal) scriptFileFor(vc runtime.MemberCaller, v runtime.Value) any {
-	if _, ok := runtime.IfaceMember(m.AnchorMember(vc), v, "Stat"); !ok {
+	if !runtime.HasIfaceMethod(m.AnchorMember(vc), v, "Stat") {
 		return nil
 	}
 	return (&scriptFS{scriptIface: &scriptIface{vc: vc, recv: v, m: m}}).fileOf(v)
@@ -321,9 +309,9 @@ func (s *scriptFS) fileOf(v runtime.Value) fs.File {
 	si := &scriptIface{vc: s.vc, recv: v, m: s.m}
 	f := &scriptFile{inner: si}
 	ctx := s.m.AnchorMember(s.vc)
-	_, seek := runtime.IfaceMember(ctx, v, "Seek")
-	_, wt := runtime.IfaceMember(ctx, v, "WriteTo")
-	if _, ok := runtime.IfaceMember(ctx, v, "ReadDir"); ok {
+	seek := runtime.HasIfaceMethod(ctx, v, "Seek")
+	wt := runtime.HasIfaceMethod(ctx, v, "WriteTo")
+	if runtime.HasIfaceMethod(ctx, v, "ReadDir") {
 		// a directory file can still be seekable — pick a dir variant
 		// carrying every optional surface the script declares, since
 		// embedding fs.File would hide Seek/WriteTo again.
