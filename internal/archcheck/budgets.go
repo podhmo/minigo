@@ -59,7 +59,7 @@ var FileBudgets = map[string]int{
 	"installbound.go":                            120,
 	"internal/archcheck/all.go":                  57,
 	"internal/archcheck/archcheck.go":            643,
-	"internal/archcheck/budgets.go":              521,
+	"internal/archcheck/budgets.go":              524,
 	"internal/archcheck/rules.go":                157,
 	"internal/cmd/simcheck/main.go":              359,
 	"internal/assetaudit/assetaudit.go":          112,
@@ -370,8 +370,8 @@ var FileBudgets = map[string]int{
 	"internal/stdlib/regexp/regexp.go":               28,
 	"internal/stdlib/context/context.go":             287,
 	"internal/stdlib/html/html.go":                   12,
-	"internal/stdlib/htmltemplate/htmltemplate.go":   60,
-	"internal/stdlib/texttemplate/texttemplate.go":   56,
+	"internal/stdlib/htmltemplate/htmltemplate.go":   61,
+	"internal/stdlib/texttemplate/texttemplate.go":   57,
 	"internal/stdlib/time/time.go":                   528,
 	"internal/stdlib/utf8/utf8.go":                   116,
 }
@@ -390,6 +390,9 @@ var FileBudgetExceptions = map[string]string{
 	"internal/hostbridge/argas.go":  "funcmap-typedef-slice: Lift lifts a host-projected slice's elements (Slice.Host set) and unboxes a host-map GoValue pair-wise so []Level / map[Level]T FuncMap params get tagged elements (TODO #187); named host maps keep their box, NaN keys read through MapRange",
 	"internal/hostbridge/adapt.go":  "funcmap-hostiface: projected-arg resolution + script->host resync (TODO #275); panicstruct: funcMapPanicValue derefs a struct projection to the struct value the script panicked with",
 	"vm/deferred_gate.go":           "the opCmpGate typedef compare peels alias typedefs the way binop does",
+
+	"internal/stdlib/htmltemplate/htmltemplate.go": "ParseFiles completes the existing ParseFS file-loading bind surface",
+	"internal/stdlib/texttemplate/texttemplate.go": "ParseFiles completes the existing ParseFS file-loading bind surface",
 
 	"internal/stdlib/bufio/bufio.go": "NewReadWriter bind grows bufio.go past the base budget",
 

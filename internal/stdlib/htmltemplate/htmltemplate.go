@@ -25,16 +25,17 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 		"New": h.Fn1("template.New", func(a []any) (any, error) {
 			return &runtime.GoValue{V: ht.New(stdlib.Str(a[0]))}, nil
 		}, ht.New),
-		"Must":     stdlib.TemplateMust("template.Must", ht.Must),
-		"FuncMap":  funcMap, // html/template.FuncMap aliases text/template's
-		"ParseFS":  &runtime.GoValue{V: ht.ParseFS},
-		"HTML":     htmlContent("HTML", ht.HTML("")),
-		"HTMLAttr": htmlContent("HTMLAttr", ht.HTMLAttr("")),
-		"JS":       htmlContent("JS", ht.JS("")),
-		"JSStr":    htmlContent("JSStr", ht.JSStr("")),
-		"CSS":      htmlContent("CSS", ht.CSS("")),
-		"URL":      htmlContent("URL", ht.URL("")),
-		"Srcset":   htmlContent("Srcset", ht.Srcset("")),
+		"Must":       stdlib.TemplateMust("template.Must", ht.Must),
+		"FuncMap":    funcMap, // html/template.FuncMap aliases text/template's
+		"ParseFS":    &runtime.GoValue{V: ht.ParseFS},
+		"ParseFiles": &runtime.GoValue{V: ht.ParseFiles},
+		"HTML":       htmlContent("HTML", ht.HTML("")),
+		"HTMLAttr":   htmlContent("HTMLAttr", ht.HTMLAttr("")),
+		"JS":         htmlContent("JS", ht.JS("")),
+		"JSStr":      htmlContent("JSStr", ht.JSStr("")),
+		"CSS":        htmlContent("CSS", ht.CSS("")),
+		"URL":        htmlContent("URL", ht.URL("")),
+		"Srcset":     htmlContent("Srcset", ht.Srcset("")),
 		"HTMLEscapeString": h.Fn1("template.HTMLEscapeString", func(a []any) (any, error) {
 			return ht.HTMLEscapeString(stdlib.Str(a[0])), nil
 		}, ht.HTMLEscapeString),

@@ -27,7 +27,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 		// callReflectFunc's fs.FS adaptation, so a script embed.FS (or
 		// any script type declaring Open) works as stdtemplate.ParseFS's
 		// filesystem.
-		"ParseFS": &runtime.GoValue{V: stdtemplate.ParseFS},
+		"ParseFS":    &runtime.GoValue{V: stdtemplate.ParseFS},
+		"ParseFiles": &runtime.GoValue{V: stdtemplate.ParseFiles},
 		"HTMLEscapeString": h.Fn1("template.HTMLEscapeString", func(a []any) (any, error) {
 			return stdtemplate.HTMLEscapeString(stdlib.Str(a[0])), nil
 		}, stdtemplate.HTMLEscapeString),
