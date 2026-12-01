@@ -1,0 +1,153 @@
+package minigo
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/runtime"
+)
+
+// sourceReplacement is the session-registry form of one replacement. A
+// package-level script function is re-materialized from its provenance in
+// every forked session so its package globals belong to that session.
+type sourceReplacement struct {
+	value      runtime.Value
+	provenance *sourceReplacementProvenance
+	err        error
+}
+
+type sourceReplacementProvenance struct {
+	pkgPath string
+	name    string
+}
+
+type sourceReplacementReload struct {
+	targetPath string
+	targetName string
+	provenance *sourceReplacementProvenance
+}
+
+func sourceReplacementProvenanceOf(v runtime.Value) (*sourceReplacementProvenance, error) {
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.Function:
+		return packageFuncProvenance(x)
+	case *runtime.Closure:
+		if len(x.Upvals) != 0 {
+			return nil, fmt.Errorf("script replacement closures with captured variables are not supported")
+		}
+		return packageFuncProvenance(x.Fn)
+	default:
+		return nil, nil
+	}
+}
+
+func packageFuncProvenance(fn *runtime.Function) (*sourceReplacementProvenance, error) {
+	if fn == nil || fn.Pkg == nil || fn.Pkg.Index == nil || fn.Name == "" || fn.Recv != "" || len(fn.Binds) != 0 || len(fn.OuterTParams) != 0 {
+		return nil, fmt.Errorf("script replacement must be a package-level source function")
+	}
+	d, ok := fn.Pkg.Index.Funcs[fn.Name]
+	if !ok || d.Kind != index.FuncDecl || d.Func != fn.Decl {
+		return nil, fmt.Errorf("script replacement must be a package-level source function")
+	}
+	return &sourceReplacementProvenance{pkgPath: fn.Pkg.Path, name: fn.Name}, nil
+}
+
+// copySourceReplacementsLocked copies the registry while e.mu is held.
+// Script entries are copied without their parent's value; the caller
+// reloads them after releasing the lock.
+func (e *Engine) copySourceReplacementsLocked(s *Engine) []sourceReplacementReload {
+	var reloads []sourceReplacementReload
+	for path, reps := range e.srcReplacements {
+		cp := make(map[string]sourceReplacement, len(reps))
+		for name, rep := range reps {
+			if rep.provenance != nil {
+				reloads = append(reloads, sourceReplacementReload{targetPath: path, targetName: name, provenance: rep.provenance})
+				rep.value = nil
+				rep.err = nil
+			}
+			cp[name] = rep
+		}
+		s.srcReplacements[path] = cp
+	}
+	return reloads
+}
+
+func (e *Engine) reloadSourceReplacements(reloads []sourceReplacementReload) {
+	for _, r := range reloads {
+		e.reloadSourceReplacement(r)
+	}
+}
+
+func (e *Engine) reloadSourceReplacement(r sourceReplacementReload) {
+	rep := sourceReplacement{provenance: r.provenance}
+	pkg, err := e.loadPath(context.Background(), r.provenance.pkgPath)
+	if err == nil {
+		d, ok := pkg.Index.Funcs[r.provenance.name]
+		if !ok {
+			err = fmt.Errorf("no source function %s", r.provenance.name)
+		} else {
+			rep.value, err = e.materialize(pkg, d)
+		}
+	}
+	if err == nil {
+		prov, perr := sourceReplacementProvenanceOf(rep.value)
+		if perr != nil {
+			err = perr
+		} else if prov == nil || *prov != *r.provenance {
+			err = fmt.Errorf("replacement did not reload as a package-level source function")
+		}
+	}
+	if err == nil {
+		var target *runtime.Package
+		target, err = e.loadPath(context.Background(), r.targetPath)
+		if err == nil {
+			err = e.seedSourceReplacement(target, r.targetName, rep.value)
+		}
+	}
+	if err != nil {
+		rep.err = fmt.Errorf("reload replacement %s.%s: %w", r.provenance.pkgPath, r.provenance.name, err)
+	}
+
+	e.mu.Lock()
+	if reps := e.srcReplacements[r.targetPath]; reps != nil {
+		if cur, ok := reps[r.targetName]; ok {
+			cur.value = rep.value
+			cur.err = rep.err
+			reps[r.targetName] = cur
+		}
+	}
+	e.mu.Unlock()
+}
+
+// installSourceReplacements seeds registered replacements before indexing
+// completes. Revalidating here catches source edits between registration
+// and a later session's first load of the same package.
+func (e *Engine) installSourceReplacements(p *runtime.Package) error {
+	e.mu.Lock()
+	reps := make(map[string]sourceReplacement, len(e.srcReplacements[p.Path]))
+	for name, rep := range e.srcReplacements[p.Path] {
+		reps[name] = rep
+	}
+	e.mu.Unlock()
+	for name, rep := range reps {
+		if rep.err != nil {
+			return rep.err
+		}
+		if rep.value == nil {
+			continue
+		}
+		if err := e.seedSourceReplacement(p, name, rep.value); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *Engine) seedSourceReplacement(p *runtime.Package, name string, value runtime.Value) error {
+	if _, err := e.sourceReplacementValue(p, name, value); err != nil {
+		return err
+	}
+	p.Globals.Set(name, sourceReplacementInitWrapper(p, name, value))
+	return nil
+}

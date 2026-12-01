@@ -6,19 +6,26 @@ import "github.com/podhmo/minigo/runtime"
 // a pre-seeded replacement. The replacement sits in Globals before the
 // package initializes, so member lookup would otherwise return it through
 // the lazy early path. The first call completes the target package's
-// initialization on the calling VM, then forwards to the replacement.
-// EnsureReadyRun is owner-aware: a call reached from the package's own
-// initializer proceeds instead of deadlocking initOnce.
+// initialization on the calling VM, initializes a script replacement's own
+// package, then forwards to the replacement. EnsureReadyRun is owner-aware:
+// a call reached from an initializer on the same goroutine proceeds instead
+// of deadlocking initOnce.
 func sourceReplacementInitWrapper(p *runtime.Package, name string, replacement runtime.Value) runtime.Value {
 	return &runtime.BuiltinFunc{
 		Name:     p.Path + "." + name,
 		Forwards: true,
 		Fn: func(vm runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			runInit := func(fn *runtime.Function) error {
+				_, err := vm.Call(fn, nil)
+				return err
+			}
 			if p.Index != nil && !p.LazyInit {
-				if err := p.EnsureReadyRun(func(fn *runtime.Function) error {
-					_, err := vm.Call(fn, nil)
-					return err
-				}); err != nil {
+				if err := p.EnsureReadyRun(runInit); err != nil {
+					return nil, err
+				}
+			}
+			if fn := replacementFunc(replacement); fn != nil && fn.Pkg != nil && fn.Pkg != p && fn.Pkg.Index != nil && !fn.Pkg.LazyInit {
+				if err := fn.Pkg.EnsureReadyRun(runInit); err != nil {
 					return nil, err
 				}
 			}

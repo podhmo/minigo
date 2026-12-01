@@ -131,9 +131,9 @@ type sessionState struct {
 	bindInternSeq map[runtime.TypeID]uint64
 
 	// srcReplacements pre-seeds selected package-level source functions per
-	// package path. Sessions copy the registry so each one gets the same
-	// replacement values without sharing package state.
-	srcReplacements map[string]map[string]runtime.Value
+	// package path. Sessions copy host replacement values and reload script
+	// replacements from their provenance so package state stays isolated.
+	srcReplacements map[string]map[string]sourceReplacement
 
 	mu              sync.Mutex
 	tidMemo         sync.Map                    // *runtime.TypeDef -> runtime.TypeID (mint-stable keys)
@@ -355,7 +355,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 			byDirLenient:    map[string]*runtime.Package{},
 			typeIntern:      execution.NewIntern[runtime.TypeID, *runtime.TypeDef](),
 			bindInternSeq:   map[runtime.TypeID]uint64{},
-			srcReplacements: map[string]map[string]runtime.Value{},
+			srcReplacements: map[string]map[string]sourceReplacement{},
 		},
 	}
 	for _, o := range opts {
@@ -762,7 +762,7 @@ func (e *Engine) NewSession() *Engine {
 			filesLenient:    map[string]*runtime.Package{},
 			typeIntern:      execution.NewIntern[runtime.TypeID, *runtime.TypeDef](),
 			bindInternSeq:   map[runtime.TypeID]uint64{},
-			srcReplacements: map[string]map[string]runtime.Value{},
+			srcReplacements: map[string]map[string]sourceReplacement{},
 		},
 	}
 	s.builtins = builtin.Env(bindEnv{s})
@@ -781,13 +781,7 @@ func (e *Engine) NewSession() *Engine {
 	// An explicit parent Bind still wins: it is host-supplied rather
 	// than the session's lazy intrinsic table.
 	e.mu.Lock()
-	for path, reps := range e.srcReplacements {
-		cp := make(map[string]runtime.Value, len(reps))
-		for name, v := range reps {
-			cp[name] = v
-		}
-		s.srcReplacements[path] = cp
-	}
+	replacementReloads := e.copySourceReplacementsLocked(s)
 	for path := range e.explicitBinds {
 		s.explicitBinds[path] = true
 	}
@@ -799,6 +793,7 @@ func (e *Engine) NewSession() *Engine {
 		return true
 	})
 	e.mu.Unlock()
+	s.reloadSourceReplacements(replacementReloads)
 	return s
 }
 
