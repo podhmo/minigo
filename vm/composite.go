@@ -232,7 +232,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 				// promoted through an embedded field — re-select on the
 				// actual receiver argument (`(*U).Sum` reaches I's value).
 				if len(et.EmbedSpecs) > 0 || et.Kind == runtime.KindInterface {
-					return v.methodExprThunk(b, name)
+					return v.methodExprThunkChecked(f, b, et, true, name)
 				}
 			}
 			f.trapCode(runtime.TrapCodeUndefined, "type %s has no method %s", tdName(b), name)
@@ -266,7 +266,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 		// `I.m` — an interface requirement — dispatches on the concrete
 		// receiver argument, like Go's selector lowering.
 		if len(b.EmbedSpecs) > 0 || b.Kind == runtime.KindInterface {
-			return v.methodExprThunk(b, name)
+			return v.methodExprThunkChecked(f, b, b, false, name)
 		}
 		f.trapCode(runtime.TrapCodeUndefined, "type %s has no method %s", b.Name, name)
 	case runtime.Nil:

@@ -2113,6 +2113,11 @@ func TestPromotedMethodResolution(t *testing.T) {
 		{"NilEmbedValRecv", "nil pointer"},
 		{"NilEmbedValRecvDeep", "nil pointer"},
 		{"RecNoMember", "has no field or method"},
+		{"MissingPromotedMethodExpr", "type *MexOuter has no method Missing"},
+		{"MissingPromotedValueMethodExpr", "type MexOuter has no method Missing"},
+		{"NilPromotedMethodExpr", "nil pointer"},
+		{"MissingIfaceMethodExpr", "type *MexIfaceOuter has no method Missing"},
+		{"NilIfacePromotedMethodExpr", "nil pointer"},
 	}
 	for _, c := range bads {
 		if _, err := e.Run(context.Background(), "./testdata/methoddepth", c.fn); err == nil ||

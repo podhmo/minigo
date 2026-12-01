@@ -192,3 +192,60 @@ func RecNoMember() int {
 	_ = s.Nosuch
 	return 0
 }
+
+// ---- method expressions through embedded types ----
+
+type MexInner struct{}
+
+func (MexInner) Val() {}
+
+type MexOuter struct{ *MexInner }
+
+// MissingPromotedMethodExpr must be classified from MexOuter's static
+// method set at selector evaluation. Deferring the lookup until invocation
+// would expose the nil embedded receiver as a recoverable nil dereference.
+func MissingPromotedMethodExpr() string {
+	var a *MexOuter
+	f := (*MexOuter).Missing
+	f(a)
+	return "reached"
+}
+
+// MissingPromotedValueMethodExpr is the value-method-expression spelling.
+func MissingPromotedValueMethodExpr() string {
+	var a MexOuter
+	f := MexOuter.Missing
+	f(a)
+	return "reached"
+}
+
+// NilPromotedMethodExpr keeps Go's nil dereference when the method does
+// exist but is reached through nil embedded storage.
+func NilPromotedMethodExpr() string {
+	var a *MexOuter
+	f := (*MexOuter).Val
+	f(a)
+	return "reached"
+}
+
+type MexIface interface{ Val() }
+
+type MexIfaceOuter struct{ MexIface }
+
+// MissingIfaceMethodExpr uses the static promoted requirement set of an
+// embedded interface rather than the nil stored provider.
+func MissingIfaceMethodExpr() string {
+	var a *MexIfaceOuter
+	f := (*MexIfaceOuter).Missing
+	f(a)
+	return "reached"
+}
+
+// NilIfacePromotedMethodExpr keeps dynamic dispatch through a nil embedded
+// interface a nil dereference when the requirement exists.
+func NilIfacePromotedMethodExpr() string {
+	var a *MexIfaceOuter
+	f := (*MexIfaceOuter).Val
+	f(a)
+	return "reached"
+}
