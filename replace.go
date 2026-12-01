@@ -21,8 +21,8 @@ import (
 // *runtime.BuiltinFunc with a Go Target. Script closures and local function
 // values are rejected because captured state cannot be re-materialized. Go
 // functions use the source-call result convention: a trailing error remains a script result value.
-// For a Go replacement, predeclared basic parameter and result types must
-// match exactly; every source type outside that set is represented as any.
+// For a Go replacement, predeclared basic parameter and result types must match exactly; every source type outside that set is any.
+// Values crossing that any use pass-through marshaling: predeclared scalar values use their Go counterparts and other script values stay opaque, so returning one preserves the script value.
 // Register replacements before running or otherwise materializing the
 // package. Direct calls, package-qualified calls and function values read
 // the replacement. Method dispatch and calls through already-compiled host
@@ -110,7 +110,7 @@ func (e *Engine) sourceReplacementValue(pkg *runtime.Package, name string, repla
 	}
 	// A generic WrapFunc adapter uses host-call error semantics; rewrap its
 	// target so a trailing error remains the source function's result value.
-	return stdlib.WrapBind(pkg.Path+"."+name, target), nil
+	return stdlib.WrapPassThroughBind(pkg.Path+"."+name, target), nil
 }
 
 // sourceTypeResolver adapts the typedef resolver to runtime.TypeResolver;

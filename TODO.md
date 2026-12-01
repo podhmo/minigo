@@ -39,7 +39,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **pre-seeded source replacements can bypass package initialization** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a direct call can receive the pre-seeded replacement before the target package's vars and `init` run. The initialization wrapper still has to let calls reached during initialization proceed without deadlocking.
 
-- [ ] **`any` host marshaling loses script structs in Go replacements** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a Go replacement taking `any` can receive a display string instead of the original script struct, breaking round-trip-shaped fakes. Design an opaque/pass-through representation at the host marshaling boundary rather than patching `ReplaceSourceFunc` locally.
+- [x] **`any` host marshaling loses script structs in Go replacements** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a Go replacement taking `any` can receive a display string instead of the original script struct, breaking round-trip-shaped fakes. Design an opaque/pass-through representation at the host marshaling boundary rather than patching `ReplaceSourceFunc` locally.
 
 - [x] **`Engine.Member` initializes missing function members despite its lazy contract** ([#1454](https://github.com/podhmo/minigo/pull/1454)): `MemberV` falls through to `EnsureReadyRun` even when the host-side caller passed no init runner, so reading a package-level function can make the package `Ready` before `ReplaceSourceFunc` registration. Separate lazy function materialization from value-touch initialization or revise the public contract.
 
