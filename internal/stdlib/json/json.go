@@ -1248,6 +1248,12 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 	// do not promote, and a method on TBis stays callable. prior and
 	// typed nils already carry the declared tag.
 	dec := domVal(node)
+	// RawMessage captures the literal verbatim. Decode elements and map
+	// values have no addressable prior storage, so the generic host-value
+	// method path would otherwise leave the host zero box empty.
+	if td != nil && td.Name == "encoding/json.RawMessage" && node != nil {
+		return &runtime.GoValue{V: json.RawMessage(append([]byte(nil), node.raw...))}
+	}
 	// gc calls UnmarshalJSON on the addressable decode target and hands
 	// it the ORIGINAL literal — the node's own byte span — including the
 	// "null" literal. UnmarshalText fires on string literals only.
@@ -1278,6 +1284,21 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return cell.Elem
 			}
 			return prior
+		}
+	}
+	// A defined type whose underlying type is json.RawMessage does not
+	// inherit RawMessage's UnmarshalJSON method. Decode it by its byte-slice
+	// structure rather than by RawMessage's host method box.
+	if td != nil && td.Name != "" && td.Name != "encoding/json.RawMessage" {
+		if ut := jsonStructChase(c, td); ut != nil && ut.Name == "encoding/json.RawMessage" {
+			cp := *td
+			cp.Kind = runtime.KindSlice
+			cp.Anon = &ast.ArrayType{Elt: ast.NewIdent("byte")}
+			cp.Elem = runtime.BasicTypedef("byte")
+			cp.HostNew = nil
+			cp.HostScalar = nil
+			cp.HostIdent = nil
+			return jsonShapeWalk(c, node, &cp, prior, ectx)
 		}
 	}
 	var wrap *runtime.TypeDef

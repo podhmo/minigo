@@ -1,0 +1,5 @@
+alias-map: true 7 {"x":1}
+alias-nested: true 1
+defined-object: json: cannot unmarshal object into Go value of type main.Defined
+defined-string: true hi 2
+custom-method: true "custom" 8
