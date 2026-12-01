@@ -105,6 +105,7 @@ var Rules = map[string][]string{
 	"x/storybook/fixture":           {"runtime"},
 	"syntax":                        {},
 	"tools/difffuzz":                {},
+	"tools/gomsandbox":              {},
 	"tools/tmpltests":               {".", "internal/testrun"},
 	"vm":                            {"bytecode", "index", "internal/hostbridge", "internal/process", "internal/spike", "runtime", "syntax"},
 }
