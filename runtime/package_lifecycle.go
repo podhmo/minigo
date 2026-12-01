@@ -109,6 +109,13 @@ func (p *Package) EnsureReady() error {
 // falls back to RunInit.
 func (p *Package) EnsureReadyRun(run func(*Function) error) error {
 	p.WaitIndexed()
+	// Re-entering from the initializer's own goroutine is not a fresh
+	// initialization request: package-init code must be able to call back
+	// into itself without deadlocking initOnce. Other goroutines still
+	// block in initOnce until the single initialization attempt completes.
+	if p.State() == Initializing && p.initOwner.Load() == execution.GoroutineID() {
+		return nil
+	}
 	return p.initOnce.Run(func() error {
 		if p.State() == Ready {
 			return nil

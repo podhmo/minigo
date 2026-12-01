@@ -23,6 +23,7 @@ import (
 	"go/ast"
 
 	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/runtime"
@@ -297,6 +298,27 @@ func (v *VM) loop(f *frame) {
 				if c, isCell := old.(*runtime.Cell); isCell {
 					f.push(c)
 					break
+				}
+			}
+			// A method value or host callback can enter package code before
+			// the ordinary member touch that would have initialized it.
+			// Taking a package var's address is itself a value touch, so
+			// complete initialization here instead of treating the missing
+			// cell as unaddressable. EnsureReadyRun waits for another
+			// goroutine's in-progress initialization; on the initializer's
+			// own goroutine it returns without re-entering, preserving the
+			// missing-cell behavior for a cyclic initializer.
+			if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
+				if d, ok := p.Index.Lookup(name); ok && d.Kind == index.VarDecl {
+					if err := p.EnsureReadyRun(v.runInit); err != nil {
+						f.trapErr(err)
+					}
+					if old, ok := p.Globals.Get(name); ok {
+						if c, isCell := old.(*runtime.Cell); isCell {
+							f.push(c)
+							break
+						}
+					}
 				}
 			}
 			f.trap("cannot take address of %s", name)
