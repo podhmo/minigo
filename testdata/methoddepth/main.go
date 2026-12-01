@@ -172,6 +172,24 @@ func NilEmbedValRecvDeep() string {
 	return o.M()
 }
 
+// ---- method expressions through embedded fields ----
+
+// Go-invalid: Missing is not in (*ValS)'s method set. The absent name
+// must classify as MG-UNDEF before the nil receiver is dereferenced.
+func MethodExprMissingNilOuter() string {
+	var p *ValS
+	f := (*ValS).Missing
+	return f(p)
+}
+
+// The existing promoted value method still reaches the nil embedded
+// pointer first, so Go's recoverable nil-pointer panic survives.
+func MethodExprPresentNilEmbed() string {
+	var s ValS
+	f := (*ValS).M
+	return f(&s)
+}
+
 // ---- recursive embeds ----
 
 // Go rejects recursive embedding outright; minigo accepts the type, so

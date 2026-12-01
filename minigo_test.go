@@ -2129,12 +2129,20 @@ func TestPromotedMethodResolution(t *testing.T) {
 		{"NilEmbedPtrRecvDeep", "nil pointer"},
 		{"NilEmbedValRecv", "nil pointer"},
 		{"NilEmbedValRecvDeep", "nil pointer"},
+		{"MethodExprMissingNilOuter", "has no method Missing"},
+		{"MethodExprPresentNilEmbed", "nil pointer"},
 		{"RecNoMember", "has no field or method"},
 	}
 	for _, c := range bads {
 		if _, err := e.Run(context.Background(), "./testdata/methoddepth", c.fn); err == nil ||
 			!strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q error, got %v", c.fn, c.sub, err)
+		}
+	}
+	if _, err := e.Run(context.Background(), "./testdata/methoddepth", "MethodExprMissingNilOuter"); err != nil {
+		var trap *runtime.Trap
+		if !errors.As(err, &trap) || trap.StableCode() != runtime.TrapCodeUndefined {
+			t.Fatalf("MethodExprMissingNilOuter trap code = %v, want %s (err %v)", trap, runtime.TrapCodeUndefined, err)
 		}
 	}
 }

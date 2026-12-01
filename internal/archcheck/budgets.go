@@ -2,9 +2,8 @@ package archcheck
 
 // FileBudgets records the M1-4 line-count ratchet for each Go file.
 // Use `go run ./internal/cmd/archcheck -print-sizes` after a file shrinks.
-// The table is monotonic across merges: CI compares it with the merge
-// base's revision, so bumping an existing entry fails — split the file,
-// or record a justified raise in FileBudgetExceptions.
+// The table is monotonic across merges: bumping an existing entry fails —
+// split the file, or record a justified raise in FileBudgetExceptions.
 var FileBudgets = map[string]int{
 	"bindenv.go":                                 40,
 	"boundreads.go":                              70,
@@ -319,7 +318,7 @@ var FileBudgets = map[string]int{
 	"vm/parksleep.go":                                21,
 	"vm/backedge.go":                                 32,
 	"vm/call.go":                                     1021,
-	"vm/composite.go":                                3552,
+	"vm/composite.go":                                3504,
 	"vm/const.go":                                    1485,
 	"vm/convert.go":                                  1368,
 	"vm/convert_basic.go":                            39,
@@ -337,6 +336,7 @@ var FileBudgets = map[string]int{
 	"vm/goroutine_id.go":                             36,
 	"vm/goroutine_id_asm.go":                         17,
 	"vm/iface_reqs.go":                               69,
+	"vm/methodexpr.go":                               79,
 	"vm/hostslice.go":                                66,
 	"vm/hostsig.go":                                  189,
 	"vm/iter.go":                                     400,
