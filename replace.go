@@ -73,7 +73,7 @@ func (e *Engine) ReplaceSourceFunc(ctx context.Context, ref, name string, replac
 		e.srcReplacements[pkg.Path] = reps
 	}
 	reps[name] = v
-	pkg.Globals.Set(name, v)
+	pkg.Globals.Set(name, sourceReplacementInitWrapper(pkg, name, v))
 	return nil
 }
 
@@ -171,7 +171,7 @@ func (e *Engine) installSourceReplacements(p *runtime.Package) error {
 		if _, err := e.sourceReplacementValue(p, name, v); err != nil {
 			return err
 		}
-		p.Globals.Set(name, v)
+		p.Globals.Set(name, sourceReplacementInitWrapper(p, name, v))
 	}
 	return nil
 }

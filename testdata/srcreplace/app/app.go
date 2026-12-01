@@ -6,6 +6,12 @@ func LoadUser(id int) User { return User{Name: "real"} }
 
 func LoadScore(id int) (int, error) { return 1, nil }
 
+var initScore int
+
+func init() { initScore, _ = LoadScore(3) }
+
+func InitScore() int { return initScore }
+
 func Render() string {
 	u := LoadUser(1)
 	return u.Name

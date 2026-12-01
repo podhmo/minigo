@@ -37,7 +37,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **source replacement script functions share package state across sessions** ([#1454](https://github.com/podhmo/minigo/pull/1454)): inherited registry entries copy the same closure, so writes to package globals in a stateful replacement leak into later preview sessions. Re-instantiate replacement functions in each session or explicitly restrict replacements to stateless functions after deciding the provenance model.
 
-- [ ] **pre-seeded source replacements can bypass package initialization** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a direct call can receive the pre-seeded replacement before the target package's vars and `init` run. The initialization wrapper still has to let calls reached during initialization proceed without deadlocking.
+- [x] **pre-seeded source replacements can bypass package initialization** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a direct call can receive the pre-seeded replacement before the target package's vars and `init` run. The initialization wrapper still has to let calls reached during initialization proceed without deadlocking.
 
 - [ ] **`any` host marshaling loses script structs in Go replacements** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a Go replacement taking `any` can receive a display string instead of the original script struct, breaking round-trip-shaped fakes. Design an opaque/pass-through representation at the host marshaling boundary rather than patching `ReplaceSourceFunc` locally.
 

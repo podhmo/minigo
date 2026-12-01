@@ -61,6 +61,42 @@ func TestReplaceSourceFuncGoReplacement(t *testing.T) {
 	}
 }
 
+func TestReplaceSourceFuncScriptReplacementInitializesTargetPackage(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	fake, err := e.Member(ctx, "./testdata/srcreplace/fake", "LoadUser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := replaceAndPackage(t, e, "LoadUser", fake)
+	if _, err := e.Call(ctx, pkg, "LoadUser", int64(3)); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(runtime.Ready, pkg.State()); diff != "" {
+		t.Fatalf("package state mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestReplaceSourceFuncGoReplacementInitializesTargetPackage(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	replacement := func(id int) (int, error) { return 42, nil }
+	pkg := replaceAndPackage(t, e, "LoadScore", replacement)
+	if _, err := e.Call(ctx, pkg, "LoadScore", int64(3)); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(runtime.Ready, pkg.State()); diff != "" {
+		t.Fatalf("package state mismatch (-want +got):\n%s", diff)
+	}
+	got, err := e.Call(ctx, pkg, "InitScore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(int64(42), got); diff != "" {
+		t.Fatalf("InitScore() mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")
@@ -76,6 +112,18 @@ func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	if diff := cmp.Diff(int64(-1), got); diff != "" {
 		t.Fatalf("Score() mismatch (-want +got):\n%s", diff)
 	}
+}
+
+func replaceAndPackage(t *testing.T, e *Engine, name string, replacement any) *runtime.Package {
+	t.Helper()
+	if err := e.ReplaceSourceFunc(context.Background(), "./testdata/srcreplace/app", name, replacement); err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := e.Package(context.Background(), "./testdata/srcreplace/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pkg
 }
 
 func TestReplaceSourceFuncRejectsBadSignature(t *testing.T) {
