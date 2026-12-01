@@ -58,6 +58,25 @@ func TestReplaceSourceFuncGoReplacement(t *testing.T) {
 	}
 }
 
+func TestReplaceSourceFuncAfterMemberReadSamePackage(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	replacement, err := e.Member(ctx, "./testdata/srcreplace/app", "LoadUser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg, err := e.Package(ctx, "./testdata/srcreplace/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(runtime.Indexed, pkg.State()); diff != "" {
+		t.Fatalf("package state after Member mismatch (-want +got):\n%s", diff)
+	}
+	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", replacement); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestReplaceSourceFuncScriptReplacementInitializesTargetPackage(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")

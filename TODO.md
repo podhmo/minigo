@@ -41,7 +41,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **`any` host marshaling loses script structs in Go replacements** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a Go replacement taking `any` can receive a display string instead of the original script struct, breaking round-trip-shaped fakes. Design an opaque/pass-through representation at the host marshaling boundary rather than patching `ReplaceSourceFunc` locally.
 
-- [ ] **`Engine.Member` initializes missing function members despite its lazy contract** ([#1454](https://github.com/podhmo/minigo/pull/1454)): `MemberV` falls through to `EnsureReadyRun` even when the host-side caller passed no init runner, so reading a package-level function can make the package `Ready` before `ReplaceSourceFunc` registration. Separate lazy function materialization from value-touch initialization or revise the public contract.
+- [x] **`Engine.Member` initializes missing function members despite its lazy contract** ([#1454](https://github.com/podhmo/minigo/pull/1454)): `MemberV` falls through to `EnsureReadyRun` even when the host-side caller passed no init runner, so reading a package-level function can make the package `Ready` before `ReplaceSourceFunc` registration. Separate lazy function materialization from value-touch initialization or revise the public contract.
 
 - [ ] **source replacements cannot be refreshed after a source signature edit** ([#1454](https://github.com/podhmo/minigo/pull/1454)): load-time validation of an inherited old replacement can fail before `ReplaceSourceFunc` has a chance to install the new one. Separate registration from load-time validation or add an explicit removal/refresh API.
 
