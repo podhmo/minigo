@@ -19,7 +19,7 @@
 
 - 実行時: `vm.hostTypedefOf`（vm/vm.go:18295。呼び出しごとに新規作成し、named なら `HostNew`）、`hostPkgElemTypedef`（vm/vm.go:18347。新規作成し、`HostIdent`）
 - bind 時: `HostNew`、`HostScalar`、`hostType`（intrinsics.go:3481）、`HostTypeOf`（native.go:208）
-- ジェネリクスのインスタンス化によるコピー: dispatch.go:913、vm/vm.go:17276
+- ジェネリクスのインスタンス化によるコピー: `internal/typedef/dispatch.go` の `InstantiateRef`/`InstantiateBinds`、`vm/generic.go` の `specializeType`
 - 既存のキャッシュは nil ポインタ用の `hostNilPtrTypes`/`hostNils`（vm/vm.go:18365/18388）だけ
 
 ## 計測（root スイート、エンジンとセッション 1,035 個）
