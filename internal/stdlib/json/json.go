@@ -1248,6 +1248,12 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 	// do not promote, and a method on TBis stays callable. prior and
 	// typed nils already carry the declared tag.
 	dec := domVal(node)
+	// RawMessage captures the literal verbatim. Decode elements and map
+	// values have no addressable prior storage, so the generic host-value
+	// method path would otherwise leave the host zero box empty.
+	if td != nil && td.Name == "encoding/json.RawMessage" && node != nil {
+		return &runtime.GoValue{V: json.RawMessage(append([]byte(nil), node.raw...))}
+	}
 	// gc calls UnmarshalJSON on the addressable decode target and hands
 	// it the ORIGINAL literal — the node's own byte span — including the
 	// "null" literal. UnmarshalText fires on string literals only.
