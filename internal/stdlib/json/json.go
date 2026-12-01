@@ -1286,6 +1286,21 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 			return prior
 		}
 	}
+	// A defined type whose underlying type is json.RawMessage does not
+	// inherit RawMessage's UnmarshalJSON method. Decode it by its byte-slice
+	// structure rather than by RawMessage's host method box.
+	if td != nil && td.Name != "" && td.Name != "encoding/json.RawMessage" {
+		if ut := jsonStructChase(c, td); ut != nil && ut.Name == "encoding/json.RawMessage" {
+			cp := *td
+			cp.Kind = runtime.KindSlice
+			cp.Anon = &ast.ArrayType{Elt: ast.NewIdent("byte")}
+			cp.Elem = runtime.BasicTypedef("byte")
+			cp.HostNew = nil
+			cp.HostScalar = nil
+			cp.HostIdent = nil
+			return jsonShapeWalk(c, node, &cp, prior, ectx)
+		}
+	}
 	var wrap *runtime.TypeDef
 	if td != nil && td.Name != "" && (td.Kind == runtime.KindNamedBasic || td.Kind == runtime.KindAlias) {
 		if ut := jsonStructChase(c, td); ut != nil && ut != td {
