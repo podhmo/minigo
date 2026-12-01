@@ -84,3 +84,20 @@ func enclosingModFile(dir string) *modfile.File {
 		d = parent
 	}
 }
+
+// enclosingModuleRoot returns the nearest directory holding a go.mod at or
+// above dir. The file's presence is the module boundary even when it does
+// not parse: treating the subtree as the parent module would hide the
+// configuration error behind a wrong package path.
+func enclosingModuleRoot(dir string) (root string, ok bool) {
+	for d := dir; ; {
+		if st, err := os.Stat(filepath.Join(d, "go.mod")); err == nil && !st.IsDir() {
+			return d, true
+		}
+		parent := filepath.Dir(d)
+		if parent == d {
+			return "", false
+		}
+		d = parent
+	}
+}

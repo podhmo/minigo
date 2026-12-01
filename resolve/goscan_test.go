@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -51,17 +52,18 @@ replace example.com/b => example.com/a v0.0.0
 	}
 }
 
-func TestLocateDirNestedModuleUsesAnchorModule(t *testing.T) {
+func TestLocateNestedModuleRefsRejected(t *testing.T) {
 	root := t.TempDir()
 	sub := filepath.Join(root, "sub")
-	if err := os.MkdirAll(sub, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(sub, "lib"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	files := map[string]string{
-		"go.mod":      "module example.com/outer\n\ngo 1.24\n",
-		"sub/go.mod":  "module example.com/inner\n\ngo 1.24\n",
-		"sub/main.go": "package main\n",
-		"outer.go":    "package outer\n",
+		"go.mod":         "module example.com/outer\n\ngo 1.24\n",
+		"sub/go.mod":     "module example.com/inner\n\ngo 1.24\n",
+		"sub/main.go":    "package main\n",
+		"sub/lib/lib.go": "package lib\n",
+		"outer.go":       "package outer\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
@@ -73,12 +75,29 @@ func TestLocateDirNestedModuleUsesAnchorModule(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewGoScanResolver: %v", err)
 	}
-	meta, err := r.LocateDir(context.Background(), sub)
-	if err != nil {
-		t.Fatalf("LocateDir: %v", err)
+	for _, dir := range []string{sub, filepath.Join(sub, "lib")} {
+		_, err = r.LocateDir(context.Background(), dir)
+		if err == nil || !strings.Contains(err.Error(), "directory refs do not retarget the module context") {
+			t.Errorf("LocateDir(%s): want nested-module rejection, got %v", dir, err)
+		}
 	}
-	if diff := cmp.Diff("example.com/outer/sub", meta.ImportPath); diff != "" {
-		t.Errorf("outer-anchored import path mismatch (-want +got):\n%s", diff)
+	if _, err := r.Locate(context.Background(), "", "example.com/outer/sub"); err == nil || !strings.Contains(err.Error(), "does not contain package") {
+		t.Errorf("Locate(parent spelling): want nested-module rejection, got %v", err)
+	} else {
+		if !errors.Is(err, locator.ErrNestedModule) {
+			t.Errorf("Locate(parent spelling): want ErrNestedModule in the chain, got %v", err)
+		}
+		if errors.Is(err, resolve.ErrUnresolved) {
+			t.Errorf("Locate(parent spelling): a rejected nested module must not be a miss: %v", err)
+		}
+	}
+
+	meta, err := r.LocateDir(context.Background(), filepath.Join(sub, "main.go"))
+	if err != nil {
+		t.Fatalf("LocateDir(named file): %v", err)
+	}
+	if !strings.HasPrefix(meta.ImportPath, resolve.FileImportPrefix) {
+		t.Errorf("named file import path = %q, want %s prefix", meta.ImportPath, resolve.FileImportPrefix)
 	}
 
 	inner, err := resolve.NewGoScanResolver(sub, resolve.BuildConfig{})
@@ -91,6 +110,35 @@ func TestLocateDirNestedModuleUsesAnchorModule(t *testing.T) {
 	}
 	if diff := cmp.Diff("example.com/inner", meta.ImportPath); diff != "" {
 		t.Errorf("inner module import path mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestLocateNestedModuleThroughLocalReplace(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "sub", "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":         "module example.com/outer\n\ngo 1.24\n\nrequire example.com/inner v0.0.0\n\nreplace example.com/inner => ./sub\n",
+		"sub/go.mod":     "module example.com/inner\n\ngo 1.24\n",
+		"sub/lib/lib.go": "package lib\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{})
+	if err != nil {
+		t.Fatalf("NewGoScanResolver: %v", err)
+	}
+	meta, err := r.Locate(context.Background(), "", "example.com/inner/lib")
+	if err != nil {
+		t.Fatalf("Locate through local replace: %v", err)
+	}
+	if diff := cmp.Diff(filepath.Join(root, "sub", "lib"), meta.Dir); diff != "" {
+		t.Errorf("replacement package dir mismatch (-want +got):\n%s", diff)
 	}
 }
 

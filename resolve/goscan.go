@@ -67,6 +67,9 @@ func (r *GoScanResolver) LocateDir(ctx context.Context, dir string) (*PackageMet
 		}
 		return nil, fmt.Errorf("entry %q is neither a directory nor a .go file", dir)
 	}
+	if err := r.rejectNestedModuleDirRef(abs); err != nil {
+		return nil, err
+	}
 	importPath, err := r.loc.PathToImport(abs)
 	if err != nil || importPath == "" {
 		importPath = "<dir>" + abs
@@ -77,6 +80,49 @@ func (r *GoScanResolver) LocateDir(ctx context.Context, dir string) (*PackageMet
 	}
 	meta.ModulePath = r.loc.ModulePath()
 	return r.markStandard(meta, nil)
+}
+
+// rejectNestedModuleDirRef keeps a directory ref from silently running under
+// the anchoring module when the target's own go.mod nests inside it. Named
+// .go files bypass this check because, like `go run file.go`, they form a
+// command-line-arguments package in the anchoring module context.
+func (r *GoScanResolver) rejectNestedModuleDirRef(abs string) error {
+	if r.loc.ModulePath() == "" {
+		return nil // module-less embedding has no parent module to misattribute
+	}
+	targetRoot, ok := enclosingModuleRoot(abs)
+	if !ok || sameFilesystemDir(targetRoot, r.loc.RootDir()) || !withinFilesystemDir(r.loc.RootDir(), targetRoot) {
+		return nil
+	}
+	targetPath := ModulePath(targetRoot)
+	if targetPath == "" {
+		targetPath = "<unknown>"
+	}
+	return fmt.Errorf("directory ref %q belongs to module %q at %s, but this resolver is anchored at module %q (%s); directory refs do not retarget the module context, so run minigo from inside %s", abs, targetPath, targetRoot, r.loc.ModulePath(), r.loc.RootDir(), targetRoot)
+}
+
+func sameFilesystemDir(a, b string) bool {
+	ra, err := resolveSymlinkNearest(a)
+	if err != nil {
+		ra = a
+	}
+	rb, err := resolveSymlinkNearest(b)
+	if err != nil {
+		rb = b
+	}
+	return ra == rb
+}
+
+func withinFilesystemDir(root, path string) bool {
+	root, err := resolveSymlinkNearest(root)
+	if err != nil {
+		return false
+	}
+	path, err = resolveSymlinkNearest(path)
+	if err != nil {
+		return false
+	}
+	return path == root || strings.HasPrefix(path, root+string(filepath.Separator))
 }
 
 // locateFile makes a one-file package out of a .go file, like `go run

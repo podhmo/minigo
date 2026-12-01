@@ -3231,6 +3231,21 @@ func TestSpecialFormErrorUnwrap(t *testing.T) {
 // effective lang is a compile-time error with gc's wording.
 func TestLangGate(t *testing.T) {
 	e := newEngine(t)
+	runLangFiles := func(dir, fn string) (runtime.Value, error) {
+		files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			return nil, err
+		}
+		return e.RunFiles(context.Background(), files, fn)
+	}
+	runLang := func(dir, fn string) runtime.Value {
+		t.Helper()
+		v, err := runLangFiles(dir, fn)
+		if err != nil {
+			t.Fatalf("RunFiles(%s, %s): %v", dir, fn, err)
+		}
+		return v
+	}
 	rejects := []struct {
 		dir string
 		sub string
@@ -3265,7 +3280,7 @@ func TestLangGate(t *testing.T) {
 		{"./testdata/langgate/tfl", "cannot range over 10 (untyped int constant): requires go1.22 or later (-lang was set to go1.17; check go.mod)"},
 	}
 	for _, c := range rejects {
-		_, err := e.Run(context.Background(), c.dir, "main")
+		_, err := runLangFiles(c.dir, "main")
 		if err == nil || !strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q error, got %v", c.dir, c.sub, err)
 		}
@@ -3286,7 +3301,7 @@ func TestLangGate(t *testing.T) {
 			{"./testdata/langgate/tdc", "generic method requires go1.27 or later (file declares //go:build go1.26)"},
 		}
 		for _, c := range rejects27 {
-			_, err := e.Run(context.Background(), c.dir, "main")
+			_, err := runLangFiles(c.dir, "main")
 			if err == nil || !strings.Contains(err.Error(), c.sub) {
 				t.Fatalf("%s: expected %q error, got %v", c.dir, c.sub, err)
 			}
@@ -3294,17 +3309,17 @@ func TestLangGate(t *testing.T) {
 	}
 
 	// a go1.18 build tag lifts a go1.17 module's file to go1.18: generics OK.
-	if got := run(t, e, "./testdata/langgate/tok", "Answer"); got != int64(42) {
+	if got := runLang("./testdata/langgate/tok", "Answer"); got != int64(42) {
 		t.Fatalf("tok/Answer: got %v", got)
 	}
 	// x.f[k] on a field/method selection with a selector or binary index
 	// is indexing, not instantiation: a go1.16 module accepts it.
-	if got := run(t, e, "./testdata/langgate/fx116", "F"); got != int64(17) {
+	if got := runLang("./testdata/langgate/fx116", "F"); got != int64(17) {
 		t.Fatalf("fx116/F: got %v", got)
 	}
 	// package-declared `any`/`min`/`new` shadow the predeclared names:
 	// the gate must not flag them (gc doesn't).
-	if got := run(t, e, "./testdata/langgate/sh117", "M"); got != int64(1) {
+	if got := runLang("./testdata/langgate/sh117", "M"); got != int64(1) {
 		t.Fatalf("sh117/M: got %v", got)
 	}
 	// function-level declarations shadow them too, scoped to their
@@ -3320,7 +3335,7 @@ func TestLangGate(t *testing.T) {
 		{"Sel", int64(0)}, // local `clear` func over a map
 	}
 	for _, c := range lo {
-		if got := run(t, e, "./testdata/langgate/lo117", c.fn); got != c.want {
+		if got := runLang("./testdata/langgate/lo117", c.fn); got != c.want {
 			t.Fatalf("lo117/%s: got %v", c.fn, got)
 		}
 	}

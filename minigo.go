@@ -331,9 +331,9 @@ func (e *Engine) fsPath(p string) (string, error) {
 }
 
 // NewEngine creates an engine. Import paths resolve against the go.mod or
-// go.work found from startDir; the module context is fixed here, so even a
-// nested-module directory is spelled through startDir's module rather than
-// retargeting to the nested one. [Engine.WithResolver] replaces the resolver.
+// go.work found from startDir; the module context is fixed here. A directory
+// ref owned by a nested module is rejected rather than retargeting the
+// context. [Engine.WithResolver] replaces the resolver.
 func NewEngine(startDir string, opts ...Option) *Engine {
 	e := &Engine{
 		sharedAssets: sharedAssets{

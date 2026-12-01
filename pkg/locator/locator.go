@@ -175,6 +175,10 @@ func (l *Locator) FindPackageDirFrom(fromDir, importPath string) (string, error)
 // loud: a "found but broken" graph is not a "names nothing" answer.
 var ErrBrokenConfig = errors.New("locator: broken module configuration")
 
+// ErrNestedModule tags an import-path resolution that reached a directory
+// inside a nested module. It is a found-but-rejected answer, not a miss.
+var ErrNestedModule = errors.New("locator: nested module")
+
 // brokenConfig marks a module-graph failure for errors.Is without
 // changing the reported message.
 type brokenConfig struct{ err error }
@@ -240,6 +244,9 @@ func (l *Locator) resolveImport(importPath string, depth int) (string, error) {
 		relPath := strings.TrimPrefix(importPath, best)
 		candidatePath := filepath.Join(l.rootDir, relPath)
 		if stat, err := os.Stat(candidatePath); err == nil && stat.IsDir() {
+			if nestedRoot, err := findModuleRoot(candidatePath); err == nil && nestedRoot != l.rootDir {
+				return "", fmt.Errorf("main module (%q) does not contain package %q: %s belongs to a nested module rooted at %s: %w", l.modulePath, importPath, candidatePath, nestedRoot, ErrNestedModule)
+			}
 			return candidatePath, nil
 		}
 		return "", fmt.Errorf("import path %q resolved inside module %q but the directory %s does not exist", importPath, best, candidatePath)
