@@ -178,6 +178,86 @@ func replaceAndPackage(t *testing.T, e *Engine, name string, replacement any) *r
 	return pkg
 }
 
+func TestReplaceSourceFuncRefreshAfterSignatureEdit(t *testing.T) {
+	ctx := context.Background()
+	e := setupEditedReplacement(t, registerIntLoadReplacement)
+	s := e.NewSession()
+	if err := s.ReplaceSourceFunc(ctx, replacementEditAppPath, "Load", func(string) int { return 42 }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Run(ctx, replacementEditAppPath, "Use")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(int64(42), got); diff != "" {
+		t.Fatalf("Use() mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestReplaceSourceFuncStaleReplacementErrorsOnCall(t *testing.T) {
+	e := setupEditedReplacement(t, registerIntLoadReplacement)
+	requireStaleReplacement(t, e.NewSession())
+}
+
+func TestReplaceSourceFuncScriptStaleReplacementErrorsOnCall(t *testing.T) {
+	e := setupEditedReplacement(t, registerScriptLoadReplacement)
+	requireStaleReplacement(t, e.NewSession())
+}
+
+const replacementEditAppPath = "example.com/replaceedit/app"
+
+func setupEditedReplacement(t *testing.T, register func(*Engine) error) *Engine {
+	t.Helper()
+	root := writeReplacementEditModule(t)
+	e := NewEngine(root)
+	if err := register(e); err != nil {
+		t.Fatal(err)
+	}
+	writeReplacementEditApp(t, root, `package app
+
+func Load(id string) int { return len(id) }
+func Use() int { return Load("x") }
+`)
+	return e
+}
+
+func registerIntLoadReplacement(e *Engine) error {
+	return e.ReplaceSourceFunc(context.Background(), replacementEditAppPath, "Load", func(int) int { return 2 })
+}
+
+func registerScriptLoadReplacement(e *Engine) error {
+	ctx := context.Background()
+	fake, err := e.Member(ctx, "example.com/replaceedit/fake", "Load")
+	if err != nil {
+		return err
+	}
+	return e.ReplaceSourceFunc(ctx, replacementEditAppPath, "Load", fake)
+}
+
+func requireStaleReplacement(t *testing.T, e *Engine) {
+	t.Helper()
+	_, err := e.Run(context.Background(), replacementEditAppPath, "Use")
+	if err == nil || !strings.Contains(err.Error(), "stale source replacement") {
+		t.Fatalf("want stale replacement error, got %v", err)
+	}
+}
+
+func writeReplacementEditModule(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	writeModule(t, root, map[string]string{
+		"go.mod":       "module example.com/replaceedit\n\ngo 1.23\n",
+		"app/app.go":   "package app\n\nfunc Load(id int) int { return id }\nfunc Use() int { return Load(1) }\n",
+		"fake/fake.go": "package fake\n\nfunc Load(id int) int { return 2 }\n",
+	})
+	return root
+}
+
+func writeReplacementEditApp(t *testing.T, root, source string) {
+	t.Helper()
+	writeModule(t, root, map[string]string{"app/app.go": source})
+}
+
 func TestReplaceSourceFuncRejectsCapturedClosure(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")

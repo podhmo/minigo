@@ -1405,9 +1405,7 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 
 	p.Bootstrap = e.bootstrap
 	p.ConstBootstrap = e.bootstrapConsts
-	if err := e.installSourceReplacements(p); err != nil {
-		return err
-	}
+	e.installSourceReplacements(p)
 	p.CompleteIndexing()
 	return nil
 }

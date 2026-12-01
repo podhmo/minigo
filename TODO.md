@@ -43,7 +43,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **`Engine.Member` initializes missing function members despite its lazy contract** ([#1454](https://github.com/podhmo/minigo/pull/1454)): `MemberV` falls through to `EnsureReadyRun` even when the host-side caller passed no init runner, so reading a package-level function can make the package `Ready` before `ReplaceSourceFunc` registration. Separate lazy function materialization from value-touch initialization or revise the public contract.
 
-- [ ] **source replacements cannot be refreshed after a source signature edit** ([#1454](https://github.com/podhmo/minigo/pull/1454)): load-time validation of an inherited old replacement can fail before `ReplaceSourceFunc` has a chance to install the new one. Separate registration from load-time validation or add an explicit removal/refresh API.
+- [x] **source replacements cannot be refreshed after a source signature edit** ([#1454](https://github.com/podhmo/minigo/pull/1454)): load-time validation of an inherited old replacement can fail before `ReplaceSourceFunc` has a chance to install the new one. Separate registration from load-time validation or add an explicit removal/refresh API.
 
 - [ ] **Investigate intermittent `TestConcurrencyBlocking` failure under the full test suite**: the test failed twice during `make test` while passing repeatedly when the root package was run alone. Capture the failing case output under the same parallel package load and determine whether this is a scheduler/synctest infrastructure flake or a real goroutine-model regression. Observed while validating [#1455](https://github.com/podhmo/minigo/pull/1455).
 
