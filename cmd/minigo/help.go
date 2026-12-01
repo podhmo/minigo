@@ -15,7 +15,9 @@ usage:
   minigo help [topic]
 
 <ref> is a package directory (., ./dir, /abs/dir) or an import path
-resolved from the current directory's module.
+resolved from the current directory's module. A directory ref that
+crosses into a nested module is rejected; run inside the owning module
+instead. Named .go files keep go run file.go semantics.
 
 Run 'minigo help <command>' or 'minigo <command> -h' for details.
 Use 'minigo help examples' for small end-to-end examples and

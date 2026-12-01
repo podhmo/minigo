@@ -17,7 +17,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### v0.1.0 release blockers
 
-- [ ] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): `cd outer && minigo run ./sub` still prints `example.com/outer/sub` while `cd outer/sub && minigo run .` prints `example.com/inner`. Either reject the nested-module ref like `go run`, resolve the module from the target directory, or document the start-directory rule in README/CLI help and the inspect package docs.
+- [x] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): v0.1.0 keeps one fixed module context per engine and rejects directory refs owned by a nested module instead of spelling them through the parent; `cd outer && minigo run ./sub` now fails when `sub/go.mod` exists, while `cd outer/sub && minigo run .` uses `example.com/inner`. README, CLI help, Go package docs, and resolver coverage pin the contract.
 
 - [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, remove resolved open questions, and repair stale `docs/next/ja` references to pre-split files such as `dispatch.go`.
 
@@ -119,6 +119,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 - [ ] **run oapi-codegen-examples periodically** ([docs/sketch/experiment-oapi-codegen-perf.md](./docs/sketch/experiment-oapi-codegen-perf.md), step 0): #662 and #675 each broke oapi-codegen (all 53 lines, then 3), and the difffuzz suite caught neither. A scheduled realworld `oapi-codegen-examples` run (~5 min) would.
 
 ### Post-v0.1.0 features and UX
+
+- [ ] **multi-module sessions and target-module switching**: v0.1.0 rejects directory refs owned by a nested module because one engine has one fixed module graph. A future design may retarget a user-supplied ref to its owning module, covering workspace membership, package caches, type identity, allowed roots, local replaces, and whether directory/file/import-path refs share one rule.
 
 - [-] **REPL completion (experiment — may not merge; [docs/sketch/ja/experiment-repl-completion.md](./docs/sketch/ja/experiment-repl-completion.md); PR #372 + stacked #391)**: `(*REPL).Complete`/`CompleteToken` derive candidates from live session state — the scratch package's globals/index, file-scope imports (named, dot and :cd's pseudo import), builtins and keywords — plus, for a `x.` tail, a read-only twin of `selectMember` (no go/types: dispatch.go's `methodFuncs`/`resolveTypeRef`/`fieldTypes`/`elemOf`, host members via reflect; declared types stand in for absent values). Evaluation policy is "minimal": a pure AST walk, no call eval. `import "..."` tails complete import paths (bound intrinsics, a GOROOT/src walk, go.mod requires + own packages via `locator.Requires`, `./`-`../`-`/abs` dir imports — cached per session). `minigo repl` upgraded to a golang.org/x/term raw-mode line editor: TAB → `CompleteToken` splice + candidate listing, `:`-command names complete, arrows/Home/End/Ctrl-keys editing, and `~/.minigo_history`-backed cross-session history.
 

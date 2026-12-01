@@ -76,9 +76,12 @@ func LookupFileOf(file string) *File { panic("minigo intrinsic") }
 // attributed to its nearest enclosing go.mod. Directories the go tool
 // ignores (vendor, testdata, names starting with "." or "_") are skipped.
 // Nothing is parsed: load a result with [DirOf] on its Dir, or read one of
-// its files with [FileOf] (for example a test file's imports). It traps if
-// root does not exist or a go.mod does not parse; a tree without Go files
-// yields an empty slice.
+// its files with [FileOf] (for example a test file's imports). Enumeration
+// uses the nearest go.mod, while loading uses the session's fixed module
+// context: [DirOf] rejects a directory owned by a nested module, so create
+// the session inside the owning module to load it. It traps if root does
+// not exist or a go.mod does not parse; a tree without Go files yields an
+// empty slice.
 func Packages(root string) []*RepoPackage { panic("minigo intrinsic") }
 
 // Current returns the package of the calling function.

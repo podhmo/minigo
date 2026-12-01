@@ -134,11 +134,11 @@ func (e unresolved) Is(target error) bool {
 
 // markUnresolved wraps a locate failure as ErrUnresolved; the message
 // is unchanged. Only a miss is marked — a resolved-but-broken module
-// graph (locator.ErrBrokenConfig: a replace cycle, an unspellable
-// replace target) passes through unmarked so the Lookup* soft loaders
-// keep "found but broken" loud instead of answering nil.
+// graph (locator.ErrBrokenConfig) or a found-but-rejected nested module
+// (locator.ErrNestedModule) passes through unmarked so the Lookup* soft
+// loaders keep it loud instead of answering nil.
 func markUnresolved(err error) error {
-	if errors.Is(err, locator.ErrBrokenConfig) {
+	if errors.Is(err, locator.ErrBrokenConfig) || errors.Is(err, locator.ErrNestedModule) {
 		return err
 	}
 	return unresolved{err}
