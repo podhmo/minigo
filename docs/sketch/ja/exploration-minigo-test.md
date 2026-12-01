@@ -100,6 +100,8 @@ verdict は tmpltests 系譜の 5 値を踏襲: PASS / FAIL（Error/Fatal 発火
 - `VMCaller` に caller position を返す capability を足す（`t.Errorf` 相当が呼ばれた script 側の file:line が取れる）。一番正直だが新規の小さな機構
 - special form は `pkg.Name` 呼び出しのみ対象で `t.Errorf` のメソッド呼び出しには張れないので、この用途には使えない
 
+実装メモ: VM は `runtime.CallerPositioner` / `runtime.CallerFramer` capability を持ち、testing facade は script frame の位置から `file:line` を出す。`t.Helper` は呼び出し元の script function を記録し、ログ出力時に helper frame を skip する。
+
 ### 2.7 `testing.T` の面
 
 最小セット（improvement-ideas F2 の契約）: `Error/Errorf/Fatal/Fatalf/FailNow/Failed/Log/Logf/Helper/Cleanup/TempDir/Skip/Skipf/SkipNow/Run/Name/Deadline`。

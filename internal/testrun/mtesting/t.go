@@ -140,8 +140,9 @@ type T struct {
 
 	events   []Event
 	children []*T
-	used     map[string]int // child name dedup: "a#01" suffixes
-	cleanups []any          // func() (host) or runtime.Value (script fn)
+	used     map[string]int             // child name dedup: "a#01" suffixes
+	cleanups []any                      // func() (host) or runtime.Value (script fn)
+	helpers  map[*runtime.Function]bool // script functions marked by t.Helper
 
 	verdict    Verdict
 	verdictErr string // detail line for PANIC/TRAP verdicts
@@ -327,8 +328,8 @@ func (t *T) Skipf(format string, args ...any) {
 // SkipNow marks the test skipped and stops its execution.
 func (t *T) SkipNow() { panic(t.trapStop(true)) }
 
-// Helper is a no-op in v1 (log lines decorate the test's own
-// declaration site — there is no frame for Helper to hide).
+// Helper exists for the method set; the script-callable path marks the
+// calling script function through markHelper.
 func (t *T) Helper() {}
 
 // Cleanup registers f to run at test end (LIFO). The ScriptMethod
@@ -437,9 +438,8 @@ func panicErr(r any) error {
 func (t *T) Name() string { return t.name }
 
 // Pos returns the test function's declaration position, "file:line".
-// v1 decorates log lines with the declaration site — the call-site
-// decoration go test produces needs caller-position plumbing the VM
-// does not have yet (see TODO).
+// Log lines use their script call site when the caller exposes frames;
+// this declaration position remains the fallback for thin callers.
 func (t *T) Pos() string { return t.pos }
 
 // Depth returns the nesting level (top-level tests are 0).
@@ -517,17 +517,6 @@ func (t *T) AddCleanup(f any) { t.addCleanup(f) }
 // line under this test.
 func (t *T) AppendEvent(e Event) { t.appendEvent(e) }
 
-// LogLine appends one decorated log line ("pos: msg"); in -v mode it
-// also streams eagerly through the suite's sink — always a single
-// indent: only the buffered --- lines nest per level in go test.
-func (t *T) LogLine(msg string) {
-	line := t.pos + ": " + msg
-	t.appendEvent(Event{Log: line})
-	if t.suite.Verbose && t.suite.Emit != nil {
-		t.suite.Emit("    " + line)
-	}
-}
-
 // Suite returns the shared runner state (used by the runner's cleanup
 // builtin for the emit path).
 func (t *T) Suite() *Suite { return t.suite }
@@ -587,33 +576,33 @@ func StopOf(err error) (*T, bool) {
 func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (runtime.Value, error), bool) {
 	switch name {
 	case "Log":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			t.logMsg(sprintArgs(args))
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			t.logMsgAt(vc, sprintArgs(args))
 			return runtime.NIL, nil
 		}, true
 	case "Logf":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			s, err := sprintfArgs(args)
 			if err != nil {
 				return nil, err
 			}
-			t.logMsg(s)
+			t.logMsgAt(vc, s)
 			return runtime.NIL, nil
 		}, true
 	case "Error":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			t.markFailed()
-			t.logMsg(sprintArgs(args))
+			t.logMsgAt(vc, sprintArgs(args))
 			return runtime.NIL, nil
 		}, true
 	case "Errorf":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			s, err := sprintfArgs(args)
 			if err != nil {
 				return nil, err
 			}
 			t.markFailed()
-			t.logMsg(s)
+			t.logMsgAt(vc, s)
 			return runtime.NIL, nil
 		}, true
 	case "Fail":
@@ -627,35 +616,35 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 			return nil, &stopError{t: t}
 		}, true
 	case "Fatal":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			t.markFailed()
-			t.logMsg(sprintArgs(args))
+			t.logMsgAt(vc, sprintArgs(args))
 			return nil, &stopError{t: t}
 		}, true
 	case "Fatalf":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			s, err := sprintfArgs(args)
 			if err != nil {
 				return nil, err
 			}
 			t.markFailed()
-			t.logMsg(s)
+			t.logMsgAt(vc, s)
 			return nil, &stopError{t: t}
 		}, true
 	case "Skip":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			t.markSkipped()
-			t.logMsg(sprintArgs(args))
+			t.logMsgAt(vc, sprintArgs(args))
 			return nil, &stopError{t: t, skip: true}
 		}, true
 	case "Skipf":
-		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			s, err := sprintfArgs(args)
 			if err != nil {
 				return nil, err
 			}
 			t.markSkipped()
-			t.logMsg(s)
+			t.logMsgAt(vc, s)
 			return nil, &stopError{t: t, skip: true}
 		}, true
 	case "SkipNow":
@@ -676,9 +665,8 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 			return t.name, nil
 		}, true
 	case "Helper":
-		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-			// v1: log lines decorate with the test's declaration site
-			// regardless, so there is no frame for Helper to skip.
+		return func(vc runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
+			t.markHelper(vc)
 			return runtime.NIL, nil
 		}, true
 	case "Cleanup":
@@ -765,16 +753,4 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	}
 	return nil, false
-}
-
-// logMsg appends one log entry; logging after Finish is the go test
-// "Log in goroutine after test has completed" error.
-func (t *T) logMsg(msg string) {
-	if t.isFinished() {
-		// post-finish logs have nowhere to go: record under the test
-		// anyway so the suite keeps them visible rather than dropping.
-		t.appendEvent(Event{Log: t.pos + ": " + msg})
-		return
-	}
-	t.LogLine(msg)
 }

@@ -72,24 +72,43 @@ func TestPass(t *testing.T) {
 	want := `=== RUN   TestAdd
 --- PASS: TestAdd (0.00s)
 === RUN   TestLog
-    pass_test.go:11: greeting: hello
+    pass_test.go:12: greeting: hello
 --- PASS: TestLog (0.00s)
 === RUN   TestSkip
-    pass_test.go:15: not today
+    pass_test.go:16: not today
 --- SKIP: TestSkip (0.00s)
 === RUN   TestSub
 === RUN   TestSub/alpha
-    pass_test.go:19: inside alpha
+    pass_test.go:21: inside alpha
 === RUN   TestSub/beta
 --- PASS: TestSub (0.00s)
     --- PASS: TestSub/alpha (0.00s)
     --- PASS: TestSub/beta (0.00s)
 === RUN   TestCleanup
-    pass_test.go:30: body ran
-    pass_test.go:30: cleanup ran
+    pass_test.go:32: body ran
+    pass_test.go:31: cleanup ran
 --- PASS: TestCleanup (0.00s)
 PASS
 ok  	github.com/podhmo/minigo/internal/testrun/testdata/pass	0.00s
+`
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("output mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestHelperCallPosition(t *testing.T) {
+	got, err := run(t, "testdata/helper", func(o *testrun.Options) { o.Verbose = true })
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	want := `=== RUN   TestHelper
+    helper_test.go:11: from helper
+--- PASS: TestHelper (0.00s)
+=== RUN   TestHelperInterface
+    helper_test.go:20: from iface helper
+--- PASS: TestHelperInterface (0.00s)
+PASS
+ok  	github.com/podhmo/minigo/internal/testrun/testdata/helper	0.00s
 `
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("output mismatch (-want +got):\n%s", diff)
@@ -102,7 +121,7 @@ func TestFail(t *testing.T) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
 	want := `=== RUN   TestFail
-    fail_test.go:5: this one fails
+    fail_test.go:6: this one fails
 --- FAIL: TestFail (0.00s)
 === RUN   TestOK
 --- PASS: TestOK (0.00s)
@@ -121,7 +140,7 @@ func TestFailQuiet(t *testing.T) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
 	want := `--- FAIL: TestFail (0.00s)
-    fail_test.go:5: this one fails
+    fail_test.go:6: this one fails
 FAIL
 FAIL	github.com/podhmo/minigo/internal/testrun/testdata/fail	0.00s
 `
@@ -193,7 +212,7 @@ func TestTagged(t *testing.T) {
 		t.Fatalf("Run: %v", err)
 	}
 	want := `=== RUN   TestGated
-    special_test.go:7: only built and run under --tagged special
+    special_test.go:8: only built and run under --tagged special
 --- PASS: TestGated (0.00s)
 === RUN   TestAlways
     minigo test: excluded from the run set by --tagged special
