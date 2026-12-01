@@ -13,6 +13,28 @@ import (
 	"github.com/podhmo/minigo/resolve"
 )
 
+func writeTestFiles(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for name, content := range files {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func newTestResolver(t *testing.T, root string) *resolve.GoScanResolver {
+	t.Helper()
+	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{})
+	if err != nil {
+		t.Fatalf("NewGoScanResolver: %v", err)
+	}
+	return r
+}
+
 // A cyclic replace graph is "found but broken", not a miss: Locate
 // surfaces the configuration error without the ErrUnresolved mark, so
 // the Lookup* soft loaders propagate it instead of answering nil.
@@ -55,28 +77,17 @@ replace example.com/b => example.com/a v0.0.0
 func TestLocateNestedModuleRefsRejected(t *testing.T) {
 	root := t.TempDir()
 	sub := filepath.Join(root, "sub")
-	if err := os.MkdirAll(filepath.Join(sub, "lib"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
+	writeTestFiles(t, root, map[string]string{
 		"go.mod":         "module example.com/outer\n\ngo 1.24\n",
 		"sub/go.mod":     "module example.com/inner\n\ngo 1.24\n",
 		"sub/main.go":    "package main\n",
 		"sub/lib/lib.go": "package lib\n",
 		"outer.go":       "package outer\n",
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 
-	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{})
-	if err != nil {
-		t.Fatalf("NewGoScanResolver: %v", err)
-	}
+	r := newTestResolver(t, root)
 	for _, dir := range []string{sub, filepath.Join(sub, "lib")} {
-		_, err = r.LocateDir(context.Background(), dir)
+		_, err := r.LocateDir(context.Background(), dir)
 		if err == nil || !strings.Contains(err.Error(), "directory refs do not retarget the module context") {
 			t.Errorf("LocateDir(%s): want nested-module rejection, got %v", dir, err)
 		}
@@ -115,24 +126,13 @@ func TestLocateNestedModuleRefsRejected(t *testing.T) {
 
 func TestLocateNestedModuleThroughLocalReplace(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "sub", "lib"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	files := map[string]string{
+	writeTestFiles(t, root, map[string]string{
 		"go.mod":         "module example.com/outer\n\ngo 1.24\n\nrequire example.com/inner v0.0.0\n\nreplace example.com/inner => ./sub\n",
 		"sub/go.mod":     "module example.com/inner\n\ngo 1.24\n",
 		"sub/lib/lib.go": "package lib\n",
-	}
-	for name, content := range files {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 
-	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{})
-	if err != nil {
-		t.Fatalf("NewGoScanResolver: %v", err)
-	}
+	r := newTestResolver(t, root)
 	meta, err := r.Locate(context.Background(), "", "example.com/inner/lib")
 	if err != nil {
 		t.Fatalf("Locate through local replace: %v", err)
