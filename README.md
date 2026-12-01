@@ -150,9 +150,13 @@ enclosing `go.mod` (or `go.work`) and resolves each import as:
 
 The module context is fixed at engine creation, so run minigo from
 inside the target module — e.g. `cd mymodule && minigo run .` — not from
-a different module's tree. External module source is interpreted like
-any other package; what still traps is cgo and `unsafe`-dependent
-internals (e.g. `reflect`'s `internal/abi` init).
+a different module's tree. Unlike `go run`, a directory ref does not
+retarget the context: `minigo run ./sub` from a parent module spells the
+package through the parent even when `./sub` has its own `go.mod`;
+`cd ./sub && minigo run .` uses the nested module's context. External
+module source is interpreted like any other package; what still traps is
+cgo and `unsafe`-dependent internals (e.g. `reflect`'s `internal/abi`
+init).
 
 ### Currently unsupported
 

@@ -17,7 +17,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### v0.1.0 release blockers
 
-- [ ] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): `cd outer && minigo run ./sub` still prints `example.com/outer/sub` while `cd outer/sub && minigo run .` prints `example.com/inner`. Either reject the nested-module ref like `go run`, resolve the module from the target directory, or document the start-directory rule in README/CLI help and the inspect package docs.
+- [x] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): pinned the start-directory rule: `cd outer && minigo run ./sub` prints `example.com/outer/sub` even when `sub` has its own go.mod, while `cd outer/sub && minigo run .` prints `example.com/inner`; README, CLI help, Go package docs, and resolver coverage now pin the contract.
 
 - [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, remove resolved open questions, and repair stale `docs/next/ja` references to pre-split files such as `dispatch.go`.
 

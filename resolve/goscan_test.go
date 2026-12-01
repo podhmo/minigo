@@ -51,6 +51,49 @@ replace example.com/b => example.com/a v0.0.0
 	}
 }
 
+func TestLocateDirNestedModuleUsesAnchorModule(t *testing.T) {
+	root := t.TempDir()
+	sub := filepath.Join(root, "sub")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{
+		"go.mod":      "module example.com/outer\n\ngo 1.24\n",
+		"sub/go.mod":  "module example.com/inner\n\ngo 1.24\n",
+		"sub/main.go": "package main\n",
+		"outer.go":    "package outer\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{})
+	if err != nil {
+		t.Fatalf("NewGoScanResolver: %v", err)
+	}
+	meta, err := r.LocateDir(context.Background(), sub)
+	if err != nil {
+		t.Fatalf("LocateDir: %v", err)
+	}
+	if diff := cmp.Diff("example.com/outer/sub", meta.ImportPath); diff != "" {
+		t.Errorf("outer-anchored import path mismatch (-want +got):\n%s", diff)
+	}
+
+	inner, err := resolve.NewGoScanResolver(sub, resolve.BuildConfig{})
+	if err != nil {
+		t.Fatalf("NewGoScanResolver(inner): %v", err)
+	}
+	meta, err = inner.LocateDir(context.Background(), sub)
+	if err != nil {
+		t.Fatalf("LocateDir from the owning module: %v", err)
+	}
+	if diff := cmp.Diff("example.com/inner", meta.ImportPath); diff != "" {
+		t.Errorf("inner module import path mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestGoScanResolverWithGOROOT(t *testing.T) {
 	start := t.TempDir()
 	goRoot := t.TempDir()
