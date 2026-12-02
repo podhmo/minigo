@@ -4,7 +4,7 @@
 - triage record: [improvement-ideas-review.md](./improvement-ideas-review.md)
 
 コードのオーナーとして「次に何を良くするか」を4つの軸（コード品質 / 機能 / UX / 性能）で洗い出したメモ。
-既に TODO.md や `docs/next/ja/TODO.md`（リアーキテクチャ計画）にある項目は重複させず、参照に留める。
+既に TODO.md やリアーキテクチャ計画で扱った項目は重複させず、参照に留める。
 各アイデアには **根拠（実測・観察）**、**提案**、**コスト感** を付けた。末尾に優先度表がある。
 精査と TODO / open questions への振り分けは [improvement-ideas-review.md](./improvement-ideas-review.md) にまとめた。
 
@@ -124,11 +124,10 @@ TODO.md / #1396 の既存項目への具体案。
 - CLI は `minigo explain MG-HOSTCONV` で「なぜ起きるか・回避策（`--src` / `Bind`）」を表示
 - difffuzz の verdict 分類（trap 契約）とも対応が取りやすくなる。
 
-### C4. 巨大ファイルの分割はリアーキ計画（P1: ファイル分割）に乗せる
+### C4. 巨大ファイルの分割はリアーキ計画（P1: ファイル分割）で実施済み
 
-`vm/composite.go`（3445行）、`vm/assert.go`（2359行）、`vm/binop.go`（1777行）など。
-`docs/next/ja/TODO.md` の P1（機械的分割・ロジック変更ゼロ）で扱う。ここでは追加提案しない。
-ただし **P3/P4 の性能改修と同時にやらない**（diff が読めなくなる）ことだけ順序として明記しておく。
+`vm/composite.go`、`vm/assert.go`、`vm/binop.go` などへの分割は、リアーキテクチャの P1（機械的分割・ロジック変更ゼロ）で実施済み。ここでは追加提案しない。
+同じ順序の教訓だけ残す: **ファイル分割と性能改修を同時にやらない**（diff が読めなくなる）。
 
 ---
 

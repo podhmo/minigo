@@ -110,8 +110,7 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 		pending := statErr == nil
 		// COMPILE_TIME_FACT (M0-7) labels cases whose expected
 		// result leans on a compile-time fact — the file's text
-		// names which. They are the M4-7/M4-8 acceptance set:
-		// docs/next/ja/references/acceptance-set.md.
+		// names which. Together they are the M4-7/M4-8 acceptance set.
 		if fact, err := os.ReadFile(filepath.Join(dir, "COMPILE_TIME_FACT")); err == nil {
 			t.Log(strings.TrimSpace(string(fact)))
 		}

@@ -12,9 +12,8 @@ import (
 )
 
 // TestSpikeNoInitDuringCompile asserts the C1 invariant: package
-// initialization never runs while compilation is in progress
-// (docs/next/ja/references/spike-instrumentation.md). It also reports
-// the compile-caused build count and the chunkCellsEscape rate so the
+// initialization never runs while compilation is in progress. It also
+// reports the compile-caused build count and the chunkCellsEscape rate so the
 // run doubles as a sample for those counters.
 func TestSpikeNoInitDuringCompile(t *testing.T) {
 	spike.Reset()

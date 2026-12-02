@@ -1,8 +1,7 @@
 // Package archcheck inspects the module's internal import graph using
 // only go/parser — no go/types, go/packages, or go list. The graph is
-// checked against an allow list (Rules) that acts as a ratchet: today
-// it pins the current graph, later phases tighten it per
-// docs/next/ja/references/archcheck.md.
+// checked against an allow list (Rules) that acts as a ratchet: the
+// checked-in graph may only tighten as ownership boundaries improve.
 package archcheck
 
 import (
@@ -551,7 +550,8 @@ type SelectorReport struct {
 // BannedSelectors scans the named package directories under root for
 // selector expressions `.Name` whose name is in banned, and reports each
 // use. Name matching cannot prove the receiver's type; it is a ratchet
-// aid, not a proof (docs/next/ja/references/archcheck.md).
+// aid, not a proof. Behavioral tests cover the execution paths that
+// selector scanning cannot prove absent.
 func BannedSelectors(root string, pkgDirs []string, banned map[string]bool) ([]SelectorReport, error) {
 	var out []SelectorReport
 	for _, dir := range pkgDirs {

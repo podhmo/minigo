@@ -19,7 +19,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): v0.1.0 keeps one fixed module context per engine and rejects directory refs owned by a nested module instead of spelling them through the parent; `cd outer && minigo run ./sub` now fails when `sub/go.mod` exists, while `cd outer/sub && minigo run .` uses `example.com/inner`. README, CLI help, Go package docs, and resolver coverage pin the contract.
 
-- [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, remove resolved open questions, and repair stale `docs/next/ja` references to pre-split files such as `dispatch.go`.
+- [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, and remove resolved open questions.
 
 - [x] **nested `json.RawMessage` values stay boxed after map/slice decode** ([docs/sketch/ja/exploration-gom-sandbox.md](./docs/sketch/ja/exploration-gom-sandbox.md)): map/slice element decode now captures each element's literal as a host `json.RawMessage` value at the JSON injection boundary, so `len` and nested `json.Unmarshal` work; pinned by difffuzz `json_rawmessage_nested` and the gomsandbox `jqp` repro.
 

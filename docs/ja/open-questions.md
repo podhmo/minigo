@@ -10,12 +10,6 @@ session は独自の lazy table を構築する。session 側で pending のま�
 
 直すには registry が explicit bind と default bind を区別し、session 側で親の custom table を優先する必要がある。（[#1150](https://github.com/podhmo/minigo/pull/1150) の Devin Review からの escalate）
 
-## M4-4: `runtime.HostNamedIs` / `runtime.HostTwinOf` は除去できる twin helper か？（解決済み）
-
-2026-11-19 にユーザー判断で解決。両方とも reflect.Type↔typedef の残余 fallback として残す。除去のための二段階 capability 注入は、得られるものに対して複雑すぎると判断した。
-
-除去自体は docs/next/ja/TODO.md の別タスク（"intern 表を拡張して HostNamedIs/HostTwinOf を除去する"）として追跡し、intern table が un-interned / stamp-less typedef もカバーできるようになったら再検討する。
-
 ## src-netip: bound-mode-only の stdlib package は `--src` で動かせるか？
 
 `net/netip` を `ModeSource` で読むと package init で trap する。`unique.Make(addrDetail{})`（netip.go:69）が `unique.Make[T]` を呼び、これは `T` が非公開型 `addrDetail` の generic builtin である。内部では compiler intrinsic の `abi.TypeFor` と `unsafe.Pointer(&a)` による reinterpretation に落ちる。

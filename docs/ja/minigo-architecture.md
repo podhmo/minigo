@@ -25,7 +25,7 @@ minigo (engine)    ファサード: Engine/Session, Bind/RegisterSpecial, Vet, W
   ├─ resolve        Resolver インターフェイス + GoScanResolver（ディレクトリ走査）
   └─ syntax         ParseFile → *File{AST, Imports}（import 表はファイルスコープ）
 
-internal/             ※ rearchitecture（docs/next/ja/TODO.md の M0〜M4/P0〜P3）で増えた層
+internal/             ※ 2026-11 の rearchitecture で増えた層（判断記録: docs/sketch/ja/rearchitecture-decisions.md）
   ├─ source         パース/ index キャッシュ、embed builtin、semantics.Source アダプタ
   ├─ execution      ライフサイクル状態機械: IndexGate（index 完了通知）、Init（一度きりの init）、
   │                 Intern（TypeID → TypeDef の Session 内 intern 表）、Registry
@@ -55,6 +55,20 @@ minigo run ./app --entry F
 ```
 
 重要なのは**エントリ以降は全部 need-driven** という点です。`import` 文はロードを引き起こさず、`pkg.Sym` を実際に触れる命令が走った瞬間に相手がロード・初期化されます。
+
+## 所有権とキャッシュ
+
+ソース由来の定義は共有し、実行が作る状態は Session が所有します。この境界が、並行実行・ソース編集・`NewSession` の semantics を支える基盤です。
+
+| 所有者 | 持つもの | 共有の規則 |
+|---|---|---|
+| Engine のソース管理 | resolver、build context、FileSet、ソース版、`ParseCache`、`IndexCache` | 同じ条件・同じソース版なら Session 間で共有 |
+| `PackageImage` | 宣言、AST、import spec、宣言位置、言語バージョン | 公開後は不変。Session 間で共有 |
+| Session | `PackageInstance` の表、実行時の型と関数、Session 依存キャッシュ | 他の Session に渡さない |
+| `PackageInstance` | globals、初期化状態、実行時の `ImportRef`、materialize した値 | 所有する Session だけが使う |
+| Process / VM / Frame | 1 回の実行、goroutine、frame、defer | 実行主体の中だけで使う |
+
+`PackageImage` には、初期化結果、グローバルの `Cell`、実行可能な `Function`、Session 内で intern された `TypeDef`、host を捕捉するクロージャ、解決結果を持つ `ImportRef` を入れてはいけません。`ParseCache` / `IndexCache` は同じソース版への参照を再利用するだけで、ファイルを編集したら新しい AST/index を発行し、旧 Session が保持している版は書き換えません。`internal/assetaudit` は実行状態が共有資産に混入した場合を検査し、`internal/archcheck` は import 境界と禁止呼び出しをラチェットで強制します。
 
 ## runtime 層の核
 
@@ -92,12 +106,13 @@ minigo run ./app --entry F
 - 宣言型が見える場所（`var x T`、`func() T` の結果、パラメータ）には `typeExpr(t)` + `OpCoerce*` を emit して実行時の assignability チェックを埋め込む。
 - `pkgAlias.Sym(...)` で import path が `e.specials` の `SymbolID` と一致すると `OpSpecialCall` に変換 — これが特殊フォーム。
 
-## VM（vm/vm.go）
+## VM（vm/）
 
-スタックマシン。`frame{fn, ch, locals[]*Cell, upvals, stack, ip, defers}` が1呼出。命令ディスパッチは `v.loop`（`for f.ip < len(code)`）です。
+スタックマシン。frame は goroutine ごとの連続した値 arena の上に `(base, sp)` の窓を持ち、ローカルスロット、upvalue、命令位置、defer を管理します。命令ディスパッチは `v.loop` です。
 
-- **呼び出し**: `v.call` — BuiltinFunc は `Fn(v,args)`、TypeDef は convert、`*Function` 系は `prepFrame` → `v.exec`。`v.Call`（大文字）は境界で、スクリプトの `*Panic`/`*Trap` を Go エラーに戻す。
-- **defer/recover**: `frame.defers` に登録、frame 解体時に `invokeDeferred`。BuiltinFunc の defer には sentinel frame を積んで `recover()` が検知できるようにしている。
+- **ローカルスロット**: `locals []runtime.Value` は plain スロットに生の値、boxed スロットに `*localCell` を持つ。escape をコンパイル時に証明できたスロットだけを事前に box し、見落としや実行時にしか分からない参照は `localCell` が昇格して正しさを保つ。
+- **呼び出し**: `v.call` — BuiltinFunc は `Fn(v,args)`、TypeDef は convert、`*Function` 系は `prepFrame` → `v.exec`。spread のない通常の `OpCall` はオペランド窓をそのまま渡せるが、spread/defer/go/host callback は寿命や形状のためにコピーを要する。`v.Call`（大文字）は境界で、スクリプトの `*Panic`/`*Trap` を Go エラーに戻す。
+- **defer/recover**: `frame.defers` に登録、frame 解体時に `invokeDeferred`。deferred 呼び出しの型情報は登録時に解決して保存する（frame 解体後には呼び出し側のセルが残らないため）。BuiltinFunc の defer には sentinel frame を積んで `recover()` が検知できるようにしている。
 - **ジャンプ**: `break`/`continue`/`goto`/`return` は `f.ip` の直接書き換え。`OpReturn` は `ip = len(code)`。
 - **`f.boundLo/boundHi`**: range-over-func 用の実行区間制限（後述）。
 
@@ -130,7 +145,7 @@ minigo run ./app --entry F
 
 ## ホスト境界
 
-- **`Bind(path, symbols)`**: 実パッケージを `map[string]runtime.Value` で登録（`State: Ready`、ソース不要）。stdlib の intrinsic（`fmt`/`strings`/`sort`/`os` 等）は `internal/stdlib/<path>` の `Install(r, env)` が `bind.Pending` 経由で**初回利用時に遅延構築**される（Session 生成時の一括 install ではない。エントリの約半分は `genbind` が index から生成した `// Code generated` テーブル）。シンボルには素の Go 値も置ける: Go 関数は `WrapFunc("<pkg>.<sym>", fn)` で、それ以外は `ValueOf` で変換される（runtime 値はそのまま）。Go は実行時にパッケージのメンバを列挙できないので、使うシンボルだけを列挙するか、全 exported メンバの表を `gen-intrinsics` で生成する。宣言名が import path 末尾と違うパッケージは `BindAs(name)` を渡す（`gen-intrinsics` は自動で付ける）。
+- **`Bind(path, symbols)`**: 実パッケージを `map[string]runtime.Value` で登録（`State: Ready`、ソース不要）。stdlib の intrinsic（`fmt`/`strings`/`sort`/`os` 等）は `internal/stdlib/<path>` の `Install(r, env)` が `bind.Pending` 経由で**初回利用時に遅延構築**される（Session 生成時の一括 install ではない。エントリの約半分は `genbind` が index から生成した `// Code generated` テーブル）。明示的な `Bind` は既定テーブルより優先され、遅延 install が後から完了しても上書きされない。シンボルには素の Go 値も置ける: Go 関数は `WrapFunc("<pkg>.<sym>", fn)` で、それ以外は `ValueOf` で変換される（runtime 値はそのまま）。Go は実行時にパッケージのメンバを列挙できないので、使うシンボルだけを列挙するか、全 exported メンバの表を `gen-intrinsics` で生成する。宣言名が import path 末尾と違うパッケージは `BindAs(name)` を渡す（`gen-intrinsics` は自動で付ける）。
 - **`host` パッケージ（`minigo.dev/host`）**: stub 本体が `panic("minigo intrinsic")`。エディタからは普通の Go パッケージに見え、実行時は intrinsic テーブルが横取りする。`WithHostPolicy` でシンボル単位の公開を制御できる。
 - **`WrapFunc(name, fn)`**: 実 Go 関数を `*BuiltinFunc` にする reflect アダプタ（marshal-by-copy、末尾 `error` は呼出エラー、複数戻り値は `*Tuple`）。引数は assignable/convertible ならそのまま、`[]T`/`map[K]V` パラメータには `[]any`/`map[any]any` から要素ごと変換する。`gen-intrinsics` が生成する `install.go` が `e.Bind` にこれを並べる。
 - **`ValueOf(x)`**: ホスト値を runtime 値に変換する marshal ヘルパー。注意点: `runtime.Value` は `any` エイリアスなので `case runtime.Value:` は全マッチしてしまう — 具象型を列挙する必要がある。
@@ -167,7 +182,7 @@ minigo run ./app --entry F
 
 ## 既知の近似・限界（重要なもの）
 
-- `go`/`select`/チャネルは単一スレッド近似（同期実行、無限バッファ、ブロックは trap）。真の goroutine 並行はスコープ外。
+- `go`/`select`/チャネルは host goroutine 上で best-effort に動くが、Go の並行性意味論の完全な再現ではない。典型スクリプトを動かすための近似であり、デッドロック検出や外部 callback の待機は `internal/process` の所有範囲。
 - スクリプト→ホストの marshal は値コピー（`*Struct` 等を直接書き換える intrinsic は自前で書く）。
 - ホストの `any` 引数（text/template の `Execute` など）にはスクリプトで宣言した型が渡らない（reflect では型を作れない）。基本型・束縛済みホスト型とそれらのスライス/配列/マップは Go の型のまま渡るが、`type N int` は `int`、スクリプト構造体はフィールド/メソッドの map になる。詳細は README の "Currently unsupported" を参照。
 - 名前解決は実行時 — 綴りミスのグローバルは実行時 trap（位置情報つき）。

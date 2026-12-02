@@ -105,7 +105,6 @@ func TestDeferFacts(t *testing.T) {
 // strictLazyCorpus is the COMPILE_TIME_FACT-pinned acceptance set
 // (M0-7/M4-7/M4-8): the difffuzz cases whose expected output leans on
 // an indexed compile-time fact.
-// docs/next/ja/references/acceptance-set.md.
 var strictLazyCorpus = []string{
 	"assign_pkgname_differs",
 	"litkey_named_peel",

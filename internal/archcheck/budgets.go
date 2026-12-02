@@ -137,7 +137,7 @@ var FileBudgets = map[string]int{
 	"internal/source/parse.go":                   127,
 	"internal/source/parsecache.go":              189,
 	"internal/source/source.go":                  105,
-	"internal/spike/spike_off.go":                67,
+	"internal/spike/spike_off.go":                66,
 	"internal/spike/spike_on.go":                 113,
 	"internal/stdlib/crand/crand.go":             103,
 	"internal/stdlib/filepath/filepath.go":       171,
