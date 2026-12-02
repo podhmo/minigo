@@ -35,11 +35,13 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **`minigo test` `flag.Lookup` does not expose the `flag.Flag` facade**: `Lookup` now builds a lazy `flag.Flag` facade with `Name`, `Usage`, `Value`, and `DefValue`; scalar values expose `String`/`Set` through the same assignment path as `flag.Set`, while custom `flag.Value` implementations pass through.
 
-- [ ] **source replacement script functions share package state across sessions** ([#1454](https://github.com/podhmo/minigo/pull/1454)): inherited registry entries copy the same closure, so writes to package globals in a stateful replacement leak into later preview sessions. Re-instantiate replacement functions in each session or explicitly restrict replacements to stateless functions after deciding the provenance model.
+- [x] **source replacement script functions share package state across sessions** ([#1454](https://github.com/podhmo/minigo/pull/1454)): inherited registry entries copy the same closure, so writes to package globals in a stateful replacement leak into later preview sessions. Re-instantiate replacement functions in each session or explicitly restrict replacements to stateless functions after deciding the provenance model.
 
 - [x] **pre-seeded source replacements can bypass package initialization** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a direct call can receive the pre-seeded replacement before the target package's vars and `init` run. The initialization wrapper still has to let calls reached during initialization proceed without deadlocking.
 
 - [ ] **`any` host marshaling loses script structs in Go replacements** ([#1454](https://github.com/podhmo/minigo/pull/1454)): a Go replacement taking `any` can receive a display string instead of the original script struct, breaking round-trip-shaped fakes. Design an opaque/pass-through representation at the host marshaling boundary rather than patching `ReplaceSourceFunc` locally.
+
+- [ ] **`Engine.Member` initializes missing function members despite its lazy contract** ([#1454](https://github.com/podhmo/minigo/pull/1454)): `MemberV` falls through to `EnsureReadyRun` even when the host-side caller passed no init runner, so reading a package-level function can make the package `Ready` before `ReplaceSourceFunc` registration. Separate lazy function materialization from value-touch initialization or revise the public contract.
 
 - [ ] **source replacements cannot be refreshed after a source signature edit** ([#1454](https://github.com/podhmo/minigo/pull/1454)): load-time validation of an inherited old replacement can fail before `ReplaceSourceFunc` has a chance to install the new one. Separate registration from load-time validation or add an explicit removal/refresh API.
 

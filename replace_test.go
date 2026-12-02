@@ -13,10 +13,7 @@ import (
 func TestReplaceSourceFuncScriptReplacement(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")
-	fake, err := e.Member(ctx, "./testdata/srcreplace/fake", "LoadUser")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fake := fakeLoadUser(t, e)
 	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", fake); err != nil {
 		t.Fatal(err)
 	}
@@ -64,16 +61,43 @@ func TestReplaceSourceFuncGoReplacement(t *testing.T) {
 func TestReplaceSourceFuncScriptReplacementInitializesTargetPackage(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")
-	fake, err := e.Member(ctx, "./testdata/srcreplace/fake", "LoadUser")
-	if err != nil {
-		t.Fatal(err)
-	}
+	fake := fakeLoadUser(t, e)
 	pkg := replaceAndPackage(t, e, "LoadUser", fake)
 	if _, err := e.Call(ctx, pkg, "LoadUser", int64(3)); err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(runtime.Ready, pkg.State()); diff != "" {
 		t.Fatalf("package state mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestReplaceSourceFuncScriptReplacementSessionStateIsolated(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	fake := fakeLoadUser(t, e)
+	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", fake); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 2; i++ {
+		s := e.NewSession()
+		got, err := s.Run(ctx, "./testdata/srcreplace/main", "Direct")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff("fake", got); diff != "" {
+			t.Fatalf("session %d Direct() mismatch (-want +got):\n%s", i, diff)
+		}
+		fakePkg, err := s.Package(ctx, "./testdata/srcreplace/fake")
+		if err != nil {
+			t.Fatal(err)
+		}
+		calls, err := s.Call(ctx, fakePkg, "Calls")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(int64(1), calls); diff != "" {
+			t.Fatalf("session %d Calls() mismatch (-want +got):\n%s", i, diff)
+		}
 	}
 }
 
@@ -114,6 +138,15 @@ func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	}
 }
 
+func fakeLoadUser(t *testing.T, e *Engine) runtime.Value {
+	t.Helper()
+	fake, err := e.Member(context.Background(), "./testdata/srcreplace/fake", "LoadUser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fake
+}
+
 func replaceAndPackage(t *testing.T, e *Engine, name string, replacement any) *runtime.Package {
 	t.Helper()
 	if err := e.ReplaceSourceFunc(context.Background(), "./testdata/srcreplace/app", name, replacement); err != nil {
@@ -124,6 +157,21 @@ func replaceAndPackage(t *testing.T, e *Engine, name string, replacement any) *r
 		t.Fatal(err)
 	}
 	return pkg
+}
+
+func TestReplaceSourceFuncRejectsCapturedClosure(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	fake := fakeLoadUser(t, e)
+	fn, ok := runtime.Unwrap(fake).(*runtime.Function)
+	if !ok {
+		t.Fatalf("LoadUser is %T, want *runtime.Function", fake)
+	}
+	closure := &runtime.Closure{Fn: fn, Upvals: []*runtime.Cell{{Elem: int64(1)}}}
+	err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", closure)
+	if err == nil || !strings.Contains(err.Error(), "captured variables") {
+		t.Fatalf("want captured closure error, got %v", err)
+	}
 }
 
 func TestReplaceSourceFuncRejectsBadSignature(t *testing.T) {

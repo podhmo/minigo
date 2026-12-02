@@ -28,9 +28,11 @@ func (e *Engine) Member(ctx context.Context, ref, name string) (runtime.Value, e
 // ReplaceSourceFunc replaces a package-level source function before the
 // package initializes. ref is the source package reference Engine.Package
 // accepts and name is a non-generic function declared there. replacement
-// may be a script function value (for example one read with [Engine.Member])
-// whose signature is identical to the source declaration, a Go func, or a
-// *runtime.BuiltinFunc with a Go Target. Go functions use the source-call
+// may be a package-level script function value (for example one read with
+// [Engine.Member]) whose signature is identical to the source declaration, a
+// Go func, or a *runtime.BuiltinFunc with a Go Target. Script closures and
+// local function values are rejected because sessions cannot re-materialize
+// their captured state. Go functions use the source-call
 // result convention: a trailing error remains a script result value.
 //
 // For a Go replacement, predeclared basic parameter and result types must
@@ -58,6 +60,10 @@ func (e *Engine) ReplaceSourceFunc(ctx context.Context, ref, name string, replac
 	if err != nil {
 		return err
 	}
+	provenance, err := sourceReplacementProvenanceOf(v)
+	if err != nil {
+		return fmt.Errorf("ReplaceSourceFunc %s.%s: %w", pkg.Path, name, err)
+	}
 
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -69,10 +75,10 @@ func (e *Engine) ReplaceSourceFunc(ctx context.Context, ref, name string, replac
 		}
 	}
 	if reps == nil {
-		reps = map[string]runtime.Value{}
+		reps = map[string]sourceReplacement{}
 		e.srcReplacements[pkg.Path] = reps
 	}
-	reps[name] = v
+	reps[name] = sourceReplacement{value: v, provenance: provenance}
 	pkg.Globals.Set(name, sourceReplacementInitWrapper(pkg, name, v))
 	return nil
 }
@@ -155,23 +161,4 @@ func replacementFunc(v runtime.Value) *runtime.Function {
 	default:
 		return nil
 	}
-}
-
-// installSourceReplacements seeds registered replacements before indexing
-// completes. Revalidating here catches source edits between registration
-// and a later session's first load of the same package.
-func (e *Engine) installSourceReplacements(p *runtime.Package) error {
-	e.mu.Lock()
-	reps := make(map[string]runtime.Value, len(e.srcReplacements[p.Path]))
-	for name, v := range e.srcReplacements[p.Path] {
-		reps[name] = v
-	}
-	e.mu.Unlock()
-	for name, v := range reps {
-		if _, err := e.sourceReplacementValue(p, name, v); err != nil {
-			return err
-		}
-		p.Globals.Set(name, sourceReplacementInitWrapper(p, name, v))
-	}
-	return nil
 }

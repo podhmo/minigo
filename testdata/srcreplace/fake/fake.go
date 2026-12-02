@@ -2,4 +2,14 @@ package fake
 
 import "github.com/podhmo/minigo/testdata/srcreplace/app"
 
-func LoadUser(id int) app.User { return app.User{Name: "fake"} }
+var (
+	calls int
+	label = "fake"
+)
+
+func LoadUser(id int) app.User {
+	calls++
+	return app.User{Name: label}
+}
+
+func Calls() int { return calls }
