@@ -2129,12 +2129,24 @@ func TestPromotedMethodResolution(t *testing.T) {
 		{"NilEmbedPtrRecvDeep", "nil pointer"},
 		{"NilEmbedValRecv", "nil pointer"},
 		{"NilEmbedValRecvDeep", "nil pointer"},
+		{"MissingPromotedMethodExpr", "type *MexOuter has no method Missing"},
+		{"MissingPromotedValueMethodExpr", "type MexOuter has no method Missing"},
+		{"NilPromotedMethodExpr", "nil pointer"},
+		{"MissingIfaceMethodExpr", "type *MexIfaceOuter has no method Missing"},
+		{"NilIfacePromotedMethodExpr", "nil pointer"},
+		{"MissingPrivateMethodExpr", "has no method privateReview"},
 		{"RecNoMember", "has no field or method"},
 	}
 	for _, c := range bads {
 		if _, err := e.Run(context.Background(), "./testdata/methoddepth", c.fn); err == nil ||
 			!strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q error, got %v", c.fn, c.sub, err)
+		}
+	}
+	if _, err := e.Run(context.Background(), "./testdata/methoddepth", "MissingPromotedMethodExpr"); err != nil {
+		var trap *runtime.Trap
+		if !errors.As(err, &trap) || trap.StableCode() != runtime.TrapCodeUndefined {
+			t.Fatalf("MissingPromotedMethodExpr trap code = %v, want %s (err %v)", trap, runtime.TrapCodeUndefined, err)
 		}
 	}
 }
