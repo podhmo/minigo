@@ -36,11 +36,11 @@ test-race:
 	go test -race ./...
 
 # test-spike runs the C1-invariant test with the minigo_spike counters
-# compiled in (internal/spike, docs/next/ja/references/spike-instrumentation.md).
+# compiled in (internal/spike).
 test-spike:
 	go test -tags minigo_spike -run '^TestSpike' .
 
-# Internal import-graph ratchet; see docs/next/ja/references/archcheck.md.
+# Internal import-graph ratchet.
 archcheck:
 	go run ./internal/cmd/archcheck
 
