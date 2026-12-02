@@ -2,7 +2,9 @@
 
 Go doc comments serve callers. Keep enough to find an entry point, use it
 correctly and understand its results. Implementation rationale and history
-belong in source comments or `docs/`.
+belong in source comments or `docs/`; see
+[documentation-layout.md](./documentation-layout.md) for where maintainer
+documentation lives.
 
 ## Package documentation
 
