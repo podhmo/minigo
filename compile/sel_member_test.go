@@ -17,7 +17,7 @@ import (
 // Requiring Decl.Spec.(*ast.TypeSpec) non-nil reported "not a type" for
 // a name the index knows is a type.
 // Compile-time fact (M0-7): exercises selMember's is-type
-// classification directly. docs/next/ja/references/acceptance-set.md.
+// classification directly.
 func TestSelMemberSyntheticTypeEntry(t *testing.T) {
 	checkSelMemberSyntheticTypeEntry(t)
 }

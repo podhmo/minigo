@@ -2,8 +2,8 @@ package archcheck
 
 // Rules is the allow list of module-internal import edges, keyed by the
 // importing package's path relative to the module root ("." is the root
-// package). It starts as a pin of the current graph (M1-2) and tightens
-// per docs/next/ja/references/archcheck.md. Every allowed edge must
+// package). It starts as a pin of the current graph; tightening it is
+// an ownership design change, not mechanical cleanup. Every allowed edge must
 // exist in the code and every existing edge must be allowed — the check
 // fails on stale entries too, so the table always mirrors reality.
 // Regenerate with `go run ./internal/cmd/archcheck -print`.

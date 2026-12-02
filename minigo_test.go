@@ -535,7 +535,6 @@ func TestStdlibIntrinsics(t *testing.T) {
 // `200 OK` answer.
 // Compile-time fact (M0-7): the operands' static types decide whether
 // `==` lowers to an interface comparison (selPkgMemberOpTyp).
-// docs/next/ja/references/acceptance-set.md.
 func TestNetHTTPRoundtrip(t *testing.T) {
 	checkNetHTTPRoundtrip(t, newEngine(t))
 }

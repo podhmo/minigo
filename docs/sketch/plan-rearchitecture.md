@@ -1,6 +1,6 @@
 # Plan: Re-architecture of minigo (post-v1 consolidation)
 
-> **Status**: proposal, third revision. It merges three sources:
+> **Status**: implemented design plan, third revision. It merges three sources:
 >
 > - **D-own**: the ownership and lifetime design
 >   ([discussion #1090, comment 19667469](https://github.com/podhmo/minigo/discussions/1090#discussioncomment-19667469)).
@@ -19,7 +19,7 @@
 > [ja/experiment-gosimilarity-refactoring.md](./ja/experiment-gosimilarity-refactoring.md),
 > [experiment-frame-path-perf.md](./experiment-frame-path-perf.md).
 > Japanese version: [ja/plan-rearchitecture.md](./ja/plan-rearchitecture.md).
-> Actionable task list (Japanese): [../next/ja/TODO.md](../next/ja/TODO.md).
+> Final implementation decisions (Japanese): [ja/rearchitecture-decisions.md](./ja/rearchitecture-decisions.md).
 
 ## How the three sources fit together
 

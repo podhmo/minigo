@@ -183,8 +183,8 @@ type Package struct {
 
 // PackageInstance is everything about a package that is execution
 // state rather than definition — the piece [PackageImage] must never
-// hold. An instance belongs to one session; it is what
-// docs/next/ja/references/ownership.md calls the per-session unit.
+// hold. An instance belongs to one session and must not be shared with
+// another session.
 type PackageInstance struct {
 	Globals *Env // values populated at Initialize / on member access
 

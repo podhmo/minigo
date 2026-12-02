@@ -1,9 +1,8 @@
 //go:build !minigo_spike
 
-// Package spike carries the rearchitecture spike's instrumentation
-// (docs/next/ja/references/spike-instrumentation.md): counters for
-// builds triggered from inside the compiler, C1 violations (package
-// initialization running while compilation is in progress), and the
+// Package spike carries the rearchitecture spike's instrumentation:
+// counters for builds triggered from inside the compiler, C1 violations
+// (package initialization running while compilation is in progress), and the
 // chunkCellsEscape rate. Without the minigo_spike build tag every hook
 // is an inlined no-op; with it, the counters in spike_on.go record.
 //
