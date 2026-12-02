@@ -67,7 +67,7 @@ func wrapFuncWithMode(name string, fn any, box func(any) runtime.Value, keepErr 
 			var av reflect.Value
 			var err error
 			if passThrough && pt.Kind() == reflect.Interface && pt.NumMethod() == 0 {
-				av = passThroughReflect(a, pt)
+				av, err = passThroughReflect(a, pt)
 			} else {
 				av, err = toNative(a, pt)
 				if err != nil {
@@ -135,23 +135,6 @@ func packVariadic(ft reflect.Type, in []reflect.Value) []reflect.Value {
 	}
 	out[n-1] = tail
 	return out
-}
-
-// passThroughReflect boxes a script value for a replacement's `any`
-// parameter without projecting it for host reflection. Value semantics
-// still apply: structs and arrays cross as copies, while slices, maps,
-// pointers and host objects keep sharing their backing data.
-func passThroughReflect(v runtime.Value, pt reflect.Type) reflect.Value {
-	if v == nil || v == runtime.NIL {
-		return reflect.Zero(pt)
-	}
-	if gv, ok := v.(*runtime.GoValue); ok {
-		if gv.V == nil {
-			return reflect.Zero(pt)
-		}
-		return reflect.ValueOf(gv.V)
-	}
-	return reflect.ValueOf(runtime.Copy(v))
 }
 
 // toNative marshals one runtime value toward parameter type pt: nil fills

@@ -179,6 +179,61 @@ func TestReplaceSourceFuncGoReplacementAnyPointerRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReplaceSourceFuncGoReplacementNilError(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	var seen any
+	replacement := func(v any) any {
+		seen = v
+		return v
+	}
+	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassAny", replacement); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Run(ctx, "./testdata/srcreplace/app", "NilErrorRoundTrip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(true, got); diff != "" {
+		t.Fatalf("NilErrorRoundTrip() mismatch (-want +got):\n%s", diff)
+	}
+	if seen != nil {
+		t.Fatalf("Go replacement received %#v for a nil error interface, want nil", seen)
+	}
+}
+
+func TestReplaceSourceFuncGoReplacementAnyIntRoundTrip(t *testing.T) {
+	ctx := context.Background()
+	e := NewEngine(".")
+	var seen any
+	replacement := func(v any) any { seen = v; return v }
+	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassAny", replacement); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Run(ctx, "./testdata/srcreplace/app", "IntRoundTrip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(true, got); diff != "" {
+		t.Fatalf("IntRoundTrip() mismatch (-want +got):\n%s", diff)
+	}
+	if _, ok := seen.(int); !ok {
+		t.Fatalf("Go replacement received %T for a script int, want int", seen)
+	}
+
+	seen = nil
+	got, err = e.Run(ctx, "./testdata/srcreplace/app", "Int64RoundTrip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(true, got); diff != "" {
+		t.Fatalf("Int64RoundTrip() mismatch (-want +got):\n%s", diff)
+	}
+	if _, ok := seen.(int64); !ok {
+		t.Fatalf("Go replacement received %T for a script int64, want int64", seen)
+	}
+}
+
 func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	ctx := context.Background()
 	e := NewEngine(".")

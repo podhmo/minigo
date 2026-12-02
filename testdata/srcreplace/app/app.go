@@ -27,6 +27,8 @@ func PassUser(u User) User { return u }
 
 func PassUserPtr(u *User) *User { return u }
 
+func PassAny(v any) any { return v }
+
 func RoundTrip() string {
 	u := PassUser(User{Name: "roundtrip"})
 	return u.Name
@@ -37,6 +39,21 @@ func RoundTripPtr() string {
 	b := box{u: User{Name: "ptr"}}
 	p := PassUserPtr(&b.u)
 	return p.Name
+}
+
+func NilErrorRoundTrip() bool {
+	var err error
+	return PassAny(err) == nil
+}
+
+func IntRoundTrip() bool {
+	_, ok := PassAny(1).(int)
+	return ok
+}
+
+func Int64RoundTrip() bool {
+	_, ok := PassAny(int64(1)).(int64)
+	return ok
 }
 
 func Score() int {
