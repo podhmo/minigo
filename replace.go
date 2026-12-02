@@ -13,18 +13,6 @@ import (
 	"github.com/podhmo/minigo/runtime"
 )
 
-// Member returns one package member without running it. Loading the
-// package is lazy in the usual way: reading a function does not initialize
-// the package, and reading a var or const does not force initialization
-// either. Use [Engine.Call] when Go's initialization guarantee is needed.
-func (e *Engine) Member(ctx context.Context, ref, name string) (runtime.Value, error) {
-	pkg, err := e.Package(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	return pkg.Member(name, e.materialize)
-}
-
 // ReplaceSourceFunc replaces a package-level source function before the
 // package initializes. ref is the source package reference Engine.Package
 // accepts and name is a non-generic function declared there. replacement
