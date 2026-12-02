@@ -109,6 +109,10 @@ func (e *Engine) reloadSourceReplacement(r sourceReplacementReload) {
 	}
 	if err != nil {
 		rep.err = fmt.Errorf("reload replacement %s.%s: %w", r.provenance.pkgPath, r.provenance.name, err)
+		// A same-package provenance load already passed installSourceReplacements.
+		if r.provenance.pkgPath == r.targetPath && pkg != nil {
+			seedInvalidSourceReplacement(pkg, r.targetName, rep.err)
+		}
 	}
 
 	e.mu.Lock()

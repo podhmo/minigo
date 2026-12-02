@@ -204,6 +204,36 @@ func TestReplaceSourceFuncScriptStaleReplacementErrorsOnCall(t *testing.T) {
 	requireStaleReplacement(t, e.NewSession())
 }
 
+func TestReplaceSourceFuncMissingSamePackageReloadErrorsOnCall(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	writeModule(t, root, map[string]string{
+		"go.mod": "module example.com/replaceedit\n\ngo 1.23\n",
+		"app/app.go": `package app
+
+func Load(id int) int { return id }
+func LoadFake(id int) int { return 2 }
+func Use() int { return Load(7) }
+`,
+	})
+	e := NewEngine(root)
+	fake, err := e.Member(ctx, replacementEditAppPath, "LoadFake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.ReplaceSourceFunc(ctx, replacementEditAppPath, "Load", fake); err != nil {
+		t.Fatal(err)
+	}
+	writeModule(t, root, map[string]string{
+		"app/app.go": `package app
+
+func Load(id int) int { return id }
+func Use() int { return Load(7) }
+`,
+	})
+	requireStaleReplacement(t, e.NewSession())
+}
+
 const replacementEditAppPath = "example.com/replaceedit/app"
 
 func setupEditedReplacement(t *testing.T, register func(*Engine) error) *Engine {

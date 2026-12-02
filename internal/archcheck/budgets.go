@@ -231,7 +231,7 @@ var FileBudgets = map[string]int{
 	"repl/repl.go":                                   1274,
 	"replace.go":                                     153,
 	"replace_init.go":                                36,
-	"replace_session.go":                             151,
+	"replace_session.go":                             155,
 	"replace_seed.go":                                26,
 	"replhooks.go":                                   55,
 	"resolve/filescope.go":                           117,
