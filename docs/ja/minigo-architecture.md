@@ -13,13 +13,14 @@ v1 (`minigo/`) が AST ツリーウォーカーだったのに対し、v2 は AS
 依存は一方向（下は上を知らない）:
 
 ```
-cmd/minigo          CLI: run / repl / vet / gen-intrinsics
+cmd/minigo          CLI: run / test / repl / vet / gen-intrinsics
+x/testkit          Go 埋め込み用の test runner facade（internal/testrun 経由）
 repl               REPL フロントエンド: セッション (`REPL`) + 補完 — Engine 内部は internal/replhooks 経由
 minigo (engine)    ファサード: Engine/Session, Bind/RegisterSpecial, Vet, WrapFunc（内部実装は internal/* へ）
   ├─ host           ホスト向け stub パッケージ（panic("minigo intrinsic") 本体）
   ├─ vm             フレーム + 命令ディスパッチ + イテレータ駆動
   │   ├─ compile    AST → bytecode.Chunk（スコープを slot に解決）
-  │   │   ├─ bytecode   Op 列（~100種）と Chunk{NLocals, NParams, Consts}
+  │   │   ├─ bytecode   Op 列（80+種）と Chunk{NLocals, NParams, Consts}
   │   │   └─ index      index.Build: 宣言だけ記録、評価しない
   │   └─ runtime    Value(=any), Cell, TypeDef, Package, Iterator, SpecialContext
   ├─ resolve        Resolver インターフェイス + GoScanResolver（ディレクトリ走査）
@@ -34,9 +35,13 @@ internal/             ※ 2026-11 の rearchitecture で増えた層（判断記
   ├─ hostbridge     ホスト値 ↔ runtime 値の変換、host twin の fallback helper
   ├─ bind           Pending（登録済み未 install の bound パッケージ管理）など bind 周辺の仕組み
   ├─ stdlib         internal/stdlib/<path> ごとの遅延 Install + genbind 生成エントリ
+  ├─ testrun        minigo test / x/testkit の探索・実行・report エンジン
+  ├─ process        1 Call にぶら下がる goroutine 群、deadlock 検出、host channel liveness
   ├─ vet            minigo vet の未登録 stub 呼出検出
   ├─ archcheck      import グラフ・banned call・ファイルサイズ ratchet の検査（make archcheck）
   ├─ assetaudit     共有資産のフィールド許可リスト検査（実行状態が共有物に混入したら落とす）
+  ├─ spike          minigo_spike build tag 付きの再アーキテクチャ計測 counter（通常は no-op）
+  ├─ cmd            internal/cmd/<tool> 配下の archcheck/simcheck/genbind/genifaces など内部ツール
   └─ replhooks      REPL が Engine 内部に触れるためのフック
 ```
 
@@ -47,8 +52,9 @@ minigo run ./app --entry F
     resolve.LocateDir("./app") → PackageMeta{Dir, GoFiles}
     syntax.ParseFile × N → []*syntax.File
     index.Build → p.Index（宣言の位置だけ、評価なし）
-    p.EnsureReady()（LazyInit なら var/const 要求時まで遅延）
     materialize(pkg, decl) → *runtime.Function → vm.Call
+        （既定では value/call 境界で EnsureReady。LazyInit では型・関数の
+          問い合わせは init なしで済ませ、var/const の値や実行が要求する）
         ... OpGlobal("pkg.Sym") → ImportRef.Materialize → 相手パッケージを
             まるごと同じパイプラインでロード
         ... OpSpecialCall → 登録済みハンドラに QuotedCall を渡す
@@ -84,18 +90,19 @@ minigo run ./app --entry F
 | `*Function`/`*Closure`/`*BoundMethod`/`*BuiltinFunc` | 呼び出し可能値 |
 | `*GoValue{V}` | ホスト Go 値の箱（メソッドセットは reflect で見える） |
 | `*TypedNil`/`*IfaceNil` | 型付き nil（`*Struct` の nil など）と interface nil |
-| `*Iterator{Kind, ...}` | `range` 状態。Kind: `'s'` slice / `'m'` map / `'c'` chan / `'i'` int / `'r'` string / `'f'` func |
+| `*Iterator{Kind, ...}` | `range` 状態。Kind: `'s'` slice/array / `'m'` map / `'c'` chan / `'i'` int / `'x'` string / `'f'` func / `'h'` host map/slice/array |
 | `*Package`/`*ImportRef`/`*SymbolID` | パッケージ値、遅延 import、シンボル識別子 |
 
-`Package` の状態遷移は `Empty → Indexed → Ready`。**`Index` は評価しない** — `index.Build` は宣言の位置と種別を記録するだけです。状態機械そのものは `internal/execution` にあり、`IndexGate`（index 完了の公開・待機）と `Init`（一度きりの init 実行、panic→error 記録）が `Package.MarkIndexed`/`WaitIndexed`/`EnsureReady` の裏側を担います。
+`Package` の状態は `Parsed / Indexed / Initializing / Ready / Failed` です。source package は通常 `Parsed → Indexed → Initializing → Ready`、host-bound package は `Parsed → Ready` の shortcut を取ります。`Failed` は load/init 失敗を表し、init 失敗は absorbing です（状態機械は `spec/lazypkg.qnt` の写し）。**`Index` は評価しない** — `index.Build` は宣言の位置と種別を記録するだけです。状態遷移は `runtime/package_lifecycle.go` にあり、`internal/execution` の `IndexGate`（index 完了の公開・待機）が `Package.MarkIndexed`/`FinishIndexing`/`WaitIndexed` を、`Init`（一度きりの init 実行、panic→error 記録）が `Package.EnsureReady` を支えます。
 
 **init タイミング**（`InitMode`）:
 
-- `GoCompatibleInit`（既定）: `Member(name)` は**どのメンバでも**初アクセス時に `EnsureReady` — `func init() { populate(table) }` 型の副作用も `a.Lookup()` の呼出しだけで走る（main → helper → a の間接連鎖でも同じ）。var/const・type・func の種別は問わない。
-- `LazyInit`（opt-in、ツール/quoting 向け）: FuncDecl/TypeDecl は init なしで materialize できる（var/const 要求時のみ `EnsureReady`）。`SymOf(a.F)` のような「解決だけしたい」用途はこちら。
+- 共通: `Package`/`index.Build` だけでは初期化しない。type-only の問い合わせ（`var t depb.T`、`pkg.Member("T")`）はどちらの mode でも初期化しない。ホスト側の const メンバ参照は、可能なら var spec と `init()` を除いた const-only initializer で束縛する。
+- `GoCompatibleInit`（既定）: 実行中のスクリプトが import 先の var/const/func に触れる、または関数を呼ぶ境界では `EnsureReady` — `func init() { populate(table) }` 型の副作用も `a.Lookup()` の呼出しだけで走る（main → helper → a の間接連鎖でも同じ）。`(*runtime.Package).Member` のホスト側参照も func/var ではこの保証に従う。ただし検査用の `Engine.Member` は例外的に、未束縛の source 関数を初期化なしで materialize する。
+- `LazyInit`（opt-in、ツール/quoting 向け）: FuncDecl/TypeDecl は init なしで materialize できる。var/const の値は引き続き value semantics に従うので、型名や関数シグネチャだけを読む用途向け。`SymOf(a.F)` のような「解決だけしたい」用途はこちら。
 - blank import（`import _ "a"`）は親パッケージの `__init__` 冒頭で `EnsureReady` — 推移的に連鎖する。
 
-つまり「計算表を init で構築するパッケージ」は追加の登録機構なしで動きます。エントリポイントから直接 init を起動したい場合はホスト側から `e.Package(ctx, path)` → `p.EnsureReady()`。
+つまり「計算表を init で構築するパッケージ」は、通常の `Run`/`Call` では追加の登録機構なしで動きます。エントリポイントから直接 init を起動したい場合はホスト側から `e.Package(ctx, path)` → `p.EnsureReady()`。
 
 ## コンパイラ（compile/）
 
@@ -175,7 +182,8 @@ minigo run ./app --entry F
 
 | コマンド | 内容 |
 |---|---|
-| `minigo run <ref> [--entry F]` | パッケージの関数を実行（`minigo <ref> [F]` 短縮形） |
+| `minigo run <ref> [F]` / `minigo run file.go... [F]` | パッケージまたは named files の関数を実行（`minigo <ref> [F]` 短縮形） |
+| `minigo test [dir]` | 内部 `*_test.go` の `TestXxx(*testing.T)` を発見して実行。go test 形の report、`-run`/`-count`/`-timeout`/`--isolate`/`--tagged` 等。Go 埋め込みからは `x/testkit.Run` |
 | `minigo repl` | 持続セッション REPL。`:reset`/`:exit`。未完了入力行は `repl.IncompleteInput` で `.. ` 継続 |
 | `minigo vet <ref> [--special path.Sym]...` | `panic("minigo intrinsic")` 本体を持つメンバへの未登録呼出を静的に報告（位置つき、検出時 exit 1） |
 | `minigo gen-intrinsics -output <dir> <pkg>...` | `<path>/install.go` に `Bind` テーブル生成（関数→WrapFunc、var/const→ValueOf、型→合成 `*TypeDef`（KindNamedBasic＋仮想 Package）なので `var x pkg.T` でホスト値を型付き宣言できる。ジェネリックとメソッドはスキップ） |
@@ -192,6 +200,6 @@ minigo run ./app --entry F
 - `newEngine(t)` = `minigo.NewEngine("..")`、`run(t, e, "./testdata/<dir>", "Fn", args...)` が共通ハーネス。
 - 機能テストは `testdata/features/main.go` に関数を追加して `TestFeatures` の表に載せる。
 - 特殊フォームは `testdata/special` + `e.Bind("example.com/dsl", ...)` + `e.RegisterSpecial(...)` で検証。
-- 変更後は `make format`（goimports）と `make test` が必須（AGENTS.md）。
+- 変更後は `make format`（goimports）、`make lint`、`make test` が必須（AGENTS.md）。差分検証には `make test-spike`、`make test-race`、`make difffuzz`、`make tmpltests` 系もある。
 
 設計の背景と各ラウンドの決定事項は `docs/sketch/plan-minigo-vm.md`（英語、Round-N notes）を参照。
