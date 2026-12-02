@@ -1,5 +1,7 @@
 package main
 
+import mexpriv "github.com/podhmo/minigo/testdata/methoddepth/mexpriv"
+
 // Promoted-method resolution: Go selects the promoted member at the
 // shallowest embed depth and rejects same-depth collisions as an
 // ambiguous selector. Expected values verified against `go run`
@@ -172,22 +174,72 @@ func NilEmbedValRecvDeep() string {
 	return o.M()
 }
 
-// ---- method expressions through embedded fields ----
+// ---- method expressions through embedded types ----
 
-// Go-invalid: Missing is not in (*ValS)'s method set. The absent name
-// must classify as MG-UNDEF before the nil receiver is dereferenced.
-func MethodExprMissingNilOuter() string {
-	var p *ValS
-	f := (*ValS).Missing
-	return f(p)
+type MexInner struct{}
+
+func (MexInner) Val() {}
+
+type MexOuter struct{ *MexInner }
+
+// MissingPromotedMethodExpr must be classified from MexOuter's static
+// method set at selector evaluation. Deferring the lookup until invocation
+// would expose the nil embedded receiver as a recoverable nil dereference.
+func MissingPromotedMethodExpr() string {
+	var a *MexOuter
+	f := (*MexOuter).Missing
+	f(a)
+	return "reached"
 }
 
-// The existing promoted value method still reaches the nil embedded
-// pointer first, so Go's recoverable nil-pointer panic survives.
-func MethodExprPresentNilEmbed() string {
-	var s ValS
-	f := (*ValS).M
-	return f(&s)
+// MissingPromotedValueMethodExpr is the value-method-expression spelling.
+func MissingPromotedValueMethodExpr() string {
+	var a MexOuter
+	f := MexOuter.Missing
+	f(a)
+	return "reached"
+}
+
+// NilPromotedMethodExpr keeps Go's nil dereference when the method does
+// exist but is reached through nil embedded storage.
+func NilPromotedMethodExpr() string {
+	var a *MexOuter
+	f := (*MexOuter).Val
+	f(a)
+	return "reached"
+}
+
+type MexIface interface{ Val() }
+
+type MexIfaceOuter struct{ MexIface }
+
+// MissingIfaceMethodExpr uses the static promoted requirement set of an
+// embedded interface rather than the nil stored provider.
+func MissingIfaceMethodExpr() string {
+	var a *MexIfaceOuter
+	f := (*MexIfaceOuter).Missing
+	f(a)
+	return "reached"
+}
+
+// NilIfacePromotedMethodExpr keeps dynamic dispatch through a nil embedded
+// interface a nil dereference when the requirement exists.
+func NilIfacePromotedMethodExpr() string {
+	var a *MexIfaceOuter
+	f := (*MexIfaceOuter).Val
+	f(a)
+	return "reached"
+}
+
+type MexPrivOuter struct{ mexpriv.Inner }
+
+// MissingPrivateMethodExpr must not match mexpriv's unexported method by
+// its bare name: method-set keys keep the declaring package.
+func MissingPrivateMethodExpr() string {
+	var a *MexPrivOuter
+	f := (*MexPrivOuter).privateReview
+	f(a)
+	return "reached"
 }
 
 // ---- recursive embeds ----
