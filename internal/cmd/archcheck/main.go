@@ -5,7 +5,7 @@
 //
 //	go run ./internal/cmd/archcheck                # check everything
 //	go run ./internal/cmd/archcheck -print         # print the live import graph in rules.go form
-//	go run ./internal/cmd/archcheck -print-sizes   # print live file sizes in rules.go form
+//	go run ./internal/cmd/archcheck -print-sizes   # print live file sizes in budgets.go form
 package main
 
 import (
@@ -20,7 +20,7 @@ import (
 func main() {
 	root := flag.String("root", ".", "module root")
 	printGraph := flag.Bool("print", false, "print the live graph in rules.go form and exit")
-	printSizes := flag.Bool("print-sizes", false, "print live file line counts in rules.go form and exit")
+	printSizes := flag.Bool("print-sizes", false, "print live file line counts in budgets.go form and exit")
 	budgetBase := flag.String("budget-base", "", "path to a budgets.go revision (e.g. the base branch's); the current FileBudgets table must not grow existing entries vs it (M1-4)")
 	flag.Parse()
 
@@ -80,7 +80,7 @@ func main() {
 		}
 		os.Exit(1)
 	}
-	fmt.Println("archcheck: import graph, shared assets and file sizes match the allow lists")
+	fmt.Println("archcheck: import graph, shared assets and file sizes fit the allow lists")
 }
 
 func joinQuoted(ss []string) string {
