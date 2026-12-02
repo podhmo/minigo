@@ -1,12 +1,12 @@
 # inspect パッケージ 使い分けガイド
 
-`import "minigo.dev/inspect"` はスクリプト向けの静的解析 API。`inspect/stub.go` に宣言があり、`inspect.go`（ルート）が intrinsic としてバインドしている。stub の本体は実行されない（`panic("minigo intrinsic")`）—— gofmt/gopls を効かせるための宣言だけで、実体はホスト側の intrinsic 実装。
+`import "minigo.dev/inspect"` はスクリプト向けの静的解析 API。`inspect/stub.go` に宣言があり、`internal/stdlib/inspect` が intrinsic 実体を lazy install する。stub の本体は実行されない（`panic("minigo intrinsic")`）—— gofmt/gopls を効かせるための宣言だけで、実体はホスト側の intrinsic 実装。
 
 このドキュメントは「何を調べたいか」から関数を引くための使い分け表と、名前が似ている関数の違い、罠とその逃げ方をまとめたもの。各関数の正確な契約は `inspect/stub.go` の doc コメントが正本。
 
 ## まず押さえる概念
 
-- **ロード経路が2系統ある**: 「バインド済み（bound）」のホストパッケージと「ソースから index した」パッケージは**別物**。bound パッケージは index を持たないので `Decls` は Kind=`host` の擬似 decl を合成し、`AST`/`Body`/`Pos` は trap する。`Standard()` は bound なら登録時の宣言、ソースなら GOROOT 配下かどうか。
+- **ロード経路が2系統ある**: 「バインド済み（bound）」のホストパッケージと「ソースから index した」パッケージは**別物**。bound パッケージは index を持たないので `Decls` は Kind=`host` の擬似 decl を合成し、`AST`/`Body`/`Spec` は trap する。`Pos` は trap ではなく nil を返す。`Standard()` はソースなら GOROOT 配下かどうか、bound なら import path の先頭要素にドットがないかどうか。
 - **trap 系と Lookup 系の対**: `Symbol`/`DirOf`/`PackageOf`/`SourceOf`/`FileOf` は見つからないと trap（ホストプロセスを巻き込まない範囲でスクリプト実行が死ぬ）。`LookupSymbol`/`LookupDirOf`/`LookupPackageOf`/`LookupSourceOf`/`LookupFileOf`/`LookupResolve` は nil を返す。trap 中も defer は実行されるが、その中の `recover()` は nil を返し trap は止まらない（#922）——防御したいなら Lookup 系を使う。「見つからない」以外の失敗（見つかったが壊れている、ポリシー拒否）は Lookup 系でも error を返すのが設計上の境目。
 - **Decl と TypeExpr は別物**: `Decl` は宣言そのもの（名前・種類・doc・位置）、`TypeExpr` は型のスペリング（`[]map[string]T` や `*T` という式）。`Decl` から `TypeExpr` へは `Def`/`DeclType`/`Signature`/`Initializer` で降りる。`TypeExpr` から `Decl` へは `SymbolID`/`Resolve` で上がる。
 
@@ -21,10 +21,25 @@
 | `LookupSourceOf(path)` | 同上 | **nil**（path 不存在・bound だが背後にソースのない合成 path） | bound かどうか不確かな path から graceful にソースを試す入口（extract-schema `-pkg` の retry で使用） |
 | `DirOf(dir)` | ディレクトリのソースパッケージ（lenient） | trap | `./target` のようなローカル dir 指定 |
 | `LookupDirOf(dir)` | 同上 | **nil**（dir 不存在） | 存在確認付きの入口 |
-| `FileOf(file)` | 単一ファイルを1ファイルパッケージとして | trap | ファイル単位のプローブ |
+| `FileOf(file)` | 単一ファイルを1ファイルパッケージとして index したうえで、そのファイルの `*File` view | trap | ファイル単位のプローブ。build constraint は無視される |
 | `LookupFileOf(file)` | 同上 | **nil**（file 不存在） | 存在確認付きの単ファイルプローブ |
-| `Packages(root)` | root 配下の全パッケージ dir（入れ子 go.mod 越しに最寄りのモジュールが claim）を `*RepoPackage` の列として | error（root 不存在・壊れた go.mod）。Lookup 系なし | affected-package 検出など「リポジトリ内の全パッケージ」が要るとき。列挙だけで parse はしない——decl/import は各 `Dir`/`TestFiles` に `DirOf`/`FileOf` を当てる |
+| `Packages(root)` | root 配下の全パッケージ dir（入れ子 go.mod 越しに最寄りのモジュールが claim）を `*RepoPackage` の列として | error（root 不存在・壊れた go.mod）。Lookup 系なし | affected-package 検出など「リポジトリ内の全パッケージ」が要るとき。列挙だけで parse はしない——decl/import は各 `Dir`/`TestFiles` に `DirOf`/`FileOf` を当てる。ただし `DirOf` は session の固定モジュール文脈で読むので、nested module 配下はその module 内で作った session から読む |
 | `Current()` | 呼び出し側スクリプト自身のパッケージ | — | 自分の decl を introspect するとき |
+
+### パッケージとファイルのメタデータ
+
+ロードしたオブジェクトから直接読む小さな情報は、loader とは別関数に分かれている。
+
+| 関数 | 何を返すか | 使い分け |
+|---|---|---|
+| `Name(pkg)` / `Path(pkg)` / `Dir(pkg)` | package 名 / import path / ディレクトリ | 表示や cache key 用。package member と名前が衝突しないよう accessor 経由 |
+| `State(pkg)` | `"parsed"`, `"indexed"`, `"initializing"`, `"ready"`, `"failed"` のいずれか | lazy lifecycle の診断。`SourceOf` で読んだだけの package が `ready` でないことを確認する用途など |
+| `Standard(pkg)` | stdlib かどうか | bound 判定ではない。bound 判定は `BoundOf(path) != nil` |
+| `Files(pkg)` | ソースファイルの `*File` 列 | host-bound package では空。ファイルごとの import/comment を見る入口 |
+| `Imports(file)` | そのファイル自身の import 列 | import はファイルスコープなので package 全体に合成しない |
+| `Comments(file)` | `//`/`/* */` コメントをソース順に | directive コメントや関数内コメント。`Doc` が落とすものも拾える |
+| `UsedSymbols(file)` | `pkg.Name` として参照された imported member を初出順に | 使用 import の抽出。local shadowing 経由は use に数えない |
+| `OwnerOf(v)` / `PathOf(v)` | 値を宣言した package / その import path | 関数値や host 値から所有者へ戻る。`PathOf` は `OwnerOf` の path だけ欲しいとき |
 
 ### よくある誤配線
 
@@ -40,7 +55,7 @@
 | `Decls(pkg or file)` | **トップレベル宣言のみ**（func/type/var/const） | **method は含まれない**（receiver に属するため）。見落としやすいので注意 |
 | `Symbol(pkg, name)` | トップレベル名で1件 | miss で trap |
 | `LookupSymbol(pkg, name)` | 同上 | miss で nil。「任意の plugin 入口関数を探す」はこれ |
-| `Methods(x)` | `x` が type decl ならその型のメソッド、pkg/file ならそこに宣言されたメソッド全部 | `Decls` が拾わない部分 |
+| `Methods(x)` | `x` が type decl ならその型自身のメソッド（name ソート）、pkg/file ならそこに宣言されたメソッド全部（ソース順） | `Decls` が拾わない部分。host-bound package/type では trap |
 | `MethodSet(typeDecl)` | `*T` 経由で使えるメソッド集合（promoted 含む、name ソート） | interface 実装の確認、`MarshalJSON` を持つかの判定など |
 | `Implementers(pkg, ifaceDecl)` | `pkg` 内で `iface` の要件を満たす型 decl | iface は interface 型でないと trap。`fmt.Stringer` のように要件の AST を持つ bound interface は埋め込み・直接指定ともに使える。`io.Reader` のようにメソッド名しか持たない bound interface を要件に含むと trap（空の要件扱いにはしない） |
 | `Kind(decl)` | `"func"/"method"/"var"/"const"/"type"/"host"` | 分岐の最初に使う |
@@ -52,7 +67,7 @@
 | `DeclType(varOrConstDecl)` | 注釈された型式（空 spec は継承型を返す） | untyped spec は nil |
 | `IsAlias(decl)` | `type X = int` かどうか | alias は target を指すので追跡先が変わる |
 | `Initializer(decl)` | 初期化式（`TypeExpr` として） | 式の中身を見たいとき |
-| `Value(pkg, name)` | メンバの実値。const は**materialized scalar**（untyped→Go 値、named basic→underlying scalar）、var は書き込み可能 cell（`*v` で読む） | 構造体型 const は scalar でないため runtime 値のまま |
+| `Value(pkg, name)` | メンバの実値。const は**materialized scalar**（untyped→Go 値、named basic→underlying scalar）、var は書き込み可能 cell（`*v` で読む） | var の読み出しは package init を走らせることがあり、const の読み出しは走らせない。構造体型 const は scalar でないため runtime 値のまま |
 | `TypeOf(decl)` | `*runtime.TypeDef` | 型同一性の比較用 |
 | `AST(x)` / `Body(funcDecl)` / `Spec(varConstTypeDecl)` | 生 AST / 関数本体 `Node` / spec `Node` | 生 AST 経由で host reflect facade に落とす逃げ道。host 擬似 decl では trap。`Spec` は var/const の ValueSpec・type の TypeSpec を `Node` ビューの根にする |
 | `Nodes(node)` | 子 Node 一覧（Role つき） | Body 以下の走査 |
@@ -74,9 +89,9 @@
 | `UnWrap(te)` | declared 型を1層剥がす | named 型の underlying に1歩降りる |
 | `UnRef(te)` | pointer を1層剥がす | `*T`→`T` |
 | `Origin(te)` | pointer・型遷移を全部追い切った基底式 | 「最終的にどの型か」一発 |
-| `SymbolID(te)` | `*SymbolID`（`{PackagePath, Name}`）または nil | 名前を持たない式（composite、instantiation 全体）は nil |
-| `Resolve(te)` | `*Decl`（宣言ビュー） | TypeExpr→Decl 方向の橋。bound パッケージの型（`time.Time` 等）は `Symbol` と同じ Kind=`host` 擬似 decl を返す（#921）。存在しない名前は trap。nil 版は `LookupResolve`（#922） |
-| `SameType(a, b)` | 構造的等価 | タグや名前解決込みの厳密比較 |
+| `SymbolID(te)` | `*SymbolID`（`{PackagePath, Name}`）または nil | 名前を持たない式（composite、instantiation 全体）、bare import 名、local 名、decl を指さない識別子は nil |
+| `Resolve(te)` | `*Decl`（宣言ビュー）または nil | TypeExpr→Decl 方向の橋。bound パッケージの型（`time.Time` 等）は `Symbol` と同じ Kind=`host` 擬似 decl を返す（#921）。`SymbolID` が nil、builtin、type parameter のときは nil。名前はあるが decl を発見できないときは trap。nil 版は `LookupResolve`（#922） |
+| `SameType(a, b)` | 型式の同一性 | 名前は解決先の decl で、composite は kind/要素/配列長/channel 方向で比較。alias と target は別物 |
 
 ### SymbolID の疑似パス
 
@@ -90,7 +105,7 @@
 
 ### ハマりどころ（TypeExpr）
 
-- **`SymbolID` が nil** — composite 型（`[]T` など）か instantiation（`Pair[int]`）。`Children` の先頭に base があるので再帰する。
+- **`SymbolID` が nil** — composite 型（`[]T` など）か instantiation（`Pair[int]`）なら `Children` の先頭に base があるので再帰する。それ以外に、bare import 名、関数内ローカル名、selector の member 名、label、宣言中の名前、blank、struct literal key など decl を指さない識別子も nil になる。
 - **`TypeFields` が trap** — struct/interface 以外に呼んだとき。`te.Kind`（`StructType`/`InterfaceType`）でガードするのが推奨の前処理。これは intrinsic/host 両側で同じエラー（#872 で契約 pin）。
 - **`interface{}`/`any` のスペリング揺れ** — arg 境界では正規化済み（`anonExprOf`、#878）だが、`TypeExpr.Text` を文字列比較する自前コードは書かない。`SameType` か `SymbolID` 比較を使う。
 - **named byte 型の chase** — `isByteSlice` のように「underlying が `byte` か」を知りたい場合、`SymbolID` → `LookupPackageOf`+`LookupSymbol`+`Def` で decl を辿る bounded loop（extract-schema の実装参照）。
@@ -100,7 +115,7 @@
 - **`Symbol`/`LookupSymbol`/`SymbolOf`/`SymbolID`/`SymbolIDOf`** — `Symbol` は「パッケージ内を名前で検索（trap）」、`LookupSymbol` はその nil 版。`SymbolOf(v)` は「値の持ち主の decl」、`SymbolIDOf(v)` はその `{path,name}` 版（`SymbolID(te)` は TypeExpr 用で別物）。
 - **`DirOf`/`LookupDirOf`/`FileOf`/`LookupFileOf`/`PackageOf`/`LookupPackageOf`/`BoundOf`/`SourceOf`/`LookupSourceOf`** — ロード経路の表（上）を参照。`*Lookup*` = nil 版、`Bound`/`Source` = 片側限定版。
 - **`Fields`/`TypeFields`/`MReqs`/`IEmbeds`** — `Fields(decl)` は「**decl が指す型**の member」（struct の field、interface の member）。`TypeFields(te)` は「**この TypeExpr** が composite なら member」。`MReqs` は interface の named method spec だけ、`IEmbeds` は embedded element だけ。
-- **`Methods`/`MethodSet`** — `Methods` は宣言ベース（source position 順、receiver-attached decl）、`MethodSet` は意味論ベース（`*T` 経由で使えるもの、promoted 含む、name ソート、昇格元 `Via` つき）。
+- **`Methods`/`MethodSet`** — `Methods` は宣言ベース（type decl では name ソート、pkg/file ではソース順の receiver-attached decl）、`MethodSet` は意味論ベース（`*T` 経由で使えるもの、promoted 含む、name ソート、昇格元 `Via` つき）。
 - **`Def`/`DeclType`/`Initializer`** — `Def` は type decl の右辺、`DeclType` は var/const の注釈型、`Initializer` は初期化式。
 - **`UnWrap`/`UnRef`/`Origin`** — `UnWrap` = declared 型1層、`UnRef` = pointer 1層、`Origin` = 全部追い切り。
 
@@ -116,4 +131,5 @@
 
 - `inspect/stub.go` — 宣言と doc コメント（契約の正本）
 - `inspect/inspect.go` — ホスト側 view 型（`*Decl`/`Field`/`TypeExpr`/`Node`/`Method`/`Sig`/`File`/`Import`/`Comment`/`Position`）と `*Of` 系ホスト API（`TypeFieldsOf`/`MethodsOf`/`MethodSetOf`/`ImplementersOf` 等）。Go 側から同じ解析をしたいときはこちら。
+- `internal/stdlib/inspect/` — スクリプト向け intrinsic の installer。loader hook 経由でエンジンの strict/lenient cache を使い分ける。
 - `docs/ja/minigo-architecture.md` — inspect が乗るパッケージ層（resolve/index）の全体像
