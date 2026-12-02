@@ -47,8 +47,8 @@ func (m *Marshal) adaptIface(v runtime.Value, t reflect.Type, vc runtime.MemberC
 	// the probe answers "does the arg offer this method" — the value's
 	// method set under Go's receiver rule, so a bare struct no longer
 	// advertises a WriteTo it could never satisfy.
-	_, hasWT := runtime.IfaceMember(vc, v, "WriteTo")
-	_, hasRF := runtime.IfaceMember(vc, v, "ReadFrom")
+	hasWT := runtime.HasIfaceMethod(vc, v, "WriteTo")
+	hasRF := runtime.HasIfaceMethod(vc, v, "ReadFrom")
 	var proxy any = si
 	switch {
 	case hasWT && hasRF:
@@ -84,7 +84,7 @@ func (m *Marshal) adaptIface(v runtime.Value, t reflect.Type, vc runtime.MemberC
 		return reflect.Value{}, false
 	}
 	for i := 0; i < t.NumMethod(); i++ {
-		if _, ok := runtime.IfaceMember(vc, v, t.Method(i).Name); !ok {
+		if !runtime.HasIfaceMethod(vc, v, t.Method(i).Name) {
 			return reflect.Value{}, false
 		}
 	}

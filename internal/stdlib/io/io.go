@@ -231,8 +231,12 @@ func (ad *Adapters) AsWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error
 		return w, nil
 	}
 	if vc != nil && v != nil && v != runtime.NIL {
-		if m, ok := runtime.IfaceMember(vc, orig, "Write"); ok && m != nil && m != runtime.NIL {
-			return &scriptWriter{v: vc, write: m, orig: orig}, nil
+		if runtime.HasIfaceMethod(vc, orig, "Write") {
+			w := &scriptWriter{v: vc, orig: orig}
+			if hostbridge.HasWriteString(vc, orig) {
+				return &scriptWriterStringer{w}, nil
+			}
+			return w, nil
 		}
 	}
 	return nil, fmt.Errorf("not an io.Writer: %T", v)
@@ -340,16 +344,6 @@ func readResult64(c runtime.MemberCaller, r runtime.Value) (int64, error) {
 	return 0, nil
 }
 
-// scriptWriter adapts a script-side Write method to io.Writer so
-// fmt.Fprint* writes through a writer implemented in the script.
-type scriptWriter struct {
-	v     runtime.MemberCaller
-	write runtime.Value
-	orig  runtime.Value
-}
-
-func (w *scriptWriter) ScriptValue() runtime.Value { return w.orig }
-
 // AsReader mirrors AsWriter for io.Reader args: `strings.NewReader`'s
 // GoValue unwraps to the real reader, `&r` cells deref through. A nil
 // argument is a valid (nil) io.Reader — `io.NopCloser(nil)` is legal Go.
@@ -398,29 +392,4 @@ func (s *scriptReaderWriterTo) WriteTo(w io.Writer) (int64, error) {
 		panic(err)
 	}
 	return readResult64(s.v, r)
-}
-
-func (s *scriptWriter) Write(p []byte) (int, error) {
-	r, err := s.v.Call(s.write, []runtime.Value{stdlib.ScriptVal(p)})
-	if err != nil {
-		panic(err)
-	}
-	switch t := r.(type) {
-	case *runtime.Tuple:
-		var n int
-		if len(t.Elems) > 0 {
-			if i, ok := runtime.Unwrap(t.Elems[0]).(int64); ok {
-				n = int(i)
-			}
-		}
-		if len(t.Elems) > 1 {
-			return n, hostbridge.HostErrOf(s.v, t.Elems[1])
-		}
-		return n, nil
-	default:
-		if i, ok := runtime.Unwrap(r).(int64); ok {
-			return int(i), nil
-		}
-		return 0, nil
-	}
 }
