@@ -63,11 +63,11 @@ import しないので、これらを移すには typedef の写しや解決機�
 | 判定 | 実装（runtime） | 利用側 |
 | --- | --- | --- |
 | 同一性 | `TypIdentical` / `TypIdenticalStrict`（typedef.go） | `ShapeEq.Same`・`ConvertibleTo`・`namedTypEq`・intrinsics の `reflect.DeepEqual` 経路・`repl/complete` |
-| 代入可能性 | `ShapeEq`（assignable.go、`TypeResolver` 注入） | `vm/assert.go` の `tdShapeEq`/`tdShapeEval`・`PointeeAlias`・`dispatch.go` の convShapeEq |
-| 変換可能性 | `ConvertibleTo`（convertible.go） | `vm/convert.go`・`minireflect/rtype.go`・`dispatch.go`。host 値の `reflect.Type.ConvertibleTo` は別経路（hostbridge・stdlib bind・iterseq） |
+| 代入可能性 | `ShapeEq`（assignable.go、`TypeResolver` 注入） | `vm/assert.go` の `tdShapeEq`/`tdShapeEval`・`PointeeAlias`・`vm/convert_host.go` の `convShapeEq` |
+| 変換可能性 | `ConvertibleTo`（convertible.go） | `vm/convert.go`・`vm/convert_host.go`・`minireflect/rtype.go`。host 値の `reflect.Type.ConvertibleTo` は別経路（hostbridge・stdlib bind・iterseq） |
 | 構造体形状 | `StructFieldsEq`（assignable.go） | `vm/assert.go`・`vm/convert.go`・`ConvertibleTo` |
 | 綴り | `TypSpelling`/`TypGoSpelling`/`TypUnderlyingSpelling`（typedef.go） | repl 補完・`minireflect`・`typeid.go`・`hostslice.go` |
-| alias/underlying 解決 | `TypeResolver` フック（`PeelAlias`/`Underlying`/`ElemOf`） | `dispatch.go` の `aliasOf`/`underlying`/`elemOf` |
+| alias/underlying 解決 | `TypeResolver` フック（`PeelAlias`/`Underlying`/`ElemOf`） | `internal/typedef/respath.go` の `AliasOf`/`Underlying`・`internal/typedef/dispatch.go` の `ElemOf` |
 
 ## 単一化の配置（M4-6a の決着）
 
