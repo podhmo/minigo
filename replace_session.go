@@ -102,11 +102,17 @@ func (e *Engine) reloadSourceReplacement(r sourceReplacementReload) {
 		var target *runtime.Package
 		target, err = e.loadPath(context.Background(), r.targetPath)
 		if err == nil {
-			err = e.seedSourceReplacement(target, r.targetName, rep.value)
+			if err = e.seedSourceReplacement(target, r.targetName, rep.value); err != nil {
+				seedInvalidSourceReplacement(target, r.targetName, err)
+			}
 		}
 	}
 	if err != nil {
 		rep.err = fmt.Errorf("reload replacement %s.%s: %w", r.provenance.pkgPath, r.provenance.name, err)
+		// A same-package provenance load already passed installSourceReplacements.
+		if r.provenance.pkgPath == r.targetPath && pkg != nil {
+			seedInvalidSourceReplacement(pkg, r.targetName, rep.err)
+		}
 	}
 
 	e.mu.Lock()
@@ -122,8 +128,11 @@ func (e *Engine) reloadSourceReplacement(r sourceReplacementReload) {
 
 // installSourceReplacements seeds registered replacements before indexing
 // completes. Revalidating here catches source edits between registration
-// and a later session's first load of the same package.
-func (e *Engine) installSourceReplacements(p *runtime.Package) error {
+// and a later session's first load of the same package. A stale replacement
+// must not fail the load itself: the session needs the package object so
+// ReplaceSourceFunc can register a refreshed replacement, so the stale entry
+// becomes a callable error instead.
+func (e *Engine) installSourceReplacements(p *runtime.Package) {
 	e.mu.Lock()
 	reps := make(map[string]sourceReplacement, len(e.srcReplacements[p.Path]))
 	for name, rep := range e.srcReplacements[p.Path] {
@@ -132,22 +141,14 @@ func (e *Engine) installSourceReplacements(p *runtime.Package) error {
 	e.mu.Unlock()
 	for name, rep := range reps {
 		if rep.err != nil {
-			return rep.err
+			seedInvalidSourceReplacement(p, name, rep.err)
+			continue
 		}
 		if rep.value == nil {
 			continue
 		}
 		if err := e.seedSourceReplacement(p, name, rep.value); err != nil {
-			return err
+			seedInvalidSourceReplacement(p, name, err)
 		}
 	}
-	return nil
-}
-
-func (e *Engine) seedSourceReplacement(p *runtime.Package, name string, value runtime.Value) error {
-	if _, err := e.sourceReplacementValue(p, name, value); err != nil {
-		return err
-	}
-	p.Globals.Set(name, sourceReplacementInitWrapper(p, name, value))
-	return nil
 }

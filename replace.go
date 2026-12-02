@@ -17,19 +17,19 @@ import (
 // package initializes. ref is the source package reference Engine.Package
 // accepts and name is a non-generic function declared there. replacement
 // may be a package-level script function value (for example one read with
-// [Engine.Member]) whose signature is identical to the source declaration, a
-// Go func, or a *runtime.BuiltinFunc with a Go Target. Script closures and
-// local function values are rejected because sessions cannot re-materialize
-// their captured state. Go functions use the source-call
-// result convention: a trailing error remains a script result value.
-//
+// [Engine.Member]) with the same signature, a Go func, or a
+// *runtime.BuiltinFunc with a Go Target. Script closures and local function
+// values are rejected because captured state cannot be re-materialized. Go
+// functions use the source-call result convention: a trailing error remains a script result value.
 // For a Go replacement, predeclared basic parameter and result types must
 // match exactly; every source type outside that set is represented as any.
 // Register replacements before running or otherwise materializing the
 // package. Direct calls, package-qualified calls and function values read
 // the replacement. Method dispatch and calls through already-compiled host
 // code are outside this mechanism, and replacements do not rewrite imports
-// of a host-bound package.
+// of a host-bound package. A stale inherited replacement does not stop a
+// later session from loading; calling it reports the validation error until
+// it is registered again.
 func (e *Engine) ReplaceSourceFunc(ctx context.Context, ref, name string, replacement any) error {
 	if name == "" {
 		return fmt.Errorf("ReplaceSourceFunc: empty function name")
