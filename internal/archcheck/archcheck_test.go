@@ -83,9 +83,10 @@ func TestBuildSyntheticModule(t *testing.T) {
 	}
 }
 
-// FileBudgets must match the real tree exactly: no unbudgeted files, no
-// stale entries (M1-4).
-func TestFileBudgetsMatchRepo(t *testing.T) {
+// FileBudgets must cover the real tree: every file has an upper-bound
+// entry. Loose or stale entries are allowed so shrinkage and deletion do
+// not serialize unrelated merges (M1-4).
+func TestFileBudgetsCoverRepo(t *testing.T) {
 	root := filepath.Join("..", "..")
 	sizes, err := archcheck.Sizes(root)
 	if err != nil {
@@ -271,7 +272,8 @@ func TestSharedFieldsParenExempt(t *testing.T) {
 }
 
 // Sizes skips _test.go files, generated files and nested modules;
-// CheckSizes fails on growth, unlisted files, and stale budgets alike.
+// CheckSizes fails on growth and unlisted files, while loose and stale
+// budgets pass until the table is tightened asynchronously.
 func TestSizesAndBudgets(t *testing.T) {
 	dir := gentest.WriteFiles(t, map[string]string{
 		"go.mod":     "module example.com/m\n\ngo 1.26\n",
@@ -291,16 +293,25 @@ func TestSizesAndBudgets(t *testing.T) {
 		t.Error(diff)
 	}
 
-	// Exact budget passes.
-	if vs := archcheck.CheckSizes(sizes, map[string]int{"a.go": 4, "marker.go": 5}); len(vs) != 0 {
+	// Exact and loose budgets pass; stale entries for deleted files do too.
+	if vs := archcheck.CheckSizes(sizes, map[string]int{"a.go": 4, "marker.go": 6, "gone.go": 10}); len(vs) != 0 {
 		t.Fatalf("want no violations, got %+v", vs)
 	}
 
-	// Smaller budget than reality fails; new file fails; stale entry fails.
+	// Smaller budget than reality fails and a new unlisted file fails;
+	// the stale gone.go entry does not add a third violation.
 	vs := archcheck.CheckSizes(map[string]int{"a.go": 4, "new.go": 2},
 		map[string]int{"a.go": 3, "gone.go": 10})
-	if len(vs) != 3 {
-		t.Fatalf("want 3 violations, got %d: %+v", len(vs), vs)
+	var msgs []string
+	for _, v := range vs {
+		msgs = append(msgs, v.Message)
+	}
+	wantMsgs := []string{
+		"a.go grew to 4 lines, budget is 3 — split it instead of growing it",
+		"new.go has no size budget (2 lines); record it in budgets.go",
+	}
+	if diff := cmp.Diff(wantMsgs, msgs); diff != "" {
+		t.Error(diff)
 	}
 }
 

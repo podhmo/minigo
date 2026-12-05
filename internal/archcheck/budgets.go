@@ -1,9 +1,9 @@
 package archcheck
 
-// FileBudgets records the M1-4 line-count ratchet for each Go file.
-// Use `go run ./internal/cmd/archcheck -print-sizes` after a file shrinks.
-// The table is monotonic across merges: bumping an existing entry fails —
-// split the file, or record a justified raise in FileBudgetExceptions.
+// FileBudgets records line-count upper bounds, not exact sizes: entries may
+// stay loose after shrinkage or stale after deletion, so unrelated merges do
+// not invalidate this whole-repo table. Tighten it asynchronously with
+// `go run ./internal/cmd/archcheck -print-sizes`; raises need FileBudgetExceptions.
 var FileBudgets = map[string]int{
 	"assetcache.go":                              45,
 	"bindenv.go":                                 40,

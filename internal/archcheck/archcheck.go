@@ -198,26 +198,21 @@ func isGenerated(src string) bool {
 	return false
 }
 
-// CheckSizes is the file-size ratchet (M1-4). budget is the recorded
-// line count per file; violations fire when a file grew past its budget,
-// when a new file has no budget entry, and when the table is stale
-// (file shrank or disappeared — the budget may only move down).
+// CheckSizes is the file-size ratchet (M1-4). budget is an upper
+// bound per file; violations fire when a file grew past its budget or
+// when a new file has no budget entry. Shrinkage and deletion do not
+// fail here: exact-match maintenance makes the table a function of the
+// whole repository and serializes unrelated merges. Tighten the table
+// asynchronously instead.
 func CheckSizes(sizes map[string]int, budget map[string]int) []Violation {
 	var out []Violation
 	for path, n := range sizes {
 		b, ok := budget[path]
 		switch {
 		case !ok:
-			out = append(out, Violation{path, "", fmt.Sprintf("%s has no size budget (%d lines); record it in rules.go", path, n)})
+			out = append(out, Violation{path, "", fmt.Sprintf("%s has no size budget (%d lines); record it in budgets.go", path, n)})
 		case n > b:
 			out = append(out, Violation{path, "", fmt.Sprintf("%s grew to %d lines, budget is %d — split it instead of growing it", path, n, b)})
-		case n < b:
-			out = append(out, Violation{path, "", fmt.Sprintf("%s shrank to %d lines; lower the budget from %d", path, n, b)})
-		}
-	}
-	for path := range budget {
-		if _, ok := sizes[path]; !ok {
-			out = append(out, Violation{path, "", fmt.Sprintf("%s no longer exists; drop the stale budget entry", path)})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Pkg < out[j].Pkg })
