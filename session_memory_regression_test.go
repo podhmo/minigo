@@ -2,9 +2,11 @@ package minigo_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	goruntime "runtime"
+	"sync"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -252,12 +254,27 @@ func RenderRangeAssign() string {
 
 `
 
+// runSessionMemoryRegression loads the script once per test binary and
+// shares the results: every test below reads one entry of the same run, and
+// each run (load + Save + 3 GCs + 9 calls) cost ~1.3s, ~12s per package run.
 func runSessionMemoryRegression(t *testing.T) map[string]any {
 	t.Helper()
-	dir := t.TempDir()
+	out, err := sessionMemoryRegressionResults()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+var sessionMemoryRegressionResults = sync.OnceValues(func() (map[string]any, error) {
+	dir, err := os.MkdirTemp("", "minigo-session-memory-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
 	script := filepath.Join(dir, "script.txt")
 	if err := os.WriteFile(script, []byte(sessionMemoryRegressionScript), 0o644); err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 
 	var held any
@@ -270,10 +287,10 @@ func runSessionMemoryRegression(t *testing.T) map[string]any {
 	ctx := context.Background()
 	pkg, err := engine.LoadFile(ctx, script)
 	if err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	if _, err := engine.Call(ctx, pkg, "Save"); err != nil {
-		t.Fatal(err)
+		return nil, err
 	}
 	for range 3 {
 		goruntime.GC()
@@ -283,12 +300,12 @@ func runSessionMemoryRegression(t *testing.T) map[string]any {
 	for _, name := range []string{"RoundTrip", "Render", "RenderReceive", "RenderShadowedReceive", "RenderRangeAssign", "RenderNamedScalars", "RenderSliceRange", "RenderError", "RenderChildEffect"} {
 		value, err := engine.Call(ctx, pkg, name)
 		if err != nil {
-			t.Fatal(err)
+			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		out[name] = value
 	}
-	return out
-}
+	return out, nil
+})
 
 func TestHostHeldStructProjectionRoundTripsAfterGC(t *testing.T) {
 	got := runSessionMemoryRegression(t)["RoundTrip"]
