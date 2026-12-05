@@ -1,4 +1,4 @@
-.PHONY: all test test-root test-storybook-tag test-spike test-race concurrency-stress todo-gc format clean lint go-mod-tidy-all difffuzz difffuzz-corpus tmpltests tmpltests-parse tmpltests-html tmpltests-examples tmpltests-html-examples tmpltests-all simcheck
+.PHONY: all test test-root test-storybook-tag test-race-corpus test-race-rest test-spike test-race concurrency-stress todo-gc format clean lint go-mod-tidy-all difffuzz difffuzz-corpus tmpltests tmpltests-parse tmpltests-html tmpltests-examples tmpltests-html-examples tmpltests-all simcheck
 
 all:
 	go build ./...
@@ -37,6 +37,15 @@ test-storybook-tag:
 # goroutines share compiled code and typedefs, so CI runs it too.
 test-race:
 	go test -race ./...
+
+# CI splits test-race over two runners: the difffuzz corpus (run twice,
+# normal + strict lazy, ~60% of the race CPU) and everything else.
+RACE_CORPUS_TESTS := ^(TestDiffRegressions|TestStrictLazyConformance)$$
+test-race-corpus:
+	go test -race -run '$(RACE_CORPUS_TESTS)' .
+
+test-race-rest:
+	go test -race -skip '$(RACE_CORPUS_TESTS)' ./...
 
 # test-spike runs the C1-invariant test with the minigo_spike counters
 # compiled in (internal/spike).

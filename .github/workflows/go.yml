@@ -135,6 +135,10 @@ jobs:
         key: go-checks-${{ runner.os }}-${{ github.sha }}
 
   race-test:
+    # two shards on separate runners; together they are `make test-race`
+    strategy:
+      matrix:
+        shard: [corpus, rest]
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -158,11 +162,13 @@ jobs:
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        key: go-race-${{ runner.os }}-${{ github.sha }}
-        restore-keys: go-race-${{ runner.os }}-
+        key: go-race-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
+        restore-keys: |
+          go-race-${{ matrix.shard }}-${{ runner.os }}-
+          go-race-
 
     - name: Test with the race detector
-      run: make test-race
+      run: make test-race-${{ matrix.shard }}
 
     - name: Save Go cache
       # TEMP(ci-speedup PR): also save on this PR to measure warm runs
@@ -172,7 +178,7 @@ jobs:
         path: |
           ~/.cache/go-build
           ~/go/pkg/mod
-        key: go-race-${{ runner.os }}-${{ github.sha }}
+        key: go-race-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
 
   e2e-test:
     runs-on: ubuntu-latest
