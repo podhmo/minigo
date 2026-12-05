@@ -16,15 +16,19 @@ runs:
   steps:
   # actions/setup-go spent ~7s per job, 4s of it copying the extracted
   # tree into the runner's tool cache; unpacking the release straight
-  # into RUNNER_TEMP takes ~2s.
+  # into that same directory takes ~2s. The path matters: GOROOT is baked
+  # into test binaries, so a different one would miss every cached test
+  # result saved by setup-go-era (or other) runs.
   - name: Install Go
     shell: bash
     run: |
       v="$(sed -n 's/^go //p' go.mod)"
-      curl -fsSL --retry 3 "https://dl.google.com/go/go${v}.linux-amd64.tar.gz" | tar -xz -C "$RUNNER_TEMP"
-      echo "$RUNNER_TEMP/go/bin" >> "$GITHUB_PATH"
+      root="$RUNNER_TOOL_CACHE/go/$v/x64"
+      mkdir -p "$root"
+      curl -fsSL --retry 3 "https://dl.google.com/go/go${v}.linux-amd64.tar.gz" | tar -xz --strip-components=1 -C "$root"
+      echo "$root/bin" >> "$GITHUB_PATH"
       echo "$HOME/go/bin" >> "$GITHUB_PATH"
-      "$RUNNER_TEMP/go/bin/go" version
+      "$root/bin/go" version
 
   - name: Restore Go cache
     uses: actions/cache/restore@v4
