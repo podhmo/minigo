@@ -21,8 +21,54 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Build/test cache: setup-go's built-in cache is keyed on go.sum only, so
+# it was saved once and then restored unchanged forever — every run rebuilt
+# nearly everything and no test result was ever "(cached)". Instead each
+# job restores the newest cache saved by a main push (key prefix match) and
+# pushes to main save a fresh one keyed by the commit. PR runs only
+# restore, so a busy PR queue cannot evict main's caches. GOCACHE prunes
+# entries unused for 5 days by itself, which bounds the growth.
+# See docs/sketch/ja/ci-test-speedup.md.
+
 jobs:
   test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: 'go.mod'
+        cache: false
+
+    - name: Restore Go cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-test-${{ runner.os }}-${{ github.sha }}
+        restore-keys: go-test-${{ runner.os }}-
+
+    - name: Test
+      run: make test
+
+    - name: Save Go cache
+      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-test-${{ runner.os }}-${{ github.sha }}
+
+  # Checks that rebuild the tree in another configuration or run repo
+  # tooling; split from `test` so they run alongside it. The strict-lazy
+  # conformance step that used to live here re-ran tests `make test`
+  # already runs (TestStrictLazy*/TestDeferFacts in . and ./compile).
+  checks:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -34,12 +80,16 @@ jobs:
       uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
+        cache: false
 
-    - name: Test
-      run: make test
-
-    - name: Strict-lazy conformance (M4-8b)
-      run: go test -run 'TestStrictLazy|TestDeferFacts' . ./compile
+    - name: Restore Go cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-checks-${{ runner.os }}-${{ github.sha }}
+        restore-keys: go-checks-${{ runner.os }}-
 
     - name: Spike counters (C1 invariant)
       run: make test-spike
@@ -61,6 +111,16 @@ jobs:
         git show "$base:internal/archcheck/budgets.go" > /tmp/base_budgets.go
         go run ./internal/cmd/archcheck -budget-base /tmp/base_budgets.go
 
+    - name: Save Go cache
+      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-checks-${{ runner.os }}-${{ github.sha }}
+
   race-test:
     runs-on: ubuntu-latest
     steps:
@@ -70,9 +130,29 @@ jobs:
       uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
+        cache: false
+
+    - name: Restore Go cache
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-race-${{ runner.os }}-${{ github.sha }}
+        restore-keys: go-race-${{ runner.os }}-
 
     - name: Test with the race detector
       run: make test-race
+
+    - name: Save Go cache
+      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-race-${{ runner.os }}-${{ github.sha }}
 
   e2e-test:
     runs-on: ubuntu-latest
