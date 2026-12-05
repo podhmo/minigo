@@ -100,6 +100,7 @@ func (r *Runner) RunGo(ctx context.Context, c Case) (Outcome, error) {
 	// -e: report every error, so rejected probes can be dropped in one pass
 	build := exec.CommandContext(ctx, "go", "build", "-gcflags=-e", "-o", bin, c.Rel)
 	build.Dir = r.Work
+	build.Env = append(os.Environ(), "GOWORK=off") // the scratch module is never a workspace member
 	if out, err := build.CombinedOutput(); err != nil {
 		return Outcome{}, fmt.Errorf("go build: %w\n%s", err, out)
 	}

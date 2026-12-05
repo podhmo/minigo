@@ -14,6 +14,7 @@ import (
 // script (testdata/inspectuse) against a source package
 // (testdata/inspectpkg) and the bound stdlib.
 func TestInspect(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	for _, fn := range []string{
 		"PkgAccess",
@@ -230,7 +231,7 @@ func LookupCyclic() string {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(script), 0644); err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine(dir)
+	e := minigo.NewEngine(dir, testAssets)
 	_, err := e.Run(context.Background(), dir, "LookupCyclic")
 	if err == nil {
 		t.Fatal("LookupCyclic: want the broken-graph error, got nil")

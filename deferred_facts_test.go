@@ -160,6 +160,7 @@ var strictLazyCorpus = []string{
 // indexed, the second runs against packages indexed by the first —
 // and both must produce exactly the recorded output.
 func TestStrictLazyCompile(t *testing.T) {
+	t.Parallel()
 	for _, slug := range strictLazyCorpus {
 		dir := filepath.Join("testdata/difffuzz", slug)
 		t.Run(slug, func(t *testing.T) {
@@ -220,6 +221,7 @@ func TestStrictLazyCompile(t *testing.T) {
 // (IndexedOnly answers Found instead of Deferred) and must produce
 // exactly the recorded output, like the cold compile does.
 func TestStrictLazyCompilePreparedIndex(t *testing.T) {
+	t.Parallel()
 	// Cases that still diverge under prepared index: each entry must
 	// keep diverging; a case that starts passing is removed from the
 	// list to pin the fix. (The `.imp:<path>` resolution bug that

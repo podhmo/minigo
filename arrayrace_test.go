@@ -20,6 +20,7 @@ const arrayRaceBlock = `[2]main.pt 2 false [{9 1} {2 2}]|0 11 2main.Derived fals
 // it the test still checks that every goroutine computed the same,
 // go-identical result.
 func TestArrayTypedefConcurrent(t *testing.T) {
+	t.Parallel()
 	want := strings.Repeat(arrayRaceBlock, 10)
 	for i := 0; i < 6; i++ {
 		e := newEngine(t)

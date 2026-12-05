@@ -68,13 +68,18 @@ func slowDefer() {
 	defer time.Sleep(400 * time.Millisecond)
 }
 
-// recvLoop receives n times on a closed channel: every receive parks,
-// but none blocks, so the whole loop is run time.
-func recvLoop(n int) {
+// recvLoop receives on a closed channel for about d: every receive
+// parks, but none blocks, so the whole loop is run time. It is bounded by
+// time rather than a count (300k receives took ~5s under -race); the
+// clock is read once per 1000 receives so the receives dominate.
+func recvLoop(d time.Duration) {
 	ch := make(chan int)
 	close(ch)
-	for range n {
-		<-ch
+	end := time.Now().Add(d)
+	for time.Now().Before(end) {
+		for range 1000 {
+			<-ch
+		}
 	}
 }
 
@@ -108,7 +113,7 @@ func Ops() int {
 	slowDefer()
 	joinWait()
 	start := time.Now()
-	recvLoop(300000)
+	recvLoop(300 * time.Millisecond)
 	for range 7 {
 		marker()
 		cellHolder()

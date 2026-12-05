@@ -21,8 +21,52 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Build/test cache: setup-go's built-in cache is keyed on go.sum only, so
+# it was saved once and then restored unchanged forever — every run rebuilt
+# nearly everything and no test result was ever "(cached)". Instead each
+# job restores the newest cache saved by a main push (key prefix match) and
+# pushes to main save a fresh one keyed by the commit (restore and Go
+# install live in .github/actions/go-env). PR runs only
+# restore, so a busy PR queue cannot evict main's caches. GOCACHE prunes
+# entries unused for 5 days by itself, which bounds the growth.
+# See docs/sketch/ja/ci-test-speedup.md.
+
 jobs:
   test:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0
+
+    - name: Stamp files with their commit times
+      # go test caches results by the size+mtime of files a test opens;
+      # checkout mtimes would make every testdata-reading package a miss
+      run: python3 .github/scripts/restore-mtime.py
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
+
+    - name: Test
+      # module suites side by side; output grouped per suite
+      run: make -j4 --output-sync=target test
+
+    - name: Save Go cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-test-${{ runner.os }}-${{ github.sha }}
+
+  # Checks that rebuild the tree in another configuration or run repo
+  # tooling; split from `test` so they run alongside it. The strict-lazy
+  # conformance step that used to live here re-ran tests `make test`
+  # already runs (TestStrictLazy*/TestDeferFacts in . and ./compile).
+  checks:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
@@ -30,16 +74,15 @@ jobs:
         # the M1-4 budget step needs the merge base's budgets.go
         fetch-depth: 0
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
+    - name: Stamp files with their commit times
+      # go test caches results by the size+mtime of files a test opens;
+      # checkout mtimes would make every testdata-reading package a miss
+      run: python3 .github/scripts/restore-mtime.py
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
       with:
-        go-version-file: 'go.mod'
-
-    - name: Test
-      run: make test
-
-    - name: Strict-lazy conformance (M4-8b)
-      run: go test -run 'TestStrictLazy|TestDeferFacts' . ./compile
+        cache: go-checks
 
     - name: Spike counters (C1 invariant)
       run: make test-spike
@@ -61,31 +104,71 @@ jobs:
         git show "$base:internal/archcheck/budgets.go" > /tmp/base_budgets.go
         go run ./internal/cmd/archcheck -budget-base /tmp/base_budgets.go
 
+    - name: Save Go cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-checks-${{ runner.os }}-${{ github.sha }}
+
   race-test:
+    # two shards on separate runners; together they are `make test-race`
+    strategy:
+      matrix:
+        shard: [corpus, rest]
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
-
-    - name: Set up Go
-      uses: actions/setup-go@v7
       with:
-        go-version-file: 'go.mod'
+        fetch-depth: 0
+
+    - name: Stamp files with their commit times
+      # go test caches results by the size+mtime of files a test opens;
+      # checkout mtimes would make every testdata-reading package a miss
+      run: python3 .github/scripts/restore-mtime.py
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-race-${{ matrix.shard }}
+        fallback: go-race-
 
     - name: Test with the race detector
-      run: make test-race
+      run: make test-race-${{ matrix.shard }}
+
+    - name: Save Go cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-race-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
 
   e2e-test:
     runs-on: ubuntu-latest
     steps:
     - uses: actions/checkout@v7
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
+    - name: Set up Go and restore the cache
+      # also holds the go1.27.0 toolchain check-toolchains downloads
+      uses: ./.github/actions/go-env
       with:
-        go-version-file: 'go.mod'
+        cache: go-e2e
 
     - name: E2E Test
       run: make -C examples/convert-define e2e
 
     - name: Check toolchains
       run: make -C examples/convert-define check-toolchains
+
+    - name: Save Go cache
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-e2e-${{ runner.os }}-${{ github.sha }}

@@ -107,6 +107,7 @@ func toolchainMatchesFloor(t *testing.T) bool {
 // test toolchain adds past go.mod's Go floor are reported, not failed
 // (CI pins the floor version, so it keeps the strict check).
 func TestGeneratedBindCoversSourceExports(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	strict := toolchainMatchesFloor(t)
 	for _, path := range genbindPackages {
@@ -165,6 +166,7 @@ func norm(v runtime.Value) string {
 // TestGeneratedBindCallParity runs the same call against the bound and
 // the source-interpreted package and compares rendered results.
 func TestGeneratedBindCallParity(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	calls := []struct {
 		path, name string

@@ -18,7 +18,7 @@ import (
 //go:noinline
 func loadTemplateSession(t *testing.T) weak.Pointer[runtime.Package] {
 	t.Helper()
-	base := minigo.NewEngine(".")
+	base := minigo.NewEngine(".", testAssets)
 	s := base.NewSession()
 	pkg, err := s.Package(context.Background(), "./testdata/sessionrelease")
 	if err != nil {

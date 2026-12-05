@@ -69,7 +69,9 @@ Metamorphic contexts re-evaluate the same expression through a generic
 Validity: generator rules avoid most compile errors, and gc is the final
 filter (`-gcflags=-e`; rejected probes become SKIP and the program is
 rebuilt). `TestGeneratedProgramsCompile` asserts the rules alone suffice
-for generated probes and every shrink candidate.
+for generated probes and every shrink candidate; it type-checks with
+`go vet` (go/types, the checker types2 is generated from) instead of a full
+gc build, which spent most of its time in the backend.
 
 Triage aids:
 
