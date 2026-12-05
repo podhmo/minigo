@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"math/rand/v2"
 	"os/exec"
 	"strings"
@@ -26,8 +25,9 @@ func TestGenDeterministic(t *testing.T) {
 }
 
 // TestGeneratedProgramsCompile is the generator's own oracle check: every
-// generated probe and every shrink candidate must build under gc, otherwise
-// the harness reports generator bugs as oracle failures.
+// generated probe and every shrink candidate must type-check (see
+// testCompiles), otherwise the harness reports generator bugs as oracle
+// failures.
 func TestGeneratedProgramsCompile(t *testing.T) {
 	if _, err := exec.LookPath("go"); err != nil {
 		t.Skip("go toolchain not found")
@@ -64,8 +64,16 @@ func testCompiles(t *testing.T, d *Domain) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := r.RunGo(context.Background(), c); err != nil {
-		t.Fatal(err)
+	// Only "does it type-check" matters here: a full `go build` spent
+	// 17s+ per domain in the gc backend (thousands of closures in one
+	// func) while the type check takes ~1s. `go vet` type-checks with
+	// go/types, the same checker gc's types2 front end is generated from;
+	// -buildtag narrows the analyzers to one that never fires on generated
+	// code, so a failure means a type error.
+	vet := exec.Command("go", "vet", "-buildtag", c.Rel)
+	vet.Dir = r.Work
+	if out, err := vet.CombinedOutput(); err != nil {
+		t.Fatalf("go vet (type check): %v\n%s", err, out)
 	}
 }
 
