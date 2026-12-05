@@ -2287,8 +2287,11 @@ func TestScriptProfiler(t *testing.T) {
 	// sampler legitimately charges to the frame — only a sample on the
 	// `<-ch` line itself means parked time leaked into the profile.
 	recvLine := funcLineOf(t, "testdata/scriptprof/main.go", "func parked", "	<-ch")
+	// spin's samples land on its loop: the condition or the body line.
+	spinCond := funcLineOf(t, "testdata/scriptprof/main.go", "func (t *T) spin", "	for time.Now().Before(end) {")
+	spinBody := funcLineOf(t, "testdata/scriptprof/main.go", "func (t *T) spin", "		t.n++")
 	got := map[string]bool{
-		"spin loop line":  strings.Contains(top, "main.(*T).spin") && strings.Contains(top, "scriptprof/main.go:10"),
+		"spin loop line":  profHasFuncAtLine(top, "main.(*T).spin", spinCond) || profHasFuncAtLine(top, "main.(*T).spin", spinBody),
 		"parked excluded": !profHasFuncAtLine(top, "main.parked", recvLine),
 		"closure name":    strings.Contains(top, " main.Closure.func1 "),
 		// a closure inside a pointer-receiver method names it Go-style
@@ -2364,7 +2367,9 @@ func funcLineOf(t *testing.T, file, fnPrefix, needle string) int {
 func profHasFuncAtLine(top, fn string, line int) bool {
 	suffix := fmt.Sprintf(":%d", line)
 	for _, row := range strings.Split(top, "\n") {
-		if strings.Contains(row, fn) && strings.Contains(row, suffix) {
+		// -lines rows end in file:line; a suffix match keeps :13 from
+		// matching :130
+		if strings.Contains(row, fn) && strings.HasSuffix(strings.TrimSpace(row), suffix) {
 			return true
 		}
 	}
