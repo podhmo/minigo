@@ -8,9 +8,11 @@ hit. Commit-derived mtimes are stable across runs and still change
 whenever the content does.
 
 The nanosecond part comes from the commit hash, so two commits made in
-the same second (a rebase) still give different mtimes. Directories get
-the newest mtime of their entries; go hashes their entry names too, so a
-removed file still changes the directory's hash.
+the same second (a rebase) still give different mtimes. Directories get one
+fixed mtime: when a test reads a directory, go hashes every entry's name
+and stat, so adding, removing or changing an entry already changes the
+hash, and a newest-descendant mtime would only make the repo root (and
+every parent of a file the PR touches) a miss on every run.
 
 Needs the full history (actions/checkout with fetch-depth: 0); a file
 not found in the history keeps its checkout mtime.
@@ -23,6 +25,9 @@ script refuses to run on a dirty tree.
 import os
 import subprocess
 import sys
+
+# 2000-01-01T00:00:00Z
+DIR_MTIME_NS = 946684800 * 1_000_000_000
 
 
 def main() -> int:
@@ -73,19 +78,17 @@ def main() -> int:
         if line and line in tracked and line not in mtimes:
             mtimes[line] = stamp
 
-    dirs = {}
+    dirs = set()
     for path, ns in mtimes.items():
         os.utime(path, ns=(ns, ns), follow_symlinks=False)
         parent = os.path.dirname(path)
-        while True:
-            key = parent or "."
-            if dirs.get(key, 0) < ns:
-                dirs[key] = ns
+        while parent not in dirs:
+            dirs.add(parent)
             if not parent:
                 break
             parent = os.path.dirname(parent)
-    for path, ns in dirs.items():
-        os.utime(path, ns=(ns, ns))
+    for path in dirs:
+        os.utime(path or ".", ns=(DIR_MTIME_NS, DIR_MTIME_NS))
 
     print(f"restore-mtime: {len(mtimes)}/{len(tracked)} files, {len(dirs)} dirs")
     return 0

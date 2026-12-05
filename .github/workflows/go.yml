@@ -183,9 +183,30 @@ jobs:
       uses: actions/setup-go@v7
       with:
         go-version-file: 'go.mod'
+        cache: false
+
+    - name: Restore Go cache
+      # also holds the go1.27.0 toolchain check-toolchains downloads
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-e2e-${{ runner.os }}-${{ github.sha }}
+        restore-keys: go-e2e-${{ runner.os }}-
 
     - name: E2E Test
       run: make -C examples/convert-define e2e
 
     - name: Check toolchains
       run: make -C examples/convert-define check-toolchains
+
+    - name: Save Go cache
+      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
+      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      uses: actions/cache/save@v4
+      with:
+        path: |
+          ~/.cache/go-build
+          ~/go/pkg/mod
+        key: go-e2e-${{ runner.os }}-${{ github.sha }}
