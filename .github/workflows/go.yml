@@ -25,7 +25,8 @@ concurrency:
 # it was saved once and then restored unchanged forever — every run rebuilt
 # nearly everything and no test result was ever "(cached)". Instead each
 # job restores the newest cache saved by a main push (key prefix match) and
-# pushes to main save a fresh one keyed by the commit. PR runs only
+# pushes to main save a fresh one keyed by the commit (restore and Go
+# install live in .github/actions/go-env). PR runs only
 # restore, so a busy PR queue cannot evict main's caches. GOCACHE prunes
 # entries unused for 5 days by itself, which bounds the growth.
 # See docs/sketch/ja/ci-test-speedup.md.
@@ -43,20 +44,10 @@ jobs:
       # checkout mtimes would make every testdata-reading package a miss
       run: python3 .github/scripts/restore-mtime.py
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
       with:
-        go-version-file: 'go.mod'
-        cache: false
-
-    - name: Restore Go cache
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ~/.cache/go-build
-          ~/go/pkg/mod
-        key: go-test-${{ runner.os }}-${{ github.sha }}
-        restore-keys: go-test-${{ runner.os }}-
+        cache: go-test
 
     - name: Test
       # module suites side by side; output grouped per suite
@@ -88,20 +79,10 @@ jobs:
       # checkout mtimes would make every testdata-reading package a miss
       run: python3 .github/scripts/restore-mtime.py
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
       with:
-        go-version-file: 'go.mod'
-        cache: false
-
-    - name: Restore Go cache
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ~/.cache/go-build
-          ~/go/pkg/mod
-        key: go-checks-${{ runner.os }}-${{ github.sha }}
-        restore-keys: go-checks-${{ runner.os }}-
+        cache: go-checks
 
     - name: Spike counters (C1 invariant)
       run: make test-spike
@@ -148,22 +129,11 @@ jobs:
       # checkout mtimes would make every testdata-reading package a miss
       run: python3 .github/scripts/restore-mtime.py
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
       with:
-        go-version-file: 'go.mod'
-        cache: false
-
-    - name: Restore Go cache
-      uses: actions/cache/restore@v4
-      with:
-        path: |
-          ~/.cache/go-build
-          ~/go/pkg/mod
-        key: go-race-${{ matrix.shard }}-${{ runner.os }}-${{ github.sha }}
-        restore-keys: |
-          go-race-${{ matrix.shard }}-${{ runner.os }}-
-          go-race-
+        cache: go-race-${{ matrix.shard }}
+        fallback: go-race-
 
     - name: Test with the race detector
       run: make test-race-${{ matrix.shard }}
@@ -182,21 +152,11 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Set up Go
-      uses: actions/setup-go@v7
-      with:
-        go-version-file: 'go.mod'
-        cache: false
-
-    - name: Restore Go cache
+    - name: Set up Go and restore the cache
       # also holds the go1.27.0 toolchain check-toolchains downloads
-      uses: actions/cache/restore@v4
+      uses: ./.github/actions/go-env
       with:
-        path: |
-          ~/.cache/go-build
-          ~/go/pkg/mod
-        key: go-e2e-${{ runner.os }}-${{ github.sha }}
-        restore-keys: go-e2e-${{ runner.os }}-
+        cache: go-e2e
 
     - name: E2E Test
       run: make -C examples/convert-define e2e
