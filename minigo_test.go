@@ -536,6 +536,7 @@ func TestStdlibIntrinsics(t *testing.T) {
 // Compile-time fact (M0-7): the operands' static types decide whether
 // `==` lowers to an interface comparison (selPkgMemberOpTyp).
 func TestNetHTTPRoundtrip(t *testing.T) {
+	t.Parallel()
 	checkNetHTTPRoundtrip(t, newEngine(t))
 }
 
@@ -553,6 +554,7 @@ func TestNetHTTPRoundtripDeferred(t *testing.T) {
 // arrive through the deferred-fact path — the strict acceptance job
 // exercises this compile-time-fact dependency directly.
 func TestStrictLazyHTTPRoundtrip(t *testing.T) {
+	t.Parallel()
 	checkNetHTTPRoundtrip(t, minigo.NewEngine(".", minigo.WithStrictLazyCompile()))
 }
 
@@ -570,6 +572,7 @@ func checkNetHTTPRoundtrip(t *testing.T, e *minigo.Engine) {
 // request needs no script-side rebuild (issue #1082). SetPathValue's
 // mutation is also observed, since it writes the same fields.
 func TestHostRequestServeMux(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/issues/2/comments", nil)
@@ -588,6 +591,7 @@ func TestHostRequestServeMux(t *testing.T) {
 // that clone, and the handler sees both the wildcard and the context
 // value installed upstream.
 func TestHostRequestMiddleware(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/v/x", nil)
@@ -608,6 +612,7 @@ func TestHostRequestMiddleware(t *testing.T) {
 // ran, so the empty result locks standard semantics (issue #1084), not
 // an interpreter divergence. Explicit ParseMultipartForm still parses.
 func TestHostRequestPostForm(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	const mp = "--xxxboundary\r\n" +
 		"Content-Disposition: form-data; name=\"body\"\r\n" +
@@ -640,6 +645,7 @@ func TestHostRequestPostForm(t *testing.T) {
 // request directly — ParseMultipartForm reads through the real body
 // (issue #1084).
 func TestHostRequestExplicitMultipart(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	const mp = "--xxxboundary\r\n" +
 		"Content-Disposition: form-data; name=\"body\"\r\n" +
@@ -664,6 +670,7 @@ func TestHostRequestExplicitMultipart(t *testing.T) {
 // own package — interpreted net/http stamps r.pat, but a user package
 // must still be rejected like gc's compile error.
 func TestHostRequestPrivateField(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	req := httptest.NewRequest("GET", "/x", nil)
 	for _, fn := range []string{"WritePrivateField", "ReadPrivateField"} {
@@ -678,6 +685,7 @@ func TestHostRequestPrivateField(t *testing.T) {
 // body type switch resolves *bytes.Reader through the bound bytes
 // package.
 func TestHttptestBytesReaderBody(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	got := run(t, e, "./testdata/hostreq", "ReaderBody")
 	if diff := cmp.Diff("cl=7 body=body=hi", got); diff != "" {
@@ -1034,6 +1042,7 @@ func TestAllowedRoots(t *testing.T) {
 }
 
 func TestEmbedAllowedRoots(t *testing.T) {
+	t.Parallel()
 	// //go:embed must not escape the package directory — a symlinked
 	// file is an irregular file (like cmd/go reports) and a glob match
 	// through a symlinked dir resolves outside the package. These hold
@@ -3106,6 +3115,7 @@ func TestInitOnMemberAccess(t *testing.T) {
 // Regressions found by the language-surface fuzz experiment — each case
 // pins one previously-wrong behavior (see docs/sketch/ja/fuzz-language.md).
 func TestFuzzFixes(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	cases := []struct {
 		fn   string
@@ -3416,6 +3426,7 @@ func TestRunFile(t *testing.T) {
 }
 
 func TestLenientIndexIsolation(t *testing.T) {
+	t.Parallel()
 	// inspect.DirOf builds leniently (it must enumerate decls that would
 	// not compile, like duplicate methods). The lenient package must not
 	// leak into the canonical caches: a strict load of the same dir still
@@ -3633,6 +3644,7 @@ func TestHostNamedMapIndex(t *testing.T) {
 // nested element writes in tuples and through pointers. Wants come from
 // running testdata/hostboxed natively.
 func TestHostBoxedWrites(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	ip := func() runtime.Value { return &runtime.GoValue{V: net.IP{1, 2, 3, 4}} }
 	hdr := func() runtime.Value { return &runtime.GoValue{V: http.Header{"A": {"a0", "a1"}, "B": {"b0"}}} }
@@ -3740,6 +3752,7 @@ func TestHostBoxedNamed(t *testing.T) {
 // keep their host type, next to a populated one. Wants come from running
 // testdata/hostnil natively.
 func TestHostNilMap(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	req := func() runtime.Value {
 		return &runtime.GoValue{V: httptest.NewRequest("GET", "/?a=1", nil)}
@@ -3778,6 +3791,7 @@ func TestHostNilMap(t *testing.T) {
 // template.FuncMap under both template bindings. Wants come from
 // `go run ./testdata/funcmap`.
 func TestTemplateFuncMap(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	e.Bind("github.com/podhmo/minigo/testdata/funcmap/identity", map[string]runtime.Value{
 		"Same": &runtime.GoValue{V: func(a, b any) bool {

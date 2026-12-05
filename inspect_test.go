@@ -14,6 +14,7 @@ import (
 // script (testdata/inspectuse) against a source package
 // (testdata/inspectpkg) and the bound stdlib.
 func TestInspect(t *testing.T) {
+	t.Parallel()
 	e := newEngine(t)
 	for _, fn := range []string{
 		"PkgAccess",

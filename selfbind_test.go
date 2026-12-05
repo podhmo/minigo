@@ -17,6 +17,7 @@ import (
 // NewSession call exercises the construction invariants missing in the
 // storybook regression.
 func TestSelfBoundEngineNewSession(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedSession")
 	if err != nil {
@@ -32,6 +33,7 @@ func TestSelfBoundEngineNewSession(t *testing.T) {
 // projection must not invoke Result early, or the first empty snapshot
 // would hide the handler's later status and headers.
 func TestSelfBoundEngineCallKeepsScriptRecorder(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedRecorder")
 	if err != nil {
@@ -43,6 +45,7 @@ func TestSelfBoundEngineCallKeepsScriptRecorder(t *testing.T) {
 }
 
 func TestSelfBoundEngineCallSnapshotsScriptContainers(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedSliceIsolation")
 	if err != nil {
@@ -54,6 +57,7 @@ func TestSelfBoundEngineCallSnapshotsScriptContainers(t *testing.T) {
 }
 
 func TestSelfBoundScriptValuesCrossEmbeddingOptions(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedOutputWriter")
 	if err != nil {
@@ -106,6 +110,7 @@ func TestSelfBoundScriptHostPolicySurvivesNestedEngineReuse(t *testing.T) {
 }
 
 func TestSelfBoundWrongSignatureWriteStringFallsBack(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedWrongSignatureWriteString")
 	if err != nil {
@@ -117,6 +122,7 @@ func TestSelfBoundWrongSignatureWriteStringFallsBack(t *testing.T) {
 }
 
 func TestSelfBoundNilEmbeddedWriteStringDoesNotFallBack(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedNilEmbeddedWriteString")
 	if err != nil {
@@ -128,6 +134,7 @@ func TestSelfBoundNilEmbeddedWriteStringDoesNotFallBack(t *testing.T) {
 }
 
 func TestSelfBoundEngineInheritsHostPolicy(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".", WithHostPolicy(func(path, sym string) bool {
 		return !(path == "os" && sym == "Getenv")
 	}))
@@ -141,6 +148,7 @@ func TestSelfBoundEngineInheritsHostPolicy(t *testing.T) {
 }
 
 func TestSelfBoundEngineUsesParentWorkingDir(t *testing.T) {
+	t.Parallel()
 	mod := t.TempDir()
 	if err := os.WriteFile(filepath.Join(mod, "go.mod"), []byte("module example.com/childmod\n\ngo 1.23\n"), 0644); err != nil {
 		t.Fatal(err)
@@ -162,6 +170,7 @@ func TestSelfBoundEngineUsesParentWorkingDir(t *testing.T) {
 }
 
 func TestSelfBoundEngineInheritsModeDeny(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".", WithPackageModes(map[string]PackageMode{"strings": ModeDeny}))
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedModeDeny")
 	if err != nil {
@@ -177,6 +186,7 @@ func TestSelfBoundEngineInheritsModeDeny(t *testing.T) {
 }
 
 func TestSelfBoundEngineModeDenyPositiveControls(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	for _, fn := range []string{"NestedModeDeny", "NestedResetPackageModes"} {
 		got, err := e.Run(context.Background(), "./testdata/selfbind", fn)
@@ -190,6 +200,7 @@ func TestSelfBoundEngineModeDenyPositiveControls(t *testing.T) {
 }
 
 func TestSelfBoundEngineModeDenySurvivesPostConstructionOption(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".", WithPackageModes(map[string]PackageMode{"strings": ModeDeny}))
 	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedResetPackageModes")
 	if err != nil {
@@ -205,6 +216,7 @@ func TestSelfBoundEngineModeDenySurvivesPostConstructionOption(t *testing.T) {
 }
 
 func TestSelfBoundEnginePolicySurvivesPostConstructionOption(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".", WithHostPolicy(func(path, sym string) bool {
 		return !(path == "os" && sym == "Getenv")
 	}))
@@ -218,6 +230,7 @@ func TestSelfBoundEnginePolicySurvivesPostConstructionOption(t *testing.T) {
 }
 
 func TestSelfBoundEngineSessionKeepsExplicitBind(t *testing.T) {
+	t.Parallel()
 	e := NewEngine(".")
 	e.Bind("github.com/podhmo/minigo", map[string]runtime.Value{
 		"Marker": func() string { return "custom" },
