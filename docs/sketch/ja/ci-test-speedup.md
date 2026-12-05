@@ -116,6 +116,20 @@ go test は「テストが開いたファイルのサイズと mtime」が同じ
 
 `.github/scripts/restore-mtime.py` で各ファイルの mtime を最後に変更したコミットの時刻にする（ナノ秒部はコミットハッシュ由来、ディレクトリは子の最大値）。PR の checkout はマージコミットなので `--diff-merges=first-parent` で PR が触ったファイルにはマージコミットの新しい時刻を付け、古いキャッシュに当たらないようにした。ローカルの未コミット変更で誤ヒットしないよう、dirty tree では拒否する。
 
+### 4.8 重いトップレベルテストの `t.Parallel()`
+
+race 下で 0.08s 以上かかるトップレベルテストのうち、安全なもの 33 本に `t.Parallel()` を付けた。並列トップレベルテストは直列テストが全部終わってから一緒に走るので、直列テストとの干渉はない。危険なのは並列テスト同士。
+
+直列のまま残したもの:
+
+- `compile.DeferFacts`（パッケージグローバル）を切り替える `TestDeferFacts` / `TestNetHTTPRoundtripDeferred`。最初はこれも並列にして、他のテストが `mismatched types rune and byte` で落ち、race 検出器が `askIndexed` の読みとテストの書きの競合を報告した。
+- プロファイラ系、GC + weak pointer で解放を確かめる系、`TestStdlibIntrinsics`（GOMAXPROCS）、時間依存の並行テスト。
+- コーパス（`TestDiffRegressions` / `TestStrictLazyConformance`）。中の直列ケースが `os.Stderr` を差し替えるので、親を並列にすると他の並列テストと衝突する。
+
+結果（ローカル）: 通常 10.2s → **7.8s**、race 32s → **約 24s**。race 下のタイムライン: 0–12s コーパス（並列サブテスト）、12–16s 残りの直列テスト、16–23s 並列トップレベルテスト。
+
+ついでに見つけたもの: `TestScriptProfiler` は `-cpu=1` で毎回落ちる（"quick channel ops"）。main（debe439）でも同じなので既存の問題。TODO.md に記録。
+
 ### CI 実測（PR #1497）
 
 | run | 状態 | test | race-test | checks | e2e | 全体 |
@@ -124,7 +138,15 @@ go test は「テストが開いたファイルのサイズと mtime」が同じ
 | 89d60c6 | キャッシュ無し（コールド） | 70s | 2m25s | 83s | 43s | 2m25s |
 | 117bef5 | 温 | 48s | 55s | 40s | 32s | **約 57s** |
 | 64f329e（`make -j4`） | 温、race はルート再実行 | 44s（Test 22s） | 67s | 39s | 40s | 約 69s |
+| d0bd42a（mtime 復元の初回） | 温、復元前のキャッシュなのでルート再実行 | 43s（Test 24s） | 69s（ルート race 38s） | 31s | 37s | 約 70s |
 
 ## 5. Open questions
 
-（大胆な前提を置けばできる最適化をここに残す）
+大胆な前提を置けばできそうな最適化。
+
+1. **コンパイル済み標準ライブラリパッケージをエンジン間で共有する**。ルートのテストは 1 本ごとに `NewEngine` し、`net/http` や `text/template` などをソースから読み直している（selfbind 系 1 本 0.15–0.2s、HTTP 系 0.3–1s）。前提: コンパイル済みパッケージ（チャンク・typedef）が不変で、エンジンをまたいで安全に共有できる。テストだけでなく実利用の起動時間にも効くはずだが、セッション分離・解放（weak pointer で確かめているテスト群）と衝突する。
+2. **race ジョブを軽くする**。race はルート全体を 2 回目のビルドで流していて、PR のクリティカルパス。前提を「race で見たいのは並行実行系のテストだけ」とすれば `-run` で絞れる。あるいは「race は main への push だけ」にすれば PR からは消える。どちらもカバレッジとのトレードオフでメンテナ判断。
+3. **コーパスの二重実行**。`TestDiffRegressions` と `TestStrictLazyConformance` は同じ 890 ケースを通常モードと strict lazy で 2 回流す（race 下で各 20s 前後の CPU）。strict lazy がデフォルトになれば片方で済む。
+4. **PR でもキャッシュを保存する**。今は main だけが保存する。PR の 2 回目以降の push で PR 固有の差分（そのブランチでしか変えていないパッケージ）もキャッシュヒットにできるが、10GB の LRU で main のキャッシュが追い出されるリスクがある。PR ごとに 1 個だけ残す（キーを PR 番号にして上書き）なら上限が見える。
+5. **go.work で全モジュールを 1 回の `go test` に**。examples を `make -j` で並べる代わりに、`go.work` で 1 つの go コマンドに渡せばビルドもテストもスケジューラが一括で並べる。前提: examples が workspace モードで同じように動く（各 go.mod の `replace ../..` と衝突しないか）。
+6. **e2e ジョブ**。まだ setup-go の古いキャッシュを使っている。クリティカルパスではないので放置しているが、同じ仕組みに乗せれば 10s 程度縮む見込み。

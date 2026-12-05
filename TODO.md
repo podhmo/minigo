@@ -118,6 +118,10 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [-] **Intrinsic coverage + element types**: extending coverage means adding `Bind` entries, not source interpretation. Open gaps: ordering helpers still only sort int64/float64/string elements natively (`SortFunc` takes a script predicate); `errors.As` is approximated (binds the first non-nil cause); a member missing from a bound package traps `undefined` (the bind map shadows the source decl — no per-member fall-through); `strings.Builder` materializes its TypeDef but has an empty method set (`bytes.NewBuffer`/`NewBufferString` is the bound stand-in); unbound packages DO attempt GOROOT interpretation but real source trips immediately (`uintptr(0)` conversions, untyped hex consts above MaxInt64, `internal/bytealg` assembly stubs). The full coverage inventory is in `TODO-archive.md`.
 
+- [ ] **`TestScriptProfiler` fails at `-cpu=1`** (found during the CI speedup, [docs/sketch/ja/ci-test-speedup.md](./docs/sketch/ja/ci-test-speedup.md)): with GOMAXPROCS=1 the "quick channel ops" check (recvLoop's flat time >= half its wall time) fails every run, already on main at debe439. Either the sampler cannot preempt a hot receive loop on one P, or receives on one P are charged as parked; CI never runs it at `-cpu=1`.
+
+- [ ] **CI/test speedup leftovers** ([docs/sketch/ja/ci-test-speedup.md](./docs/sketch/ja/ci-test-speedup.md) §5): open questions from the CI speedup — sharing compiled stdlib packages across engines in one test binary, a lighter race job, and per-PR cache saving.
+
 - [ ] **run oapi-codegen-examples periodically** ([docs/sketch/experiment-oapi-codegen-perf.md](./docs/sketch/experiment-oapi-codegen-perf.md), step 0): #662 and #675 each broke oapi-codegen (all 53 lines, then 3), and the difffuzz suite caught neither. A scheduled realworld `oapi-codegen-examples` run (~5 min) would.
 
 ### Post-v0.1.0 features and UX
