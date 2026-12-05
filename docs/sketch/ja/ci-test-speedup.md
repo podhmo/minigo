@@ -74,7 +74,56 @@ ok  github.com/podhmo/minigo/tools/difffuzz  35.120s
 
 ## 4. 進捗ログ
 
-（ここに各施策の before/after を追記していく）
+### 4.1 difffuzz の型検査を `go vet` に（B1）
+
+`go build -gcflags=-e` をやめ、`go vet -buildtag` で型検査だけする。`go vet` は go/types で型検査し、gc の型検査器 types2 は go/types と同じソースから生成されているので、検出できる型エラーは実質同じ。`-buildtag` を指定すると走るアナライザがそれ一つに絞られ、生成コードには `//go:build` 行がないので、失敗 = 型エラーになる。
+
+- ローカル: 25s（キャッシュヒットしない）→ **1.3s**（生成器を変えてキャッシュを外しても 1.3s）。
+- 途中で試した `-trimpath -gcflags='-e -N -l'` 案は、ミス時 18s・ヒット時 0.7s。ただし `-trimpath` で標準ライブラリも別アクションとして再ビルドになり、コールド時はかえって遅い。vet の方が単純で速い。
+
+### 4.2 CI キャッシュの作り直し（B2）
+
+`setup-go` の `cache: false`、`actions/cache/restore` を prefix 一致（`go-<job>-Linux-`）で復元し、main への push だけがコミットごとのキーで保存する。PR は復元のみ（多数の PR がキャッシュを保存すると 10GB の LRU で main のキャッシュが追い出されるため）。
+
+- 検証のため一時的にこの PR ブランチでも保存している（TEMP、レディ前に消す）。
+- キャッシュサイズは test ジョブで約 92MB（旧 184MB）。GOCACHE は 5 日使われないエントリを自分で消すので、増え続けはしない。
+
+### 4.3 `checks` ジョブへの分離（B4）
+
+spike / archcheck / simcheck / budgets を別ジョブにして `test` と並列にした。Strict-lazy ステップは `make test` の部分再実行なので削除。
+
+### 4.4 session memory regression の共有化（B3）
+
+9 本のテストが同じ実行の結果を 1 つずつ読んでいたので `sync.OnceValues` で 1 回にした。単体では一瞬（0.01s）なのに全体では 1 本 1.3s かかっていた原因は **強制 GC×3**: ルートのテストバイナリは後半でライブヒープが 380MB 程度まで育つので、`runtime.GC()` が重い。
+
+- ルートパッケージ単体: real 15.8s → **10.2s**、CPU 37.7s → **19.3s**。
+
+### 4.5 `make -j test`
+
+`make test` をモジュールごとのターゲットに分け（`test-root`、`test-module/<dir>`、`test-storybook-tag`）、CI は `make -j4 --output-sync=target test`。ルートは直列テストが多く、空いたコアで examples を流せる。
+
+- ローカル（ビルドキャッシュ温、テストキャッシュ冷）: 27.1s → **18.7s**。
+
+### 4.6 `TestScriptProfiler` の race 下での遅さ
+
+`recvLoop(300000)`（閉じたチャネルからの受信 30 万回）が race 下で約 5 秒。300ms の時間制限ループ（1000 受信ごとに時計を読む）に変更: race 下 6.7s → **1.8s**。
+
+ついでに見つけたバグ: `"spin loop line"` の検査は `strings.Contains(top, "scriptprof/main.go:10")` で、spin の行（13）ではなく **`Ops` の行（106〜111）に偶然マッチして通っていた**。`Ops` が動いたら失敗したので、`funcLineOf` で spin のループ行を引くように修正し、`profHasFuncAtLine` を末尾一致にした（`:13` が `:130` にマッチしないように）。
+
+### 4.7 mtime の復元（テスト結果キャッシュを CI で効かせる）
+
+go test は「テストが開いたファイルのサイズと mtime」が同じときだけ結果を再利用する。checkout は全ファイルの mtime を現在時刻にするので、testdata を読むパッケージ（ルートを含む）は CI で一度もキャッシュヒットしない。
+
+`.github/scripts/restore-mtime.py` で各ファイルの mtime を最後に変更したコミットの時刻にする（ナノ秒部はコミットハッシュ由来、ディレクトリは子の最大値）。PR の checkout はマージコミットなので `--diff-merges=first-parent` で PR が触ったファイルにはマージコミットの新しい時刻を付け、古いキャッシュに当たらないようにした。ローカルの未コミット変更で誤ヒットしないよう、dirty tree では拒否する。
+
+### CI 実測（PR #1497）
+
+| run | 状態 | test | race-test | checks | e2e | 全体 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ベースライン（main） | 古いキャッシュ | 2m20s | 2m28s | — | 41s | 約 2m30s |
+| 89d60c6 | キャッシュ無し（コールド） | 70s | 2m25s | 83s | 43s | 2m25s |
+| 117bef5 | 温 | 48s | 55s | 40s | 32s | **約 57s** |
+| 64f329e（`make -j4`） | 温、race はルート再実行 | 44s（Test 22s） | 67s | 39s | 40s | 約 69s |
 
 ## 5. Open questions
 
