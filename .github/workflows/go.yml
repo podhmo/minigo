@@ -52,7 +52,8 @@ jobs:
         restore-keys: go-test-${{ runner.os }}-
 
     - name: Test
-      run: make test
+      # module suites side by side; output grouped per suite
+      run: make -j4 --output-sync=target test
 
     - name: Save Go cache
       # TEMP(ci-speedup PR): also save on this PR to measure warm runs
