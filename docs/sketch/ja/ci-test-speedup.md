@@ -85,7 +85,7 @@ ok  github.com/podhmo/minigo/tools/difffuzz  35.120s
 
 `setup-go` の `cache: false`、`actions/cache/restore` を prefix 一致（`go-<job>-Linux-`）で復元し、main への push だけがコミットごとのキーで保存する。PR は復元のみ（多数の PR がキャッシュを保存すると 10GB の LRU で main のキャッシュが追い出されるため）。
 
-- 検証のため一時的にこの PR ブランチでも保存している（TEMP、レディ前に消す）。
+- 検証中は一時的にこの PR ブランチでも保存していた（計測後に削除済み）。
 - キャッシュサイズは test ジョブで約 92MB（旧 184MB）。GOCACHE は 5 日使われないエントリを自分で消すので、増え続けはしない。
 
 ### 4.3 `checks` ジョブへの分離（B4）

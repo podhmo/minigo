@@ -63,8 +63,7 @@ jobs:
       run: make -j4 --output-sync=target test
 
     - name: Save Go cache
-      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: |
@@ -125,8 +124,7 @@ jobs:
         go run ./internal/cmd/archcheck -budget-base /tmp/base_budgets.go
 
     - name: Save Go cache
-      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: |
@@ -171,8 +169,7 @@ jobs:
       run: make test-race-${{ matrix.shard }}
 
     - name: Save Go cache
-      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: |
@@ -208,8 +205,7 @@ jobs:
       run: make -C examples/convert-define check-toolchains
 
     - name: Save Go cache
-      # TEMP(ci-speedup PR): also save on this PR to measure warm runs
-      if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.head_ref == 'claude/inspiring-hawking-tslgwh'
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@v4
       with:
         path: |
