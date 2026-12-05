@@ -15,7 +15,7 @@ import (
 // element-wise to the host map's declared types (review: a []string
 // element arrives through hostbridge.GoNative as []any and used to be rejected).
 func TestHostMapInsert(t *testing.T) {
-	e := minigo.NewEngine(".")
+	e := minigo.NewEngine(".", testAssets)
 	dst := url.Values{}
 	e.Bind("hostmaps.test/hm", map[string]runtime.Value{
 		"SrcStrs": &runtime.GoValue{V: url.Values{"a": {"1", "2"}, "b": {"3"}}},
@@ -40,7 +40,7 @@ func TestHostMapInsert(t *testing.T) {
 // a NaN key is not equal to itself, so MapKeys+MapIndex re-lookup
 // fails; Collect reads via MapRange.
 func TestHostMapValuesNaN(t *testing.T) {
-	e := minigo.NewEngine(".")
+	e := minigo.NewEngine(".", testAssets)
 	e.Bind("hostmaps.test/hm", map[string]runtime.Value{
 		"NanMap": &runtime.GoValue{V: map[float64]int{math.NaN(): 7, 2.0: 8}},
 	})

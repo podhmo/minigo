@@ -27,7 +27,7 @@ func TestQuotedGoPin(t *testing.T) {
 
 	newEngine := func(t *testing.T, fired *[]string) *minigo.Engine {
 		t.Helper()
-		e := minigo.NewEngine(".")
+		e := minigo.NewEngine(".", testAssets)
 		e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/define", Name: "Convert"},
 			func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
 				*fired = append(*fired, "Convert")
@@ -112,7 +112,7 @@ func TestQuotedGoPin(t *testing.T) {
 		// undecidable member call inside OtherConvert's args — it must
 		// stay a quoted call, not a member-shape branch.
 		var fired []string
-		e := minigo.NewEngine(".", minigo.WithStrictLazyCompile())
+		e := minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile())
 		e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/define", Name: "Convert"},
 			func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
 				fired = append(fired, "Convert")

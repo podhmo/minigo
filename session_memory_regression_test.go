@@ -278,7 +278,7 @@ var sessionMemoryRegressionResults = sync.OnceValues(func() (map[string]any, err
 	}
 
 	var held any
-	engine := minigo.NewEngine(".")
+	engine := minigo.NewEngine(".", testAssets)
 	engine.Bind("probe", map[string]miniruntime.Value{
 		"Store": &miniruntime.GoValue{V: func(v any) { held = v }},
 		"Load":  &miniruntime.GoValue{V: func() any { return held }},

@@ -66,7 +66,7 @@ func TestDeferFacts(t *testing.T) {
 			wantErrText, err := os.ReadFile(filepath.Join(dir, "want.err"))
 			expectErr := err == nil
 			var buf bytes.Buffer
-			opts := []minigo.Option{minigo.WithOutput(&buf)}
+			opts := []minigo.Option{testAssets, minigo.WithOutput(&buf)}
 			if src, err := os.ReadFile(filepath.Join(dir, "SRC")); err == nil {
 				modes := map[string]minigo.PackageMode{}
 				for _, p := range strings.Fields(string(src)) {
@@ -171,7 +171,7 @@ func TestStrictLazyCompile(t *testing.T) {
 			wantErrText, err := os.ReadFile(filepath.Join(dir, "want.err"))
 			expectErr := err == nil
 			var buf bytes.Buffer
-			opts := []minigo.Option{minigo.WithStrictLazyCompile(), minigo.WithOutput(&buf)}
+			opts := []minigo.Option{testAssets, minigo.WithStrictLazyCompile(), minigo.WithOutput(&buf)}
 			if src, err := os.ReadFile(filepath.Join(dir, "SRC")); err == nil {
 				modes := map[string]minigo.PackageMode{}
 				for _, p := range strings.Fields(string(src)) {
@@ -238,7 +238,7 @@ func TestStrictLazyCompilePreparedIndex(t *testing.T) {
 			wantErrText, err := os.ReadFile(filepath.Join(dir, "want.err"))
 			expectErr := err == nil
 			var buf bytes.Buffer
-			opts := []minigo.Option{minigo.WithStrictLazyCompile(), minigo.WithOutput(&buf)}
+			opts := []minigo.Option{testAssets, minigo.WithStrictLazyCompile(), minigo.WithOutput(&buf)}
 			if src, err := os.ReadFile(filepath.Join(dir, "SRC")); err == nil {
 				modes := map[string]minigo.PackageMode{}
 				for _, p := range strings.Fields(string(src)) {

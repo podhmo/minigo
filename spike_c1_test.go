@@ -17,7 +17,7 @@ import (
 // run doubles as a sample for those counters.
 func TestSpikeNoInitDuringCompile(t *testing.T) {
 	spike.Reset()
-	e := minigo.NewEngine(".")
+	e := minigo.NewEngine(".", testAssets)
 	if _, err := e.Run(context.Background(), "./testdata/spikeinit", "Answer"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -33,7 +33,7 @@ func TestSpikeNoInitDuringCompile(t *testing.T) {
 // initialization impossible, not merely absent from this sample.
 func TestSpikeStrictLazyNoInitDuringCompile(t *testing.T) {
 	spike.Reset()
-	e := minigo.NewEngine(".", minigo.WithStrictLazyCompile())
+	e := minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile())
 	if _, err := e.Run(context.Background(), "./testdata/spikeinit", "Answer"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}

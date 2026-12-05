@@ -64,9 +64,14 @@ func constScalar(v any) any {
 	return v
 }
 
+// testAssets shares parsed files and package indexes across every engine
+// the package's tests build: most of them load the same GOROOT sources,
+// and parsing them per engine was ~30% of the package's CPU time.
+var testAssets = minigo.WithAssetCache(minigo.NewAssetCache())
+
 func newEngine(t *testing.T) *minigo.Engine {
 	t.Helper()
-	return minigo.NewEngine(".")
+	return minigo.NewEngine(".", testAssets)
 }
 
 func run(t *testing.T, e *minigo.Engine, ref, fn string, args ...runtime.Value) runtime.Value {
@@ -555,7 +560,7 @@ func TestNetHTTPRoundtripDeferred(t *testing.T) {
 // exercises this compile-time-fact dependency directly.
 func TestStrictLazyHTTPRoundtrip(t *testing.T) {
 	t.Parallel()
-	checkNetHTTPRoundtrip(t, minigo.NewEngine(".", minigo.WithStrictLazyCompile()))
+	checkNetHTTPRoundtrip(t, minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile()))
 }
 
 func checkNetHTTPRoundtrip(t *testing.T, e *minigo.Engine) {
@@ -1027,7 +1032,7 @@ func TestAllowedRoots(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine("..", minigo.WithAllowedRoots(td))
+	e := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
 	if _, err := e.Run(context.Background(), "./testdata/t1", "Answer"); err != nil {
 		t.Fatalf("inside allowed root should run: %v", err)
 	}
@@ -1108,7 +1113,7 @@ func TestEmbedAllowedRoots(t *testing.T) {
 			if err != nil {
 				t.Fatalf("go env GOROOT: %v", err)
 			}
-			e := minigo.NewEngine(root, minigo.WithAllowedRoots(root, filepath.Join(strings.TrimSpace(string(goroot)), "src")))
+			e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root, filepath.Join(strings.TrimSpace(string(goroot)), "src")))
 			_, err = e.Run(context.Background(), tc.dir, "main")
 			if tc.wantErr == "" {
 				if err != nil {
@@ -1126,7 +1131,7 @@ func TestEmbedAllowedRoots(t *testing.T) {
 func TestLazyInitMode(t *testing.T) {
 	// LazyInit answers function/type queries without running initializers:
 	// lazyboom's panicking init must NOT run when we only ask for its Func.
-	e := minigo.NewEngine("..", minigo.WithInitMode(minigo.LazyInit))
+	e := minigo.NewEngine("..", testAssets, minigo.WithInitMode(minigo.LazyInit))
 	pkg, err := e.Package(context.Background(), "./testdata/lazyboom")
 	if err != nil {
 		t.Fatal(err)
@@ -1288,7 +1293,7 @@ func TestOsHostSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine("..", minigo.WithAllowedRoots(td))
+	e := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
 	if _, err := e.Run(context.Background(), "./testdata/hostenv", "Read"); err == nil {
 		t.Fatal("os.Getenv must be unbound under AllowedRoots")
 	}
@@ -1471,7 +1476,7 @@ func GlobStar() string {
 	if err := os.WriteFile(fname, []byte(script), 0644); err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine(root, minigo.WithAllowedRoots(root))
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	// inside-root relative write anchors at the virtual cwd and succeeds
 	if got, err := e.RunFile(context.Background(), fname, "WriteInside", "inside.txt"); err != nil || got != "inside.txt" {
 		t.Fatalf("WriteInside: got %v, err %v", got, err)
@@ -1572,7 +1577,7 @@ func ReadIt() string {
 	if err := os.WriteFile(fname, []byte(script), 0644); err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine(root, minigo.WithAllowedRoots(root))
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	for _, tc := range []struct {
 		fn   string
 		args []runtime.Value
@@ -1636,7 +1641,7 @@ func TestHostStubPackage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	re := minigo.NewEngine("..", minigo.WithAllowedRoots(td))
+	re := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
 	if _, err := re.Run(context.Background(), "./testdata/hostpkg", "EnvPath"); err == nil {
 		t.Fatal("host.Getenv must be unbound under AllowedRoots")
 	}
@@ -1715,7 +1720,7 @@ func TestFeatures(t *testing.T) {
 }
 
 func TestSpecialForms(t *testing.T) {
-	e := minigo.NewEngine(".")
+	e := minigo.NewEngine(".", testAssets)
 	e.Bind("example.com/dsl", map[string]runtime.Value{})
 
 	twice := func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
@@ -1836,7 +1841,7 @@ func TestSpecialForms(t *testing.T) {
 
 func TestHostPolicy(t *testing.T) {
 	// deny the whole os package: bound but empty — script sees "undefined"
-	e := minigo.NewEngine("..", minigo.WithHostPolicy(func(path, sym string) bool {
+	e := minigo.NewEngine("..", testAssets, minigo.WithHostPolicy(func(path, sym string) bool {
 		return path != "os"
 	}))
 	if got := run(t, e, "./testdata/hostpolicy", "PolicyOK"); got != "OK" {
@@ -1849,7 +1854,7 @@ func TestHostPolicy(t *testing.T) {
 }
 
 func TestBoundPackages(t *testing.T) {
-	e := minigo.NewEngine("..", minigo.WithHostPolicy(func(path, sym string) bool {
+	e := minigo.NewEngine("..", testAssets, minigo.WithHostPolicy(func(path, sym string) bool {
 		return !(path == "example.com/probe" && sym == "Denied")
 	}))
 	e.Bind("example.com/probe", map[string]runtime.Value{
@@ -2269,7 +2274,7 @@ func TestScriptProfiler(t *testing.T) {
 		t.Skip("go tool pprof needed")
 	}
 	p := minigo.NewScriptProfiler(5 * time.Millisecond)
-	e := minigo.NewEngine(".", minigo.WithScriptProfiler(p))
+	e := minigo.NewEngine(".", testAssets, minigo.WithScriptProfiler(p))
 	run(t, e, "./testdata/scriptprof", "Main")
 	run(t, e, "./testdata/scriptprof", "Closure")
 	run(t, e, "./testdata/scriptprof", "MethodClosure")
@@ -2422,7 +2427,7 @@ func profFlatMs(top, fn string) float64 {
 func TestScriptProfilerReleasesPackages(t *testing.T) {
 	p := minigo.NewScriptProfiler(time.Millisecond)
 	wp := func() weak.Pointer[runtime.Package] {
-		e := minigo.NewEngine(".", minigo.WithScriptProfiler(p))
+		e := minigo.NewEngine(".", testAssets, minigo.WithScriptProfiler(p))
 		pkg, err := e.Package(context.Background(), "./testdata/scriptprof")
 		if err != nil {
 			t.Fatal(err)
@@ -2756,7 +2761,7 @@ func TestHostTwinInstallEntry(t *testing.T) {
 // NewSession the same as on the parent engine — a denied import must fail
 // in both.
 func TestSessionInheritsPackageModes(t *testing.T) {
-	e := minigo.NewEngine(".", minigo.WithPackageModes(map[string]minigo.PackageMode{
+	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
 		"strings": minigo.ModeDeny,
 	}))
 	if _, err := e.Run(context.Background(), "./testdata/sessdeny", "Main"); err == nil || !strings.Contains(err.Error(), "denied") {
@@ -2771,7 +2776,7 @@ func TestSessionInheritsPackageModes(t *testing.T) {
 // parent engine was configured with — os.Args binds at installStdlib
 // time, so a dropped e.args silently reports the host argv instead.
 func TestSessionInheritsArgs(t *testing.T) {
-	e := minigo.NewEngine(".", minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
+	e := minigo.NewEngine(".", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
 	got := run(t, e.NewSession(), "./testdata/fuzzfix", "OsArgs")
 	if got != "./testdata/fuzzfix,-v,x" {
 		t.Errorf("OsArgs = %v", got)
@@ -2789,7 +2794,7 @@ func TestImportByDeclaredName(t *testing.T) {
 
 func TestWithOutput(t *testing.T) {
 	var buf strings.Builder
-	e := minigo.NewEngine("..", minigo.WithOutput(&buf))
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(&buf))
 	run(t, e, "./testdata/intrins", "Prints")
 	if got := buf.String(); got != "hello 42\n" {
 		t.Fatalf("output: got %q", got)
@@ -2802,7 +2807,7 @@ func TestWithOutputReflectWrite(t *testing.T) {
 	// method dispatches on the concrete value, not the unwrapped
 	// *os.File's.
 	var buf strings.Builder
-	e := minigo.NewEngine("..", minigo.WithOutput(&buf))
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(&buf))
 	run(t, e, "./testdata/intrins", "StdoutReflectWrite")
 	if diff := cmp.Diff("reflect 7\n", buf.String()); diff != "" {
 		t.Fatalf("output mismatch (-want +got):\n%s", diff)
@@ -2882,7 +2887,7 @@ func TestSpecialFormsConvertDefineStyle(t *testing.T) {
 		t.Fatalf("resolver: %v", err)
 	}
 	spy := &spyResolver{inner: res}
-	e := minigo.NewEngine(".").WithResolver(spy)
+	e := minigo.NewEngine(".", testAssets).WithResolver(spy)
 
 	importPathOf := func(ctx runtime.SpecialContext, name string) string {
 		return ctx.Package().Scopes[ctx.File()][name].Path
@@ -3222,7 +3227,7 @@ func TestFuzzFixes(t *testing.T) {
 // WithArgs makes `minigo run dir -- args` visible to the script as
 // os.Args (the script dir is argv[0], like a compiled program).
 func TestScriptArgs(t *testing.T) {
-	e := minigo.NewEngine(".", minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
+	e := minigo.NewEngine(".", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
 	got := run(t, e, "./testdata/fuzzfix", "OsArgs")
 	if got != "./testdata/fuzzfix,-v,x" {
 		t.Errorf("OsArgs = %v", got)
@@ -3237,7 +3242,7 @@ func (e *typedSpecialErr) Error() string { return fmt.Sprintf("typed failure %d"
 // survives the VM: the trap keeps it as Err (Unwrap), so a host can
 // errors.As its typed error — and still read the trap's DSL frames.
 func TestSpecialFormErrorUnwrap(t *testing.T) {
-	e := minigo.NewEngine(".")
+	e := minigo.NewEngine(".", testAssets)
 	e.Bind("example.com/dsl", map[string]runtime.Value{})
 	e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/dsl", Name: "Fail"},
 		func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
@@ -3395,7 +3400,7 @@ func Answer() int { return Id(42) }
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	e2 := minigo.NewEngine(dir)
+	e2 := minigo.NewEngine(dir, testAssets)
 	if got := run(t, e2, dir, "Answer"); got != int64(42) {
 		t.Fatalf("unbounded/Answer: got %v", got)
 	}
@@ -4209,7 +4214,7 @@ import (
 
 func main() { b.Use(a.T{}) }
 `)
-	e := minigo.NewEngine(root)
+	e := minigo.NewEngine(root, testAssets)
 	if _, err := e.Run(context.Background(), filepath.Join(root, "ok"), "main"); err != nil {
 		t.Fatalf("same-package unexported method must satisfy: %v", err)
 	}
@@ -4318,7 +4323,7 @@ type Wrap h.Base
 
 func Main() int64 { var w Wrap; return w.Q() }
 `)
-	e := minigo.NewEngine(root)
+	e := minigo.NewEngine(root, testAssets)
 	e.Bind("example.com/store", map[string]runtime.Value{
 		"Base": minigo.HostTypeOf(hostEmbedBase{}),
 	})
@@ -4420,7 +4425,7 @@ func greet() string {
 	}
 	sort.Strings(names)
 
-	e := minigo.NewEngine(root, minigo.WithAllowedRoots(root))
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	got, err := e.RunFiles(context.Background(), names, "main")
 	if err != nil {
 		t.Fatal(err)
@@ -4480,7 +4485,7 @@ func greet() string {
 	if err := os.WriteFile(names[1], []byte("package other\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	e2 := minigo.NewEngine(root, minigo.WithAllowedRoots(root))
+	e2 := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	if _, err := e2.RunFiles(context.Background(), names, "main"); err == nil || !strings.Contains(err.Error(), "found packages") {
 		t.Fatalf("expected a package-mismatch error, got %v", err)
 	}

@@ -25,7 +25,7 @@ func TestSpikeSlotClassification(t *testing.T) {
 	for _, f := range dirs {
 		dir := filepath.Dir(f)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
-			e := minigo.NewEngine(".")
+			e := minigo.NewEngine(".", testAssets)
 			_, _ = e.Run(context.Background(), "./"+filepath.ToSlash(dir), "")
 		})
 	}

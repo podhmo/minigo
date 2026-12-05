@@ -5,6 +5,7 @@ package archcheck
 // The table is monotonic across merges: bumping an existing entry fails —
 // split the file, or record a justified raise in FileBudgetExceptions.
 var FileBudgets = map[string]int{
+	"assetcache.go":                              45,
 	"bindenv.go":                                 40,
 	"boundreads.go":                              70,
 	"builtin/append.go":                          243,
@@ -58,7 +59,7 @@ var FileBudgets = map[string]int{
 	"installbound.go":                            120,
 	"internal/archcheck/all.go":                  57,
 	"internal/archcheck/archcheck.go":            643,
-	"internal/archcheck/budgets.go":              544,
+	"internal/archcheck/budgets.go":              545,
 	"internal/archcheck/rules.go":                157,
 	"internal/cmd/simcheck/main.go":              359,
 	"internal/assetaudit/assetaudit.go":          112,
@@ -432,7 +433,7 @@ var FileBudgetExceptions = map[string]string{
 	"vm/ffi_marshal.go":                   "MarshalHost exposes the process marshal through the VMCaller capability edge",
 	"intrinsics_os.go":                    "stdlib.OsErrPred moved to internal/stdlib; import line only (P2-12)",
 	"stdlibreg.go":                        "registers the moved stdlib installers (P2-12)",
-	"internal/archcheck/budgets.go":       "new file budgets for the moved internal/stdlib packages (P2-12) + profiler call counts + lightparse + modulewalk + repl/pkginfo + cmd/minigo + json dom/scalar splits + #149 net/time binds + %T facade spelling + rvalue_mexpr/hostsig splits + TODO #193 #195 #213 + hostsig raises + os stdout.go/link.go splits + promoted.go split + x/storybook move + UI files + syntax.go AnonFieldName dedupe exception + execution goroutine id helper + runtime package lifecycle split + trap-code file splits + cmd/minigo help split + hostbridge projection-scope/freshness splits + runtime walk metadata split + minigo test (internal/testrun + cmd/minigo/test.go) budgets and review-fix splits + efficient-test execution splits + flagset facade budget + opaque pass-through snapshots + storybook fixture generator + storybook render-check split + x/testkit public facade + gomsandbox harness + flaglookup facade split + replace_init wrapper/replacement-package init + replace_session split + scriptval/passthrough splits + strict member adapter splits",
+	"internal/archcheck/budgets.go":       "new file budgets for the moved internal/stdlib packages (P2-12) + profiler call counts + lightparse + modulewalk + repl/pkginfo + cmd/minigo + json dom/scalar splits + #149 net/time binds + %T facade spelling + rvalue_mexpr/hostsig splits + TODO #193 #195 #213 + hostsig raises + os stdout.go/link.go splits + promoted.go split + x/storybook move + UI files + syntax.go AnonFieldName dedupe exception + execution goroutine id helper + runtime package lifecycle split + trap-code file splits + cmd/minigo help split + hostbridge projection-scope/freshness splits + runtime walk metadata split + minigo test (internal/testrun + cmd/minigo/test.go) budgets and review-fix splits + efficient-test execution splits + flagset facade budget + opaque pass-through snapshots + storybook fixture generator + storybook render-check split + x/testkit public facade + gomsandbox harness + flaglookup facade split + replace_init wrapper/replacement-package init + replace_session split + scriptval/passthrough splits + strict member adapter splits + assetcache.go (cross-engine AssetCache)",
 	"internal/archcheck/rules.go":         "allow-list entries for the moved internal/stdlib packages (P2-12) + pkg/modulewalk + pkg/astwalk + repl→pkg/locator+pkg/modulewalk + internal/testrun edges (minigo test) + storybook fixture runtime edge + x/testkit public facade + gomsandbox harness",
 	"x/storybook/storybook.go":            "Static + Fallback fields arrived with the UI move (x/storybook) + fixture binding install",
 	"syntax/lightparse.go":                "partial import table on an unquotable spec (name + imports returned with the error)",

@@ -100,7 +100,7 @@ func TestEngineSourceOf(t *testing.T) {
 // denied path's source loads whether the path is bound or not, while
 // Package keeps refusing it.
 func TestEngineSourceOfDenied(t *testing.T) {
-	e := minigo.NewEngine(".", minigo.WithPackageModes(map[string]minigo.PackageMode{
+	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
 		"strings":        minigo.ModeDeny, // bound and denied
 		"container/list": minigo.ModeDeny, // unbound and denied
 	}))

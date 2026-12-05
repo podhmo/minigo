@@ -150,7 +150,7 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 		}
 		go func() {
 			var buf bytes.Buffer
-			opts := append([]minigo.Option{}, extra...)
+			opts := append([]minigo.Option{testAssets}, extra...)
 			opts = append(opts, minigo.WithOutput(&buf))
 			// A SRC file lists packages to interpret from source (the
 			// CLI's --src), one per line — for fixes on the source path
