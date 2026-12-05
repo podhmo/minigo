@@ -2,6 +2,7 @@ package main
 
 import (
 	"math/rand/v2"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -72,6 +73,7 @@ func testCompiles(t *testing.T, d *Domain) {
 	// code, so a failure means a type error.
 	vet := exec.Command("go", "vet", "-buildtag", c.Rel)
 	vet.Dir = r.Work
+	vet.Env = append(os.Environ(), "GOWORK=off") // like RunGo: never join a workspace
 	if out, err := vet.CombinedOutput(); err != nil {
 		t.Fatalf("go vet (type check): %v\n%s", err, out)
 	}

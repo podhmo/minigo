@@ -1,4 +1,4 @@
-.PHONY: all test test-root test-storybook-tag test-race-corpus test-race-rest test-spike test-race concurrency-stress todo-gc format clean lint go-mod-tidy-all difffuzz difffuzz-corpus tmpltests tmpltests-parse tmpltests-html tmpltests-examples tmpltests-html-examples tmpltests-all simcheck
+.PHONY: all test test-workspace test-root test-storybook-tag test-race-corpus test-race-rest test-spike test-race concurrency-stress todo-gc format clean lint go-mod-tidy-all difffuzz difffuzz-corpus tmpltests tmpltests-parse tmpltests-html tmpltests-examples tmpltests-html-examples tmpltests-all simcheck
 
 all:
 	go build ./...
@@ -18,11 +18,17 @@ lint:
 go-mod-tidy-all:
 	for i in `git ls-files | grep 'go\.mod$$' | grep -v testdata | xargs dirname`; do pushd $$i; go mod tidy; popd; done
 
-# Each module's suite is its own target so `make -j test` runs them side by
-# side (CI does: the root suite is mostly serial tests, the examples fill
-# the idle cores). Plain `make test` keeps the old sequential order.
+# `make test` runs every module's suite in ONE `go test` through
+# test.work, a workspace file only this target activates (GOWORK): one
+# build graph and one scheduler for all modules instead of a go command
+# per module. TEST_MODULES must match test.work's `use` list; a module
+# missing there fails loudly ("not one of the workspace modules").
+# test-root / test-module/<dir> still run one module on its own.
 TEST_MODULES := examples/task-run examples/convert-define examples/gen-sync examples/test-detect examples/minigo-generate examples/extract-schema examples/storybook .claude/skills/todo-md/todo-gc
-test: test-root $(addprefix test-module/,$(TEST_MODULES)) test-storybook-tag
+test: test-workspace test-storybook-tag
+
+test-workspace:
+	GOWORK="$(CURDIR)/test.work" go test ./... $(addprefix ./,$(addsuffix /...,$(TEST_MODULES)))
 
 test-root:
 	go test ./...
