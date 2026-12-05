@@ -130,6 +130,22 @@ race 下で 0.08s 以上かかるトップレベルテストのうち、安全�
 
 ついでに見つけたもの: `TestScriptProfiler` は `-cpu=1` で毎回落ちる（"quick channel ops"）。main（debe439）でも同じなので既存の問題。TODO.md に記録。
 
+### 4.9 mtime 復元の結果と限界
+
+復元後のキャッシュで回した run では `syntax`・`internal/source`・`pkg/locator`・`x/storybook`・examples の多くが `(cached)` になった。一方ルート・`cmd/minigo`・`repl`・`internal/testrun`・`internal/archcheck`・`x/testkit` は毎回再実行される。`-test.testlogfile` で開いたファイルを見ると、これらは `t.TempDir()` に書いたファイルを開いたり、サブプロセス起動で `/dev/null` を開いたりしていて、どちらも mtime が毎回変わる（作られた直後のファイルは 2 秒ルールでそもそもキャッシュ不可）。テストの書き方を変えない限りキャッシュ対象外。
+
+ディレクトリの mtime は最初「子孫の最大値」にしていたが、それだとリポジトリのルートや PR が触ったファイルの親が毎回変わる。go はディレクトリを読んだテストについて各エントリの名前と stat をハッシュするので、ディレクトリ自体の mtime は固定値（2000-01-01）にした。
+
+### 4.10 コーパス分割（不採用）
+
+コーパスの親テストを並列にして、`os.Stderr` を差し替えるケースだけ別の直列トップレベルテストに分ける案を試した。race 下のタイムラインでは直列フェーズが 16s → 5s に縮んだが、壁時計は変わらず（24–26s）。どちらの形でも 4 コアが埋まっていて CPU 律速になっているため。取り消した。
+
+### 4.11 race ジョブの 2 分割
+
+race のルートは CPU 律速なので、ランナーを増やすしかない。`make test-race-corpus`（コーパス 2 本、race CPU の約 6 割）と `make test-race-rest`（同じテストを `-skip` してそれ以外全部）に分け、matrix で別ランナーに載せた。`make test-race` はそのまま（ローカル用）。
+
+- race のテストステップ: 40s → corpus 12s / rest 22s。
+
 ### CI 実測（PR #1497）
 
 | run | 状態 | test | race-test | checks | e2e | 全体 |
@@ -139,6 +155,11 @@ race 下で 0.08s 以上かかるトップレベルテストのうち、安全�
 | 117bef5 | 温 | 48s | 55s | 40s | 32s | **約 57s** |
 | 64f329e（`make -j4`） | 温、race はルート再実行 | 44s（Test 22s） | 67s | 39s | 40s | 約 69s |
 | d0bd42a（mtime 復元の初回） | 温、復元前のキャッシュなのでルート再実行 | 43s（Test 24s） | 69s（ルート race 38s） | 31s | 37s | 約 70s |
+| 218a7ed（`t.Parallel`） | 温 | 38s（Test 18s） | 67s（Test 40s） | 37s | 54s（初回コールド） | 約 70s |
+| cb59f84（race 2 分割） | 温 | 30s（Test 13s） | corpus 30s / rest 42s（Test 12s / 22s） | 36s | 17s | **約 46s** |
+
+ジョブの固定費（Set up job + checkout + mtime 復元 + setup-go + キャッシュ復元）が 10–14s あり、今はこれが無視できない割合になっている。setup-go は毎回 Go 1.26.0 をダウンロードして展開している。
+
 
 ## 5. Open questions
 
