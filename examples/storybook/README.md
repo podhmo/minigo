@@ -185,6 +185,43 @@ directory. `-watch` is `-http`-only; consumers embedding `storybook.Book`
 expose the same option through `Book.Watch`, `Book.MountLiveReload`,
 `Book.ScriptTag`, and `Book.AppendLiveReload`.
 
+## Multiple books in one index
+
+`storybook.Library` composes independent `Book` values without merging
+their engines. `cmd/multibook` is a small consumer of that API: the
+`classic` entry points at `app` and interprets it directly, while the
+`experimental` entry points at `experimental` and uses a `Setup` hook that
+binds `experimentalhost` as a compiled host boundary. That mirrors a
+migration comparison where one lane is cheap to interpret and the other
+must keep a framework or dependency graph compiled:
+
+```go
+classic := &storybook.Book{Dir: "./app", Tag: "story"}
+experimental := &storybook.Book{Dir: "./experimental", Tag: "story", Setup: bindExperimental}
+lib := &storybook.Library{Entries: []storybook.LibraryEntry{
+    {Name: "classic", Book: classic},
+    {Name: "experimental", Book: experimental},
+}}
+http.ListenAndServe(addr, lib.Handler())
+```
+
+Run it with either command:
+
+```sh
+make preview-multi        # http://127.0.0.1:6008/
+make preview-multi-watch  # one live-reload loop across both books
+```
+
+The index keeps one filter/navigation surface and namespaces previews as
+`/books/<book>/story/<story>` and `/books/<book>/grid/<group>`. Rendering
+still delegates to the owning `Book`, so `Setup` and interpretation stay
+independent. Static assets are available both under
+`/books/<book>/static/` and through the shared application-style
+`/static/` path; the shared path is first-match in entry order, because
+one origin cannot represent two different files at the same absolute
+path. `Library` currently covers the live server chrome, not multi-book
+static export.
+
 The helper is an ordinary Go executable embedding minigo as a library.
 `Book` scans the target source directory for exported top-level `Story*`
 functions in files selected only by the story tag, checks each against its
@@ -291,6 +328,8 @@ preview environment in addition to discovery and browser serving.
 - `app/testdata/golden`: expected response bodies only.
 - `app/handler_test.go`: native HTTP routing, status/header assertions, and bodies.
 - `cmd/storybook/`: optional discovery, capture, export, and browser helper.
+- `cmd/multibook/`: two-book live-index consumer using `storybook.Library`.
+- `experimental/` + `experimentalhost/`: second lane whose stories call a narrow compiled host boundary.
 - `cmd/storybook/book_test.go`: direct minigo CLI and helper output checks.
 
 ```sh
