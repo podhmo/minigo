@@ -15,6 +15,30 @@ import (
 	"github.com/podhmo/minigo/x/storybook"
 )
 
+func openEventStream(t *testing.T, baseURL string) (*bufio.Reader, func()) {
+	t.Helper()
+	reqCtx, reqCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, baseURL+storybook.LiveReloadEventsPath, nil)
+	if err != nil {
+		reqCancel()
+		t.Fatal(err)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		reqCancel()
+		t.Fatal(err)
+	}
+	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
+		res.Body.Close()
+		reqCancel()
+		t.Fatalf("events: Content-Type %q", ct)
+	}
+	return bufio.NewReader(res.Body), func() {
+		res.Body.Close()
+		reqCancel()
+	}
+}
+
 // The reload guarantee: every Render reads the current file contents —
 // a source edit or a //go:embed'ed file edit shows up on the next call
 // with no restart and no new base engine.
@@ -171,21 +195,8 @@ func TestLiveReload(t *testing.T) {
 	}
 
 	// A file change publishes a reload event to subscribed pages.
-	reqCtx, reqCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer reqCancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, ts.URL+storybook.LiveReloadEventsPath, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err = http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	if ct := res.Header.Get("Content-Type"); ct != "text/event-stream" {
-		t.Fatalf("events: Content-Type %q", ct)
-	}
-	r := bufio.NewReader(res.Body)
+	r, closeEvents := openEventStream(t, ts.URL)
+	defer closeEvents()
 	// The first message means the handler has subscribed.
 	if got := readEvent(t, r); got != "retry: 1000\n" {
 		t.Fatalf("first message %q", got)
@@ -221,18 +232,8 @@ func TestWatchFollowsSymlinks(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	reqCtx, reqCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer reqCancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, ts.URL+storybook.LiveReloadEventsPath, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	r := bufio.NewReader(res.Body)
+	r, closeEvents := openEventStream(t, ts.URL)
+	defer closeEvents()
 	if got := readEvent(t, r); got != "retry: 1000\n" {
 		t.Fatalf("first message %q", got)
 	}

@@ -2,7 +2,6 @@ package storybook
 
 import (
 	"errors"
-	"fmt"
 	"html/template"
 	"log/slog"
 	"net/http"
@@ -71,20 +70,7 @@ func (b *Book) Handler() http.Handler {
 			b.errorPage(w, http.StatusNotFound, errors.New("no stories in this group"))
 			return
 		}
-		if err := gridTmpl.Execute(w, map[string]any{
-			"Index": "/",
-			// The grid may render inside the index's preview frame; its
-			// back/story links must replace the whole page, not nest a
-			// second index inside the first.
-			"IndexTarget": "_top",
-			"Name":        name,
-			"Stories":     entries,
-			"W":           r.URL.Query().Get("w"),
-			"Widths":      []string{"", "320", "360", "768"},
-			"ScriptTag":   b.ScriptTag(),
-		}); err != nil {
-			slog.ErrorContext(r.Context(), "grid", "err", err)
-		}
+		writeGridPage(w, r, "grid", name, entries, b.ScriptTag())
 	})
 	mux.HandleFunc("GET /story/{name}", func(w http.ResponseWriter, r *http.Request) {
 		name := r.PathValue("name")
@@ -105,6 +91,23 @@ func (b *Book) Handler() http.Handler {
 		mux.Handle("/", b.Fallback)
 	}
 	return mux
+}
+
+func writeGridPage(w http.ResponseWriter, r *http.Request, logName, name string, entries []entry, scriptTag template.HTML) {
+	if err := gridTmpl.Execute(w, map[string]any{
+		"Index": "/",
+		// The grid may render inside the index's preview frame; its
+		// back/story links must replace the whole page, not nest a
+		// second index inside the first.
+		"IndexTarget": "_top",
+		"Name":        name,
+		"Stories":     entries,
+		"W":           r.URL.Query().Get("w"),
+		"Widths":      []string{"", "320", "360", "768"},
+		"ScriptTag":   scriptTag,
+	}); err != nil {
+		slog.ErrorContext(r.Context(), logName, "err", err)
+	}
 }
 
 // writeRenderedPage replays one rendered story. Handler-shaped stories
@@ -157,15 +160,7 @@ func (b *Book) staticHandler() http.Handler {
 // it, and a page that loses the script never rejoins the reload loop,
 // so a transient mid-edit failure would stick until a manual refresh.
 func (b *Book) errorPage(w http.ResponseWriter, status int, err error) {
-	if tag := b.ScriptTag(); tag != "" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(status)
-		fmt.Fprintf(w, "<pre>%s</pre>%s", template.HTMLEscapeString(err.Error()), tag)
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(status)
-	fmt.Fprintln(w, err)
+	writeErrorPage(w, status, err, b.ScriptTag())
 }
 
 // resolvePath resolves symlinks in the existing prefix of p and rejoins

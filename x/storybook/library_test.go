@@ -1,7 +1,6 @@
 package storybook_test
 
 import (
-	"bufio"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -104,6 +103,7 @@ func TestLibraryStatic(t *testing.T) {
 	}
 	writeFile(t, filepath.Join(alpha.Dir, "static", "app.css"), "alpha{}\n")
 	writeFile(t, filepath.Join(beta.Dir, "static", "app.css"), "beta{}\n")
+	writeFile(t, filepath.Join(alpha.Dir, "static", "index.html"), "alpha-index\n")
 	writeFile(t, filepath.Join(beta.Dir, "static", "beta-only.css"), "beta-only{}\n")
 	lib := &storybook.Library{Entries: []storybook.LibraryEntry{
 		{Name: "alpha", Book: alpha},
@@ -115,6 +115,7 @@ func TestLibraryStatic(t *testing.T) {
 	}{
 		{"/static/app.css", "alpha{}\n"},
 		{"/static/beta-only.css", "beta-only{}\n"},
+		{"/static/index.html", "alpha-index\n"},
 		{"/books/beta/static/app.css", "beta{}\n"},
 	} {
 		rec := httptest.NewRecorder()
@@ -184,18 +185,8 @@ func TestLibraryWatch(t *testing.T) {
 	ts := httptest.NewServer(mux)
 	defer ts.Close()
 
-	reqCtx, reqCancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer reqCancel()
-	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, ts.URL+storybook.LiveReloadEventsPath, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer res.Body.Close()
-	r := bufio.NewReader(res.Body)
+	r, closeEvents := openEventStream(t, ts.URL)
+	defer closeEvents()
 	if got := readEvent(t, r); got != "retry: 1000\n" {
 		t.Fatalf("first message %q", got)
 	}

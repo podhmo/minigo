@@ -103,34 +103,24 @@ func (l *Library) entry(name string) (LibraryEntry, bool) {
 // book does not discard the other books: the partial result is returned
 // together with an error naming the failed book.
 func (l *Library) Stories() ([]LibraryStory, error) {
-	if err := l.validate(); err != nil {
-		return nil, err
-	}
-	var out []LibraryStory
-	var errs []error
-	for _, e := range l.Entries {
-		stories, err := e.Book.Stories()
-		for _, s := range stories {
-			out = append(out, LibraryStory{Story: s, Book: e.Name})
-		}
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: %w", e.Name, err))
-		}
-	}
-	return out, errors.Join(errs...)
+	return l.collect((*Book).Stories)
 }
 
 // Excluded discovers story-prefixed funcs excluded by each book's build
 // tag, namespaced the same way as Stories.
 func (l *Library) Excluded() ([]LibraryStory, error) {
+	return l.collect((*Book).Excluded)
+}
+
+func (l *Library) collect(scan func(*Book) ([]Story, error)) ([]LibraryStory, error) {
 	if err := l.validate(); err != nil {
 		return nil, err
 	}
 	var out []LibraryStory
 	var errs []error
 	for _, e := range l.Entries {
-		excluded, err := e.Book.Excluded()
-		for _, s := range excluded {
+		stories, err := scan(e.Book)
+		for _, s := range stories {
 			out = append(out, LibraryStory{Story: s, Book: e.Name})
 		}
 		if err != nil {

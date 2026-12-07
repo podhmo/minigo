@@ -2,8 +2,6 @@ package storybook
 
 import (
 	"errors"
-	"fmt"
-	"html/template"
 	"log/slog"
 	"net/http"
 	"os"
@@ -73,20 +71,7 @@ func (l *Library) Handler() http.Handler {
 			l.errorPage(w, http.StatusNotFound, errors.New("no stories in this group"))
 			return
 		}
-		if err := gridTmpl.Execute(w, map[string]any{
-			"Index": "/",
-			// The grid may render inside the index's preview frame; its
-			// back/story links must replace the whole page, not nest a
-			// second index inside the first.
-			"IndexTarget": "_top",
-			"Name":        e.Name + " / " + name,
-			"Stories":     entries,
-			"W":           r.URL.Query().Get("w"),
-			"Widths":      []string{"", "320", "360", "768"},
-			"ScriptTag":   l.ScriptTag(),
-		}); err != nil {
-			slog.ErrorContext(r.Context(), "library grid", "err", err)
-		}
+		writeGridPage(w, r, "library grid", e.Name+" / "+name, entries, l.ScriptTag())
 	})
 	mux.HandleFunc("GET /books/{book}/story/{name}", func(w http.ResponseWriter, r *http.Request) {
 		e, ok := l.entry(r.PathValue("book"))
@@ -146,7 +131,12 @@ func (l *Library) sharedStaticHandler() http.Handler {
 			if err != nil || info.IsDir() {
 				continue
 			}
-			http.ServeFile(w, r, candidate)
+			f, err := os.Open(candidate)
+			if err != nil {
+				continue
+			}
+			http.ServeContent(w, r, info.Name(), info.ModTime(), f)
+			f.Close()
 			return
 		}
 		http.NotFound(w, r)
@@ -154,13 +144,5 @@ func (l *Library) sharedStaticHandler() http.Handler {
 }
 
 func (l *Library) errorPage(w http.ResponseWriter, status int, err error) {
-	if tag := l.ScriptTag(); tag != "" {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.WriteHeader(status)
-		fmt.Fprintf(w, "<pre>%s</pre>%s", template.HTMLEscapeString(err.Error()), tag)
-		return
-	}
-	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.WriteHeader(status)
-	fmt.Fprintln(w, err)
+	writeErrorPage(w, status, err, l.ScriptTag())
 }

@@ -221,7 +221,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   function setBarGrid(group,src){
     if(!group||!src){actGrid.hidden=true;return}
     actGrid.hidden=false;
-    actGrid.dataset.src=src;
+    actGrid.dataset.kind='grid';actGrid.dataset.src=src;
     actGrid.dataset.name=group;
     actGrid.href='?g='+encodeURIComponent(group);
   }
