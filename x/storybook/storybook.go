@@ -27,7 +27,9 @@
 // [Book.Handler] serves the index (sidebar, filter, width presets),
 // /story/<Name>, /grid/<group> and the book's /static/ assets, with
 // [Book.Fallback] as the catch-all for an application's own routes;
-// [Book.Export] writes the same pages as a static snapshot.
+// [Book.Export] writes the same pages as a static snapshot. [Library]
+// composes several independent books into one live index and delegates
+// each render back to the book that owns it.
 package storybook
 
 import (

@@ -59,7 +59,7 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 	var errs []error
 	entries := make([]entry, len(stories))
 	for i, s := range stories {
-		entries[i] = entry{Story: s, Href: s.Name + ".html", Src: s.Name + ".html", Target: "story", Hay: haystack(s), Blurb: blurb(s)}
+		entries[i] = entry{Story: s, Key: s.Name, GroupKey: s.Group, Href: s.Name + ".html", Src: s.Name + ".html", Target: "story", Hay: haystack(s), Blurb: blurb(s)}
 		if s.Group != "" {
 			entries[i].Grid = "grid_" + s.Group + ".html"
 		}

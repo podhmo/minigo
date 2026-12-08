@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -61,7 +60,7 @@ func (b *Book) Watch(ctx context.Context, interval time.Duration, extraDirs ...s
 		return err
 	}
 	b.reload = newBroadcaster()
-	go b.poll(ctx, interval, last, dirs)
+	go pollLiveReload(ctx, interval, last, dirs, b.reload, "storybook:", "dir", b.Dir)
 	return nil
 }
 
@@ -69,30 +68,13 @@ func (b *Book) Watch(ctx context.Context, interval time.Duration, extraDirs ...s
 // a script element loading LiveReloadScriptPath while Watch is running,
 // "" otherwise, so templates can stamp it unconditionally.
 func (b *Book) ScriptTag() template.HTML {
-	if b.reload == nil {
-		return ""
-	}
-	return `<script src="` + LiveReloadScriptPath + `" defer></script>`
+	return scriptTag(b.reload)
 }
 
 // AppendLiveReload returns body with the reload script appended when
-// the response is HTML and Watch is running, so a story page opened in
-// its own tab reloads too. Anything else comes back unchanged. The
-// body grew, so a recorded Content-Length in header is dropped —
-// leaving it would truncate the response. A replayed CSP without its
-// own connect-src (e.g. default-src 'none') would silently block the
-// script's EventSource in the browser, so relaxConnectSrc adds a
-// connect-src that keeps the default-src fallback sources plus 'self'.
+// the response is HTML and Watch is running.
 func (b *Book) AppendLiveReload(header http.Header, body []byte) []byte {
-	if b.reload == nil || !strings.Contains(header.Get("Content-Type"), "html") {
-		return body
-	}
-	header.Del("Content-Length")
-	policies := header.Values("Content-Security-Policy")
-	for i, policy := range policies {
-		policies[i] = relaxConnectSrc(policy)
-	}
-	return append(body, b.ScriptTag()...)
+	return appendLiveReload(b.reload, header, body)
 }
 
 // relaxConnectSrc keeps a page's EventSource to this origin working
@@ -132,92 +114,13 @@ func relaxConnectSrc(policy string) string {
 
 // LiveReloadHandler serves the live-reload endpoints: the SSE stream at
 // LiveReloadEventsPath and the client script at LiveReloadScriptPath.
-// It answers 404 until Watch is running.
 func (b *Book) LiveReloadHandler() http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+LiveReloadScriptPath, b.handleLiveReloadScript)
-	mux.HandleFunc("GET "+LiveReloadEventsPath, b.handleLiveReloadEvents)
-	return mux
+	return liveReloadHandler(func() *broadcaster { return b.reload })
 }
 
 // MountLiveReload registers both live-reload endpoints on mux.
 func (b *Book) MountLiveReload(mux *http.ServeMux) {
-	h := b.LiveReloadHandler()
-	mux.Handle("GET "+LiveReloadScriptPath, h)
-	mux.Handle("GET "+LiveReloadEventsPath, h)
-}
-
-func (b *Book) handleLiveReloadScript(w http.ResponseWriter, r *http.Request) {
-	if b.reload == nil {
-		http.NotFound(w, r)
-		return
-	}
-	h := w.Header()
-	h.Set("Content-Type", "text/javascript; charset=utf-8")
-	h.Set("Cache-Control", "no-cache")
-	w.Write([]byte(liveReloadScript))
-}
-
-// handleLiveReloadEvents streams a "reload" event each time a watched
-// file changes, until the client goes away.
-func (b *Book) handleLiveReloadEvents(w http.ResponseWriter, r *http.Request) {
-	if b.reload == nil {
-		http.NotFound(w, r)
-		return
-	}
-	ch, cancel := b.reload.subscribe()
-	defer cancel()
-
-	h := w.Header()
-	h.Set("Content-Type", "text/event-stream")
-	h.Set("Cache-Control", "no-cache")
-	rc := http.NewResponseController(w)
-	// Sending something right away fires the client's onopen.
-	if _, err := fmt.Fprint(w, "retry: 1000\n\n"); err != nil {
-		return
-	}
-	if err := rc.Flush(); err != nil {
-		return
-	}
-	for {
-		select {
-		case <-r.Context().Done():
-			return
-		case <-ch:
-			if _, err := fmt.Fprint(w, "event: reload\ndata: \n\n"); err != nil {
-				return
-			}
-			if err := rc.Flush(); err != nil {
-				return
-			}
-		}
-	}
-}
-
-// poll republishes whenever the watched trees' fingerprint changes. A
-// mid-edit tree that fails to fingerprint keeps the previous state and
-// is retried on the next tick — it does not kill the watcher.
-func (b *Book) poll(ctx context.Context, interval time.Duration, last string, dirs []string) {
-	t := time.NewTicker(interval)
-	defer t.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-t.C:
-		}
-		fp, err := fingerprint(dirs)
-		if err != nil {
-			slog.ErrorContext(ctx, "storybook: watch fingerprint", "err", err)
-			continue
-		}
-		if fp == last {
-			continue
-		}
-		last = fp
-		b.reload.publish()
-		slog.InfoContext(ctx, "storybook: files changed; reloading pages", "dir", b.Dir)
-	}
+	mountLiveReload(mux, func() *broadcaster { return b.reload })
 }
 
 // broadcaster wakes every subscriber on publish. A subscriber that has

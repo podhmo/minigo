@@ -132,8 +132,8 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 </header>
 <div class="list" id="list">
 {{range .Groups}}<section class="grp"{{if .Hidden}} hidden{{end}}>
-{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n">{{len .Entries}}</span><a class="gridlink{{if eq .Name $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Name}}" title="all variants side by side">grid &#10514;</a></div>{{end}}
-{{range .Entries}}<a class="story{{if eq .Name $.S}} active{{end}}" data-name="{{.Name}}" data-group="{{.Group}}"{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Name $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
+{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n">{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
+{{range .Entries}}<a class="story{{if eq .Key $.S}} active{{end}}" data-name="{{.Key}}" data-group="{{.Group}}" data-groupkey="{{.GroupKey}}"{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Key $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
 {{if .Blurb}}<small>{{.Blurb}}</small>{{end}}{{if .Err}}<small class="err">{{.Err}}</small>{{end}}</a>
 {{end}}</section>{{end}}
 <p class="empty" id="empty"{{if not .None}} hidden{{end}}>no stories match &#8220;{{.Q}}&#8221;</p>
@@ -141,9 +141,9 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 </nav>
 <main>
 <div class="bar">
-<span class="crumb"><span id="crumb-group"{{if not .SelGroup}} hidden{{end}}>{{.SelGroup}}</span><span id="crumb-sep" class="sep"{{if not .SelGroup}} hidden{{end}}>/</span><strong id="crumb-name">{{if .G}}{{.G}} variants{{else}}{{.S}}{{end}}</strong><span class="pos" id="crumb-pos">{{.SelPos}}</span></span>
+<span class="crumb"><span id="crumb-group"{{if not .SelGroup}} hidden{{end}}>{{.SelGroup}}</span><span id="crumb-sep" class="sep"{{if not .SelGroup}} hidden{{end}}>/</span><strong id="crumb-name">{{if .G}}{{.GName}} variants{{else}}{{.S}}{{end}}</strong><span class="pos" id="crumb-pos">{{.SelPos}}</span></span>
 <span class="spacer"></span>
-<a id="act-grid" class="act" href="{{.GridHref}}"{{if not .GridHref}} hidden{{end}}{{if .GridSrc}} data-kind="grid" data-src="{{.GridSrc}}" data-name="{{.SelGroup}}"{{end}} title="all variants of this template side by side">grid &#10514;</a>
+<a id="act-grid" class="act" href="{{.GridHref}}"{{if not .GridHref}} hidden{{end}}{{if .GridSrc}} data-kind="grid" data-src="{{.GridSrc}}" data-name="{{.SelGroupKey}}"{{end}} title="all variants of this template side by side">grid &#10514;</a>
 <a id="act-open" class="act"{{if .OpenHref}} href="{{.OpenHref}}"{{else}} hidden{{end}} target="_blank" title="open this story in its own tab">open &#8599;</a>
 <div class="viewport" aria-label="preview width">{{range .Widths}}<a href="?w={{.}}&s={{$.S}}" data-w="{{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}full{{end}}</a>{{end}}</div>
 </div>
@@ -175,12 +175,14 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     return null;
   }
   function nameFromURL(u){
-    var m=u.pathname.match(/\/story\/([^/]+)$/);if(m)return decodeURIComponent(m[1]);
+    var m=u.pathname.match(/\/books\/([^/]+)\/story\/([^/]+)$/);if(m)return decodeURIComponent(m[1])+'/'+decodeURIComponent(m[2]);
+    m=u.pathname.match(/\/story\/([^/]+)$/);if(m)return decodeURIComponent(m[1]);
     m=u.pathname.match(/([^/]+)\.html$/);if(m)return decodeURIComponent(m[1]);
     return '';
   }
   function gridFromURL(u){
-    var m=u.pathname.match(/\/grid\/([^/]+)$/);if(m)return decodeURIComponent(m[1]);
+    var m=u.pathname.match(/\/books\/([^/]+)\/grid\/([^/]+)$/);if(m)return decodeURIComponent(m[1])+'/'+decodeURIComponent(m[2]);
+    m=u.pathname.match(/\/grid\/([^/]+)$/);if(m)return decodeURIComponent(m[1]);
     m=u.pathname.match(/grid_([^/]+)\.html$/);if(m)return decodeURIComponent(m[1]);
     return '';
   }
@@ -219,7 +221,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   function setBarGrid(group,src){
     if(!group||!src){actGrid.hidden=true;return}
     actGrid.hidden=false;
-    actGrid.dataset.src=src;
+    actGrid.dataset.kind='grid';actGrid.dataset.src=src;
     actGrid.dataset.name=group;
     actGrid.href='?g='+encodeURIComponent(group);
   }
@@ -275,7 +277,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       frame.classList.toggle('sized',!!w);frame.style.width=w?w+'px':'';
       if(frameNeeds(el.dataset.src)){frame.src=el.dataset.src}
       showCrumb(el.dataset.group,el.dataset.name,el.dataset.pos);
-      setBarGrid(el.dataset.group,el.dataset.grid);
+      setBarGrid(el.dataset.groupkey,el.dataset.grid);
       actOpen.href=el.dataset.src;actOpen.hidden=false;
       mark(el,push!==false);
       markPills('');
@@ -466,7 +468,7 @@ figure iframe { flex: 1; border: 0; width: 100%; }
 <div class="viewport">{{range .Widths}}<a href="?w={{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}flex{{end}}</a>{{end}}</div>
 </header>
 <div class="row">
-{{range .Stories}}<figure{{if $.W}} class="sized"{{end}}><figcaption><a class="name" href="{{$.Index}}?s={{.Name}}"{{if $.IndexTarget}} target="{{$.IndexTarget}}"{{end}} title="open {{.Name}} in the index">{{.Name}}</a><a class="open" href="{{.Href}}" target="_blank" title="open this story in its own tab">&#8599;</a></figcaption><iframe src="{{.Href}}"{{if $.W}} style="width: {{$.W}}px"{{end}}></iframe></figure>
+{{range .Stories}}<figure{{if $.W}} class="sized"{{end}}><figcaption><a class="name" href="{{$.Index}}?s={{.Key}}"{{if $.IndexTarget}} target="{{$.IndexTarget}}"{{end}} title="open {{.Name}} in the index">{{.Name}}</a><a class="open" href="{{.Href}}" target="_blank" title="open this story in its own tab">&#8599;</a></figcaption><iframe src="{{.Href}}"{{if $.W}} style="width: {{$.W}}px"{{end}}></iframe></figure>
 {{end}}</div>
 <script>(function(){
   // The export writes one static page per grid; ?w= still reaches it
