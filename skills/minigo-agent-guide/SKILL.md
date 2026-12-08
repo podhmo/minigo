@@ -51,6 +51,9 @@ minigo run ./script Main -- arg1 arg2
 minigo run file.go
 ```
 
+The default entry function is lowercase `main`; pass `Main` explicitly when
+the script uses the exported Go-style name.
+
 Then query details instead of guessing:
 
 ```sh

@@ -34,7 +34,9 @@ rather than retargeting the engine context.
 Use one engine when shared package state is intended. Use `NewSession` when
 a test, preview, or independent execution must not mutate sibling runs.
 Sessions share immutable source-derived assets while isolating mutable
-execution state.
+execution state. Sessions inherit construction options, including `WithArgs`;
+when independent executions need different argv, construct one engine per
+execution and share an `AssetCache` explicitly when cache reuse is wanted.
 
 Do not treat a session as a process sandbox. Filesystem roots, package
 modes, host visibility, and other policy decisions still come from engine
@@ -91,8 +93,12 @@ Directory refs and named-file refs answer different packages:
 - import path: host-bound answer first when a binding exists, otherwise
   source interpretation
 
-Do not use a named file when the script depends on sibling files, and do
-not use a directory when reproducing named-file behavior is the point.
+Directory refs are process-cwd relative. Prefer an import-path ref in host
+applications and tests when the script belongs to the module; otherwise a
+host package test can resolve `./script` relative to the test package rather
+than the application root. Do not use a named file when the script depends
+on sibling files, and do not use a directory when reproducing named-file
+behavior is the point.
 
 ## Design values across the host boundary
 

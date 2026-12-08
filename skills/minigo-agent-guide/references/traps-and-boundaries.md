@@ -28,7 +28,7 @@ Classify the failure before editing:
 | script arguments were interpreted as minigo flags | put script arguments after `--`; see `minigo help run` |
 | executable script does not receive arguments correctly | use the prologue documented in `minigo help run` and keep its `--` |
 | directory ref crosses into a nested module | run from inside that module or treat it as a dependency |
-| missing member in a stdlib/host-bound package | bind it, generate bindings with `gen-intrinsics`, or retry that import with `--src` |
+| missing member in a stdlib/host-bound package | first check whether real Go has that member (`go vet` / `go doc`); if it does but the binding does not, bind it, generate bindings with `gen-intrinsics`, or retry that import with `--src` |
 | forced source reaches `unsafe`, cgo, or runtime internals | prefer the host binding or avoid that path |
 
 ## Embedded scripting
@@ -37,7 +37,7 @@ Classify the failure before editing:
 | --- | --- |
 | application-specific API is missing in the script | expose it explicitly with `Engine.Bind`; the CLI cannot invent application bindings |
 | a bound package is incomplete | add the member, generate the table, or use `ModeSource` for that import when source execution is acceptable |
-| one run contaminates the next run | use `NewSession` for independent mutable execution state |
+| one run contaminates the next run | use `NewSession` for independent mutable execution state; use separate engines when each run also needs different `WithArgs` |
 | output is missing | set `WithOutput`; the default is not the host stdout |
 | script file access or cwd differs from the host process | use `WithWorkingDir` / `WithAllowedRoots` rather than changing process-wide cwd |
 | host `any` does not preserve a script-declared named type | redesign the boundary around builtin values, host-defined types, or explicit conversion functions |
