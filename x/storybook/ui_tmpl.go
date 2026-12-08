@@ -323,7 +323,9 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       cur.g=g;cur.s='';
       showCrumb('grid',g+' variants','');
       actGrid.hidden=true;
-      actOpen.href=loc.href;actOpen.hidden=false;
+      var openHref=new URL(loc.href);
+      openHref.searchParams.delete('embed');
+      actOpen.href=openHref.href;actOpen.hidden=false;
       mark(null);
       markPills(g);
       if(new URL(location.href).searchParams.get('g')!==g){
