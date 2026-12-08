@@ -22,6 +22,12 @@
 //
 // Script values have type [runtime.Value]; see
 // [github.com/podhmo/minigo/runtime] for the value model.
+//
+// Discovery is query-first: use go doc for exact API shape, minigo help for
+// CLI behavior, and the live REPL for session visibility. The operator-oriented
+// agent guide is not embedded in compiled binaries; its canonical copy is at
+// https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide with
+// examples under https://github.com/podhmo/minigo/tree/main/examples.
 package minigo
 
 import (

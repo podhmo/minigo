@@ -2,8 +2,9 @@
 
 Use this after minigo is already part of the task and something failed. The
 goal is to choose the next action, not to explain minigo in the abstract.
-Canonical Japanese background: `docs/ja/minigo-architecture.md` and README's
-"Currently unsupported" section.
+Canonical Japanese background: [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md)
+and the README's [Currently unsupported](https://github.com/podhmo/minigo/blob/main/README.md#currently-unsupported)
+section.
 
 ## First rule
 

@@ -18,7 +18,7 @@ shape is always answered by `go doc`, `minigo help`, or the live REPL.
 | Analyze, generate, or synchronize Go source | query `inspect` docs, then copy the smallest example shape | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
 | Define a Go-syntax DSL or declarations consumed as data | use a special form only when call syntax itself is the data | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
 | Run script tests | `minigo help test` for CLI use; `go doc github.com/podhmo/minigo/x/testkit` for embedding | [references/cli.md](references/cli.md) and [references/embedding.md](references/embedding.md) |
-| Pick an existing implementation shape | read `examples/README.md` before copying code | [references/examples.md](references/examples.md) |
+| Pick an existing implementation shape | read [examples/README.md](https://github.com/podhmo/minigo/blob/main/examples/README.md) before copying code | [references/examples.md](references/examples.md) |
 | Diagnose a failure | classify by use case and symptom before changing code | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
 
 ## Working rules
@@ -112,8 +112,8 @@ Operational choices:
 - analyzing source behind a stdlib/host binding → `SourceOf`
 - absence is valid input → lookup-style APIs
 - absence should abort the tool → trap-style APIs
-- adapting an existing tool shape → start from `examples/extract-schema` or
-  `examples/gen-sync` through [references/examples.md](references/examples.md)
+- adapting an existing tool shape → start from [examples/extract-schema](https://github.com/podhmo/minigo/tree/main/examples/extract-schema) or
+  [examples/gen-sync](https://github.com/podhmo/minigo/tree/main/examples/gen-sync) through [references/examples.md](references/examples.md)
 
 Use [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md).
 
@@ -124,7 +124,7 @@ conversion rules, task metadata, or generator declarations. Do not use one
 for an ordinary function merely because the host implements it: the handler
 receives syntax rather than normally evaluated arguments.
 
-Start from `examples/convert-define` or `examples/task-run`, then read
+Start from [examples/convert-define](https://github.com/podhmo/minigo/tree/main/examples/convert-define) or [examples/task-run](https://github.com/podhmo/minigo/tree/main/examples/task-run), then read
 [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md).
 
 ### Test scripts
@@ -187,10 +187,10 @@ to choose the next action for the use case.
 
 Japanese canonical design docs:
 
-- positioning: `docs/ja/minigo-positioning.md`
-- architecture: `docs/ja/minigo-architecture.md`
-- Engine API guide: `docs/ja/minigo-engine.md`
-- inspect guide: `docs/ja/inspect-api.md`
+- positioning: [docs/ja/minigo-positioning.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-positioning.md)
+- architecture: [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md)
+- Engine API guide: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md)
+- inspect guide: [docs/ja/inspect-api.md](https://github.com/podhmo/minigo/blob/main/docs/ja/inspect-api.md)
 
 This skill is for minigo users. Repository development workflows live in
 `skills/todo-md`, `skills/difffuzz`, `skills/casefuzz`, and

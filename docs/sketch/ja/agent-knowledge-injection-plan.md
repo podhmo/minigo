@@ -105,6 +105,16 @@ inventory は docs に転写しない。
 
 `go doc` で答えられないものだけ references に書く。代表例は bound/source の差、host boundary の値コピー、trap contract、docs/ja にしかない設計判断である。
 
+## downstream での配布導線
+
+full guide は binary に埋め込まない。代わりに、`minigo help discovery` と Go package doc から canonical URL へ進める形を正とする。
+
+- guide: `https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide`
+- examples: `https://github.com/podhmo/minigo/tree/main/examples`
+- Japanese design docs: `https://github.com/podhmo/minigo/tree/main/docs/ja`
+
+repo checkout 内では同じものが `skills/minigo-agent-guide/`、`examples/`、`docs/ja/` にある。offline binary だけで full guide を読むことはこの scope では保証しない。API inventory は引き続き `go doc` / CLI help / REPL query を正とし、guide 本文の配布と inventory query を混ぜない。
+
 ## stacked PRs
 
 1. **docs-only**: この設計メモを追加する（このPR）。

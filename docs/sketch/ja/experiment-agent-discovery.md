@@ -245,10 +245,21 @@ C は skill の use-case router から `embedding.md`、`inspect-and-special-for
 - **task は簡単すぎた**: 両アーム全 pass。skill の限界を測るには inspect/DSL/special forms 寄りの難しい task が必要。同じ task の再測定では効果を分離できない
 - **cold-agent harness の改善が必要**: org 環境が repo と AGENTS を注入する限り、Devin child session だけでは真の no-skill cold start を再現できない。次回は外部 runner/別org/明示的に汚染を含む設計のどれかを選ぶ必要がある
 
-## 次のアクション
+## 追加対応（2026-12-08）: downstream discovery path
 
-1. PR [#1508](https://github.com/podhmo/minigo/pull/1508) を merge する（merge は podhmo が行う）
-2. 本 PR [#1509](https://github.com/podhmo/minigo/pull/1509) の skill payload 修正と実験記録を review する
-3. `minigo.dev` pseudo path の removal/migration を [#1511](https://github.com/podhmo/minigo/issues/1511) で進める
-4. downstream に配布可能な guide/examples の形を決める。repo-only path を指し続けるか、go doc/package doc へ寄せるか、skill 配布 mechanism を作るか
-5. skill の効果をさらに測る場合は、同じ task ではなく inspect/DSL/special forms を含む難しい task にし、harness の repo/AGENTS 汚染を避ける設計にする
+残っていた `discovery-path` は次の形に決めた。
+
+- full guide は binary に埋め込まない（#1503 のインタビュー方針を維持する）
+- canonical copy は GitHub 上の `skills/minigo-agent-guide/`、`examples/`、`docs/ja/` とする
+- `minigo help discovery` は repo-relative path だけでなく canonical URL を出す
+- Go package doc にも同じ入口を置き、downstream module では `go doc github.com/podhmo/minigo` から辿れるようにする
+- runtime trap の next-action hint から downstream では存在しない `docs/ja/minigo-architecture.md` への直接参照を外し、`minigo help discovery` に集約する
+- skill references 内の examples/docs/ja 参照は、copy された skill 単体からでも辿れる canonical URL にする
+
+これで downstream の利用者は guide 本文を offline binary から直接読めないが、help と go doc から canonical copy へ到達できる。offline で full guide まで必要になった場合は、別途 embedded guide または配布 mechanism の設計が必要である。今回の scope ではその制限を受け入れる。
+
+## 対応状況と残っているアクション
+
+- PR [#1508](https://github.com/podhmo/minigo/pull/1508)、[#1509](https://github.com/podhmo/minigo/pull/1509)、[#1511](https://github.com/podhmo/minigo/issues/1511) / [#1512](https://github.com/podhmo/minigo/pull/1512) は merge 済み
+- downstream に配布可能な guide/examples の形は、上記の canonical URL + package doc 入口で対応済み
+- skill の効果をさらに測る場合は、同じ task ではなく inspect/DSL/special forms を含む難しい task にし、harness の repo/AGENTS 汚染を避ける設計にする

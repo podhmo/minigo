@@ -6,8 +6,9 @@ copying them into this file. `minigo help discovery` is the offline router
 for go doc, REPL discovery, and the agent guide. This reference keeps only
 the judgment needed to choose between the CLI and embedding APIs.
 
-Canonical Japanese background: `docs/ja/minigo-engine.md`,
-`docs/ja/minigo-architecture.md`, README.
+Canonical Japanese background: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md),
+[docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md), and the
+[README](https://github.com/podhmo/minigo/blob/main/README.md).
 
 ## Choose the CLI or embedding
 

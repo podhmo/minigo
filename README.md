@@ -36,19 +36,25 @@ A `minigo` CLI is included (`./cmd/minigo`): `minigo run <ref> [--entry F]`,
 `minigo gen-intrinsics`, or the `minigo <ref> [func]` shorthand (`minigo help [command]` or `-h` prints
 usage). See `docs/sketch/plan-minigo-vm.md` for the
 design, `TODO.md` for current coverage and remaining gaps, and
-`examples/task-run` for an embedding example and `examples/convert-define`
+[`examples/task-run`](https://github.com/podhmo/minigo/tree/main/examples/task-run)
+for an embedding example and
+[`examples/convert-define`](https://github.com/podhmo/minigo/tree/main/examples/convert-define)
 for a DSL tool built on special forms.
 
 ## Agent and operator guide
 
-`skills/minigo-agent-guide/` is the canonical operator-oriented guide for
-using the CLI, embedding the engine, choosing between host bindings and
-source interpretation, and diagnosing traps. It deliberately avoids copying
-API inventories: query exact exported API shape with `go doc` (for example
+[`skills/minigo-agent-guide/`](https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide)
+is the canonical operator-oriented guide for using the CLI, embedding the
+engine, choosing between host bindings and source interpretation, and
+diagnosing traps. It deliberately avoids copying API inventories: query exact
+exported API shape with `go doc` (for example
 `go doc github.com/podhmo/minigo` or `go doc -all github.com/podhmo/minigo`),
 CLI behavior with `minigo help`, and live REPL visibility with `:ls`/`:doc`.
 The deeper Japanese design notes linked from the guide are the canonical
-rationale in `docs/ja/`.
+rationale in [`docs/ja/`](https://github.com/podhmo/minigo/tree/main/docs/ja).
+The guide and examples are linked rather than embedded in the `minigo` binary;
+[`examples/`](https://github.com/podhmo/minigo/tree/main/examples) remains the
+canonical implementation-shape catalog.
 
 ## Executable scripts
 

@@ -19,11 +19,17 @@ CLI and live session state:
   minigo help [topic]
   minigo repl, then :help / :ls / :doc / :comp
 
-The operator guide for cold-start agents lives in the repository at
-skills/minigo-agent-guide/. It explains task selection, the host/source
-boundary, traps, and when to read the deeper Japanese design docs in
-docs/ja/. Use go doc for exact signatures; use the guide references for
-semantics and pitfalls that signatures cannot express.
+The operator guide for cold-start agents is not embedded in this binary.
+Its canonical copy is:
+  https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide
+
+Useful companion material:
+  examples:            https://github.com/podhmo/minigo/tree/main/examples
+  Japanese design docs: https://github.com/podhmo/minigo/tree/main/docs/ja
+
+Inside a repository checkout those are skills/minigo-agent-guide/,
+examples/, and docs/ja/. Use go doc for exact signatures; use the guide
+references for semantics and pitfalls that signatures cannot express.
 
 Failure workflow: classify a failure as script panic, runtime trap, host
 error, or policy rejection before changing code. For a missing host symbol,
