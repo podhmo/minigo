@@ -9,8 +9,15 @@ and [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/
 
 Scripts normally import:
 
-```go
+```go script
+package main
+
 import "github.com/podhmo/minigo/inspect"
+
+func Main() {
+	p := inspect.PackageOf("fmt")
+	println(len(inspect.Decls(p)) > 0)
+}
 ```
 
 Query the same declarations with:

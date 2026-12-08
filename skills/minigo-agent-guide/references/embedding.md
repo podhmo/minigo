@@ -14,7 +14,7 @@ go doc github.com/podhmo/minigo.Option
 
 Start with:
 
-```go
+```go embedding-run
 e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```

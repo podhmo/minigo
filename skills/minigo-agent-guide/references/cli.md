@@ -23,6 +23,21 @@ script needs those APIs, treat the CLI only as a repro or inspection tool
 and embed `minigo.Engine` in the real application. See
 [embedding.md](embedding.md).
 
+A minimal runnable script keeps ordinary Go syntax:
+
+```go script
+package main
+
+import "fmt"
+
+func Main() {
+	fmt.Println("hello from minigo")
+}
+```
+
+Run it with `minigo run ./main.go Main` from the script's module. Exact ref
+and entry-function rules belong to `minigo help run`.
+
 ## Tests
 
 `minigo test` is for internal script tests run by the CLI. Its help text is

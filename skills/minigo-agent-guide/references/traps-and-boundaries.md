@@ -22,6 +22,17 @@ Classify the failure before editing:
 | `--deny`, package mode, root, or host policy rejects the operation | intentional policy failure | adjust policy deliberately |
 | nested module directory rejected | resolver contract | run inside the owning module |
 
+An intentional unsupported example such as cgo must fail loudly rather than
+being treated as a script panic:
+
+```go unsupported
+package main
+
+import "C"
+
+func Main() {}
+```
+
 ## CLI script execution
 
 | Situation | Next action |

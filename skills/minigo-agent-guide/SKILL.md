@@ -71,7 +71,7 @@ whether the CLI owns the process or the application must embed the engine.
 
 Start from the package doc pattern:
 
-```go
+```go embedding-run
 e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```

@@ -115,6 +115,19 @@ full guide は binary に埋め込まない。代わりに、`minigo help discov
 
 repo checkout 内では同じものが `skills/minigo-agent-guide/`、`examples/`、`docs/ja/` にある。offline binary だけで full guide を読むことはこの scope では保証しない。API inventory は引き続き `go doc` / CLI help / REPL query を正とし、guide 本文の配布と inventory query を混ぜない。
 
+## skill snippet verification
+
+agent-facing payload である `skills/minigo-agent-guide/` の Go code fence は `skills/skills_test.go` で検証する。対象を skill に限定するのは、cold start で読む例が壊れると discovery 自体が壊れる一方、`docs/ja/` や `docs/sketch/` には設計上の断片・歴史的な例・意図的に成立しない例が混ざるためである。
+
+fence の info string で検証契約を分ける。
+
+- `go embedding-run`: host 側 fragment。標準的な `Engine` / `Run` harness に埋め込み、`go test` で compile する
+- `go file`: 完全な host Go file。`go test` で compile する
+- `go script`: 完全な script。`minigo run` で実行できることを確認する
+- `go unsupported`: 意図的に unsupported な script。`minigo run` が失敗し、loud な診断を出すことを確認する
+
+plain `go` fence は reject し、例を追加した人が分類を選ぶようにする。`entry=Name` で script entry function を変えられる。shell command inventory は実行せず、`minigo help` / `go doc` の query を正とする方針を維持する。
+
 ## stacked PRs
 
 1. **docs-only**: この設計メモを追加する（このPR）。
