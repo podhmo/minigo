@@ -49,6 +49,7 @@ func blurb(s Story) string {
 // one template.
 type group struct {
 	Key     string // grid selection identity; empty for a heading without a grid
+	Book    string // owning Library entry; empty in a single-book index
 	Name    string
 	Href    string // where the grid pill points (serve: ?g=, export: grid_X.html)
 	Src     string // the grid document itself (serve: /grid/, export: grid_X.html)
@@ -95,7 +96,7 @@ func groupEntries(entries []entry) []group {
 					gridKey = ""
 				}
 			}
-			g = &group{Key: gridKey, Name: name}
+			g = &group{Key: gridKey, Book: e.Book, Name: name}
 			byKey[key] = g
 			order = append(order, key)
 		}
@@ -247,10 +248,7 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 		for _, gr := range groups {
 			if gr.Key == g {
 				gName = gr.Name
-				src = links.gridURL(g)
-				if wpx != "" {
-					src += "?w=" + url.QueryEscape(wpx)
-				}
+				src = embeddedGridURL(links.gridURL(g), wpx)
 			}
 		}
 		if src == "" {
@@ -270,9 +268,11 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 			break
 		}
 	}
+	lanes := lanesFromGroups(groups)
 	td := map[string]any{
 		"Dir":         dir,
-		"Groups":      groups,
+		"Lanes":       lanes,
+		"LaneNav":     len(lanes) > 1,
 		"S":           sel,
 		"G":           g,
 		"GName":       gName,

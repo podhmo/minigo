@@ -71,6 +71,14 @@ search form { display: flex; gap: .375rem; }
 .warn { margin-top: .5rem; font-size: .72rem; color: var(--text-muted); }
 .warn code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--danger); }
 .list { flex: 1; overflow-y: auto; padding: .375rem .5rem .75rem; container-type: scroll-state; }
+.lanes { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .55rem; }
+.lanes a { padding: .14rem .5rem; font-size: .7rem; color: var(--text-muted); text-decoration: none; border: 1px solid var(--border); border-radius: 99px; }
+.lanes a:hover, .lanes a:focus-visible { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+details.lane > summary { list-style: none; display: flex; align-items: center; gap: .375rem; margin-top: .55rem; padding: .25rem .5rem; font-size: .76rem; font-weight: 650; color: var(--text-muted); border-radius: 6px; cursor: pointer; }
+details.lane > summary::before { content: "▸"; font-size: .75rem; }
+details.lane[open] > summary::before { content: "▾"; }
+details.lane > summary:hover { color: var(--accent); background: var(--surface-hover); }
+details.lane > summary .grp-n { margin-inline-start: auto; }
 .group { display: flex; align-items: center; gap: .375rem; margin-top: .875rem; padding: .25rem .5rem; position: sticky; top: -.375rem; background: var(--surface); z-index: 2; border-bottom: 1px solid var(--border-muted); }
 .group:first-child { margin-top: .375rem; }
 .group .gname { font-size: .72rem; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -81,7 +89,7 @@ search form { display: flex; gap: .375rem; }
 .gridlink.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 .story { display: block; padding: .4rem .55rem; border-radius: 6px; color: inherit; text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
 .story:hover { background: var(--surface-hover); }
-.story:focus-visible, .gridlink:focus-visible, .act:focus-visible, .viewport a:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.story:focus-visible, .gridlink:focus-visible, .act:focus-visible, .viewport a:focus-visible, .lanes a:focus-visible, details.lane > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .story.active { background: var(--accent-soft); color: var(--accent); }
 .story .sname { display: flex; align-items: center; flex-wrap: wrap; gap: .125rem .375rem; font-size: .85rem; font-weight: 500; word-break: break-word; }
 .story.active .sname { font-weight: 600; }
@@ -128,14 +136,17 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 <button class="qgo" type="submit">filter</button>
 </form></search>
 <div class="meta" id="count" role="status">{{if .Q}}{{.Matched}} of {{.Total}} shown{{end}}</div>
+{{if .LaneNav}}<div class="lanes" aria-label="books">{{range .Lanes}}<a href="#lane-{{.Key}}">{{.Name}}</a>{{end}}</div>{{end}}
 {{if .Excluded}}<div class="warn" role="note" title="these Story-prefixed funcs are not in //go:build story files and never render">skipped:{{range .Excluded}} <code title="{{.Pos}}">{{.Name}}</code>{{end}}</div>{{end}}
 </header>
 <div class="list" id="list">
+{{range .Lanes}}{{if .Name}}<details class="lane" id="lane-{{.Key}}" open{{if .Hidden}} hidden{{end}}><summary><span class="lane-name">{{.Name}}</span><span class="grp-n">{{.Count}}</span></summary>{{else}}<div class="lane-flat">{{end}}
 {{range .Groups}}<section class="grp"{{if .Hidden}} hidden{{end}}>
 {{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n">{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
 {{range .Entries}}<a class="story{{if eq .Key $.S}} active{{end}}" data-name="{{.Key}}" data-group="{{.Group}}" data-groupkey="{{.GroupKey}}"{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Key $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
 {{if .Blurb}}<small>{{.Blurb}}</small>{{end}}{{if .Err}}<small class="err">{{.Err}}</small>{{end}}</a>
 {{end}}</section>{{end}}
+{{if .Name}}</details>{{else}}</div>{{end}}{{end}}
 <p class="empty" id="empty"{{if not .None}} hidden{{end}}>no stories match &#8220;{{.Q}}&#8221;</p>
 </div>
 </nav>
@@ -154,7 +165,8 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   var frame=document.getElementById('frame');
   var list=document.getElementById('list');
   var items=[].slice.call(list.querySelectorAll('a.story'));
-  var sections=[].slice.call(list.querySelectorAll('section'));
+  var sections=[].slice.call(list.querySelectorAll('section.grp'));
+  var lanes=[].slice.call(list.querySelectorAll('details.lane'));
   var pills=[].slice.call(list.querySelectorAll('a.gridlink'));
   var crumbGroup=document.getElementById('crumb-group');
   var crumbSep=document.getElementById('crumb-sep');
@@ -204,7 +216,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     items.forEach(function(x){
       var on=x===a;
       x.classList.toggle('active',on);
-      if(on){x.setAttribute('aria-current','true');if(scroll){x.scrollIntoView({block:'nearest'})}}
+      if(on){x.setAttribute('aria-current','true');var lane=x.closest('details.lane');if(lane){lane.open=true}if(scroll){x.scrollIntoView({block:'nearest'})}}
       else{x.removeAttribute('aria-current')}
     });
   }
@@ -265,7 +277,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     if(el.dataset.kind==='grid'){
       cur.g=el.dataset.name;cur.s='';
       frame.classList.remove('sized');frame.style.width='';
-      var src=el.dataset.src+(w?(el.dataset.src.indexOf('?')<0?'?':'&')+'w='+w:'');
+      var src=el.dataset.src+(el.dataset.src.indexOf('?')<0?'?':'&')+'embed=1'+(w?'&w='+encodeURIComponent(w):'');
       if(frameNeeds(src)){frame.src=src}
       showCrumb('grid',el.dataset.name+' variants','');
       actGrid.hidden=true;
@@ -379,6 +391,12 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       sec.hidden=vis===0;
       shown+=vis;
     });
+    lanes.forEach(function(lane){
+      var vis=false;
+      [].forEach.call(lane.querySelectorAll('section.grp'),function(sec){if(!sec.hidden){vis=true}});
+      lane.hidden=!vis;
+      if(tokens.length&&vis){lane.open=true}
+    });
     count.textContent=tokens.length?shown+' of '+items.length+' shown':'';
     empty.hidden=shown>0;
     if(!empty.hidden){empty.textContent='no stories match \u201c'+(q.value||'').trim()+'\u201d'}
@@ -432,56 +450,6 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   }
   sync();
   try{var y=sessionStorage.getItem('sb_scroll');if(y){list.scrollTop=+y}}catch(e){}
-})();</script>
-</body></html>
-`))
-
-// gridTmpl lays one render function's stories side by side, so a CSS or
-// template edit can be checked against every data state at once. Each
-// variant is an iframe at the chosen width (?w=, flexible when unset).
-var gridTmpl = template.Must(template.New("grid").Parse(`<!doctype html>
-<html><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><link rel="icon" href="data:,"><title>{{.Name}} variants</title>{{if .ScriptTag}}{{.ScriptTag}}{{end}}
-<style>` + chromeTokens + `
-body { margin: 0; display: flex; flex-direction: column; height: 100vh; height: 100dvh; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
-header { display: flex; gap: .875rem; align-items: baseline; padding: .5rem .875rem; background: var(--surface); border-bottom: 1px solid var(--border); }
-header .back { color: var(--text-muted); text-decoration: none; font-size: .85rem; }
-header .back:hover { color: var(--accent); }
-header strong { font-size: .85rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-header .count { font-size: .74rem; color: var(--text-muted); }
-header .viewport { margin-inline-start: auto; }
-.viewport { display: flex; gap: .25rem; font-size: .78rem; }
-.viewport a { padding: .2rem .4rem; text-align: center; color: var(--text-muted); text-decoration: none; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
-.viewport a:hover { color: var(--accent); border-color: var(--accent); }
-.viewport a.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
-.row { flex: 1; display: flex; gap: .875rem; overflow-x: auto; padding: .875rem; }
-figure { flex: 1 1 0; min-width: 0; margin: 0; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
-figure.sized { flex: none; }
-figcaption { display: flex; align-items: center; gap: .5rem; padding: .35rem .6rem; font-size: .72rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; border-bottom: 1px solid var(--border-muted); }
-figcaption .name { color: var(--text); text-decoration: none; font-weight: 600; }
-figcaption .name:hover { color: var(--accent); text-decoration: underline; }
-figcaption .open { margin-inline-start: auto; color: var(--text-muted); text-decoration: none; font-family: system-ui, sans-serif; }
-figcaption .open:hover { color: var(--accent); }
-figure iframe { flex: 1; border: 0; width: 100%; }
-</style></head>
-<body>
-<header><a class="back" href="{{.Index}}"{{if .IndexTarget}} target="{{.IndexTarget}}"{{end}}>&#8592; index</a><strong>{{.Name}}</strong><span class="count">{{len .Stories}} variants</span>
-<div class="viewport">{{range .Widths}}<a href="?w={{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}flex{{end}}</a>{{end}}</div>
-</header>
-<div class="row">
-{{range .Stories}}<figure{{if $.W}} class="sized"{{end}}><figcaption><a class="name" href="{{$.Index}}?s={{.Key}}"{{if $.IndexTarget}} target="{{$.IndexTarget}}"{{end}} title="open {{.Name}} in the index">{{.Name}}</a><a class="open" href="{{.Href}}" target="_blank" title="open this story in its own tab">&#8599;</a></figcaption><iframe src="{{.Href}}"{{if $.W}} style="width: {{$.W}}px"{{end}}></iframe></figure>
-{{end}}</div>
-<script>(function(){
-  // The export writes one static page per grid; ?w= still reaches it
-  // through the iframe src the index builds, so apply it client-side.
-  var w=new URL(location.href).searchParams.get('w')||'';
-  if(!w){return}
-  [].forEach.call(document.querySelectorAll('figure'),function(f){
-    f.classList.add('sized');
-    f.querySelector('iframe').style.width=w+'px';
-  });
-  [].forEach.call(document.querySelectorAll('.viewport a'),function(a){
-    a.classList.toggle('active',(a.getAttribute('href')||'')==='?w='+w);
-  });
 })();</script>
 </body></html>
 `))

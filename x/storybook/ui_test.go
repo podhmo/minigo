@@ -53,6 +53,9 @@ func TestHandlerFallbackDispatch(t *testing.T) {
 	if !strings.Contains(rec.Body.String(), "StoryA") {
 		t.Errorf("GET / does not list StoryA; body:\n%s", rec.Body.String())
 	}
+	if strings.Contains(rec.Body.String(), `<details class="lane"`) {
+		t.Errorf("single-book index must stay flat without lane disclosures; body:\n%s", rec.Body.String())
+	}
 
 	// Without a fallback the unmatched paths answer 404.
 	h = (&storybook.Book{Dir: dir, Tag: "story"}).Handler()

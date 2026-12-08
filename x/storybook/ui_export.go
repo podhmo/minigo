@@ -124,7 +124,7 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 		}
 	}
 	excluded, _ := b.Excluded()
-	data := map[string]any{"Dir": b.Dir, "Groups": groups, "Total": len(stories), "Excluded": excluded, "Widths": []string{"", "320", "360", "768"}}
+	data := map[string]any{"Dir": b.Dir, "Lanes": lanesFromGroups(groups), "Total": len(stories), "Excluded": excluded, "Widths": []string{"", "320", "360", "768"}}
 	if sel != nil {
 		data["S"] = sel.Name
 		data["Src"] = sel.Src
