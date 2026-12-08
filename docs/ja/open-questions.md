@@ -78,6 +78,19 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
+## inspect-query: pure script author は exact signature をどこで引くか？
+
+`minigo.dev/inspect` は pure script module から実行できる。script module が host 側 Go module として `github.com/podhmo/minigo` を dependency に持たなくても、`inspect.PackageOf` / `inspect.Decls` は動く。一方で discovery の正にしている `go doc github.com/podhmo/minigo/inspect` は、その module に minigo dependency がないと失敗する。REPL の `:ls minigo.dev/inspect` と `:comp inspect.` は名前と種類を列挙できるが、signature/doc までは出ず、`:doc minigo.dev/inspect` は Go toolchain の package documentation を探しに行って失敗する。
+
+選択肢:
+
+- REPL `:doc` を拡張し、bound package / script-facing intrinsic の signature を minigo 側 metadata から出す
+- `minigo help inspect` 相当を追加し、最小限の entrypoint と query 方法だけを埋め込む
+- exact signature は host app author 向けと割り切り、pure script author は `:ls` / `:comp` / examples を使う制約にする
+- `go doc` を使いたい場合は script module にも minigo dependency を入れる運用にする
+
+判断: podhmo に確認が必要。#1503 では inventory を docs に転写せず query mechanism を正にする方針だったが、pure script author に取っては現状の query mechanism が不完全。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
+
 ## 解決済み（参照用）
 
 ### newsession-bind: 親で明示 `Bind` した stdlib path は `NewSession` に引き継ぐか？
