@@ -120,6 +120,7 @@ func TestErrorGuidance(t *testing.T) {
 		{"nested module", errors.New("directory refs do not retarget the module context"), "run minigo from inside the module"},
 		{"runtime trap", errors.New("runtime trap: unsupported syntax"), "not a whole-program compile failure"},
 		{"runtime trap undefined", errors.New("runtime trap: undefined: fmt.Missing"), "first check whether the script name is misspelled"},
+		{"default entry missing", errors.New("undefined: main.main"), "pass the intended function name"},
 		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"package policy target", errors.New("minigo: import of \"example.com/p\" denied by package policy"), "package-policy rejection"},
 		{"package policy blank import", errors.New("initialize blank import \"fmt\": minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
