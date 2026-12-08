@@ -16,7 +16,7 @@
 実装面での前提（README と `docs/sketch/plan-*.md` より）:
 
 - **実行のしくみ:** パッケージは事前にインデックス化するが、関数は実行が到達した時点でバイトコードにコンパイルする遅延型のスタックVM。未実装の構文があってもコンパイルは失敗させず、実行が到達したときだけ trap する。
-- **スクリプトは正しい Go:** gopls や vet がそのまま効く。特殊形式（quoted Go）とスタブパッケージによって、型付きの Go を AST としてホストに渡せる。`minigo.dev/inspect` を使えば、パッケージや宣言を値ではなく構文として眺められる。
+- **スクリプトは正しい Go:** gopls や vet がそのまま効く。特殊形式（quoted Go）とスタブパッケージによって、型付きの Go を AST としてホストに渡せる。`github.com/podhmo/minigo/inspect` を使えば、パッケージや宣言を値ではなく構文として眺められる。
 - **import の解決:** `go.mod` / `go.work` と GOMODCACHE を使う。`go list` やダウンロードは使わない。cgo と、`unsafe.Pointer` による読み替えは対象外。
 - **実行速度は非目標**（README に明記）。
 - **examples:** task-run、convert-define、gen-sync、minigo-generate、test-detect。どれも「Go のソースをデータとして扱う」開発用の道具。

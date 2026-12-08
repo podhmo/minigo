@@ -6,7 +6,7 @@ Goal: a script-facing view over the package world — packages, their
 files, imports, and declarations — that works **as syntax, not as
 evaluated values**. Two clients share one capability surface:
 
-- **Scripts** import a bound stub package (`minigo.dev/inspect`,
+- **Scripts** import a bound stub package (`github.com/podhmo/minigo/inspect`,
   gopls-friendly `panic("minigo intrinsic")` bodies, like `host`).
 - **The REPL** accesses the same machinery implicitly: `:cd <ref>`
   changes the ambient package (pseudo dot-import), `:ls` enumerates
@@ -70,7 +70,7 @@ init side effects. `TypeOf`/`Kind` materialize decls only
 ## Script API sketch
 
 ```go
-import "minigo.dev/inspect"   // stub package; engine binds intrinsics
+import "github.com/podhmo/minigo/inspect"   // stub package; engine binds intrinsics
 
 // package access — locators on the left, symbol handles on the right
 p := inspect.PackageOf("strings")           // fake import: loadPath -> Indexed
@@ -160,7 +160,7 @@ package/syntax world:
 
 ```go
 import "strings"
-import "minigo.dev/inspect"
+import "github.com/podhmo/minigo/inspect"
 
 p  := inspect.OwnerOf(strings.Contains)    // *runtime.Package
 id := inspect.SymbolIDOf(x.Method)          // works on METHODS too
@@ -311,7 +311,7 @@ one; then `Signature`/`Pos` return nothing, same as a var/const.
 ## Implementation notes
 
 - `inspect/inspect.go` — stub declarations (host-package pattern);
-  bound under both `minigo.dev/inspect` and the repo path.
+  bound under the real module path.
 - `inspect.go` (root) — the `Bind` table + view mapping. Needs engine
   internals (`loadPath`/`loadDir`, `materialize`, `fset` for
   positions, declaring-file import tables for `SymbolID`), so it
@@ -338,8 +338,10 @@ one; then `Signature`/`Pos` return nothing, same as a var/const.
 
 ## Open questions
 
-- Package name: `minigo.dev/inspect` vs folding into `host` vs
-  `minigo.dev/pkg`. `inspect` reads best for a browse-only surface.
+- Package name (resolved): the original choice was `minigo.dev/inspect`
+  vs folding into `host` vs `minigo.dev/pkg`; #1511 later removed the
+  `minigo.dev` pseudo paths, so the final spelling is the real module
+  path `github.com/podhmo/minigo/inspect`.
 - `SameType` semantics: SymbolID-equality is strict (declared-type
   identity). A looser mode (underlying-shape equality, alias
   transparency) may be needed for real codegen — start strict.

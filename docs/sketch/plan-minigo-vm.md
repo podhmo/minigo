@@ -353,9 +353,10 @@ Provider chain: `IntrinsicProvider` → `SourceProvider` →
 
 - **Source (default)**: ordinary packages, incl. `$GOROOT` stdlib — parse,
   index, execute.
-- **Intrinsic**: `unsafe`, `runtime`, `minigo.dev/host`, syscall-ish host IO —
-  where source cannot reach. Not package-API bindings; a **fixed set of
-  runtime primitives** (`memmove`-class ops, OS boundary, `unsafe.Sizeof`)
+- **Intrinsic**: `unsafe`, `runtime`, `github.com/podhmo/minigo/host`,
+  syscall-ish host IO — where source cannot reach. Not package-API
+  bindings; a **fixed set of runtime primitives** (`memmove`-class ops,
+  OS boundary, `unsafe.Sizeof`)
   collapses the old `fmt/strings/json/...`-per-package binding maintenance
   into a bounded intrinsic table.
 - **OptionalNative**: a real Go function bound via reflect for hot paths
@@ -371,16 +372,16 @@ Two invariants make this concrete:
 Host capabilities live behind a *real* package path:
 
 ```go
-import "minigo.dev/host"
+import "github.com/podhmo/minigo/host"
 func Config() string { return host.Getenv("HOME") }
 ```
 
 The repo ships `package host` with stub bodies (`panic("minigo intrinsic")`),
 so gopls/gofmt/goimports/rename all work on scripts; the VM intercepts
-`minigo.dev/host.*` as intrinsics. No magic `Globals` map for new code (kept
-as convenience for embedding). A `//go:build codegen`-style tag on DSL files
-remains the *user's* choice — useful to keep DSL files out of normal builds,
-never required by minigo itself.
+`github.com/podhmo/minigo/host.*` as intrinsics. No magic `Globals` map
+for new code (kept as convenience for embedding). A `//go:build codegen`-style
+tag on DSL files remains the *user's* choice — useful to keep DSL files
+out of normal builds, never required by minigo itself.
 
 ## 12. Special Forms — "Quoted Go"
 
@@ -652,8 +653,9 @@ Every step after the entry is demand-driven.
 5. **defer/panic/recover** (Panic/Trap split), stack traces.
 6. **Generics-lite** (monomorphize-on-use), iterators/range-over-func as
    yield-closure calls.
-7. **Intrinsic boundary + stdlib via source**, `minigo.dev/host` stubs,
-   `SPECIAL_CALL` + `SpecialContext`, CLI/REPL.
+7. **Intrinsic boundary + stdlib via source**,
+   `github.com/podhmo/minigo/host` stubs, `SPECIAL_CALL` +
+   `SpecialContext`, CLI/REPL.
 8. **Conformance harness**: differential tests — golden `.go` files under
    `go run` vs VM; port v1 `testdata`.
 
@@ -1262,7 +1264,10 @@ pay off against a real tool.
 
 ## 27. Round-8 notes: host stub package, ResolveSymbol, REPL, unsafe/runtime intrinsics
 
-### `minigo.dev/host` resolves through the same intrinsic table as the in-repo stub
+### Round-8 `minigo.dev/host` alias resolves through the same intrinsic table as the in-repo stub
+
+*Superseded by #1511: the `minigo.dev` aliases were removed; only the real
+module paths remain. This section is kept as the round-8 record.*
 
 §11's gopls-friendly pattern lands as `minigo/host`: a stub package
 whose bodies are `panic("minigo intrinsic")`, so real Go tooling can

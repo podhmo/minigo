@@ -43,8 +43,8 @@ remains the dependency-free dev path.
 `examples/task-run/task/task.go` is a **stub package**: every body is
 `panic("minigo intrinsic")`, and the engine binds the import path
 (`task` and the full module path alike) to intrinsics — the same trick
-`minigo.dev/host` uses. That keeps taskfiles editable under real Go
-tooling (gopls resolves the package, signatures and docs are real).
+`github.com/podhmo/minigo/host` uses. That keeps taskfiles editable under
+real Go tooling (gopls resolves the package, signatures and docs are real).
 
 | API | mage/go-task analog | semantics |
 |-----|--------------------|-----------|

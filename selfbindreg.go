@@ -12,9 +12,7 @@ import (
 // same reason as the stdlib intrinsics, but unlike stdlib packages they
 // are part of minigo's own programmable API.
 func (e *Engine) registerMinigoBindings(h *hostHelpers) {
-	e.pending.Register("minigo.dev/host", func() { stdlibhost.Install(e.bindBound, h, h.env) })
 	e.pending.Register("github.com/podhmo/minigo/host", func() { stdlibhost.Install(e.bindBound, h, h.env) })
-	e.pending.Register("minigo.dev/importmanager", func() { stdlibimportmanager.Install(e.bindBound, h) })
 	e.pending.Register("github.com/podhmo/minigo/pkg/importmanager", func() { stdlibimportmanager.Install(e.bindBound, h) })
 	// A nested engine can replace its resolver, so exposing the constructor
 	// under AllowedRoots would escape the outer confinement. As with
@@ -43,6 +41,5 @@ func (e *Engine) registerMinigoBindings(h *hostHelpers) {
 		BoundOf:         e.BoundOf,
 		SourceOf:        e.SourceOf,
 	}
-	e.pending.Register("minigo.dev/inspect", func() { stdinspect.Install(e.bindBound, stdinspectHooks) })
 	e.pending.Register("github.com/podhmo/minigo/inspect", func() { stdinspect.Install(e.bindBound, stdinspectHooks) })
 }

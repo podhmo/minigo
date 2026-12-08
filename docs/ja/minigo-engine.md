@@ -144,5 +144,5 @@ err := testkit.Run(ctx, testkit.Options{
 - `member.go` / `replace.go` — `Member` と `ReplaceSourceFunc`
 - `x/testkit/` — `minigo test` の埋め込み API
 - `resolve/` — `Resolver`/`LocateDir`/`LooksLikeDir`/`FileImportPrefix` の ref→パッケージ解決
-- `docs/ja/inspect-api.md` — スクリプト側 `minigo.dev/inspect` の使い分け
+- `docs/ja/inspect-api.md` — スクリプト側 `github.com/podhmo/minigo/inspect` の使い分け
 - `docs/ja/minigo-architecture.md` — Engine が載るパッケージ層の全体像

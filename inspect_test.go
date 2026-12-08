@@ -10,8 +10,8 @@ import (
 	"github.com/podhmo/minigo"
 )
 
-// TestInspect exercises the minigo.dev/inspect intrinsics through a real
-// script (testdata/inspectuse) against a source package
+// TestInspect exercises the inspect intrinsics through a real script
+// (testdata/inspectuse) against a source package
 // (testdata/inspectpkg) and the bound stdlib.
 func TestInspect(t *testing.T) {
 	t.Parallel()

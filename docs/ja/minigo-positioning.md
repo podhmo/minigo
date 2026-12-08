@@ -33,7 +33,7 @@
 - **実行環境を外から組み立てる** —— preview/test では本番依存をそのまま動かすより、必要な部分だけ host binding や fake に置き換えたい。`Bind` が host package を供給し、`ReplaceSourceFunc` が source package の package-level 関数を初期化前に差し替える。`NewSession` はこの差し替えを保ったままロード状態を分ける。
 - **テスト実行はビルドなし反復の代表例** —— `minigo test` は内部 `*_test.go` の `TestXxx(*testing.T)` を走らせる subset runner、`x/testkit` は同じ runner を埋め込み Go アプリから使う公開 API。`Options.Setup` でアプリ固有の binding/replacement を初期化前に登録できる。
 - **quoted go（特殊フォーム）** —— スクリプト内で Go 構文に触れられる。`OpSpecialCall` が呼び出しを AST のままホストハンドラに渡し、`SpecialContext.Quote/Eval/Resolve*` が quoted なコード片を操作する（`examples/convert-define`）。
-- **スタブで済ませる設計がコア**。LSP/fmt 等の再実装はしない。`minigo.dev/host` や `inspect/stub.go` のように本体が `panic("minigo intrinsic")` の宣言だけを置き、gopls/gofmt が効く静的に正しい Go のまま実行時は intrinsic が横取りする。解釈を変えれば同じ stub が minigo 側・Go 側双方への機能提供になる（`minigo vet` は未登録 stub 呼び出しの静的検出）。
+- **スタブで済ませる設計がコア**。LSP/fmt 等の再実装はしない。`github.com/podhmo/minigo/host` や `inspect/stub.go` のように本体が `panic("minigo intrinsic")` の宣言だけを置き、gopls/gofmt/go doc が効く静的に正しい Go のまま実行時は intrinsic が横取りする。解釈を変えれば同じ stub が minigo 側・Go 側双方への機能提供になる（`minigo vet` は未登録 stub 呼び出しの静的検出）。
 - **不足している部分**: code walk（AST/宣言の走査 —— `inspect` が半分）、code writer（生成・書き戻し —— `gen-sync` の managed block が最初の形）、LLM に渡す情報断片の収集・出力。可視化は AI 任せで十分。
 
 ## なぜリリースするのか / してこなかったのか

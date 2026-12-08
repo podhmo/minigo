@@ -102,8 +102,8 @@ into the next scan.
 script is `script/main.go`, `package script`, entry
 `Main(dir string, check, deps bool) int` returning the changed/drifting
 file count. It imports the real path `github.com/podhmo/minigo/inspect`
-rather than `minigo.dev/inspect` so `go build`/`go vet` stay green on the
-script itself; the engine binds both paths to the same intrinsics.
+so `go build`/`go vet` stay green on the script itself; the engine binds
+that real module path to the intrinsics.
 
 - **Scan**: `inspect.DirOf(dir)` → `inspect.Files` → `inspect.Decls`,
   then two passes — every file's expected directives are computed before
