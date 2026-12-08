@@ -78,6 +78,19 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
+## minigo.dev: pseudo import path を残すか？
+
+script-facing intrinsic は現在、canonical とされる `minigo.dev/host` / `minigo.dev/inspect` / `minigo.dev/importmanager` と、real module path（例: `github.com/podhmo/minigo/host`、`github.com/podhmo/minigo/inspect`）の両方に bind されている。engine 実行だけなら real module path でも同じ intrinsic が動く一方、`minigo.dev` は実在する Go module ではないため、go doc / gopls / vet の query 経路とは一致しない。script を valid Go として扱う設計（I3）に寄せるなら、real module path だけを正にして pseudo path を廃止/非推奨にするほうが一貫する可能性がある。
+
+選択肢:
+
+- `minigo.dev` alias を残し、短い canonical import として both paths を維持する
+- 新規 docs/examples/skill は real module path に寄せ、`minigo.dev` は compatibility alias として残す
+- migration 期間を決めて `minigo.dev` alias を削除し、script module も minigo dependency を持つ運用にする
+- package ごとに判断する（`host` / `inspect` / `importmanager` で public surface の重さが違う）
+
+判断: podhmo に確認が必要。2026-12-08 の実験では `minigo.dev/inspect` を import した script と `github.com/podhmo/minigo/inspect` に変えた script の両方が engine 上で実行できた。cold-agent アームでは real module path を使う方向で discovery を確認中。関連: #1503、`docs/sketch/ja/experiment-agent-discovery.md`。
+
 ## inspect-query: pure script author は exact signature をどこで引くか？
 
 `minigo.dev/inspect` は pure script module から実行できる。script module が host 側 Go module として `github.com/podhmo/minigo` を dependency に持たなくても、`inspect.PackageOf` / `inspect.Decls` は動く。一方で discovery の正にしている `go doc github.com/podhmo/minigo/inspect` は、その module に minigo dependency がないと失敗する。REPL の `:ls minigo.dev/inspect` と `:comp inspect.` は名前と種類を列挙できるが、signature/doc までは出ず、`:doc minigo.dev/inspect` は Go toolchain の package documentation を探しに行って失敗する。

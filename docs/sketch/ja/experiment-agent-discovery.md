@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-08
 - issue: [#1503](https://github.com/podhmo/minigo/issues/1503)
-- status: Phase 0（deterministic smoke）完了。cold-agent アームは未実施
+- status: Phase 0（deterministic smoke）完了。cold-agent アーム B/C は実行中
 
 ## 目的
 
@@ -70,7 +70,7 @@
 
 downstream module が `github.com/podhmo/minigo` を普通に dependency として持つ場合、`go doc github.com/podhmo/minigo` / `.Engine` / `.Option` / `x/testkit` は機能する。ただし module に dependency を入れるまでは `go doc` は失敗する。
 
-一方、script から `minigo.dev/inspect` を使うだけなら、host アプリ側の Go module に minigo dependency がなくても実行できる。実際に次の script は pure script module 内で動いた。
+一方、script から `minigo.dev/inspect` を使うだけなら、host アプリ側の Go module に minigo dependency がなくても実行できる。実際に次の script は pure script module 内で動いた。なお同じ script の import を `github.com/podhmo/minigo/inspect` に変えた形でも実行できることは確認した。つまり engine 実行だけを見れば `minigo.dev` pseudo path は不要で、差は Go tooling / discovery 側に出る。
 
 ```go
 package main
@@ -111,12 +111,13 @@ REPLでは `:ls minigo.dev/inspect` が `PackageOf` などの名前を列挙し�
 
 選択肢:
 
+- `minigo.dev` pseudo path を廃止/非推奨にし、script でも `github.com/podhmo/minigo/inspect` を正にする。script を valid Go として扱う以上、go doc / gopls / vet のために module dependency を持つ運用と揃えられる
 - REPL `:doc` を拡張し、bound package / script-facing intrinsic の signature を minigo 側 metadata から出す
 - `minigo help inspect` 相当を追加し、最小限の entrypoint と query 方法だけを埋め込む
 - `go doc` が使えない場合は `go.mod` に minigo を入れることを明記する
 - exact signature は host app author 向けと割り切り、script author には `:ls` / `:comp` / examples で十分かを cold-agent 実験で確認する
 
-判断: podhmo に確認が必要。少なくとも現状の docs は「repo checkout または dependency がある場合」の条件を明示すべき。
+判断: podhmo の方向性として「そもそも `minigo.dev` は不要で `github.com/podhmo/minigo` だけでよいのでは」という意見が出ている。cold-agent アームでは inspect task に real module import path を使わせ、この方向で discovery が成立するかを見る。必要なら pseudo path 廃止 issue に分離する。
 
 ### discovery-path: repo 内 guide への path を downstream にどう見せるか？
 
@@ -133,7 +134,7 @@ REPLでは `:ls minigo.dev/inspect` が `PackageOf` などの名前を列挙し�
 
 ## cold-agent アーム計画
 
-コストを抑えるため、最初は 2 アームだけにする。old help baseline は差分が不明な場合だけ追加する。
+コストを抑えるため、最初は 2 アームだけにする。old help baseline は差分が不明な場合だけ追加する。2026-12-08 時点で B/C を独立 session で実行中であり、両アームとも inspect task では `minigo.dev/inspect` ではなく `github.com/podhmo/minigo/inspect` を使う指示にしている。
 
 | アーム | 環境 | 測りたいこと |
 | --- | --- | --- |
