@@ -1,0 +1,6 @@
+interface:
+  display_name: "minigo Agent Guide"
+  short_description: "CLI, embedding, inspect, trap, and host/source boundary guide for minigo"
+  default_prompt: "Use the minigo-agent-guide conventions when using or embedding minigo: query exact APIs with go doc/help before writing code."
+policy:
+  allow_implicit_invocation: true
