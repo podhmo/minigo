@@ -1,16 +1,22 @@
 # Source tooling and DSL playbooks
 
 Use this when minigo is being used to analyze Go source, generate or
-synchronize code, or evaluate Go-syntax declarations as data. Canonical
-Japanese guides: [docs/ja/inspect-api.md](https://github.com/podhmo/minigo/blob/main/docs/ja/inspect-api.md)
+synchronize code, or evaluate Go-syntax declarations as data. Deeper design background (Japanese): [docs/ja/inspect-api.md](https://github.com/podhmo/minigo/blob/main/docs/ja/inspect-api.md)
 and [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md).
 
 ## Analyze a package without building it
 
 Scripts normally import:
 
-```go
+```go script
+package main
+
 import "github.com/podhmo/minigo/inspect"
+
+func Main() {
+	p := inspect.PackageOf("fmt")
+	println(len(inspect.Decls(p)) > 0)
+}
 ```
 
 Query the same declarations with:

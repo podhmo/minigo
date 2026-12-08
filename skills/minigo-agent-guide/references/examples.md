@@ -1,6 +1,6 @@
 # Examples map
 
-Canonical orientation: [examples/README.md](https://github.com/podhmo/minigo/blob/main/examples/README.md).
+Start with [examples/README.md](https://github.com/podhmo/minigo/blob/main/examples/README.md).
 Read that file before copying an example. This reference only helps choose
 the right one.
 
@@ -28,7 +28,6 @@ the right one.
 
 ## Verification habits
 
-Examples are separate modules. The repository root documents individual test
-commands in AGENTS.md; use the example's own README/Makefile first. For a
-small experiment, copy the smallest script into a scratch directory rather
-than editing the example in place.
+Examples are separate modules. Use the example's own README/Makefile first.
+For a small experiment, copy the smallest script into a scratch directory
+rather than editing the example in place.
