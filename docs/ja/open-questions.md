@@ -102,7 +102,7 @@ script-facing intrinsic は現在、canonical とされる `minigo.dev/host` / `
 - exact signature は host app author 向けと割り切り、pure script author は `:ls` / `:comp` / examples を使う制約にする
 - `go doc` を使いたい場合は script module にも minigo dependency を入れる運用にする
 
-判断: podhmo に確認が必要。#1503 では inventory を docs に転写せず query mechanism を正にする方針だったが、pure script author に取っては現状の query mechanism が不完全。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
+判断: podhmo に確認が必要。#1503 では inventory を docs に転写せず query mechanism を正にする方針だったが、pure script author に取っては現状の query mechanism が不完全。2026-12-08 の cold-agent アームでは、minigo dependency を持つ downstream module なら `github.com/podhmo/minigo/inspect` import と `go doc` の両方が成立した。したがって dependency を要求する方向ならこの問いは #1511 に吸収できる。dependency を持たない pure script author を supported user とするなら、REPL `:doc` など別の query mechanism が必要。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
 
 ## 解決済み（参照用）
 
