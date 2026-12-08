@@ -2,8 +2,8 @@
 
 Use this when minigo is being used to analyze Go source, generate or
 synchronize code, or evaluate Go-syntax declarations as data. Canonical
-Japanese guides: `docs/ja/inspect-api.md` and
-`docs/ja/minigo-architecture.md`.
+Japanese guides: [docs/ja/inspect-api.md](https://github.com/podhmo/minigo/blob/main/docs/ja/inspect-api.md)
+and [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md).
 
 ## Analyze a package without building it
 
@@ -67,10 +67,10 @@ Exact helper names and return shapes belong to `go doc -all`.
 
 Start from the closest example rather than designing cold:
 
-- `examples/extract-schema` — inspect-driven package walker implemented as
+- [examples/extract-schema](https://github.com/podhmo/minigo/tree/main/examples/extract-schema) — inspect-driven package walker implemented as
   a minigo script
-- `examples/gen-sync` — scan plus managed source edits
-- `examples/minigo-generate` — interpreted generate directives
+- [examples/gen-sync](https://github.com/podhmo/minigo/tree/main/examples/gen-sync) — scan plus managed source edits
+- [examples/minigo-generate](https://github.com/podhmo/minigo/tree/main/examples/minigo-generate) — interpreted generate directives
 
 Keep initialization deliberate. A tool that only needs declarations should
 not accidentally run package initialization side effects; query the engine
@@ -107,5 +107,5 @@ Consequences:
 - use `minigo vet` to detect calls to stub declarations that have no
   registered implementation
 
-Read `examples/convert-define` and `examples/task-run` before designing a
+Read [examples/convert-define](https://github.com/podhmo/minigo/tree/main/examples/convert-define) and [examples/task-run](https://github.com/podhmo/minigo/tree/main/examples/task-run) before designing a
 new DSL boundary.

@@ -1,27 +1,27 @@
 // Package minigo embeds an interpreter for a large subset of Go.
 //
-// Create an [Engine] and run a function from a directory, import path or
-// file:
+// Create an [Engine] and run a function from a directory, import path or file:
 //
 //	e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 //	v, err := e.Run(ctx, "./script", "Main")
 //
-// Packages are loaded lazily: imports are located and indexed on demand,
-// initialized when a member is first touched, and functions are compiled
-// when first called. Any syntactically valid Go source loads; a construct
-// the interpreter does not support fails at run time, with its position,
-// only if execution reaches it.
+// Packages are loaded lazily: imports are located and indexed on demand, initialized
+// when a member is first touched, and functions are compiled when first called. Any
+// syntactically valid Go source loads; an unsupported construct fails at run time,
+// with its position, only if execution reaches it.
 //
-// An import is answered either by interpreting Go source or by a
-// host-bound package: Go values registered with [Engine.Bind], or one of
-// the built-in std intrinsics. A bound package shadows the source of the
-// same path;
-// [PackageMode] changes that per path. A special form, installed with
-// [Engine.RegisterSpecial], is a host handler that receives a call's
-// syntax instead of its evaluated arguments.
+// An import is answered either by interpreting Go source or by a host-bound package:
+// Go values registered with [Engine.Bind], or one of the built-in std intrinsics. A
+// bound package shadows source of the same path; [PackageMode] changes that per path.
+// A special form, installed with [Engine.RegisterSpecial], is a host handler that
+// receives a call's syntax instead of its evaluated arguments.
 //
-// Script values have type [runtime.Value]; see
-// [github.com/podhmo/minigo/runtime] for the value model.
+// Script values have type [runtime.Value]; see [github.com/podhmo/minigo/runtime].
+//
+// Discovery is query-first: use go doc for exact API shape, minigo help for CLI
+// behavior, and the live REPL for session visibility. The operator-oriented agent
+// guide is not embedded in compiled binaries: https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide
+// Examples: https://github.com/podhmo/minigo/tree/main/examples
 package minigo
 
 import (

@@ -93,6 +93,19 @@ func TestHelpTopic(t *testing.T) {
 	}
 }
 
+func TestDiscoveryHelpUsesCanonicalLinks(t *testing.T) {
+	for _, want := range []string{
+		"https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide",
+		"https://github.com/podhmo/minigo/tree/main/examples",
+		"https://github.com/podhmo/minigo/tree/main/docs/ja",
+		"not embedded in this binary",
+	} {
+		if !strings.Contains(helps["discovery"], want) {
+			t.Errorf("discovery help does not contain %q", want)
+		}
+	}
+}
+
 func TestHelpCarriesCLIOperationalFacts(t *testing.T) {
 	for _, tc := range []struct {
 		topic string

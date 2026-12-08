@@ -1,8 +1,8 @@
 # Embedding playbooks
 
 Use this when a Go application, rather than the `minigo` CLI, owns the
-process. Canonical Japanese guide: `docs/ja/minigo-engine.md`. Query exact
-signatures with `go doc`; do not copy API inventories from here.
+process. Canonical Japanese guide: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md).
+Query exact signatures with `go doc`; do not copy API inventories from here.
 
 ```sh
 go doc github.com/podhmo/minigo
@@ -115,5 +115,5 @@ Design host APIs around:
 - explicit conversion functions
 - small facades that own conversion and validation
 
-For canonical boundary notes read `docs/ja/minigo-architecture.md` sections
-on host boundary and type approximation.
+For canonical boundary notes read the host boundary and type approximation
+sections of [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md).
