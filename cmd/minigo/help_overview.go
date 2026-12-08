@@ -4,14 +4,14 @@ package main
 const overviewHelp = `minigo runs Go source lazily, without a build step.
 
 usage:
-  minigo run <ref> [Func] [flags] [-- script args...]
+  minigo run <ref> [Func] [flags] [-- script args...]    run one function
   minigo run file.go... [Func] [flags] [-- script args...]
-  minigo <ref> [Func] [-- script args...]    shorthand for run
-  minigo repl
-  minigo test [dir] [flags]
-  minigo vet <ref> [--special import/path.Sym]...
-  minigo gen-intrinsics -output <dir> <ref>...
-  minigo help [topic]
+  minigo <ref> [Func] [-- script args...]                  shorthand for run
+  minigo repl                                             interactive exploration
+  minigo test [dir] [flags]                               run internal script tests
+  minigo vet <ref> [--special import/path.Sym]...         check stub registration
+  minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
+  minigo help [topic]                                     command details
 
 <ref> is a package directory (., ./dir, /abs/dir) or an import path
 resolved from the current directory's module. A directory ref that

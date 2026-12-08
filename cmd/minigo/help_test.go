@@ -91,6 +91,24 @@ func TestHelpTopic(t *testing.T) {
 	}
 }
 
+func TestHelpCarriesCLIOperationalFacts(t *testing.T) {
+	for _, tc := range []struct {
+		topic string
+		want  string
+	}{
+		{"run", "Executable-script prologue"},
+		{"run", "os.Args[1:]"},
+		{"repl", ":doc <pkg>[.<sym>]"},
+		{"repl", "a bound package may expose fewer symbols"},
+		{"vet", "static registration check"},
+		{"gen-intrinsics", "not runtime reflection"},
+	} {
+		if !strings.Contains(helps[tc.topic], tc.want) {
+			t.Errorf("helps[%q] does not contain %q", tc.topic, tc.want)
+		}
+	}
+}
+
 func TestErrorGuidance(t *testing.T) {
 	for _, tc := range []struct {
 		name string

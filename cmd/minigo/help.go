@@ -13,6 +13,11 @@ unless it returns nothing. A list of .go files runs like
 'go run a.go b.go': the named files form one package. Arguments after
 -- become the script's os.Args[1:]; os.Args[0] is <ref>.
 
+Executable-script prologue:
+  ///usr/bin/env minigo "$0" -- "$@"; exit
+The first line is a Go comment, but a shell fallback can execute it.
+Keep -- in that line so shell arguments become script arguments.
+
 flags (accepted before or after <ref>):
   --entry Func     function to run (same as the positional Func)
   --deny pkg,...   make importing these packages fail with a clear error
@@ -36,14 +41,16 @@ minigo be profiled without editing its command line.
 `,
 	"repl": `usage: minigo repl
 
-Start an interactive session over a scratch <repl> package. Type :help
-inside the session for its commands.
-`,
+Start an interactive session over a scratch <repl> package. Its command
+inventory is below; :help inside the session prints the same commands.
+
+` + replHelp,
 	"vet": `usage: minigo vet <ref> [--special import/path.Sym]...
 
 List calls in <ref> to stub declarations (body: panic("minigo intrinsic"))
 that are neither bound nor registered as special forms. Exits 1 if any
-are found.
+are found. This is a static registration check, not a general deep trap
+enumerator.
 
 flags:
   --special import/path.Sym   treat Sym as registered, as an embedding
@@ -54,7 +61,9 @@ flags:
 
 Emit a Go file per package under <dir> with a Bind(*minigo.Engine)
 function that registers the package's exported members as host-bound
-symbols.
+symbols. Use the generated files from embedding code; generation is
+a host-binding convenience, not runtime reflection over arbitrary Go
+members.
 
 flags:
   -output <dir>   directory to write the generated files to (required)
