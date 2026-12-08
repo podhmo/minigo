@@ -82,6 +82,8 @@ func TestHelpTopic(t *testing.T) {
 		{[]string{"help", "examples"}, "examples"},
 		{[]string{"help", "env"}, "env"},
 		{[]string{"help", "discovery"}, "discovery"},
+		{[]string{"-h", "discovery"}, "discovery"},
+		{[]string{"--help", "run"}, "run"},
 		{[]string{"help", "-h"}, ""},
 		{[]string{"help", "--help"}, ""},
 	} {
@@ -116,7 +118,9 @@ func TestErrorGuidance(t *testing.T) {
 		want string
 	}{
 		{"nested module", errors.New("directory refs do not retarget the module context"), "run minigo from inside the module"},
-		{"runtime trap", errors.New("runtime trap: undefined: x"), "not a whole-program compile failure"},
+		{"runtime trap", errors.New("runtime trap: unsupported syntax"), "not a whole-program compile failure"},
+		{"runtime trap undefined", errors.New("runtime trap: undefined: fmt.Missing"), "first check whether the script name is misspelled"},
+		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"undefined", errors.New("undefined: fmt.Missing"), "gen-intrinsics"},
 		{"ordinary", errors.New("ordinary failure"), ""},
 	} {
