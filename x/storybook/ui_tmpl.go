@@ -379,7 +379,11 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     var a=itemByName(u.searchParams.get('s')||'');
     if(a&&a.dataset.src){activate(a,false)}
   });
-  function visible(){return items.filter(function(a){return !a.hidden})}
+  function visible(){return items.filter(function(a){
+    if(a.hidden){return false}
+    var lane=a.closest('details.lane');
+    return !lane||(lane.open&&!lane.hidden);
+  })}
   function applyFilter(save){
     var tokens=(q.value||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
     var shown=0;
