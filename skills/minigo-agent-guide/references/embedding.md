@@ -1,7 +1,7 @@
 # Embedding playbooks
 
 Use this when a Go application, rather than the `minigo` CLI, owns the
-process. Canonical Japanese guide: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md).
+process. Deeper design background (Japanese): [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md).
 Query exact signatures with `go doc`; do not copy API inventories from here.
 
 ```sh
@@ -14,7 +14,7 @@ go doc github.com/podhmo/minigo.Option
 
 Start with:
 
-```go embedding-run
+```go host-fragment
 e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```
@@ -115,5 +115,5 @@ Design host APIs around:
 - explicit conversion functions
 - small facades that own conversion and validation
 
-For canonical boundary notes read the host boundary and type approximation
+For deeper boundary notes read the host boundary and type approximation
 sections of [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md).

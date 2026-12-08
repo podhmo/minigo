@@ -2,7 +2,7 @@
 
 Use this after minigo is already part of the task and something failed. The
 goal is to choose the next action, not to explain minigo in the abstract.
-Canonical Japanese background: [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md)
+Deeper design background (Japanese): [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md)
 and the README's [Currently unsupported](https://github.com/podhmo/minigo/blob/main/README.md#currently-unsupported)
 section.
 
@@ -21,17 +21,6 @@ Classify the failure before editing:
 | host function returns an error or panics | host boundary failure | inspect the host implementation and marshaled values |
 | `--deny`, package mode, root, or host policy rejects the operation | intentional policy failure | adjust policy deliberately |
 | nested module directory rejected | resolver contract | run inside the owning module |
-
-An intentional unsupported example such as cgo must fail loudly rather than
-being treated as a script panic:
-
-```go unsupported want=cgo
-package main
-
-import "C"
-
-func Main() {}
-```
 
 ## CLI script execution
 
@@ -92,10 +81,4 @@ func Main() {}
 | partial execution of user/project code | source interpretation, accepting traps on unsupported reached paths |
 
 The exact unsupported surface changes. Do not copy a growing inventory here;
-verify the current checkout when a specific construct matters.
-
-## Error-message work in this repository
-
-The current implementation direction is next-action hints plus documentation
-links. Do not invent an error-code taxonomy or `minigo explain` command for
-this work unless issue #1503 is explicitly reopened for that design.
+verify the version in use when a specific construct matters.

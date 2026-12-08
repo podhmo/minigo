@@ -1,4 +1,4 @@
-package skills_test
+package skillsverify_test
 
 import (
 	"bytes"
@@ -14,11 +14,20 @@ import (
 
 func repoRoot(t *testing.T) string {
 	t.Helper()
-	root, err := filepath.Abs("..")
+	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return root
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("go.mod not found above test working directory")
+		}
+		dir = parent
+	}
 }
 
 func skillNames(t *testing.T, root string) []string {
@@ -117,24 +126,23 @@ type goSnippet struct {
 	src   string
 	entry string
 	kind  string
-	want  string
 }
 
 func (s goSnippet) name() string {
 	return fmt.Sprintf("%s:%d", s.file, s.line)
 }
 
-// Go fences in minigo-agent-guide are classified by their info string:
+// Go fences in minigo-agent-guide say which side of the host/script boundary
+// they belong to. The same boundary labels drive verification:
 //
-//   - go embedding-run: host fragment compiled in the standard Engine/Run harness
-//   - go file: complete host Go file compiled with go test
+//   - go host-fragment: host-side fragment compiled in the standard Engine/Run harness
+//   - go host-file: complete host-side Go file compiled with go test
 //   - go script: complete script executed with minigo run
-//   - go unsupported: complete script that must keep failing loudly under minigo run
 //
-// Plain `go` fences are rejected so a new example cannot silently choose the
-// wrong verification contract. script and unsupported accept entry=Name;
-// Main is the default. unsupported accepts want=substring for the required
-// diagnostic evidence.
+// Plain `go` fences are rejected because host code and script code must not be
+// visually interchangeable in this guide. script accepts entry=Name; Main is
+// the default. Unsupported constructs are intentionally prose rather than
+// executable payload here; their behavior belongs to interpreter/CLI tests.
 func TestAgentGuideGoSnippets(t *testing.T) {
 	root := repoRoot(t)
 	guideDir := filepath.Join(root, "skills", "minigo-agent-guide")
@@ -145,7 +153,7 @@ func TestAgentGuideGoSnippets(t *testing.T) {
 
 	needCLI := false
 	for _, s := range snippets {
-		if s.kind == "script" || s.kind == "unsupported" {
+		if s.kind == "script" {
 			needCLI = true
 		}
 	}
@@ -157,16 +165,14 @@ func TestAgentGuideGoSnippets(t *testing.T) {
 	for _, s := range snippets {
 		t.Run(s.name(), func(t *testing.T) {
 			switch s.kind {
-			case "embedding-run":
-				compileHostGo(t, root, embeddingRunHarness(s.src))
-			case "file":
+			case "host-fragment":
+				compileHostGo(t, root, hostFragmentHarness(s.src))
+			case "host-file":
 				compileHostGo(t, root, s.src)
 			case "script":
-				runMinigoScript(t, root, minigoBin, s, false)
-			case "unsupported":
-				runMinigoScript(t, root, minigoBin, s, true)
+				runMinigoScript(t, root, minigoBin, s)
 			default:
-				t.Fatalf("unclassified Go fence info %q; use embedding-run, file, script, or unsupported", s.info)
+				t.Fatalf("unclassified Go fence info %q; use host-fragment, host-file, or script", s.info)
 			}
 		})
 	}
@@ -207,8 +213,6 @@ func extractGoSnippets(t *testing.T, root, dir string) []goSnippet {
 				switch {
 				case strings.HasPrefix(field, "entry="):
 					s.entry = strings.TrimPrefix(field, "entry=")
-				case strings.HasPrefix(field, "want="):
-					s.want = strings.TrimPrefix(field, "want=")
 				case s.kind == "":
 					s.kind = field
 				default:
@@ -225,7 +229,7 @@ func extractGoSnippets(t *testing.T, root, dir string) []goSnippet {
 	return out
 }
 
-func embeddingRunHarness(fragment string) string {
+func hostFragmentHarness(fragment string) string {
 	return fmt.Sprintf(`package main
 
 import (
@@ -251,7 +255,7 @@ func compileHostGo(t *testing.T, root, src string) {
 	t.Helper()
 	// Keep generated probe packages under testdata so concurrent archcheck
 	// file-budget scans never treat them as repository source files.
-	testdata := filepath.Join(root, "skills", "testdata")
+	testdata := filepath.Join(root, "internal", "skillsverify", "testdata")
 	if err := os.MkdirAll(testdata, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +295,7 @@ func buildMinigoCLI(t *testing.T, root string) string {
 	return bin
 }
 
-func runMinigoScript(t *testing.T, root, minigoBin string, s goSnippet, wantFailure bool) {
+func runMinigoScript(t *testing.T, root, minigoBin string, s goSnippet) {
 	t.Helper()
 	dir := t.TempDir()
 	goMod := fmt.Sprintf("module example.com/snippetverify\n\ngo 1.26.0\n\nrequire github.com/podhmo/minigo v0.0.0\n\nreplace github.com/podhmo/minigo => %s\n", filepath.ToSlash(root))
@@ -304,18 +308,6 @@ func runMinigoScript(t *testing.T, root, minigoBin string, s goSnippet, wantFail
 	cmd := exec.Command(minigoBin, "run", "./main.go", s.entry)
 	cmd.Dir = dir
 	out, err := cmd.CombinedOutput()
-	if wantFailure {
-		if err == nil {
-			t.Fatalf("unsupported snippet unexpectedly succeeded:\n%s\n%s", s.src, out)
-		}
-		if strings.TrimSpace(string(out)) == "" {
-			t.Fatalf("unsupported snippet failed without a loud diagnostic:\n%s", s.src)
-		}
-		if s.want != "" && !strings.Contains(string(out), s.want) {
-			t.Fatalf("unsupported snippet diagnostic does not contain %q:\n%s", s.want, out)
-		}
-		return
-	}
 	if err != nil {
 		t.Fatalf("minigo run %s: %v\n%s", s.name(), err, out)
 	}

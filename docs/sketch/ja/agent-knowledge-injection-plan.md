@@ -117,16 +117,17 @@ repo checkout 内では同じものが `skills/minigo-agent-guide/`、`examples/
 
 ## skill snippet verification
 
-agent-facing payload である `skills/minigo-agent-guide/` の Go code fence は `skills/skills_test.go` で検証する。対象を skill に限定するのは、cold start で読む例が壊れると discovery 自体が壊れる一方、`docs/ja/` や `docs/sketch/` には設計上の断片・歴史的な例・意図的に成立しない例が混ざるためである。
+agent-facing payload である `skills/minigo-agent-guide/` の Go code fence は `internal/skillsverify/skills_test.go` で検証する。検証 harness は agent 配布知識ではないので `skills/` に置かない。対象を skill に限定するのは、cold start で読む例が壊れると discovery 自体が壊れる一方、`docs/ja/` や `docs/sketch/` には設計上の断片・歴史的な例・意図的に成立しない例が混ざるためである。
 
-fence の info string で検証契約を分ける。
+fence の info string は、検証だけの機械語彙ではなく、coding agent が読んで host/script boundary を判断できる語彙にする。
 
-- `go embedding-run`: host 側 fragment。標準的な `Engine` / `Run` harness に埋め込み、`go test` で compile する
-- `go file`: 完全な host Go file。`go test` で compile する
-- `go script`: 完全な script。`minigo run` で実行できることを確認する
-- `go unsupported`: 意図的に unsupported な script。`minigo run` が失敗し、loud な診断を出すことを確認する
+- `go host-fragment`: host 側 fragment。標準的な `Engine` / `Run` harness に埋め込み、`go test` で compile する
+- `go host-file`: 完全な host Go file。`go test` で compile する
+- `go script`: 完全な minigo script。`minigo run` で実行できることを確認する
 
-plain `go` fence は reject し、例を追加した人が分類を選ぶようにする。`entry=Name` で script entry function を変えられる。unsupported example は `want=substring` で診断に必要な根拠文字列も指定できる。shell command inventory は実行せず、`minigo help` / `go doc` の query を正とする方針を維持する。
+plain `go` fence は reject し、例を追加した人が host/script boundary を明示するようにする。`entry=Name` で script entry function を変えられる。
+
+意図的に unsupported な構文は agent が写経する executable payload にしない。unsupported surface は prose と next-action で説明し、実際の失敗挙動は interpreter/CLI 側のテストで保証する。これにより、agent guide には「読者がそのまま使うための例」だけを残し、検証のためだけの negative example や `want=...` のような機械専用メタデータを混ぜない。shell command inventory は実行せず、`minigo help` / `go doc` の query を正とする方針を維持する。
 
 ## stacked PRs
 

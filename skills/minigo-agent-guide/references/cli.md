@@ -1,12 +1,11 @@
 # minigo CLI
 
-`minigo help` and `minigo help <topic>` are the command reference. Keep
-exact command syntax, flags, REPL commands, and examples there instead of
-copying them into this file. `minigo help discovery` is the offline router
-for go doc, REPL discovery, and the agent guide. This reference keeps only
-the judgment needed to choose between the CLI and embedding APIs.
+Use `minigo help` and `minigo help <topic>` as the command reference rather
+than relying on copied command inventory. `minigo help discovery` is the
+built-in router for go doc, REPL discovery, and the agent guide. Use this
+reference for the judgment needed to choose between the CLI and embedding APIs.
 
-Canonical Japanese background: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md),
+Deeper design background (Japanese): [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md),
 [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md), and the
 [README](https://github.com/podhmo/minigo/blob/main/README.md).
 

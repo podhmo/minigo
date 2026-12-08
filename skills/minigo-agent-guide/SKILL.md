@@ -23,12 +23,12 @@ shape is always answered by `go doc`, `minigo help`, or the live REPL.
 
 ## Working rules
 
-1. **Do not memorize inventories.** Query the current checkout:
+1. **Do not memorize inventories.** Query the installation in use:
    - `go doc github.com/podhmo/minigo`
    - `go doc -all github.com/podhmo/minigo`
    - `go doc github.com/podhmo/minigo.Engine`
-   - `go doc github.com/podhmo/minigo/inspect` for the repository copy of
-     the script-facing inspect declarations
+   - `go doc github.com/podhmo/minigo/inspect` for the script-facing
+     inspect declarations
    - `minigo help`, `minigo help <topic>`, `minigo help repl`, and `minigo help discovery`
 2. **Read one reference for the selected use case.** Do not read every
    reference up front.
@@ -71,7 +71,7 @@ whether the CLI owns the process or the application must embed the engine.
 
 Start from the package doc pattern:
 
-```go embedding-run
+```go host-fragment
 e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```
@@ -185,13 +185,9 @@ to choose the next action for the use case.
 | Failure triage and host/source choices by use case | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
 | Choosing or adapting an example | [references/examples.md](references/examples.md) |
 
-Japanese canonical design docs:
+Japanese design docs:
 
 - positioning: [docs/ja/minigo-positioning.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-positioning.md)
 - architecture: [docs/ja/minigo-architecture.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-architecture.md)
 - Engine API guide: [docs/ja/minigo-engine.md](https://github.com/podhmo/minigo/blob/main/docs/ja/minigo-engine.md)
 - inspect guide: [docs/ja/inspect-api.md](https://github.com/podhmo/minigo/blob/main/docs/ja/inspect-api.md)
-
-This skill is for minigo users. Repository development workflows live in
-`skills/todo-md`, `skills/difffuzz`, `skills/casefuzz`, and
-`skills/realworld`.
