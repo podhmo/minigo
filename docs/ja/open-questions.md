@@ -89,7 +89,7 @@ script-facing intrinsic は現在、canonical とされる `minigo.dev/host` / `
 - migration 期間を決めて `minigo.dev` alias を削除し、script module も minigo dependency を持つ運用にする
 - package ごとに判断する（`host` / `inspect` / `importmanager` で public surface の重さが違う）
 
-判断: podhmo に確認が必要。2026-12-08 の実験では `minigo.dev/inspect` を import した script と `github.com/podhmo/minigo/inspect` に変えた script の両方が engine 上で実行できた。cold-agent アームでは real module path を使う方向で discovery を確認中。関連: #1503、`docs/sketch/ja/experiment-agent-discovery.md`。
+判断: podhmo に確認が必要。2026-12-08 の実験では `minigo.dev/inspect` を import した script と `github.com/podhmo/minigo/inspect` に変えた script の両方が engine 上で実行できた。cold-agent アームでは real module path を使う方向で discovery を確認中。関連: #1511、#1503、`docs/sketch/ja/experiment-agent-discovery.md`。
 
 ## inspect-query: pure script author は exact signature をどこで引くか？
 

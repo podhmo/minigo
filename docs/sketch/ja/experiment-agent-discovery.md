@@ -117,7 +117,7 @@ REPLでは `:ls minigo.dev/inspect` が `PackageOf` などの名前を列挙し�
 - `go doc` が使えない場合は `go.mod` に minigo を入れることを明記する
 - exact signature は host app author 向けと割り切り、script author には `:ls` / `:comp` / examples で十分かを cold-agent 実験で確認する
 
-判断: podhmo の方向性として「そもそも `minigo.dev` は不要で `github.com/podhmo/minigo` だけでよいのでは」という意見が出ている。cold-agent アームでは inspect task に real module import path を使わせ、この方向で discovery が成立するかを見る。必要なら pseudo path 廃止 issue に分離する。
+判断: podhmo の方向性として「そもそも `minigo.dev` は不要で `github.com/podhmo/minigo` だけでよいのでは」という意見が出ている。cold-agent アームでは inspect task に real module import path を使わせ、この方向で discovery が成立するかを見る。pseudo path 廃止/存続の判断は [#1511](https://github.com/podhmo/minigo/issues/1511) に分離した。
 
 ### discovery-path: repo 内 guide への path を downstream にどう見せるか？
 
