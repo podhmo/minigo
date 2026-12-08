@@ -53,6 +53,9 @@ func TestLibraryHandler(t *testing.T) {
 		`data-name="beta/StorySame"`,
 		`data-src="/books/alpha/story/StorySame"`,
 		`data-src="/books/beta/story/StorySame"`,
+		`<div class="lanes" aria-label="books">`,
+		`<details class="lane" id="lane-alpha" open>`,
+		`<details class="lane" id="lane-beta" open>`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("index misses %s; body:\n%s", want, body)
@@ -80,6 +83,27 @@ func TestLibraryHandler(t *testing.T) {
 	}
 	if !strings.Contains(rec.Body.String(), `src="/books/alpha/story/StorySame"`) || strings.Contains(rec.Body.String(), "/books/beta/") {
 		t.Errorf("alpha grid does not stay in its namespace:\n%s", rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?g=alpha/RenderSame&w=320", nil))
+	body = rec.Body.String()
+	if !strings.Contains(body, `src="/books/alpha/grid/RenderSame?embed=1&amp;w=320"`) {
+		t.Errorf("embedded grid iframe does not hide inner controls or carry width:\n%s", body)
+	}
+	if !strings.Contains(body, `href="?w=320&s=alpha%2fStorySame&g=alpha%2fRenderSame"`) {
+		t.Errorf("width switch does not keep the selected grid without JavaScript:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/books/alpha/grid/RenderSame?embed=1", nil))
+	if strings.Contains(rec.Body.String(), `class="viewport"`) {
+		t.Errorf("embedded grid still renders duplicate width controls:\n%s", rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/books/alpha/grid/RenderSame", nil))
+	if !strings.Contains(rec.Body.String(), `class="viewport"`) {
+		t.Errorf("direct grid lost its width controls:\n%s", rec.Body.String())
 	}
 
 	// The library chrome owns no un-namespaced /story route: that shape

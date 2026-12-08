@@ -105,6 +105,7 @@ func writeGridPage(w http.ResponseWriter, r *http.Request, logName, name string,
 		"W":           r.URL.Query().Get("w"),
 		"Widths":      []string{"", "320", "360", "768"},
 		"ScriptTag":   scriptTag,
+		"Embedded":    r.URL.Query().Get("embed") == "1",
 	}); err != nil {
 		slog.ErrorContext(r.Context(), logName, "err", err)
 	}
@@ -112,9 +113,8 @@ func writeGridPage(w http.ResponseWriter, r *http.Request, logName, name string,
 
 // writeRenderedPage replays one rendered story. Handler-shaped stories
 // recorded real response headers and a status — replay them so the
-// preview exercises what the app's handler emits (security headers,
-// CSP, non-200 states). The live-reload hook belongs to the serving
-// chrome (Book or Library), not to the story's own render boundary.
+// preview exercises what the app's handler emits. The live-reload hook
+// belongs to the serving chrome, not to the story's render boundary.
 func writeRenderedPage(w http.ResponseWriter, res *Page, appendLiveReload func(http.Header, []byte) []byte) {
 	h := w.Header()
 	for k, vs := range res.Header {

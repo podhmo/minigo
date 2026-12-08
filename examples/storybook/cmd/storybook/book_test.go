@@ -518,7 +518,7 @@ func TestHandler(t *testing.T) {
 	// iframe itself, not just a sidebar pill carrying the same src.
 	rec = httptest.NewRecorder()
 	b.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?g=RenderUser", nil))
-	if !strings.Contains(rec.Body.String(), `id="frame" name="story" src="/grid/RenderUser"`) {
+	if !strings.Contains(rec.Body.String(), `id="frame" name="story" src="/grid/RenderUser?embed=1"`) {
 		t.Error("?g should preview the grid in the index frame")
 	}
 	// ?q filters the nav server-side so the book still works without JS.
