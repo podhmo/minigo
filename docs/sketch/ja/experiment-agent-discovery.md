@@ -117,7 +117,7 @@ REPLでは `:ls minigo.dev/inspect` が `PackageOf` などの名前を列挙し�
 - `go doc` が使えない場合は `go.mod` に minigo を入れることを明記する
 - exact signature は host app author 向けと割り切り、script author には `:ls` / `:comp` / examples で十分かを cold-agent 実験で確認する
 
-判断: podhmo の方向性として「そもそも `minigo.dev` は不要で `github.com/podhmo/minigo` だけでよいのでは」という意見が出ている。cold-agent アームでは inspect task に real module import path を使わせ、この方向で discovery が成立するかを見る。pseudo path 廃止/存続の判断は [#1511](https://github.com/podhmo/minigo/issues/1511) に分離した。
+判断: pseudo path は最終状態として残さないことが 2026-12-08 の PR [#1509](https://github.com/podhmo/minigo/pull/1509) review で決まった。cold-agent アームでは inspect task に real module import path を使わせ、この方向で discovery が成立することを確認した。dependency/migration の contract は [#1511](https://github.com/podhmo/minigo/issues/1511) で詰める。
 
 ### discovery-path: repo 内 guide への path を downstream にどう見せるか？
 
@@ -235,7 +235,7 @@ C は skill の use-case router から `embedding.md`、`inspect-and-special-for
 
 両アームとも inspect task を real module import path `github.com/podhmo/minigo/inspect` で完了した。C は contrast として `minigo.dev/inspect` でも同じく resolve することを確認した。少なくとも engine 実行と downstream module での `go doc` を両立させる観点では、real module path を正にする方向は成立する。
 
-ただし今回の downstream module は最初から minigo dependency を持っていた。pure script module が dependency を持たない運用を許すか、valid Go tooling を優先して dependency を要求するかは別の互換性判断である。この判断は [#1511](https://github.com/podhmo/minigo/issues/1511) で行う。
+ただし今回の downstream module は最初から minigo dependency を持っていた。pure script module が dependency を持たない運用を許すか、valid Go tooling を優先して dependency を要求するかは migration contract として残る。pseudo path 自体は残さない方針であり、removal/migration は [#1511](https://github.com/podhmo/minigo/issues/1511) で進める。
 
 ### 判定
 
@@ -249,6 +249,6 @@ C は skill の use-case router から `embedding.md`、`inspect-and-special-for
 
 1. PR [#1508](https://github.com/podhmo/minigo/pull/1508) を merge する（merge は podhmo が行う）
 2. 本 PR [#1509](https://github.com/podhmo/minigo/pull/1509) の skill payload 修正と実験記録を review する
-3. `minigo.dev` pseudo path の存続/廃止を [#1511](https://github.com/podhmo/minigo/issues/1511) で決める
+3. `minigo.dev` pseudo path の removal/migration を [#1511](https://github.com/podhmo/minigo/issues/1511) で進める
 4. downstream に配布可能な guide/examples の形を決める。repo-only path を指し続けるか、go doc/package doc へ寄せるか、skill 配布 mechanism を作るか
 5. skill の効果をさらに測る場合は、同じ task ではなく inspect/DSL/special forms を含む難しい task にし、harness の repo/AGENTS 汚染を避ける設計にする

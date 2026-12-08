@@ -78,19 +78,6 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
-## minigo.dev: pseudo import path を残すか？
-
-script-facing intrinsic は現在、canonical とされる `minigo.dev/host` / `minigo.dev/inspect` / `minigo.dev/importmanager` と、real module path（例: `github.com/podhmo/minigo/host`、`github.com/podhmo/minigo/inspect`）の両方に bind されている。engine 実行だけなら real module path でも同じ intrinsic が動く一方、`minigo.dev` は実在する Go module ではないため、go doc / gopls / vet の query 経路とは一致しない。script を valid Go として扱う設計（I3）に寄せるなら、real module path だけを正にして pseudo path を廃止/非推奨にするほうが一貫する可能性がある。
-
-選択肢:
-
-- `minigo.dev` alias を残し、短い canonical import として both paths を維持する
-- 新規 docs/examples/skill は real module path に寄せ、`minigo.dev` は compatibility alias として残す
-- migration 期間を決めて `minigo.dev` alias を削除し、script module も minigo dependency を持つ運用にする
-- package ごとに判断する（`host` / `inspect` / `importmanager` で public surface の重さが違う）
-
-判断: podhmo に確認が必要。2026-12-08 の実験では `minigo.dev/inspect` を import した script と `github.com/podhmo/minigo/inspect` に変えた script の両方が engine 上で実行できた。cold-agent アームでは real module path を使う方向で discovery を確認中。関連: #1511、#1503、`docs/sketch/ja/experiment-agent-discovery.md`。
-
 ## inspect-query: pure script author は exact signature をどこで引くか？
 
 `minigo.dev/inspect` は pure script module から実行できる。script module が host 側 Go module として `github.com/podhmo/minigo` を dependency に持たなくても、`inspect.PackageOf` / `inspect.Decls` は動く。一方で discovery の正にしている `go doc github.com/podhmo/minigo/inspect` は、その module に minigo dependency がないと失敗する。REPL の `:ls minigo.dev/inspect` と `:comp inspect.` は名前と種類を列挙できるが、signature/doc までは出ず、`:doc minigo.dev/inspect` は Go toolchain の package documentation を探しに行って失敗する。
@@ -102,9 +89,13 @@ script-facing intrinsic は現在、canonical とされる `minigo.dev/host` / `
 - exact signature は host app author 向けと割り切り、pure script author は `:ls` / `:comp` / examples を使う制約にする
 - `go doc` を使いたい場合は script module にも minigo dependency を入れる運用にする
 
-判断: podhmo に確認が必要。#1503 では inventory を docs に転写せず query mechanism を正にする方針だったが、pure script author に取っては現状の query mechanism が不完全。2026-12-08 の cold-agent アームでは、minigo dependency を持つ downstream module なら `github.com/podhmo/minigo/inspect` import と `go doc` の両方が成立した。したがって dependency を要求する方向ならこの問いは #1511 に吸収できる。dependency を持たない pure script author を supported user とするなら、REPL `:doc` など別の query mechanism が必要。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
+判断: `minigo.dev` を最終状態として残さない決定により、query の正は real module path 側に寄せる。minigo dependency を持つ module なら `github.com/podhmo/minigo/inspect` import と `go doc` が成立することは 2026-12-08 の cold-agent アームで確認済み。dependency を持たない pure script author を supported user とするか、migration 中にどう案内するかは #1511 の implementation contract で決める。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
 
 ## 解決済み（参照用）
+
+### minigo.dev: pseudo import path を残すか？
+
+**解決済み: 最終状態として残さない。** 2026-12-08 に podhmo が PR [#1509](https://github.com/podhmo/minigo/pull/1509) review で決定。`minigo.dev/host` / `minigo.dev/inspect` / `minigo.dev/importmanager` の正は real module path に寄せ、removal/migration の実装 scope は [#1511](https://github.com/podhmo/minigo/issues/1511) で管理する。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
 
 ### newsession-bind: 親で明示 `Bind` した stdlib path は `NewSession` に引き継ぐか？
 

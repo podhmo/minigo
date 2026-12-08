@@ -95,13 +95,16 @@ Use `inspect` when the task treats Go source as data: package scans,
 schema extraction, generated synchronization, or lightweight analysis where
 building the target would dominate the cost.
 
-Scripts normally import `minigo.dev/inspect`; in this repository query the
+Scripts normally import `github.com/podhmo/minigo/inspect`; query the
 same declarations with:
 
 ```sh
 go doc github.com/podhmo/minigo/inspect
 go doc -all github.com/podhmo/minigo/inspect
 ```
+
+In script modules, keep a minigo module dependency so `go doc` and gopls
+resolve the same real import path.
 
 Operational choices:
 

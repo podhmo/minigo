@@ -10,19 +10,18 @@ Japanese guides: `docs/ja/inspect-api.md` and
 Scripts normally import:
 
 ```go
-import "minigo.dev/inspect"
+import "github.com/podhmo/minigo/inspect"
 ```
 
-In the minigo repository, query the same declarations with:
+Query the same declarations with:
 
 ```sh
 go doc github.com/podhmo/minigo/inspect
 go doc -all github.com/podhmo/minigo/inspect
 ```
 
-The script import path and repository documentation path differ because the
-script-facing package is an intrinsic/stub boundary. Do not treat this as a
-missing module when `go doc minigo.dev/inspect` fails outside the module.
+Keep a minigo module dependency in script modules so `go doc` and gopls
+resolve this real import path.
 
 Use `inspect` for package scans, declaration enumeration, schema/schema-like
 extraction, lightweight source analysis, and generation tools where build
