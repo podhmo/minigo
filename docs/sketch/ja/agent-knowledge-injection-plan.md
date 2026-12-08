@@ -9,8 +9,8 @@
 
 minigo を使うエージェントが、事前知識を持たない状態でも、次の3つを混同せずに知識へ到達できるようにする。
 
-1. **初期注入**: 作業開始前に必ず入れる最小限の mental model と禁止事項
-2. **必要時注入**: task に応じて参照する deep reference
+1. **初期注入**: 作業開始前に必ず入れる最小限の usecase router と禁止事項
+2. **必要時注入**: task/usecase に応じて参照する deep reference
 3. **問い合わせ**: API inventory や個別シンボルの正確な形をその都度調べる query mechanism
 
 gom の agent guide 構成を直接コピーするのではなく、minigo では「Go のソースを lazy に実行する interpreter」という対象に合わせて、**go doc で答えられるものは go doc に任せ、docs/ja には判断と罠だけを残す**。
@@ -24,6 +24,7 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 - binary embedded `minigo guide` は今回の正にしない。
 - API inventory は `go doc` / `go doc -all` を第一の query mechanism にする。不足する部分だけ references に書く。
 - runtime trap / host boundary mismatch は、まず next-action hints と docs リンクで誘導する。trap taxonomy や `minigo explain` は今回作らない。
+- skill は minigo 採用後に読むものなので、minigo の説明や採用判断ではなく usecase 別の使い方を中心にする。
 - 実装は GitHub stacked PRs で層を分ける。
 
 ## 対象読者と最初の問い
@@ -68,10 +69,10 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 
 含めるもの:
 
-- minigo の mental model
-- よくある誤解（Go interpreterだが完全なGoではない、trapはコンパイル時失敗ではない、bound/sourceは別物、host境界はコピー中心）
-- task 別 fast playbook
-- どこへ深掘りするかの routing table
+- usecase 別の最初の行動と routing table
+- usecase 別 fast playbook
+- 操作を変える制約（trapは実行到達時の失敗、bound/sourceは別物、host境界はコピー中心など）
+- inventory を query へ逃がす rule
 
 含めないもの:
 
@@ -87,9 +88,9 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 候補:
 
 - `embedding.md` — Engine API、session、replacement、host binding
-- `cli.md` — run/test/repl/vet/gen-intrinsics、help/examples/env
-- `inspect-and-special-forms.md` — inspect、stub intrinsic、quoted Go
-- `traps-and-boundaries.md` — trap、unsupported、host/source mismatch、next-action
+- `cli.md` — CLI と embedding の使い分け、script test ownership
+- `inspect-and-special-forms.md` — source analysis/generation、inspect、stub intrinsic、quoted Go
+- `traps-and-boundaries.md` — usecase別 failure triage、host/source選択、next-action
 - `examples.md` — examples の使い分けと写経先
 
 ### Layer 3: query mechanism
@@ -97,7 +98,7 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 inventory は docs に転写しない。
 
 - Go API: `go doc github.com/podhmo/minigo`, `go doc -all github.com/podhmo/minigo`
-- script向けinspect API: `go doc minigo.dev/inspect`, `go doc -all minigo.dev/inspect`
+- script向けinspect API: scriptでは `minigo.dev/inspect` をimportし、repo内の宣言は `go doc github.com/podhmo/minigo/inspect` / `go doc -all github.com/podhmo/minigo/inspect` で調べる
 - CLI: `minigo help`, `minigo help <topic>`
 - REPL: `:help`, `:ls`, `:doc`, `:comp`, `:imports`
 - 実行時の失敗: next-action hints と該当 docs へのリンク
