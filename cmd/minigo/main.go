@@ -50,10 +50,7 @@ func main() {
 	var err error
 	switch cmd {
 	case "help", "-h", "-help", "--help":
-		topic := ""
-		if cmd == "help" {
-			topic = helpTopic(args)
-		}
+		topic := helpTopic(args)
 		h, ok := helps[topic]
 		if !ok {
 			fmt.Fprintf(os.Stderr, "minigo help: unknown command %q\n\n%s", topic, helps[""])
@@ -112,8 +109,9 @@ func usageErrorf(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
 }
 
-// helpTopic resolves `minigo help [topic]`: a flag-looking argument asks
-// for the general usage, it is not a topic name (`minigo help -h`).
+// helpTopic resolves the topic after a help command or help flag: a
+// flag-looking argument asks for the general usage, not a topic name
+// (`minigo help -h`).
 func helpTopic(args []string) string {
 	if len(args) > 1 && !isHelpFlag(args[1]) {
 		return args[1]

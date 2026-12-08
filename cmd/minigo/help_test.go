@@ -82,6 +82,8 @@ func TestHelpTopic(t *testing.T) {
 		{[]string{"help", "examples"}, "examples"},
 		{[]string{"help", "env"}, "env"},
 		{[]string{"help", "discovery"}, "discovery"},
+		{[]string{"-h", "discovery"}, "discovery"},
+		{[]string{"--help", "run"}, "run"},
 		{[]string{"help", "-h"}, ""},
 		{[]string{"help", "--help"}, ""},
 	} {
@@ -116,7 +118,17 @@ func TestErrorGuidance(t *testing.T) {
 		want string
 	}{
 		{"nested module", errors.New("directory refs do not retarget the module context"), "run minigo from inside the module"},
-		{"runtime trap", errors.New("runtime trap: undefined: x"), "not a whole-program compile failure"},
+		{"runtime trap", errors.New("runtime trap: unsupported syntax"), "not a whole-program compile failure"},
+		{"runtime trap undefined", errors.New("runtime trap: undefined: fmt.Missing"), "first check whether the script name is misspelled"},
+		{"default entry missing", errors.New("undefined: main.main"), "pass the intended function name"},
+		{"default entry missing before traceback", errors.New("undefined: main.main\nTraceback"), "pass the intended function name"},
+		{"typed entry function", errors.New("undefined: main.mainTask"), "first check whether the script name is misspelled"},
+		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
+		{"package policy target", errors.New("minigo: import of \"example.com/p\" denied by package policy"), "package-policy rejection"},
+		{"package policy blank import", errors.New("initialize blank import \"fmt\": minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
+		{"package policy dot import", errors.New("runtime trap: dot import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
+		{"panic mentions policy phrase", errors.New("panic: denied by package policy"), ""},
+		{"panic mentions generated policy error", errors.New("panic: minigo: import of \"fmt\" denied by package policy"), ""},
 		{"undefined", errors.New("undefined: fmt.Missing"), "gen-intrinsics"},
 		{"ordinary", errors.New("ordinary failure"), ""},
 	} {
