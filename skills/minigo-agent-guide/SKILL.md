@@ -1,6 +1,6 @@
 ---
 name: minigo-agent-guide
-description: Use when writing, running, embedding, or debugging Go scripts with minigo, using the `minigo` CLI (`run`/`test`/`repl`/`vet`/`gen-intrinsics`), embedding `github.com/podhmo/minigo` Engine APIs (`NewEngine`, `Run`, `Call`, `Bind`, `ReplaceSourceFunc`, `NewSession`), using `inspect` or special forms, or diagnosing minigo traps and host/source boundary mismatches — even when minigo is only implied by these APIs, examples, or commands.
+description: Use when using minigo or embedding it in a Go application.
 ---
 
 # minigo Agent Guide
