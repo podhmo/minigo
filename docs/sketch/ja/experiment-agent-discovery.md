@@ -64,7 +64,7 @@
 - missing host symbol: typo 確認、binding inspection、`gen-intrinsics`、`--src` の案内が出る
 - package-policy denial: policy rejection として `--deny` / host package policy の確認を促す
 
-ただし、現状は error message 文字列から分類している。script panic の本文を見るだけでは構造的に区別できないため、policy rejection の判定は `runtime trap: import ... denied by package policy` 形に限定した。完全な分類には error 構造化または trap taxonomy が必要だが、#1503 の方針では今回は taxonomy を作らない。
+ただし、現状は error message 文字列から分類している。policy rejection は生成された `minigo: import of ... denied by package policy` 形を拾い、script panic (`panic:` prefix) を除外する。これで target package、blank import、dot import、alias import の denial は案内できるが、完全な分類には error 構造化または trap taxonomy が必要である。#1503 の方針では今回は taxonomy を作らない。
 
 ### downstream module と pure script module
 
