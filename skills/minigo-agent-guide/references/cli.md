@@ -1,99 +1,43 @@
 # minigo CLI
 
-Use `minigo help` and `minigo help <topic>` as the command reference. This
-file explains selection and pitfalls; it is not a command inventory.
+`minigo help` and `minigo help <topic>` are the command reference. Keep
+exact command syntax, flags, REPL commands, and examples there instead of
+copying them into this file. This reference keeps only the judgment needed
+to choose between the CLI and embedding APIs.
 
 Canonical Japanese background: `docs/ja/minigo-engine.md`,
 `docs/ja/minigo-architecture.md`, README.
 
-## Command selection
+## Choose the CLI or embedding
 
-- `minigo run` — execute one function in a package or named file list
-- `minigo test` — run internal script tests using minigo's test runner
-- `minigo repl` — interactive exploration and completion
-- `minigo vet` — statically report calls to unregistered stub intrinsics
-  and selected performance hints
-- `minigo gen-intrinsics` — generate host-binding tables for exported Go
-  package members
+Use the CLI when the host process can be `minigo` itself: one-off script
+execution, internal script tests, interactive discovery, or a generated
+binding check. Use embedding when the application needs to own the host
+boundary: application-specific `Bind` values, output capture, sessions,
+source replacement, policy decisions, or repeated controlled execution.
 
-The shorthand `minigo <ref> [Func]` is `run`. For exact flags use help:
+The CLI cannot register arbitrary application-specific host APIs. If a
+script needs those APIs, treat the CLI only as a repro or inspection tool
+and embed `minigo.Engine` in the real application. See
+[embedding.md](embedding.md).
 
-```sh
-minigo help
-minigo help run
-minigo help test
-minigo help examples
-minigo help env
-```
+## Tests
 
-## Script arguments
+`minigo test` is for internal script tests run by the CLI. Its help text is
+the compatibility contract: it intentionally implements only part of the
+`go test` and `testing.T` surface.
 
-Arguments after `--` belong to the script:
+When embedding script tests in an application, query the Go API instead of
+shelling out by habit:
 
 ```sh
-minigo run ./tool Main -- -verbose input.txt
+go doc github.com/podhmo/minigo/x/testkit
 ```
 
-Without `--`, tokens are parsed as minigo's own positional arguments or
-flags. This distinction is especially important for executable scripts:
+## Discovery
 
-```go
-///usr/bin/env minigo "$0" -- "$@"; exit
-package main
-```
-
-The first line is a Go comment but a shell fallback can execute it. Keep
-the `--` in that line.
-
-## run refs
-
-- `minigo run ./pkg` treats `./pkg` as a real package directory.
-- `minigo run file.go` keeps `go run file.go` named-file semantics.
-- `minigo run ./pkg Main` and `minigo run ./pkg --entry Main` select the
-  entry function.
-
-Directory refs cannot cross into a nested module. Run from the nested
-module (`cd nested && minigo run .`) or treat it as a dependency.
-
-Useful flags:
-
-- `--src pkg,...` forces source interpretation for selected imports
-- `--deny pkg,...` makes imports fail explicitly
-- `--tags tag,...` affects build-constrained file selection
-- profiling flags are documented in `minigo help run` and `minigo help env`
-
-## test
-
-`minigo test [dir]` discovers internal `*_test.go` `TestXxx(*testing.T)`
-functions and reports in a `go test`-like shape. It intentionally does not
-implement the full `go test` surface. Use `minigo help test` for current
-flags rather than assuming support for external test packages, fuzzing,
-examples, or full `testing.T` behavior.
-
-The Go-embedding counterpart is `x/testkit`; query it with go doc when
-embedding script tests in an application.
-
-## REPL discovery
-
-`minigo repl` is useful for inventory questions because it operates on the
-live session. Inside it:
-
-- `:help` lists commands
-- `:ls [ref]` lists top-level declarations visible to minigo
-- `:doc <pkg>[.<sym>]` delegates to Go documentation
-- `:comp <text>` prints completion candidates
-- `:imports` / `:importers` explore package relations
-- `:dump <expr>` prints a Go-syntax value representation
-
-`:doc` can describe Go package members that a minigo host binding does not
-actually expose. Use `:ls` for what the current minigo session provides.
-
-## vet and generated bindings
-
-Use `minigo vet` when a script or DSL relies on declarations whose bodies
-are `panic("minigo intrinsic")`. It reports calls not registered as special
-forms or bindings. It is not yet a general deep trap enumerator.
-
-Use `gen-intrinsics` when hand-writing a large host package table would be
-error-prone. Generated files are inputs to embedding code; they do not make
-Go able to enumerate arbitrary members at run time by itself.
+For live visibility, prefer the REPL's actual session state over static
+assumptions. `minigo help repl` and the REPL's own `:help` list the current
+commands. In particular, documentation lookup and minigo visibility are
+different operations: Go documentation can describe a member that the
+current host binding does not expose.

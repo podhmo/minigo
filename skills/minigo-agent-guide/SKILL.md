@@ -75,22 +75,11 @@ minigo run ./script Main -- arg1 arg2
 minigo run file.go
 ```
 
-Use `minigo help run` before guessing flags. Important distinctions:
-
-- arguments after `--` become the script's `os.Args[1:]`
-- `--entry F` is an alternative to the positional function name
-- `--src pkg` forces selected imports to be interpreted from source
-- `--deny pkg` makes selected imports fail clearly
-- `--tags tag` affects directory package file selection
-
-For a shell-executable script use the documented prologue with `--`:
-
-```go
-///usr/bin/env minigo "$0" -- "$@"; exit
-package main
-```
-
-See [references/cli.md](references/cli.md).
+Use `minigo help run` before guessing flags; it is the canonical reference
+for refs, entry selection, script arguments after `--`, source/deny/tag
+selection, profiles, and the executable-script prologue. Use
+[references/cli.md](references/cli.md) only to decide whether the CLI is
+the right layer or the task needs embedding APIs.
 
 ### Embed minigo in a Go application
 
@@ -233,7 +222,7 @@ it may describe more than a bound minigo package actually exposes. Use
 
 | Task | Read |
 | --- | --- |
-| CLI execution, script args, tests, REPL, vet, generated bindings | [references/cli.md](references/cli.md) |
+| Choosing CLI versus embedding; script-test ownership | [references/cli.md](references/cli.md) |
 | Embedding Engine APIs, sessions, host bindings, replacement | [references/embedding.md](references/embedding.md) |
 | `inspect`, stub intrinsics, quoted Go / special forms | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
 | Traps, unsupported Go, host/source mismatch, failure classification | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
