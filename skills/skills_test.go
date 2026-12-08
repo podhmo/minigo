@@ -117,6 +117,7 @@ type goSnippet struct {
 	src   string
 	entry string
 	kind  string
+	want  string
 }
 
 func (s goSnippet) name() string {
@@ -132,7 +133,8 @@ func (s goSnippet) name() string {
 //
 // Plain `go` fences are rejected so a new example cannot silently choose the
 // wrong verification contract. script and unsupported accept entry=Name;
-// Main is the default.
+// Main is the default. unsupported accepts want=substring for the required
+// diagnostic evidence.
 func TestAgentGuideGoSnippets(t *testing.T) {
 	root := repoRoot(t)
 	guideDir := filepath.Join(root, "skills", "minigo-agent-guide")
@@ -205,6 +207,8 @@ func extractGoSnippets(t *testing.T, root, dir string) []goSnippet {
 				switch {
 				case strings.HasPrefix(field, "entry="):
 					s.entry = strings.TrimPrefix(field, "entry=")
+				case strings.HasPrefix(field, "want="):
+					s.want = strings.TrimPrefix(field, "want=")
 				case s.kind == "":
 					s.kind = field
 				default:
@@ -306,6 +310,9 @@ func runMinigoScript(t *testing.T, root, minigoBin string, s goSnippet, wantFail
 		}
 		if strings.TrimSpace(string(out)) == "" {
 			t.Fatalf("unsupported snippet failed without a loud diagnostic:\n%s", s.src)
+		}
+		if s.want != "" && !strings.Contains(string(out), s.want) {
+			t.Fatalf("unsupported snippet diagnostic does not contain %q:\n%s", s.want, out)
 		}
 		return
 	}

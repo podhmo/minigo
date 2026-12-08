@@ -126,7 +126,7 @@ fence の info string で検証契約を分ける。
 - `go script`: 完全な script。`minigo run` で実行できることを確認する
 - `go unsupported`: 意図的に unsupported な script。`minigo run` が失敗し、loud な診断を出すことを確認する
 
-plain `go` fence は reject し、例を追加した人が分類を選ぶようにする。`entry=Name` で script entry function を変えられる。shell command inventory は実行せず、`minigo help` / `go doc` の query を正とする方針を維持する。
+plain `go` fence は reject し、例を追加した人が分類を選ぶようにする。`entry=Name` で script entry function を変えられる。unsupported example は `want=substring` で診断に必要な根拠文字列も指定できる。shell command inventory は実行せず、`minigo help` / `go doc` の query を正とする方針を維持する。
 
 ## stacked PRs
 

@@ -25,7 +25,7 @@ Classify the failure before editing:
 An intentional unsupported example such as cgo must fail loudly rather than
 being treated as a script panic:
 
-```go unsupported
+```go unsupported want=cgo
 package main
 
 import "C"
