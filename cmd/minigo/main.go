@@ -91,17 +91,17 @@ func main() {
 		fmt.Fprintf(os.Stderr, "minigo %s: %v\n\n%s", cmd, err, helps[cmd])
 		os.Exit(2)
 	default:
-		// the error carries a multi-line traceback: print it as is, like
-		// go run prints a panic, rather than escaped inside a log record.
-		fmt.Fprintf(os.Stderr, "minigo: %v\n", err)
+		// the error carries a multi-line traceback: print it as go run prints a panic.
+		msg := fmt.Sprintf("%v", err)
+		fmt.Fprintf(os.Stderr, "minigo: %s\n", msg)
+		fmt.Fprint(os.Stderr, errorGuidance(msg))
 		os.Exit(1)
 	}
 }
 
-// errHelp is returned by a subcommand's argument parser on -h/--help:
-// main prints that subcommand's help to stdout and exits 0. A
-// *usageError is an argument error: main prints it with the
-// subcommand's help to stderr and exits 2.
+// errHelp is returned by a subcommand's argument parser on -h/--help: main
+// prints that subcommand's help to stdout and exits 0. A *usageError is an
+// argument error: main prints it with the subcommand's help to stderr and exits 2.
 var errHelp = errors.New("help requested")
 
 type usageError struct{ msg string }

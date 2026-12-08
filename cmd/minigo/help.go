@@ -2,27 +2,8 @@ package main
 
 // helps maps a help topic or command name to its text; "" is the overview.
 var helps = map[string]string{
-	"": `minigo runs Go source lazily, without a build step.
-
-usage:
-  minigo run <ref> [Func] [flags] [-- script args...]
-  minigo run file.go... [Func] [flags] [-- script args...]
-  minigo <ref> [Func] [-- script args...]    shorthand for run
-  minigo repl
-  minigo test [dir] [flags]
-  minigo vet <ref> [--special import/path.Sym]...
-  minigo gen-intrinsics -output <dir> <ref>...
-  minigo help [topic]
-
-<ref> is a package directory (., ./dir, /abs/dir) or an import path
-resolved from the current directory's module. A directory ref that
-crosses into a nested module is rejected; run inside the owning module
-instead. Named .go files keep go run file.go semantics.
-
-Run 'minigo help <command>' or 'minigo <command> -h' for details.
-Use 'minigo help examples' for small end-to-end examples and
-'minigo help env' for environment variables.
-`,
+	"":          overviewHelp,
+	"discovery": discoveryHelp,
 	"run": `usage: minigo run <ref> [Func] [flags] [-- script args...]
        minigo run file.go... [Func] [flags] [-- script args...]
        minigo <ref> [Func] [-- script args...]
@@ -31,6 +12,11 @@ Run Func (default: main) in the package <ref> and print its result
 unless it returns nothing. A list of .go files runs like
 'go run a.go b.go': the named files form one package. Arguments after
 -- become the script's os.Args[1:]; os.Args[0] is <ref>.
+
+Executable-script prologue:
+  ///usr/bin/env minigo "$0" -- "$@"; exit
+The first line is a Go comment, but a shell fallback can execute it.
+Keep -- in that line so shell arguments become script arguments.
 
 flags (accepted before or after <ref>):
   --entry Func     function to run (same as the positional Func)
@@ -55,14 +41,16 @@ minigo be profiled without editing its command line.
 `,
 	"repl": `usage: minigo repl
 
-Start an interactive session over a scratch <repl> package. Type :help
-inside the session for its commands.
-`,
+Start an interactive session over a scratch <repl> package. Its command
+inventory is below; :help inside the session prints the same commands.
+
+` + replHelp,
 	"vet": `usage: minigo vet <ref> [--special import/path.Sym]...
 
 List calls in <ref> to stub declarations (body: panic("minigo intrinsic"))
 that are neither bound nor registered as special forms. Exits 1 if any
-are found.
+are found. This is a static registration check, not a general deep trap
+enumerator.
 
 flags:
   --special import/path.Sym   treat Sym as registered, as an embedding
@@ -73,7 +61,9 @@ flags:
 
 Emit a Go file per package under <dir> with a Bind(*minigo.Engine)
 function that registers the package's exported members as host-bound
-symbols.
+symbols. Use the generated files from embedding code; generation is
+a host-binding convenience, not runtime reflection over arbitrary Go
+members.
 
 flags:
   -output <dir>   directory to write the generated files to (required)

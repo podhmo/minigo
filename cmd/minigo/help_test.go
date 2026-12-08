@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -15,7 +16,7 @@ func TestHelpTopics(t *testing.T) {
 		got = append(got, k)
 	}
 	sort.Strings(got)
-	want := []string{"", "env", "examples", "gen-intrinsics", "repl", "run", "test", "vet"}
+	want := []string{"", "discovery", "env", "examples", "gen-intrinsics", "repl", "run", "test", "vet"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("help topics mismatch (-want +got):\n%s", diff)
 	}
@@ -80,11 +81,56 @@ func TestHelpTopic(t *testing.T) {
 		{[]string{"help", "run"}, "run"},
 		{[]string{"help", "examples"}, "examples"},
 		{[]string{"help", "env"}, "env"},
+		{[]string{"help", "discovery"}, "discovery"},
 		{[]string{"help", "-h"}, ""},
 		{[]string{"help", "--help"}, ""},
 	} {
 		if diff := cmp.Diff(tc.want, helpTopic(tc.args)); diff != "" {
 			t.Errorf("helpTopic(%v) mismatch (-want +got):\n%s", tc.args, diff)
 		}
+	}
+}
+
+func TestHelpCarriesCLIOperationalFacts(t *testing.T) {
+	for _, tc := range []struct {
+		topic string
+		want  string
+	}{
+		{"run", "Executable-script prologue"},
+		{"run", "os.Args[1:]"},
+		{"repl", ":doc <pkg>[.<sym>]"},
+		{"repl", "a bound package may expose fewer symbols"},
+		{"vet", "static registration check"},
+		{"gen-intrinsics", "not runtime reflection"},
+	} {
+		if !strings.Contains(helps[tc.topic], tc.want) {
+			t.Errorf("helps[%q] does not contain %q", tc.topic, tc.want)
+		}
+	}
+}
+
+func TestErrorGuidance(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"nested module", errors.New("directory refs do not retarget the module context"), "run minigo from inside the module"},
+		{"runtime trap", errors.New("runtime trap: undefined: x"), "not a whole-program compile failure"},
+		{"undefined", errors.New("undefined: fmt.Missing"), "gen-intrinsics"},
+		{"ordinary", errors.New("ordinary failure"), ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := errorGuidance(tc.err.Error())
+			if tc.want == "" {
+				if got != "" {
+					t.Fatalf("errorGuidance() = %q, want empty", got)
+				}
+				return
+			}
+			if !strings.Contains(got, tc.want) || !strings.Contains(got, "minigo help discovery") {
+				t.Fatalf("errorGuidance() = %q, want %q and discovery pointer", got, tc.want)
+			}
+		})
 	}
 }

@@ -29,7 +29,7 @@ shape is always answered by `go doc`, `minigo help`, or the live REPL.
    - `go doc github.com/podhmo/minigo.Engine`
    - `go doc github.com/podhmo/minigo/inspect` for the repository copy of
      the script-facing inspect declarations
-   - `minigo help`, `minigo help <topic>`, and `minigo help repl`
+   - `minigo help`, `minigo help <topic>`, `minigo help repl`, and `minigo help discovery`
 2. **Read one reference for the selected use case.** Do not read every
    reference up front.
 3. **Start from the smallest example.** Prefer adapting the closest example
@@ -58,6 +58,7 @@ minigo help
 minigo help run
 minigo help test
 minigo help repl
+minigo help discovery
 ```
 
 Use [references/cli.md](references/cli.md) when the real decision is
