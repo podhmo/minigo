@@ -121,6 +121,7 @@ func TestErrorGuidance(t *testing.T) {
 		{"runtime trap", errors.New("runtime trap: unsupported syntax"), "not a whole-program compile failure"},
 		{"runtime trap undefined", errors.New("runtime trap: undefined: fmt.Missing"), "first check whether the script name is misspelled"},
 		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
+		{"panic mentions policy phrase", errors.New("panic: denied by package policy"), ""},
 		{"undefined", errors.New("undefined: fmt.Missing"), "gen-intrinsics"},
 		{"ordinary", errors.New("ordinary failure"), ""},
 	} {
