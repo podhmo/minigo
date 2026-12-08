@@ -156,7 +156,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 <span class="spacer"></span>
 <a id="act-grid" class="act" href="{{.GridHref}}"{{if not .GridHref}} hidden{{end}}{{if .GridSrc}} data-kind="grid" data-src="{{.GridSrc}}" data-name="{{.SelGroupKey}}"{{end}} title="all variants of this template side by side">grid &#10514;</a>
 <a id="act-open" class="act"{{if .OpenHref}} href="{{.OpenHref}}"{{else}} hidden{{end}} target="_blank" title="open this story in its own tab">open &#8599;</a>
-<div class="viewport" aria-label="preview width">{{range .Widths}}<a href="?w={{.}}&s={{$.S}}" data-w="{{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}full{{end}}</a>{{end}}</div>
+<div class="viewport" aria-label="preview width">{{range .Widths}}<a href="?w={{.}}{{if $.S}}&s={{$.S}}{{end}}{{if $.G}}&g={{$.G}}{{end}}" data-w="{{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}full{{end}}</a>{{end}}</div>
 </div>
 <iframe id="frame" name="story"{{if .Src}} src="{{.Src}}"{{end}}{{if .Sized}} class="sized" style="width: {{.W}}px"{{end}}></iframe>
 </main>

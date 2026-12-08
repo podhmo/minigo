@@ -87,8 +87,12 @@ func TestLibraryHandler(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?g=alpha/RenderSame&w=320", nil))
-	if !strings.Contains(rec.Body.String(), `src="/books/alpha/grid/RenderSame?embed=1&amp;w=320"`) {
-		t.Errorf("embedded grid iframe does not hide inner controls or carry width:\n%s", rec.Body.String())
+	body = rec.Body.String()
+	if !strings.Contains(body, `src="/books/alpha/grid/RenderSame?embed=1&amp;w=320"`) {
+		t.Errorf("embedded grid iframe does not hide inner controls or carry width:\n%s", body)
+	}
+	if !strings.Contains(body, `href="?w=320&s=alpha%2fStorySame&g=alpha%2fRenderSame"`) {
+		t.Errorf("width switch does not keep the selected grid without JavaScript:\n%s", body)
 	}
 
 	rec = httptest.NewRecorder()
