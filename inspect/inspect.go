@@ -1,7 +1,7 @@
 // Package inspect lets minigo scripts examine Go declarations, syntax and values.
 //
-// In scripts, import "minigo.dev/inspect" or this module path and start with
-// [PackageOf] and [Decls]:
+// In scripts, import this module path and start with [PackageOf] and
+// [Decls]:
 //
 //	p := inspect.PackageOf("example.com/app/model")
 //	for _, d := range inspect.Decls(p) {

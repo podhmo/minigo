@@ -670,7 +670,7 @@ func TestREPLPinWrite(t *testing.T) {
 	// published decls are introspectable through the entered package's
 	// index — without registration SymbolOf would read nil or, for a
 	// patched name, the shadowed original decl
-	if _, err := eval(`import "minigo.dev/inspect"`); err != nil {
+	if _, err := eval(`import "github.com/podhmo/minigo/inspect"`); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := eval(`inspect.SymbolOf(Wrap).Kind`); err != nil || got != "func" {
@@ -784,6 +784,33 @@ func TestREPLImportNameRefs(t *testing.T) {
 	}
 	if !slices.Contains(lines, "func Hello") {
 		t.Errorf("List(inspectpkg) missing func Hello: %v", lines)
+	}
+}
+
+func TestREPLInspectRealModulePathDiscovery(t *testing.T) {
+	ctx := context.Background()
+	r := New(minigo.NewEngine(".."))
+
+	lines, err := r.List(ctx, "github.com/podhmo/minigo/inspect")
+	if err != nil {
+		t.Fatalf("List(inspect): %v", err)
+	}
+	for _, want := range []string{"host PackageOf", "host TypeExpr", "host UsedSymbols"} {
+		if !slices.Contains(lines, want) {
+			t.Errorf("List(inspect) missing %q: %v", want, lines)
+		}
+	}
+	if _, err := r.List(ctx, "minigo.dev/inspect"); err == nil {
+		t.Error("List(minigo.dev/inspect) succeeded after the pseudo path removal")
+	}
+
+	if _, err := r.EvalLine(ctx, `import "github.com/podhmo/minigo/inspect"`); err != nil {
+		t.Fatalf("import inspect: %v", err)
+	}
+	for _, want := range []string{"PackageOf", "TypeExpr", "UsedSymbols"} {
+		if !hasCand(r.Complete("inspect."), want) {
+			t.Errorf("Complete(inspect.) missing %q: %v", want, candNames(r.Complete("inspect.")))
+		}
 	}
 }
 

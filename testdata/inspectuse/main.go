@@ -364,9 +364,9 @@ func OwnerChain() string {
 	if d := inspect.SymbolOf(local{}); d != nil {
 		return "SymbolOf(local type) = " + d.Name + ", want nil"
 	}
-	// an intrinsic bound under two paths keeps its first owner
-	if inspect.PathOf(inspect.PackageOf) != "minigo.dev/inspect" {
-		return "bad alias owner: " + inspect.PathOf(inspect.PackageOf)
+	// an intrinsic names its real module path as its owner
+	if inspect.PathOf(inspect.PackageOf) != "github.com/podhmo/minigo/inspect" {
+		return "bad intrinsic owner: " + inspect.PathOf(inspect.PackageOf)
 	}
 	return "ok"
 }
@@ -1605,17 +1605,12 @@ func LookupPackageOfEmptyTrap() string {
 	return "swallowed"
 }
 
-// LookupSourceOfMiss: an import path that resolves to no source
-// answers nil — both a path unclaimed by every module and a bound path
-// with no source behind its shadow (the minigo.dev/inspect pseudo
-// path). A bound stdlib path still answers the source package: real
-// decls, not the bound object's host pseudo-decls.
+// LookupSourceOfMiss: an import path that resolves to no source answers
+// nil. A bound stdlib path still answers the source package: real decls,
+// not the bound object's host pseudo-decls.
 func LookupSourceOfMiss() string {
 	if p := inspect.LookupSourceOf("example.com/gone"); p != nil {
 		return "miss did not report nil"
-	}
-	if p := inspect.LookupSourceOf("minigo.dev/inspect"); p != nil {
-		return "bound shadow with no source did not report nil"
 	}
 	p := inspect.LookupSourceOf("strings")
 	if p == nil {

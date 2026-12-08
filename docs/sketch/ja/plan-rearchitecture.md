@@ -44,7 +44,7 @@
 |---|---|---|
 | I1 | **Lazy Go**: パッケージは実行が到達したときに初めて locate、parse、index、initialize する。`go/types`、`go/packages`、`go list` は使わない | plan-minigo-vm §1, §4, §5、AGENTS.md |
 | I2 | **全域コンパイラ**: コンパイラは AST を拒否しない。未対応の構文は `TRAP` にし、実行されたときだけ発火させる | plan-minigo-vm §3 |
-| I3 | **スクリプトは valid Go**: スクリプトには gopls と vet が効く。インタプリタの拡張はスタブパッケージ（`minigo.dev/host`、`define`）で表す | plan-minigo-vm §1, §11 |
+| I3 | **スクリプトは valid Go**: スクリプトには gopls と vet が効く。インタプリタの拡張はスタブパッケージ（`github.com/podhmo/minigo/host`、`define`）で表す | plan-minigo-vm §1, §11 |
 | I4 | **Quoted Go**: 特殊形式は canonical なシンボル同一性で実行時にディスパッチする。AST→AST マクロにはせず、スタブパッケージもロードしない | plan-minigo-vm §12 |
 | I5 | **成功したふりをしない**: 黙って誤答するくらいなら trap する | todo-priority.md |
 | I6 | **速度は目標にしない**: 単純さとカバレッジを実行速度より優先する。性能改善は、コードの単純化を伴う場合か、計測済みの病理を取り除く場合に限る | README |
@@ -427,7 +427,7 @@ M0〜M3 が最初のマイルストーンで、これは D-own と同じであ�
 - `semantics` に `Eval` を加えること。
 - AST→AST マクロ（I4）。
 - JIT、レジスタ VM、tagged value への全面書き換え（I6）。
-- スクリプトの規約や `minigo.dev/host` スタブ API の変更（I3）。
+- スクリプトの規約や `github.com/podhmo/minigo/host` スタブ API の変更（I3）。
 - Session 間の OS レベル・アプリレベルの隔離。明示的に共有された host の map、ポインタ、クロージャは共有のままである。
 - 決定的なスケジューラや、Go の並行性意味論の完全な再現。
 - ポインタによるプロセス全体での型同一性や、コンパイル済みコードの共有（任意、M6）。

@@ -22,7 +22,5 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			return &importmanager.Manager{}
 		}),
 	}
-	for _, path := range []string{"minigo.dev/importmanager", "github.com/podhmo/minigo/pkg/importmanager"} {
-		bind(path, pkg)
-	}
+	bind("github.com/podhmo/minigo/pkg/importmanager", pkg)
 }

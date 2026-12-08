@@ -1,9 +1,9 @@
 package main
 
-// importmgr exercises the minigo.dev/importmanager intrinsic: scripts
-// generating code share the host alias rules (keyword escape, collision
-// numbering, Qualify).
-import "minigo.dev/importmanager"
+// importmgr exercises the importmanager intrinsic: scripts generating
+// code share the host alias rules (keyword escape, collision numbering,
+// Qualify).
+import "github.com/podhmo/minigo/pkg/importmanager"
 
 func AliasRun() string {
 	im := importmanager.New("example.com/m/gen")

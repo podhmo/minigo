@@ -1,6 +1,6 @@
-// Package stdinspect is the lazy installer for the bound
-// "minigo.dev/inspect" stub package (P2-12): the intrinsic table behind
-// the package (docs/sketch/plan-package-introspection.md). Views are boxed
+// Package stdinspect is the lazy installer for the bound inspect stub
+// package (P2-12): the intrinsic table behind the package
+// (docs/sketch/plan-package-introspection.md). Views are boxed
 // as *runtime.GoValue carrying inspect.Decl/File/Import/Field/TypeExpr
 // pointers, so scripts read fields through reflective member dispatch;
 // unexported fields on those views hold the AST context.
@@ -750,9 +750,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			return h.Materialize(s.Package, d)
 		}),
 	}
-	for _, path := range []string{"minigo.dev/inspect", "github.com/podhmo/minigo/inspect"} {
-		bind(path, pkg)
-	}
+	bind("github.com/podhmo/minigo/inspect", pkg)
 }
 
 func stateName(s runtime.State) string {

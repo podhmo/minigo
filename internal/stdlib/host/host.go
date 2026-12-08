@@ -10,11 +10,10 @@ import (
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
-	// host: the gopls-friendly stub-package surface (plan §11). Scripts may
-	// spell the import either canonically ("minigo.dev/host") or via the
-	// in-repo stub package ("github.com/podhmo/minigo/host",
-	// which ships panic("minigo intrinsic") bodies) — both paths resolve
-	// to this intrinsic table, so stub bodies never execute.
+	// host: the gopls-friendly stub-package surface (plan §11). Scripts
+	// import the real module path ("github.com/podhmo/minigo/host", which
+	// ships panic("minigo intrinsic") bodies); it resolves to this
+	// intrinsic table, so stub bodies never execute.
 	hostpkg := map[string]runtime.Value{
 		"Exit": h.Fn("host.Exit", func(a []any) (any, error) {
 			return nil, errors.New("host.Exit is not supported: an interpreted program cannot terminate the host process")
@@ -33,7 +32,5 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		}, os.Getwd)
 	}
 
-	for _, path := range []string{"minigo.dev/host", "github.com/podhmo/minigo/host"} {
-		bind(path, hostpkg)
-	}
+	bind("github.com/podhmo/minigo/host", hostpkg)
 }

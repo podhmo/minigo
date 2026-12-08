@@ -46,7 +46,7 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 | host binding と source interpretation | 必須 | host boundary reference | `go doc github.com/podhmo/minigo` | `docs/ja/minigo-engine.md` |
 | `ReplaceSourceFunc` / `NewSession` | embedding user のみ | engine guide | `go doc` | `docs/ja/minigo-engine.md` |
 | special forms / quoted Go | DSL tool task のみ | special-form reference | `go doc` + examples | `docs/ja/minigo-architecture.md`, examples |
-| inspect API | 概略のみ | inspect reference | `go doc minigo.dev/inspect` / `go doc -all` | `docs/ja/inspect-api.md` |
+| inspect API | 概略のみ | inspect reference | `go doc github.com/podhmo/minigo/inspect` / `go doc -all` | `docs/ja/inspect-api.md` |
 | CLI command inventory | `minigo help` に任せる | examples topic | `minigo help <cmd>` | CLI help |
 | REPL commands | 概略のみ | REPL使用時 | `:help` | `cmd/minigo/main.go` |
 | repo workflow | repo task のみ | repo-dev skill | なし | AGENTS.md, `.claude/skills/` |
@@ -98,7 +98,7 @@ gom の agent guide 構成を直接コピーするのではなく、minigo で�
 inventory は docs に転写しない。
 
 - Go API: `go doc github.com/podhmo/minigo`, `go doc -all github.com/podhmo/minigo`
-- script向けinspect API: scriptでは `minigo.dev/inspect` をimportし、repo内の宣言は `go doc github.com/podhmo/minigo/inspect` / `go doc -all github.com/podhmo/minigo/inspect` で調べる
+- script向けinspect API: scriptでも `github.com/podhmo/minigo/inspect` をimportし、repo内の宣言は `go doc github.com/podhmo/minigo/inspect` / `go doc -all github.com/podhmo/minigo/inspect` で調べる
 - CLI: `minigo help`, `minigo help <topic>`
 - REPL: `:help`, `:ls`, `:doc`, `:comp`, `:imports`
 - 実行時の失敗: next-action hints と該当 docs へのリンク

@@ -1618,15 +1618,11 @@ func TestHostStubPackage(t *testing.T) {
 	if got := run(t, e, "./testdata/hostpkg", "Cwd"); got != "ok" {
 		t.Fatalf("host.Getwd: got %v", got)
 	}
-	// the canonical minigo.dev/host path binds the same intrinsics
-	if got := run(t, e, "./testdata/hostdev", "EnvPath"); got == "" {
-		t.Fatal("minigo.dev/host.Getenv(PATH) should return the host PATH")
-	}
 	if diff := cmp.Diff("foo|foo1|baz.T", run(t, e, "./testdata/importmgr", "AliasRun")); diff != "" {
-		t.Fatalf("minigo.dev/importmanager aliases (-want +got): %s", diff)
+		t.Fatalf("importmanager aliases (-want +got): %s", diff)
 	}
 	if diff := cmp.Diff("ok", run(t, e, "./testdata/importmgr", "ManagerRef")); diff != "" {
-		t.Fatalf("minigo.dev/importmanager type reference (-want +got): %s", diff)
+		t.Fatalf("importmanager type reference (-want +got): %s", diff)
 	}
 	if diff := cmp.Diff("12|{\"x\":[1,2]}|json: unknown field \"zzz\"|9007199254740993|bis|1e2|json: unknown field \"bad\"|2|7|{\"u\":18446744073709551615}|json: cannot unmarshal number 1e309 into Go value of type float64|inf|s|json: cannot unmarshal number 1e300 into Go struct field .f of type main.F32|json: unknown field \"bad\"|json: unknown field \"bad\"|ok|{\"K:k\":1}", run(t, e, "./testdata/jsondec", "main")); diff != "" {
 		t.Fatalf("bound json decoder/rawmessage (-want +got): %s", diff)

@@ -56,7 +56,7 @@ summarizes the outcome:
 |---|---|---|
 | I1 | **Lazy Go** — a package is located/parsed/indexed/initialized only when execution reaches it. No `go/types`, no `go/packages`, no `go list`. | plan-minigo-vm §1, §4, §5; AGENTS.md |
 | I2 | **Total compiler** — the compiler never rejects an AST; unsupported constructs become `TRAP` that fires only if executed. | plan-minigo-vm §3 |
-| I3 | **Scripts are valid Go** — gopls/vet work on scripts; interpreter extensions are stub packages (`minigo.dev/host`, `define`). | plan-minigo-vm §1, §11 |
+| I3 | **Scripts are valid Go** — gopls/vet work on scripts; interpreter extensions are stub packages (`github.com/podhmo/minigo/host`, `define`). | plan-minigo-vm §1, §11 |
 | I4 | **Quoted Go** — special forms dispatch by canonical symbol identity at run time, never AST→AST macros, and never load the stub package. | plan-minigo-vm §12 |
 | I5 | **Never pretend success** — a silent wrong answer is worse than a trap. | ja/todo-priority.md |
 | I6 | **Speed is a non-goal** — simplicity and coverage beat run-time speed; perf work is justified only when it also simplifies or removes a measured pathology. | README |
@@ -579,7 +579,7 @@ is mechanical and makes M2's diffs readable.
 - Adding `Eval` to `semantics`.
 - AST→AST macros (I4).
 - A JIT, a register VM, or a tagged-value rewrite (I6).
-- Changing script conventions or the `minigo.dev/host` stub API (I3).
+- Changing script conventions or the `github.com/podhmo/minigo/host` stub API (I3).
 - OS-level or app-level isolation between Sessions. Explicitly shared host
   maps, pointers and closures stay shared.
 - A deterministic scheduler or full Go concurrency semantics.

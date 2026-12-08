@@ -63,18 +63,32 @@ func TestBoundPackagesListsPending(t *testing.T) {
 	}
 }
 
+// TestMinigoDevPseudoPathsAreNotBound pins the #1511 removal: scripts
+// must use the real module paths, not the former minigo.dev aliases.
+func TestMinigoDevPseudoPathsAreNotBound(t *testing.T) {
+	e := NewEngine(".")
+	for _, path := range []string{
+		"minigo.dev/host",
+		"minigo.dev/inspect",
+		"minigo.dev/importmanager",
+	} {
+		if e.registered(path) {
+			t.Errorf("%s is still registered", path)
+		}
+		if p := e.BoundOf(path); p != nil {
+			t.Errorf("BoundOf(%s) = %v, want nil", path, p)
+		}
+	}
+}
+
 // TestExplicitBindWinsOverLazy pins that an explicit Bind of a
-// registered path survives the lazy installer — including when a
-// sibling alias of the same package installs first.
+// registered path survives the lazy installer.
 func TestExplicitBindWinsOverLazy(t *testing.T) {
 	e := NewEngine(".")
-	e.Bind("minigo.dev/host", map[string]runtime.Value{"Mine": int64(1)})
-	if p := e.BoundOf("github.com/podhmo/minigo/host"); p == nil {
-		t.Fatal("sibling alias did not install")
-	}
-	mine := e.BoundOf("minigo.dev/host")
+	e.Bind("github.com/podhmo/minigo/host", map[string]runtime.Value{"Mine": int64(1)})
+	mine := e.BoundOf("github.com/podhmo/minigo/host")
 	if _, ok := mine.Globals.Get("Mine"); !ok {
-		t.Fatal("explicit bind clobbered by the sibling alias's install")
+		t.Fatal("explicit bind clobbered by the lazy install")
 	}
 }
 

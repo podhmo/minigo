@@ -1,13 +1,12 @@
 // Package host gives minigo scripts access to the real host process
 // environment, as opposed to the engine's view of it.
 //
-// Import it as "minigo.dev/host" or by its module path
-// "github.com/podhmo/minigo/host"; both name the same functions. The
+// Import it by its module path "github.com/podhmo/minigo/host". The
 // declarations are stubs so that gopls, gofmt and goimports work on
 // scripts: inside minigo the engine handles each call and the bodies never
 // run. Do not call them from compiled Go.
 //
-//	import "minigo.dev/host"
+//	import "github.com/podhmo/minigo/host"
 //
 //	func Main() string {
 //		return host.Getenv("HOME")

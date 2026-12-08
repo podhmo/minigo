@@ -159,6 +159,11 @@ enclosing `go.mod` (or `go.work`) and resolves each import as:
 4. `go.mod` `require` entries, mapped into `GOMODCACHE`
    (`go mod download` must have populated it already)
 
+Scripts that use minigo's own stub APIs import their real module paths
+(for example `github.com/podhmo/minigo/inspect`) and keep
+`github.com/podhmo/minigo` in the script module's `go.mod`, so `go doc`,
+gopls, and vet resolve the same paths as the engine.
+
 The module context is fixed at engine creation, so run minigo from
 inside the target module — e.g. `cd mymodule && minigo run .` — not from
 a different module's tree. A directory ref never retargets the context:

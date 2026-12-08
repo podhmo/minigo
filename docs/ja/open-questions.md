@@ -78,20 +78,11 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
-## inspect-query: pure script author は exact signature をどこで引くか？
-
-`minigo.dev/inspect` は pure script module から実行できる。script module が host 側 Go module として `github.com/podhmo/minigo` を dependency に持たなくても、`inspect.PackageOf` / `inspect.Decls` は動く。一方で discovery の正にしている `go doc github.com/podhmo/minigo/inspect` は、その module に minigo dependency がないと失敗する。REPL の `:ls minigo.dev/inspect` と `:comp inspect.` は名前と種類を列挙できるが、signature/doc までは出ず、`:doc minigo.dev/inspect` は Go toolchain の package documentation を探しに行って失敗する。
-
-選択肢:
-
-- REPL `:doc` を拡張し、bound package / script-facing intrinsic の signature を minigo 側 metadata から出す
-- `minigo help inspect` 相当を追加し、最小限の entrypoint と query 方法だけを埋め込む
-- exact signature は host app author 向けと割り切り、pure script author は `:ls` / `:comp` / examples を使う制約にする
-- `go doc` を使いたい場合は script module にも minigo dependency を入れる運用にする
-
-判断: `minigo.dev` を最終状態として残さない決定により、query の正は real module path 側に寄せる。minigo dependency を持つ module なら `github.com/podhmo/minigo/inspect` import と `go doc` が成立することは 2026-12-08 の cold-agent アームで確認済み。dependency を持たない pure script author を supported user とするか、migration 中にどう案内するかは #1511 の implementation contract で決める。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`。
-
 ## 解決済み（参照用）
+
+### inspect-query: pure script author は exact signature をどこで引くか？
+
+**解決済み: script module にも minigo dependency を要求する。** `minigo.dev` pseudo import path は即時削除し、非推奨期間は置かない。script から inspect/host/importmanager を使う module は `go.mod` で `github.com/podhmo/minigo` を dependency に持ち、import も `github.com/podhmo/minigo/inspect` などの real module path に揃える。こうすると `go doc` / gopls / vet / REPL inventory query が同じ path を正にできる。dependency を持たない pure script module では engine 実行ができる場合でも、Go tooling による discovery は supported contract にしない。実験記録は `docs/sketch/ja/experiment-agent-discovery.md`、実装 issue は [#1511](https://github.com/podhmo/minigo/issues/1511)。
 
 ### minigo.dev: pseudo import path を残すか？
 

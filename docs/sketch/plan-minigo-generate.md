@@ -147,10 +147,10 @@ func Main(args []string) int
   `GOFILEPATH` is absolute so tools can resolve next to the file
   without guessing.
 - Tools compile under `go build`/`go vet` too: import the real
-  `github.com/podhmo/minigo/inspect` path (the engine binds both the
-  module path and `minigo.dev/inspect`), keep stubs the panic-body
-  trick. A tool dir that is `package main` with a real `func main()`
-  can *also* run under plain `go run` — one source, both runners.
+  `github.com/podhmo/minigo/inspect` path (the engine binds that module
+  path to the intrinsics), keep stubs the panic-body trick. A tool dir
+  that is `package main` with a real `func main()` can *also* run under
+  plain `go run` — one source, both runners.
 
 ## Demo: `tools/stringer` + `tools/enumvals`
 

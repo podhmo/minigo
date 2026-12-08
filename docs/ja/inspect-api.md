@@ -1,6 +1,6 @@
 # inspect パッケージ 使い分けガイド
 
-`import "minigo.dev/inspect"` はスクリプト向けの静的解析 API。`inspect/stub.go` に宣言があり、`internal/stdlib/inspect` が intrinsic 実体を lazy install する。stub の本体は実行されない（`panic("minigo intrinsic")`）—— gofmt/gopls を効かせるための宣言だけで、実体はホスト側の intrinsic 実装。
+`import "github.com/podhmo/minigo/inspect"` はスクリプト向けの静的解析 API。`inspect/stub.go` に宣言があり、`internal/stdlib/inspect` が intrinsic 実体を lazy install する。stub の本体は実行されない（`panic("minigo intrinsic")`）—— gofmt/gopls/go doc を効かせるための宣言だけで、実体はホスト側の intrinsic 実装。script module でも `go.mod` に `github.com/podhmo/minigo` dependency を持たせ、real module path を import する。
 
 このドキュメントは「何を調べたいか」から関数を引くための使い分け表と、名前が似ている関数の違い、罠とその逃げ方をまとめたもの。各関数の正確な契約は `inspect/stub.go` の doc コメントが正本。
 
@@ -124,7 +124,7 @@
 - **optional なシンボル存在確認**: `LookupSymbol(pkg, name) == nil` で graceful 分岐（`Symbol` は trap するので判定には使わない）。
 - **bound か source かを呼び出し側が制御**: `BoundOf`/`SourceOf`/`PackageOf`/`DirOf` の4 loader で経路をスペルできる（#876 の loader matrix が stub.go ヘッダに図示あり）。
 - **walk の葉判定**: `SymbolID` → nil なら composite → `Children` 再帰。`NoDeclPath(path)` なら builtin/typeparam で打ち切り。それ以外は `LookupPackageOf`+`LookupSymbol` で decl 追跡（`extract-schema` の `follow` がこの形）。
-- **bound shadow の迂回**: `BoundOf(path) != nil` なら `LookupSourceOf(path)` — 背後にソースがあればそちら、合成 bound path（`minigo.dev/inspect` 等）は nil が返るので graceful に落とせる（extract-schema `-pkg` の retry 形、PR #900）。
+- **bound shadow の迂回**: `BoundOf(path) != nil` なら `LookupSourceOf(path)` — 背後にソースがあればそちら、ソースを持たない合成 bound path なら nil が返るので graceful に落とせる（extract-schema `-pkg` の retry 形、PR #900）。
 - **graceful な CLI**: `LookupPackageOf`/`LookupDirOf`/`LookupFileOf`/`LookupSourceOf`/`LookupSymbol` で nil→エラー exit に落とす。`PackageOf`/`DirOf`/`FileOf`/`SourceOf`/`Symbol` は trap なので「成功しなければ死ぬ」ことが確定している箇所にだけ。
 
 ## 関連

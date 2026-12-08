@@ -2,9 +2,9 @@ package inspect
 
 import "github.com/podhmo/minigo/runtime"
 
-// Script-facing API: the engine binds "minigo.dev/inspect" and this
-// package's module path to intrinsics (installInspect in the root
-// package), so these bodies never execute inside minigo.
+// Script-facing API: the engine binds this package's module path to
+// intrinsics (installInspect in the root package), so these bodies never
+// execute inside minigo.
 //
 // Loader caches: PackageOf answers from the canonical cache (a bound
 // registration wins) and builds misses leniently into a private cache.
