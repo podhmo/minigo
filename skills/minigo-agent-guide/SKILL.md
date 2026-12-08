@@ -77,7 +77,7 @@ minigo run file.go
 
 Use `minigo help run` before guessing flags; it is the canonical reference
 for refs, entry selection, script arguments after `--`, source/deny/tag
-selection, profiles, and the executable-script prologue. Use
+selection, and profiles. Use
 [references/cli.md](references/cli.md) only to decide whether the CLI is
 the right layer or the task needs embedding APIs.
 
