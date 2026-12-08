@@ -1,4 +1,4 @@
-.PHONY: help render preview preview-watch list export test
+.PHONY: help render preview preview-watch preview-multi preview-multi-watch list export test
 
 PREVIEW_ADDR ?= 127.0.0.1:6006
 PKG ?= ./app
@@ -14,6 +14,8 @@ help:
 		'Optional helper (discovery, snapshots, or repeated browser reloads):' \
 		'make preview     Optional browser helper (PREVIEW_ADDR=127.0.0.1:6006)' \
 		'make preview-watch  Same, reloading open pages on file changes (-watch)' \
+		'make preview-multi  Serve classic + experimental books in one index (port 6008)' \
+		'make preview-multi-watch  Same, with one live-reload loop' \
 		'make list        List stories (PKG=./app)' \
 		'make export      Export stories and a browser index (OUT=/tmp/minigo-storybook-out)' \
 		'  export saves a snapshot; preview re-renders on each request.' \
@@ -33,6 +35,14 @@ preview:
 # Same server with live reload: open pages refresh on every file change.
 preview-watch:
 	go -C ./cmd/storybook run ./ -watch -http "$(PREVIEW_ADDR)" "$(abspath $(PKG))"
+
+# Two independent books in one index: classic source interpretation and
+# the experimental compiled host boundary keep separate engine setups.
+preview-multi:
+	go -C ./cmd/multibook run ./ -http 127.0.0.1:6008 -classic "$(abspath ./app)" -experimental "$(abspath ./experimental)"
+
+preview-multi-watch:
+	go -C ./cmd/multibook run ./ -watch -http 127.0.0.1:6008 -classic "$(abspath ./app)" -experimental "$(abspath ./experimental)"
 
 list:
 	go -C ./cmd/storybook run ./ -list "$(abspath $(PKG))"
