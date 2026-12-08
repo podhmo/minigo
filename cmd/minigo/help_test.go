@@ -103,7 +103,7 @@ func TestErrorGuidance(t *testing.T) {
 		{"ordinary", errors.New("ordinary failure"), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			got := errorGuidance(tc.err)
+			got := errorGuidance(tc.err.Error())
 			if tc.want == "" {
 				if got != "" {
 					t.Fatalf("errorGuidance() = %q, want empty", got)

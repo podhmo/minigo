@@ -93,8 +93,9 @@ func main() {
 	default:
 		// the error carries a multi-line traceback: print it as is, like
 		// go run prints a panic, rather than escaped inside a log record.
-		fmt.Fprintf(os.Stderr, "minigo: %v\n", err)
-		if hint := errorGuidance(err); hint != "" {
+		msg := fmt.Sprintf("%v", err)
+		fmt.Fprintf(os.Stderr, "minigo: %s\n", msg)
+		if hint := errorGuidance(msg); hint != "" {
 			fmt.Fprint(os.Stderr, hint)
 		}
 		os.Exit(1)
@@ -105,11 +106,7 @@ func main() {
 // response depends on minigo's host/source boundary. It intentionally points
 // to local help and repository documentation instead of inventing an error
 // taxonomy.
-func errorGuidance(err error) string {
-	if err == nil {
-		return ""
-	}
-	msg := err.Error()
+func errorGuidance(msg string) string {
 	switch {
 	case strings.Contains(msg, "directory refs do not retarget the module context"):
 		return "next step: run minigo from inside the module that owns the directory ref; see 'minigo help discovery'.\n"
