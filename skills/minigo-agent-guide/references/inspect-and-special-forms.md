@@ -1,9 +1,11 @@
-# inspect, stub intrinsics, and special forms
+# Source tooling and DSL playbooks
 
-Canonical Japanese guides: `docs/ja/inspect-api.md` and
+Use this when minigo is being used to analyze Go source, generate or
+synchronize code, or evaluate Go-syntax declarations as data. Canonical
+Japanese guides: `docs/ja/inspect-api.md` and
 `docs/ja/minigo-architecture.md`.
 
-## inspect query rule
+## Analyze a package without building it
 
 Scripts normally import:
 
@@ -11,7 +13,7 @@ Scripts normally import:
 import "minigo.dev/inspect"
 ```
 
-In the minigo repository, read the same declarations with:
+In the minigo repository, query the same declarations with:
 
 ```sh
 go doc github.com/podhmo/minigo/inspect
@@ -22,107 +24,89 @@ The script import path and repository documentation path differ because the
 script-facing package is an intrinsic/stub boundary. Do not treat this as a
 missing module when `go doc minigo.dev/inspect` fails outside the module.
 
-## The two package worlds
+Use `inspect` for package scans, declaration enumeration, schema/schema-like
+extraction, lightweight source analysis, and generation tools where build
+cost dominates. It is not `go/types` and does not provide complete type
+checking.
 
-`inspect` can see two different kinds of package answer:
+## Analyze source behind a host binding
 
-- **bound package**: host values registered for an import path. It has no
-  source index. Declaration views may be host-shaped and syntax/body access
-  is unavailable.
-- **source package**: Go source parsed and indexed by minigo. Declarations,
-  type expressions, syntax, and files are the useful surface.
+A bound package and a source package are different answers:
 
-A bound package shadows source for normal imports by default. If the task
-is analysis of source behind a bound stdlib package, use `SourceOf` rather
-than `PackageOf`. `BoundOf` answers whether a binding exists without loading
-source.
+- bound package: host values registered for an import path; useful behavior,
+  but no transparent source body
+- source package: parsed/indexed Go source; useful declarations, files,
+  syntax, and type spellings
 
-## Trap-style and lookup-style functions
+If the task is analysis of source behind a bound stdlib package, use
+`SourceOf` rather than treating the bound package as source. `BoundOf` can
+answer whether a binding exists without loading source.
 
-Many operations have two forms:
+## Handle absence deliberately
 
-- `PackageOf`, `SourceOf`, `DirOf`, `FileOf`, `Symbol` — trap when the
-  object cannot be found
-- `LookupPackageOf`, `LookupSourceOf`, `LookupDirOf`, `LookupFileOf`,
-  `LookupSymbol` — return nil for ordinary absence
+Many operations have trap-style and lookup-style forms. Use lookup-style
+when absence is valid input, such as scanning optional declarations. Use
+trap-style only when absence means the tool cannot continue.
 
-Use lookup-style when absence is a valid input state. Trap-style is concise
-only when absence means the script cannot continue. Traps are not ordinary
-recoverable script errors; defensive control flow should use lookup-style.
+Traps are not ordinary recoverable script errors. Other failures are not
+ordinary absence either: a path that exists but cannot load, a denied path,
+or a corrupt package can still error or trap even in lookup-style APIs.
 
-Other failures are not ordinary absence. A path that exists but cannot be
-loaded, a denied path, or a corrupt package can still error or trap even in
-lookup-style APIs.
-
-## Declarations versus type expressions
+## Read declarations and type spellings
 
 A declaration (`Decl`) is the named object: package-level func, type, var,
-or const. A `TypeExpr` is a spelling of a type such as `*T`,
-`[]map[string]T`, or a function signature.
+or const. A `TypeExpr` is the spelling of a type at a use site. They are
+not interchangeable:
 
-Typical movement:
+- use declarations for names, positions, docs, imports, fields, methods,
+  and initializer relationships
+- use type expressions for how a type was spelled at a particular use site
 
-- declaration → type expression: `Def`, `DeclType`, `Signature`,
-  `Initializer`
-- type expression → referenced declarations: named-type resolution helpers
-  documented by `go doc -all`
+Exact helper names and return shapes belong to `go doc -all`.
 
-Do not assume these are interchangeable. A declaration tells you where and
-how something was declared; a type expression tells you how a type was
-spelled at a particular use site.
+## Build a scan/generation/sync tool
 
-## What inspect is good at
+Start from the closest example rather than designing cold:
 
-- enumerating packages and files without `go list`
-- reading declarations, docs, positions, imports, fields, methods, and type
-  spellings
-- scanning source in incomplete or partially broken module environments
-- supporting sync/generation tools where build cost dominates
+- `examples/extract-schema` — inspect-driven package walker implemented as
+  a minigo script
+- `examples/gen-sync` — scan plus managed source edits
+- `examples/minigo-generate` — interpreted generate directives
 
-It is not `go/types`. It does not provide complete type checking, and host
-source execution can still trap on unsupported runtime internals.
+Keep initialization deliberate. A tool that only needs declarations should
+not accidentally run package initialization side effects; query the engine
+or inspect API documentation for the current lazy/init controls.
 
-## Stub intrinsics
+## Define a Go-syntax DSL
 
-The script-facing inspect package uses the same pattern as other minigo
-DSL/host boundaries: declarations are valid Go for editors and tooling,
-while their bodies are placeholders such as `panic("minigo intrinsic")`.
-At run time minigo intercepts the symbol and supplies the implementation.
-
-Consequences:
-
-- The source file is documentation and typing surface, not implementation.
-- `minigo vet` can detect calls to stub declarations that have no registered
-  implementation.
-- Do not execute these functions in compiled Go expecting real behavior.
-
-## Special forms / quoted Go
-
-A special form is registered by symbol identity. When a script calls that
-symbol, the host handler receives the call syntax rather than only the
-evaluated arguments.
-
-This is the right tool when the call itself is data:
+Use a special form when the call itself is data:
 
 - conversion definitions (`define.Convert`, `define.Rule`)
 - task metadata and orchestration declarations
-- generator directives whose arguments need interpretation as syntax
+- generator directives whose arguments must be interpreted as syntax
 
-It is the wrong tool for ordinary functions. A special form intentionally
-changes evaluation semantics, so using it casually makes code impossible to
-reason about as Go.
+A special-form handler receives call syntax rather than normally evaluated
+arguments. That is the reason to use it, and also the reason not to use it
+for ordinary functions. If the desired behavior is ordinary evaluation,
+bind or implement a normal function instead.
 
 Typical handler capabilities include quoting syntax back to source,
 evaluating selected expressions in the caller's environment, resolving
 symbols/types, and invoking values. Exact API shape belongs to `go doc` of
 `runtime.SpecialContext` and related types.
 
-## Examples to read before designing
+## Validate stub intrinsics
 
-- `examples/convert-define` — special-form DSL for conversion generation
-- `examples/task-run` — interpreted task definitions and host intrinsics
-- `examples/extract-schema` — inspect-driven package walker written as a
-  minigo script
-- `examples/gen-sync` — inspect scan plus managed source edits
+Script-facing intrinsic packages are valid Go for editors and tooling, but
+their bodies are placeholders such as `panic("minigo intrinsic")`. At run
+time minigo intercepts registered symbols and supplies the implementation.
 
-Read `examples/README.md` first for the use-case map.
+Consequences:
+
+- the source file is documentation and typing surface, not implementation
+- do not execute these functions in compiled Go expecting real behavior
+- use `minigo vet` to detect calls to stub declarations that have no
+  registered implementation
+
+Read `examples/convert-define` and `examples/task-run` before designing a
+new DSL boundary.

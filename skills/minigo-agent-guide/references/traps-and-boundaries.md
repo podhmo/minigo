@@ -1,81 +1,88 @@
-# Traps, unsupported Go, and host/source boundaries
+# Failure triage by use case
 
-Canonical Japanese guides: `docs/ja/minigo-architecture.md` and README's
+Use this after minigo is already part of the task and something failed. The
+goal is to choose the next action, not to explain minigo in the abstract.
+Canonical Japanese background: `docs/ja/minigo-architecture.md` and README's
 "Currently unsupported" section.
 
-## Trap contract
+## First rule
 
-minigo's compiler is deliberately total for syntactically valid Go. When it
-meets a construct it cannot execute, it emits a trap instead of rejecting
-the whole program. The failure happens only if execution reaches that path.
+`runtime trap:` means execution reached an unsupported or unresolved path.
+It does not mean the whole program was rejected as invalid Go. Reduce the
+repro to the reached function and preserve the exact trap text and position.
 
-Therefore:
+Classify the failure before editing:
 
-- loading or indexing succeeding does not mean every function can execute
-- a trap is positioned at the unsupported execution path
-- unrelated functions can still run
-- "valid Go but unsupported by minigo" is different from invalid Go
-
-When reporting a bug, reduce input to the reached function and preserve the
-exact trap text and position.
-
-## Failure classification
-
-Classify before fixing:
-
-| Observation | Likely class | First action |
+| Observation | Class | First action |
 | --- | --- | --- |
-| script calls `panic` or hits its own bug | script panic | compare behavior with compiled Go |
-| `runtime trap:` from an unimplemented construct | interpreter limitation | reduce repro; use difffuzz/casefuzz if changing minigo |
-| undefined or missing member in a host-bound package | binding gap | use `gen-intrinsics`, explicit `Bind`, or force source |
-| trap in `unsafe`, cgo, runtime internals | architectural boundary | prefer host binding; do not assume source execution is possible |
-| denied import or root outside policy | intentional policy failure | adjust `--deny`, `ModeDeny`, allowed roots, or host policy |
-| nested module directory rejected | resolver contract | run from inside the owning module |
+| script calls `panic` or hits its own bug | script panic | compare with compiled Go |
+| `runtime trap:` | interpreter limitation or unresolved path | reduce to the reached function |
+| host function returns an error or panics | host boundary failure | inspect the host implementation and marshaled values |
+| `--deny`, package mode, root, or host policy rejects the operation | intentional policy failure | adjust policy deliberately |
+| nested module directory rejected | resolver contract | run inside the owning module |
 
-## Host-bound versus source packages
+## CLI script execution
 
-Bound packages are real host implementations. They are faster and more
-capable in some directions, but they are not transparent source packages.
+| Situation | Next action |
+| --- | --- |
+| script arguments were interpreted as minigo flags | put script arguments after `--`; see `minigo help run` |
+| executable script does not receive arguments correctly | use the prologue documented in `minigo help run` and keep its `--` |
+| directory ref crosses into a nested module | run from inside that module or treat it as a dependency |
+| missing member in a stdlib/host-bound package | bind it, generate bindings with `gen-intrinsics`, or retry that import with `--src` |
+| forced source reaches `unsafe`, cgo, or runtime internals | prefer the host binding or avoid that path |
 
-Consequences:
+## Embedded scripting
 
-- missing members do not automatically fall through to source
-- source declarations and bodies are unavailable through ordinary import
-  loading
-- host values have Go runtime identity, while script-declared named types do
-  not survive as new reflected types across `any`
-- a forced-source package may hit unsupported implementation details even if
-  the public API is ordinary Go
+| Situation | Next action |
+| --- | --- |
+| application-specific API is missing in the script | expose it explicitly with `Engine.Bind`; the CLI cannot invent application bindings |
+| a bound package is incomplete | add the member, generate the table, or use `ModeSource` for that import when source execution is acceptable |
+| one run contaminates the next run | use `NewSession` for independent mutable execution state |
+| output is missing | set `WithOutput`; the default is not the host stdout |
+| script file access or cwd differs from the host process | use `WithWorkingDir` / `WithAllowedRoots` rather than changing process-wide cwd |
+| host `any` does not preserve a script-declared named type | redesign the boundary around builtin values, host-defined types, or explicit conversion functions |
 
-Choose deliberately:
+## Source analysis and generation tools
 
-- use host binding for behavior and speed
-- use source interpretation for script-level transparency and patching
-- use `inspect.SourceOf` when the goal is analysis rather than execution
-- use `ReplaceSourceFunc` when only one source function needs substitution
+| Situation | Next action |
+| --- | --- |
+| `inspect` sees only host-shaped declarations | the package is bound; use `SourceOf` when the source behind the binding is the object of analysis |
+| syntax or body access fails for a bound package | expected boundary; load source explicitly instead of treating the binding as transparent source |
+| absence is ordinary input | use lookup-style inspect APIs rather than trap-style APIs |
+| a generation tool only needs declarations | consider lazy initialization; do not run package init side effects accidentally |
+| source behind stdlib hits unsupported implementation details | analyze source with `inspect`, do not force execution through that implementation |
 
-## Common unsupported or approximate areas
+## DSLs and special forms
 
-Current boundaries include, but are not limited to:
+| Situation | Next action |
+| --- | --- |
+| handler receives unevaluated syntax | expected special-form semantics; use it only because the call syntax is data |
+| ordinary function behavior is needed | do not register a special form; bind or implement a normal function |
+| `panic("minigo intrinsic")` appears | the stub is not registered or the wrong execution path ran; use `minigo vet` for static registration checks |
+| arguments need normal Go evaluation | evaluate explicitly in the handler design or do not use a special form |
 
-- cgo / `import "C"`
-- `unsafe.Pointer` reinterpretation and runtime-internal tricks
-- complete fidelity of Go concurrency behavior
-- host reflection seeing script-declared named types as real Go types
+## Script tests
 
-The exact current boundary is in README and `docs/ja`; do not copy a growing
-inventory here. For an observed failure, verify with the current checkout.
+| Situation | Next action |
+| --- | --- |
+| CLI test surface differs from `go test` | read `minigo help test`; external test packages, fuzzing, examples, and parts of `testing.T` are intentionally limited |
+| tests need application bindings or replacements | use `x/testkit` from the embedding application rather than the plain CLI |
+| tests share state unexpectedly | isolate with sessions or the test runner's isolation option when appropriate |
 
-## Next-action hints
+## Choose host or source deliberately
 
-When editing error text or helping a user, prefer actionable next steps over
-large explanations:
+| Use case | Usually choose |
+| --- | --- |
+| behavior, speed, OS integration, unsafe/cgo-backed implementation | host binding |
+| script-visible source, patching, analysis, generation | source interpretation or `inspect.SourceOf` |
+| replacing one function for a test or preview | `ReplaceSourceFunc` |
+| public API behavior without depending on implementation internals | host binding around the public API |
+| partial execution of user/project code | source interpretation, accepting traps on unsupported reached paths |
 
-- missing host symbol → "bind it, generate bindings, or force source"
-- unsupported source implementation → "bind the host package or avoid that path"
-- nested module → "run inside the module owning the ref"
-- need source behind binding → "use inspect.SourceOf or ModeSource"
-- script argument confusion → "put script args after --"
+The exact unsupported surface changes. Do not copy a growing inventory here;
+verify the current checkout when a specific construct matters.
+
+## Error-message work in this repository
 
 The current implementation direction is next-action hints plus documentation
 links. Do not invent an error-code taxonomy or `minigo explain` command for

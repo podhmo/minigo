@@ -5,65 +5,41 @@ description: Use when using minigo or embedding it in a Go application.
 
 # minigo Agent Guide
 
-minigo is an embeddable interpreter for a large subset of Go. It accepts
-ordinary, editor-friendly Go source, lazily compiles functions to bytecode,
-and executes them on a stack VM. It is not a complete replacement for the
-Go toolchain: unsupported constructs compile to traps that fail only when
-execution reaches them.
+Use this after a task has already chosen minigo. The guide is a use-case
+router, not an introduction to whether minigo should be adopted. Exact API
+shape is always answered by `go doc`, `minigo help`, or the live REPL.
 
-Your training data may contain little or no current minigo-specific fact.
-Do not invent API shape or semantics. Read this guide first, use `go doc`
-for exact API signatures, and follow the references only for the task at
-hand.
+## Choose the use case first
 
-## First workflow
+| Use case | First action | Depth reference |
+| --- | --- | --- |
+| Run a script or task with the CLI | `minigo help` and `minigo help run` | [references/cli.md](references/cli.md) |
+| Embed script execution in a Go application | the embedding playbook below | [references/embedding.md](references/embedding.md) |
+| Analyze, generate, or synchronize Go source | query `inspect` docs, then copy the smallest example shape | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
+| Define a Go-syntax DSL or declarations consumed as data | use a special form only when call syntax itself is the data | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
+| Run script tests | `minigo help test` for CLI use; `go doc github.com/podhmo/minigo/x/testkit` for embedding | [references/cli.md](references/cli.md) and [references/embedding.md](references/embedding.md) |
+| Pick an existing implementation shape | read `examples/README.md` before copying code | [references/examples.md](references/examples.md) |
+| Diagnose a failure | classify by use case and symptom before changing code | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
 
-1. **Classify the task.** Are you using the CLI, embedding the engine in
-   Go, writing a script-facing tool with `inspect` or special forms, or
-   changing the minigo repository itself?
-2. **Use query commands for inventories.** Exact exported API shape lives
-   in Go doc, not in this guide:
+## Working rules
+
+1. **Do not memorize inventories.** Query the current checkout:
    - `go doc github.com/podhmo/minigo`
    - `go doc -all github.com/podhmo/minigo`
    - `go doc github.com/podhmo/minigo.Engine`
    - `go doc github.com/podhmo/minigo/inspect` for the repository copy of
      the script-facing inspect declarations
-   - `minigo help`, `minigo help <topic>`, and REPL `:help`
-3. **Read one reference for depth.** See the routing table near the end.
-   Do not read every reference up front.
-4. **Make the smallest experiment.** Use a small script or host program
-   and observe whether the failure is a script panic, an interpreter trap,
-   or host-side Go error.
-5. **Preserve the trap distinction.** A valid Go program can load even
-   when minigo cannot execute every construct. The unsupported part traps
-   only if reached. Do not report that a program "does not compile" merely
-   because a later execution path traps.
+   - `minigo help`, `minigo help <topic>`, and `minigo help repl`
+2. **Read one reference for the selected use case.** Do not read every
+   reference up front.
+3. **Start from the smallest example.** Prefer adapting the closest example
+   over designing a new host/script boundary from memory.
+4. **Preserve execution distinctions.** A script panic, a runtime trap, a
+   host Go error, and an intentional policy rejection need different fixes.
+5. **Use help/cmd output for CLI facts.** Do not copy command inventory into
+   notes or generated documentation when `minigo help` can answer it.
 
-## Mental model
-
-- **Packages are lazy.** minigo locates and indexes imports on demand;
-  package initialization and function compilation happen when execution
-  needs them.
-- **A bound package and source package are different answers.** A host
-  binding (`Engine.Bind` or a built-in stdlib intrinsic) shadows source for
-  the same import path by default. Source behind it can still be inspected
-  with `SourceOf` or forced for execution with package modes / CLI `--src`.
-- **The module context is fixed at engine creation.** `NewEngine(startDir)`
-  walks up to the enclosing `go.mod` or `go.work`; run commands from inside
-  the target module. Directory refs owned by a nested module are rejected.
-- **Directory refs and file refs intentionally differ.** A directory means
-  the real package with build constraints and siblings. Named `.go` files
-  keep `go run file.go` semantics as a command-line-arguments package.
-- **Host exchange is mostly by value.** Go values cross through reflective
-  conversion and wrappers. A host function receiving `any` cannot see a
-  named type declared only inside the script as that Go type.
-- **Special forms receive syntax, not evaluated arguments.** They are for
-  DSL/tooling boundaries such as `define.Convert`, not ordinary function
-  calls.
-- **Speed is not the pitch.** minigo wins by avoiding build/setup cost and
-  allowing partial execution. Long computation belongs in compiled Go.
-
-## Fast task playbooks
+## Use-case playbooks
 
 ### Run a script with the CLI
 
@@ -75,13 +51,19 @@ minigo run ./script Main -- arg1 arg2
 minigo run file.go
 ```
 
-Use `minigo help run` before guessing flags; it is the canonical reference
-for refs, entry selection, script arguments after `--`, source/deny/tag
-selection, and profiles. Use
-[references/cli.md](references/cli.md) only to decide whether the CLI is
-the right layer or the task needs embedding APIs.
+Then query details instead of guessing:
 
-### Embed minigo in a Go application
+```sh
+minigo help
+minigo help run
+minigo help test
+minigo help repl
+```
+
+Use [references/cli.md](references/cli.md) when the real decision is
+whether the CLI owns the process or the application must embed the engine.
+
+### Embed script execution in an application
 
 Start from the package doc pattern:
 
@@ -90,142 +72,110 @@ e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```
 
-Then use `go doc` for exact signatures:
+Then choose by the application's need:
 
-```sh
-go doc github.com/podhmo/minigo.Engine
-go doc github.com/podhmo/minigo.Option
-```
+- one-shot execution → `Run` / `RunResult`
+- repeated independent executions → `NewSession`
+- application-provided API surface → `Bind`
+- generated exported-member table → `minigo gen-intrinsics`
+- test/preview replacement of one source function → `ReplaceSourceFunc`
+- source instead of a host binding for selected imports → `WithPackageModes`
+- controlled output, args, cwd, roots, or host visibility → construction
+  options queried with `go doc github.com/podhmo/minigo.Option`
 
-Choose the API by lifetime and mutation needs:
+Use [references/embedding.md](references/embedding.md) for the playbooks.
 
-- `Run` / `RunResult` / `Call` for execution
-- `Package` for loading without initialization
-- `Bind` for host-provided package implementations
-- `ReplaceSourceFunc` for replacing a source package-level function before
-  initialization
-- `NewSession` for isolated mutable execution state while sharing immutable
-  source-derived assets
-- `WithPackageModes` for forcing source, denying paths, or keeping the
-  default bound-first behavior
+### Analyze, generate, or synchronize Go source
 
-See [references/embedding.md](references/embedding.md).
+Use `inspect` when the task treats Go source as data: package scans,
+schema extraction, generated synchronization, or lightweight analysis where
+building the target would dominate the cost.
 
-### Inspect Go source from a script or tool
-
-Scripts normally import `minigo.dev/inspect`; in this repository the same
-declarations are inspected with:
+Scripts normally import `minigo.dev/inspect`; in this repository query the
+same declarations with:
 
 ```sh
 go doc github.com/podhmo/minigo/inspect
 go doc -all github.com/podhmo/minigo/inspect
 ```
 
-Do not assume bound packages have syntax or bodies. A host-bound package has
-no source index; inspect synthesizes host-shaped declarations where useful,
-while AST/body/spec-style access traps. Use `SourceOf` when the source
-behind a bound package is the object of analysis.
+Operational choices:
 
-Prefer `Lookup*` functions when absence is expected. Trap-style functions
-are convenient only when absence should abort the script.
+- analyzing ordinary source → source package APIs
+- analyzing source behind a stdlib/host binding → `SourceOf`
+- absence is valid input → lookup-style APIs
+- absence should abort the tool → trap-style APIs
+- adapting an existing tool shape → start from `examples/extract-schema` or
+  `examples/gen-sync` through [references/examples.md](references/examples.md)
 
-See [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md).
+Use [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md).
 
-### Diagnose a trap or boundary failure
+### Define a Go-syntax DSL
 
-First classify what happened:
+Use a special form only when the call syntax itself is the data, as in
+conversion rules, task metadata, or generator declarations. Do not use one
+for an ordinary function merely because the host implements it: the handler
+receives syntax rather than normally evaluated arguments.
 
-- **script panic**: the script itself panicked; compare with compiled Go
-- **runtime trap**: execution reached an unsupported or unresolved part of
-  minigo
-- **host Go error**: a host function or binding returned/raised an error
-- **policy failure**: `--deny`, `ModeDeny`, allowed roots, or host policy
-  intentionally rejected the operation
+Start from `examples/convert-define` or `examples/task-run`, then read
+[references/inspect-and-special-forms.md](references/inspect-and-special-forms.md).
 
-Then choose the next action:
+### Test scripts
 
-- missing host member → bind it, use `gen-intrinsics`, or try `--src`
-- source interpretation hits `unsafe`/cgo/runtime internals → prefer a host
-  binding; do not expect arbitrary Go runtime internals to interpret
-- nested module ref rejected → run inside the owning module
-- need syntax behind a bound stdlib package → use `inspect.SourceOf` rather
-  than changing execution mode blindly
-
-See [references/traps-and-boundaries.md](references/traps-and-boundaries.md).
-
-## Common agent mistakes
-
-### Treating minigo as either "just Go" or "a different language"
-
-Wrong both ways. Scripts are valid Go and ordinary Go tooling can edit
-them, but execution is an approximation. Check current behavior instead of
-assuming full Go semantics.
-
-### Assuming a trap means the whole program failed to load
-
-A trap is attached to the unsupported execution path. Other functions can
-still run. Reduce the repro to the function actually reached before editing.
-
-### Assuming a bound package is its source
-
-`fmt`, `strings`, `os`, and other stdlib packages may be answered by host
-intrinsics. They can expose fewer symbols than the real Go package, and
-they do not provide source bodies to inspect. Use `BoundPackages`,
-`BoundSymbols`, `SourceOf`, or `--src` according to the task.
-
-### Copying API inventories into prompts or docs
-
-Inventories rot. Query them:
+Use the CLI for internal script tests:
 
 ```sh
-go doc github.com/podhmo/minigo
-go doc -all github.com/podhmo/minigo
-go doc github.com/podhmo/minigo/inspect
-minigo help
+minigo test ./scriptpkg
 ```
 
-If `go doc` cannot answer because the binding exposes fewer symbols or the
-semantic distinction is not in the type signature, use the references.
+Use `minigo help test` as the compatibility contract; it intentionally does
+not implement the whole `go test` surface. When an embedding application
+owns host bindings or replacements, query
+`go doc github.com/podhmo/minigo/x/testkit` instead of shelling out by
+habit.
 
-### Passing a script-declared named type into host `any` and expecting Go reflection to see it
+### Diagnose a failure
 
-Go cannot mint a new named type at run time. A script `type N int` reaches
-a host `any` parameter as its basic representation, and a script struct is
-projected rather than becoming a real reflected struct type. Write host
-boundaries around basic types, bound host types, or explicit conversion.
+Classify before fixing:
 
-### Using special forms as a general extension mechanism
+- script panic → compare the script's behavior with compiled Go
+- runtime trap → execution reached an unsupported or unresolved path
+- host Go error → inspect the host function/binding boundary
+- policy rejection → inspect `--deny`, package modes, allowed roots, or
+  host policy
 
-Special forms are a syntax-preserving host boundary. They are appropriate
-when a tool needs the call AST (for example conversion definitions or task
-metadata), not as a substitute for normal function evaluation.
+Then use [references/traps-and-boundaries.md](references/traps-and-boundaries.md)
+to choose the next action for the use case.
 
-## Toolchain and query commands
+## Operational constraints that change design
 
-Use these before copying facts from memory:
-
-```sh
-minigo help                 # command overview plus examples/env topics
-minigo help run             # exact CLI flags and contract
-minigo repl                 # then :help, :ls, :doc, :comp
-go doc github.com/podhmo/minigo
-go doc -all github.com/podhmo/minigo
-go doc github.com/podhmo/minigo.Engine
-go doc github.com/podhmo/minigo/inspect
-```
-
-Inside the REPL, `:doc` deliberately delegates to the Go toolchain's docs;
-it may describe more than a bound minigo package actually exposes. Use
-`:ls` for what the current minigo session can provide.
+- **Bound and source packages are different answers.** Host bindings are
+  real behavior; source interpretation is transparency. A missing member in
+  a bound package does not fall through to source per member.
+- **The module context is fixed at engine creation.** Run commands or
+  construct engines inside the owning module. Directory refs owned by a
+  nested module are rejected.
+- **Directory refs and file refs intentionally differ.** Directories mean
+  real packages with build constraints; named `.go` files keep `go run
+  file.go` semantics.
+- **Host exchange is mostly by value.** Go reflection cannot create a
+  script-declared named type. Design host APIs around builtin values,
+  host-defined types, conversion functions, or small facades.
+- **Initialization is observable.** Loading/inspecting declarations is not
+  the same as running package initialization. Choose initialization mode
+  deliberately in tools.
+- **Speed is not the reason to use minigo.** Use it to avoid build/setup
+  cost, inspect or execute partially, or embed controlled dynamic behavior.
+  Long computation belongs in compiled Go.
 
 ## References: load on demand
 
 | Task | Read |
 | --- | --- |
 | Choosing CLI versus embedding; script-test ownership | [references/cli.md](references/cli.md) |
-| Embedding Engine APIs, sessions, host bindings, replacement | [references/embedding.md](references/embedding.md) |
-| `inspect`, stub intrinsics, quoted Go / special forms | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
-| Traps, unsupported Go, host/source mismatch, failure classification | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
+| Embedding playbooks: execution, sessions, bindings, replacement, policy | [references/embedding.md](references/embedding.md) |
+| Source analysis/generation, `inspect`, stub intrinsics, special forms | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
+| Failure triage and host/source choices by use case | [references/traps-and-boundaries.md](references/traps-and-boundaries.md) |
 | Choosing or adapting an example | [references/examples.md](references/examples.md) |
 
 Japanese canonical design docs:

@@ -1,137 +1,113 @@
-# Embedding minigo in Go
+# Embedding playbooks
 
-Canonical Japanese guide: `docs/ja/minigo-engine.md`. Use this file for
-orientation; use `go doc` for exact signatures.
+Use this when a Go application, rather than the `minigo` CLI, owns the
+process. Canonical Japanese guide: `docs/ja/minigo-engine.md`. Query exact
+signatures with `go doc`; do not copy API inventories from here.
 
-## Start here
+```sh
+go doc github.com/podhmo/minigo
+go doc github.com/podhmo/minigo.Engine
+go doc github.com/podhmo/minigo.Option
+```
+
+## Run one script
+
+Start with:
 
 ```go
 e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 v, err := e.Run(ctx, "./script", "Main")
 ```
 
+Choose the execution API by what you already have and what you need back:
+direct result/error, structured result, package-first staged execution, or
+named-file execution. Use `go doc github.com/podhmo/minigo.Engine` for the
+current method list.
+
 `NewEngine(startDir)` fixes the module context by walking upward from
-`startDir` to the nearest `go.mod` or `go.work`. Do not create one engine
-in a parent module and expect directory refs inside nested modules to use
-the nested module graph; those refs are rejected. Create the engine inside
-the owning module instead.
+`startDir` to the enclosing `go.mod` or `go.work`. Construct the engine in
+the owning module. A directory ref owned by a nested module is rejected
+rather than retargeting the engine context.
 
-Useful query commands:
+## Run independent scripts repeatedly
 
-```sh
-go doc github.com/podhmo/minigo
-go doc github.com/podhmo/minigo.Engine
-go doc github.com/podhmo/minigo.Option
-go doc github.com/podhmo/minigo.Result
-```
+Use one engine when shared package state is intended. Use `NewSession` when
+a test, preview, or independent execution must not mutate sibling runs.
+Sessions share immutable source-derived assets while isolating mutable
+execution state.
 
-## Ref forms
+Do not treat a session as a process sandbox. Filesystem roots, package
+modes, host visibility, and other policy decisions still come from engine
+construction options and the host API you expose.
 
-`Engine.Package`, `Run`, and related APIs accept three broad ref shapes:
+## Expose an application API to scripts
 
-- import path (`"strings"`, `"github.com/x/y"`) — answered by a host-bound
-  package when one exists, otherwise by source interpretation
-- directory (`"."`, `"./app"`, `"/abs/dir"`) — the real directory package,
-  including sibling files subject to build constraints
-- named `.go` file (`"main.go"`) — `go run file.go` semantics: a synthetic
-  command-line-arguments package, not the full sibling package
+Use `Engine.Bind` when scripts should call application-owned behavior. The
+symbol map is explicit because Go cannot enumerate package members at run
+time. Use `minigo gen-intrinsics` for a generated exported-member table
+when handwriting one is error-prone.
 
-Directory and file forms are not interchangeable. A directory ref applies
-build constraints; a named file keeps the Go command's named-file behavior.
+A bound package shadows source for that import path by default. Missing
+members fail as missing symbols; they do not fall through to source per
+member. This is often the right behavioral boundary, but choose source when
+transparency matters more than host behavior.
 
-## Execution APIs
+## Patch or analyze source instead of replacing a package
 
-Use `go doc` before writing code. The usual selection is:
+Use `ReplaceSourceFunc` for tests, previews, or tools that need one source
+package-level function substituted while the rest of the source package
+continues to interpret normally. Replacement must happen before the target
+package state is materialized.
 
-- `Run(ctx, ref, fnName, args...)` when you need the unwrapped result or
-  error directly
-- `RunResult` when you want the structured result wrapper
-- `Package` when the task is inspection or staged execution; loading alone
-  does not initialize the package
-- `Call` when you already hold a `*runtime.Package`
-- `RunFile` / `RunFiles` for named-file semantics
-- `EvalExpr` only for specialized tooling that already has syntax context
+Use `inspect.SourceOf` when the goal is analysis of source behind a binding
+rather than execution. Do not use a whole-package `Bind` when only one
+source function needs replacement.
 
-Package initialization is lazy but observable. `GoCompatibleInit` is the
-default and runs initialization when execution touches package members.
-`LazyInit` is opt-in for tools that need declarations without running var
-or init side effects.
+## Control inputs, outputs, and policy
 
-## Engine options that matter most
+Construction options are the ownership boundary. Query exact shapes with
+`go doc github.com/podhmo/minigo.Option` and choose by use case:
 
-Query exact docs with `go doc github.com/podhmo/minigo.Option`.
+- capture or display script output → `WithOutput`
+- pass script-visible argv → `WithArgs`
+- give script file operations a virtual cwd → `WithWorkingDir`
+- force source or deny selected imports → `WithPackageModes`
+- confine filesystem resolution/access → `WithAllowedRoots`
+- filter visible host symbols → `WithHostPolicy`
+- select build-constrained files → `WithBuildConfig`
+- control initialization timing → `WithInitMode`
 
-- `WithOutput(w)` — script output destination. The default discards output,
-  so embedding applications usually need this.
-- `WithArgs(argv)` — script-visible `os.Args`.
-- `WithWorkingDir(dir)` — virtual cwd for script file operations without
-  changing the host process cwd.
-- `WithPackageModes(map[string]PackageMode)` — per-import behavior:
-  automatic, forced source, or deny.
-- `WithAllowedRoots(roots...)` — filesystem sandboxing for resolution and
-  script file access.
-- `WithHostPolicy(allow)` — filter visible host-bound symbols.
-- `WithBuildConfig(cfg)` — GOOS/GOARCH/build tags for file selection.
-- `WithInitMode(mode)` — initialization timing.
+Diagnostic options are for debugging and verification, not normal embedding
+requirements.
 
-Diagnostic options (`WithStrictLazyCompile`, `WithBytecodeVerify`,
-`WithAssetAudit`, script profiling) are debugging/verification modes, not
-normal embedding requirements.
+## Choose refs correctly
 
-## Host bindings
+Directory refs and named-file refs answer different packages:
 
-`Engine.Bind(importPath, symbols, opts...)` registers host values as a
-package. A bound package shadows source for real imports by default. The
-map is explicit because Go cannot enumerate package members at run time.
-Functions are wrapped as host functions; other values are converted.
+- directory (`"."`, `"./app"`): the real directory package with siblings
+  and build constraints
+- named `.go` file: `go run file.go` semantics as a synthetic
+  command-line-arguments package
+- import path: host-bound answer first when a binding exists, otherwise
+  source interpretation
 
-Use `minigo gen-intrinsics -output <dir> <pkg>` when you want a generated
-exported-member table. Use `BindAs(name)` when the package's declared name
-does not match the final import path element.
+Do not use a named file when the script depends on sibling files, and do
+not use a directory when reproducing named-file behavior is the point.
 
-A binding can be the right answer even when incomplete: it makes the host
-implementation fast and real, but it also means missing members fail as
-missing symbols rather than falling through to source per member. If a task
-needs source syntax, use `SourceOf`; if it needs execution from source, use
-`ModeSource` or CLI `--src`.
+## Design values across the host boundary
 
-## Replacing source functions
+The boundary is primarily marshal-by-copy. Host functions can use ordinary
+Go values through reflective adaptation, but Go reflection cannot create a
+script-declared named type. A script `type N int` arrives in host `any` as
+its basic representation, and script-declared composite types are
+projected.
 
-`ReplaceSourceFunc(ctx, ref, name, replacement)` substitutes a source
-package-level function before initialization. Use it for tests, previews,
-or tools that need a controlled implementation without binding the whole
-package. It is different from `Bind`:
-
-- `Bind` replaces the package answer for an import path
-- `ReplaceSourceFunc` edits one function inside a source package while the
-  rest of that source package still interprets normally
-
-Timing matters: replacement must happen before the target package state is
-materialized.
-
-## Sessions and ownership
-
-An `Engine` is long-lived and caches execution state. `NewSession` creates
-isolated mutable execution state while sharing immutable source-derived
-assets such as indexes and file caches.
-
-Use one engine when shared package state is intended. Use sessions when a
-test, preview, or independent execution must not mutate siblings. Do not
-assume a session is a process sandbox: resource policy still comes from the
-construction options and host capabilities.
-
-## Host/script value boundary
-
-The boundary is primarily marshal-by-copy. Host functions can accept and
-return ordinary Go values through reflective adaptation, but Go reflection
-cannot create a script-declared named type. A script `type N int` arrives
-in host `any` as its basic representation, and script-declared composite
-types are projected. Write host boundaries around:
+Design host APIs around:
 
 - builtin scalar/compound values
 - host-defined named types
 - explicit conversion functions
-- small facades that own the conversion
+- small facades that own conversion and validation
 
-For the canonical boundary notes read `docs/ja/minigo-architecture.md`
-sections on host boundary and type approximation.
+For canonical boundary notes read `docs/ja/minigo-architecture.md` sections
+on host boundary and type approximation.
