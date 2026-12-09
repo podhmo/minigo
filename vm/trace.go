@@ -21,7 +21,6 @@ package vm
 import (
 	"fmt"
 	"go/token"
-	"os"
 	"strings"
 
 	"github.com/podhmo/minigo/runtime"
@@ -31,12 +30,13 @@ import (
 // plus the source line under it) to an unwinding Trap/Panic.
 func (v *VM) trace(f *frame, r any) {
 	pos := f.pos()
-	if !pos.IsValid() && f.fn.Decl != nil {
+	exact := pos.IsValid()
+	if !exact && f.fn.Decl != nil {
 		// the frame failed before its first instruction (e.g. argument
 		// coercion) — point at the function's declaration instead
 		pos = f.fn.Decl.Pos()
 	}
-	entry := v.frameLine(f, pos, v.frameName(f))
+	entry := v.frameLine(f, pos, v.frameName(f), exact)
 	switch e := r.(type) {
 	case *runtime.Trap:
 		e.Frames = append(e.Frames, entry)
@@ -62,67 +62,31 @@ func (v *VM) frameName(f *frame) string {
 	return name + "()"
 }
 
-// frameLine formats one traceback entry — `File "<file>", line <n>, in
-// <name>` followed by the source text under it when available.
-func (v *VM) frameLine(f *frame, pos token.Pos, name string) string {
+// frameLine formats one traceback entry — `File "<file>", line <n>,
+// column <c>, in <name>` followed by the source text and a caret when the
+// position is an exact instruction position. Declaration-position fallbacks
+// keep the older line-only shape rather than pretending to be the current
+// execution point.
+func (v *VM) frameLine(f *frame, pos token.Pos, name string, exact bool) string {
 	if !pos.IsValid() || f.fn.Pkg == nil || f.fn.Pkg.Fset == nil {
 		return name
 	}
 	p := f.fn.Pkg.Fset.Position(pos)
-	entry := fmt.Sprintf("File %q, line %d, in %s", p.Filename, p.Line, name)
+	entry := fmt.Sprintf("File %q, line %d", p.Filename, p.Line)
+	if exact && p.Column > 0 {
+		entry += fmt.Sprintf(", column %d", p.Column)
+	}
+	entry += ", in " + name
 	if l := v.sourceLine(f.fn.Pkg, p.Filename, p.Line); l != "" {
-		entry += "\n\t\t" + l
+		text, caret := sourceSnippet(l, p.Column, exact)
+		if text != "" {
+			entry += "\n\t\t" + text
+			if caret > 0 {
+				entry += "\n\t\t" + strings.Repeat(" ", caret-1) + "^"
+			}
+		}
 	}
 	return entry
-}
-
-// sourceLine returns the trimmed text of filename:line for traceback
-// snippets. In-memory sources (REPL, generated files) come from
-// syntax.File.Src; others are read from disk, but only when filename is a
-// file the package actually loaded — never an arbitrary path — so an
-// error message cannot leak text outside what the script already ran.
-// Failures are silent — a traceback must never itself fail.
-func (v *VM) sourceLine(pkg *runtime.Package, filename string, line int) string {
-	if pkg == nil || pkg.FileByName == nil {
-		return ""
-	}
-	sf := pkg.FileByName[filename]
-	if sf == nil {
-		return ""
-	}
-	if sf.Src != nil {
-		return nthLine(sf.Src, line)
-	}
-	if v.srcCache == nil {
-		v.srcCache = map[string][]string{}
-	}
-	lines, ok := v.srcCache[filename]
-	if !ok {
-		data, err := os.ReadFile(filename)
-		if err != nil {
-			v.srcCache[filename] = nil
-			return ""
-		}
-		lines = strings.Split(string(data), "\n")
-		v.srcCache[filename] = lines
-	}
-	if line < 1 || line > len(lines) {
-		return ""
-	}
-	return strings.TrimSpace(lines[line-1])
-}
-
-// nthLine returns src's line-th line, trimmed; "" when out of range.
-func nthLine(src []byte, line int) string {
-	if line < 1 {
-		return ""
-	}
-	for i, l := range strings.Split(string(src), "\n") {
-		if i == line-1 {
-			return strings.TrimSpace(l)
-		}
-	}
-	return ""
 }
 
 // CallerPCs implements [runtime.VMCaller]. Frames the in-flight panic

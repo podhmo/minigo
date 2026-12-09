@@ -699,9 +699,9 @@ func TestHttptestBytesReaderBody(t *testing.T) {
 }
 
 // TestPanicTraceback locks the panic traceback shape: unwinding Panic
-// carries "name at file:line" frames plus the source line under each
-// entry — for script panics, host (Go runtime) panics, and panics
-// escaping deferred calls alike.
+// carries exact "file:line:column" frames plus the source line and caret
+// under each entry — for script panics, host (Go runtime) panics, and
+// panics escaping deferred calls alike.
 func TestPanicTraceback(t *testing.T) {
 	e := newEngine(t)
 	runErr := func(fn string) string {
@@ -722,6 +722,9 @@ func TestPanicTraceback(t *testing.T) {
 		"traceback/main.go",
 		"panic(\"kaboom\")", // source line under the boom frame
 		"boom()",            // source line under the Wrap frame
+		"line 19, column 2, in panic() (builtin)\n\t\tpanic(\"kaboom\")\n\t\t^",
+		"line 19, column 2, in boom()\n\t\tpanic(\"kaboom\")\n\t\t^",
+		"line 23, column 15, in Wrap()\n\t\tfunc Wrap() { boom() }\n\t\t              ^",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Wrap traceback missing %q:\n%s", want, got)
@@ -872,8 +875,8 @@ func TestPanicTraceback(t *testing.T) {
 }
 
 // TestTrapTraceback locks the trap traceback shape: unsupported
-// constructs fail with "name at file:line" frames plus source lines,
-// same as panics.
+// constructs fail with exact column-carrying frames plus source lines
+// and carets, same as panics.
 func TestTrapTraceback(t *testing.T) {
 	e := newEngine(t)
 	_, err := e.Run(context.Background(), "./testdata/traceback", "Unsupported")
@@ -881,7 +884,13 @@ func TestTrapTraceback(t *testing.T) {
 		t.Fatal("expected error")
 	}
 	got := err.Error()
-	for _, want := range []string{"runtime trap: .(type) outside type switch", "Traceback (most recent call first):", "in Unsupported()", "_ = x.(type)"} {
+	for _, want := range []string{
+		"runtime trap: .(type) outside type switch",
+		"Traceback (most recent call first):",
+		"in Unsupported()",
+		"_ = x.(type)",
+		"line 36, column 6, in Unsupported()\n\t\t_ = x.(type)\n\t\t    ^",
+	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Unsupported traceback missing %q:\n%s", want, got)
 		}

@@ -384,7 +384,7 @@ func (v *VM) runOneDefer(f *frame, unwinding *runtime.Panic) {
 		// call recovered and re-panicked. Otherwise record the defer
 		// site as a synthetic entry so the traceback shows who
 		// deferred it.
-		below := []string{v.frameLine(f, d.pos, v.frameName(f)+" (deferred call)")}
+		below := []string{v.frameLine(f, d.pos, v.frameName(f)+" (deferred call)", true)}
 		if unwinding != nil && len(unwinding.Frames) > 0 && r != any(unwinding) {
 			below = unwinding.Frames
 		}
