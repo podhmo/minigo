@@ -72,11 +72,7 @@ func (c *Collector) Candidates(missing string, minRunes int) []string {
 			out = append(out, name)
 		}
 	}
-	sort.Strings(out)
-	if len(out) > 3 {
-		out = out[:3]
-	}
-	return out
+	return sortedCap(out)
 }
 
 // Merge combines already-filtered candidate groups, deduplicates them,
@@ -93,6 +89,10 @@ func Merge(groups ...[]string) []string {
 			out = append(out, name)
 		}
 	}
+	return sortedCap(out)
+}
+
+func sortedCap(out []string) []string {
 	sort.Strings(out)
 	if len(out) > 3 {
 		out = out[:3]
