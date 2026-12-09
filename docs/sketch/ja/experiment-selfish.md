@@ -208,7 +208,7 @@ runtime trap: cannot convert *http.Header to *http2.Header
 https://gist.github.com/podhmo/43715e6b9c0fb0dd16b9d014ef60738d
 ```
 
-つまり、minigo 経由で外部コマンドを使った gist upload は成功したが、selfish の `net/http` 実装経由での upload は未成功である。selfish 本体は custom flag adapter を入れない通常の `pflag` 実装に戻しているため、issue #1522 が直るまでは `--alias` や bool flag を使う経路で named scalar conversion の trap が再現する。
+つまり、minigo 経由で外部コマンドを使った gist upload は成功したが、selfish の `net/http` 実装経由での upload は未成功である。selfish 本体は custom flag adapter を入れない通常の `pflag` 実装に戻している。issue #1522 は https://github.com/podhmo/minigo/pull/1523 で修正され、この修正と本実験の stdlib binding 修正を合わせた binary では、通常の `pflag` のまま `--alias` / bool flag を使う fake-client 経路が通ることを確認した。real HTTPS の boundary は残る。
 
 ## 情報の発見性
 
