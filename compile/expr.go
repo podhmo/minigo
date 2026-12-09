@@ -613,7 +613,7 @@ func (c *compiler) checkTypeExprMembers(e ast.Expr) {
 			return
 		}
 		if c.selMember(ref, t.Sel.Name).Kind == semantics.Missing {
-			c.trapCode(t.Pos(), runtime.TrapCodeUndefined, "undefined: %s.%s", id.Name, t.Sel.Name)
+			c.trapUndefinedTypeMember(t.Pos(), id.Name, t.Sel.Name, res.Val)
 		}
 	case *ast.StarExpr:
 		c.checkTypeExprMembers(t.X)

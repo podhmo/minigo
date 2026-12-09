@@ -21,7 +21,7 @@ var Rules = map[string][]string{
 	"builtin":                       {"compile", "internal/hostbridge", "internal/source", "minireflect", "runtime", "vm"},
 	"bytecode":                      {"syntax"},
 	"cmd/minigo":                    {".", "index", "internal/testrun", "repl", "resolve", "runtime"},
-	"compile":                       {"bytecode", "index", "internal/semantics", "internal/source", "internal/spike", "runtime", "syntax"},
+	"compile":                       {"bytecode", "index", "internal/namesuggest", "internal/semantics", "internal/source", "internal/spike", "runtime", "syntax"},
 	"host":                          {},
 	"index":                         {"pkg/astwalk", "syntax"},
 	"inspect":                       {"index", "pkg/astwalk", "resolve", "runtime", "syntax"},
@@ -34,6 +34,7 @@ var Rules = map[string][]string{
 	"internal/cmd/simcheck":         {},
 	"internal/execution":            {},
 	"internal/hostbridge":           {"internal/process", "minireflect", "runtime"},
+	"internal/namesuggest":          {},
 	"internal/process":              {},
 	"internal/replhooks":            {"bytecode", "index", "internal/execution", "resolve", "runtime", "syntax", "vm"},
 	"internal/semantics":            {"index", "syntax"},
@@ -98,7 +99,7 @@ var Rules = map[string][]string{
 	"pkg/modulewalk":                {"pkg/locator", "resolve", "syntax"},
 	"repl":                          {".", "compile", "index", "internal/replhooks", "pkg/locator", "pkg/modulewalk", "resolve", "runtime", "syntax"},
 	"resolve":                       {"pkg/locator"},
-	"runtime":                       {"bytecode", "index", "internal/execution", "internal/spike", "special", "syntax"},
+	"runtime":                       {"bytecode", "index", "internal/execution", "internal/namesuggest", "internal/spike", "special", "syntax"},
 	"special":                       {"syntax"},
 	"x/testkit":                     {".", "internal/testrun"},
 	"x/storybook":                   {".", "resolve", "x/storybook/fixture"},
@@ -107,7 +108,7 @@ var Rules = map[string][]string{
 	"tools/difffuzz":                {},
 	"tools/gomsandbox":              {},
 	"tools/tmpltests":               {".", "internal/testrun"},
-	"vm":                            {"bytecode", "index", "internal/hostbridge", "internal/process", "internal/spike", "runtime", "syntax"},
+	"vm":                            {"bytecode", "index", "internal/hostbridge", "internal/namesuggest", "internal/process", "internal/spike", "runtime", "syntax"},
 }
 
 // BannedCalls lists selector calls a package directory must never

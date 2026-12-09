@@ -411,49 +411,6 @@ func (e *Engine) Vet(ctx context.Context, ref string) ([]VetResult, error) {
 	})
 }
 
-func (e *Engine) newVM() *vm.VM {
-	return &vm.VM{H: vm.Hooks{
-		Prof:              e.prof,
-		Builtin:           e.builtins.Get,
-		Materialize:       e.materialize,
-		CompileExpr:       e.compileExpr,
-		ConstEval:         compile.ConstExprValue,
-		CompileScopedExpr: e.compileScopedExpr,
-		Special: func(id runtime.SymbolID) (runtime.SpecialFunc, bool) {
-			e.mu.Lock()
-			defer e.mu.Unlock()
-			h, ok := e.specials.Lookup(id)
-			return h, ok
-		},
-		MethodsOf:        e.td.MethodsOfValue,
-		MethodSetOf:      e.td.MethodSetOfValue,
-		IfaceReqs:        e.td.IfaceReqs,
-		IfaceSigs:        e.td.IfaceSigReqs,
-		MethodFuncsOf:    e.td.MethodFuncsOfValue,
-		MethodInfoOf:     e.td.MethodInfoOfValue,
-		TypeMethodFuncs:  e.td.MethodSet,
-		TypeMethodInfoOf: e.td.TypeMethodInfoU,
-		SigMemo:          &e.sigMemo,
-
-		ElemOf:           e.td.ElemOf,
-		TypeMethods:      e.td.TypeMethods,
-		Underlying:       e.td.Underlying,
-		AliasOf:          e.td.AliasOf,
-		FieldTypes:       e.td.FieldTypes,
-		ResolveType:      e.td.ResolveTypeRef,
-		FieldPath:        e.fieldPath,
-		InternTypedef:    e.internTypedef,
-		TypeIDOf:         e.typeIDOf,
-		DeferredType:     e.td.DeferredTypeOf,
-		DeferredConst:    e.td.ConstExprOf,
-		DeferredValueTyp: e.td.ValueTypOf,
-		HostTwin:         e.hostTwin,
-		Linkname:         e.linknameTarget,
-		HostErr:          hostbridge.HostErrOf,
-		CwdAbs:           e.cwdAbs,
-	}}
-}
-
 // compileExpr compiles an eval fragment under this engine's laziness
 // policy; compileFunc is the per-function compile hook materialization
 // stamps onto Function.Compile.
