@@ -1206,23 +1206,10 @@ func tagIsNamed(td *runtime.TypeDef) bool {
 }
 
 // declaredTag returns the declared type a value carries: a Named wrap's
-// Typ, a named struct's Def, or a stamped container Typ. Bare values and
-// values of unnamed (anonymous) types report nil.
+// Typ, a named struct's Def, a stamped container Typ, or a typed nil's
+// Typ. Bare values and values of unnamed (anonymous) types report nil.
 func declaredTag(x runtime.Value) *runtime.TypeDef {
-	var td *runtime.TypeDef
-	switch t := x.(type) {
-	case *runtime.Named:
-		td = t.Typ
-	case *runtime.Struct:
-		td = t.Def
-	case *runtime.Map:
-		td = t.Typ
-	case *runtime.Slice:
-		td = t.Typ
-	case *runtime.Chan:
-		td = t.Typ
-	}
-	if tagIsNamed(td) {
+	if td := valueTypedef(x); tagIsNamed(td) {
 		return td
 	}
 	return nil

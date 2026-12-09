@@ -314,6 +314,15 @@ func PtrConvDeclBad() string {
 	return string(*sp)
 }
 
+type SA []int
+type SB []string
+
+func PtrConvSliceBad() string {
+	xs := make([]SA, 1)
+	_ = (*SB)(&xs[0])
+	return "bad"
+}
+
 func PtrConvHostBad() string {
 	var b strings.Builder
 	p := &b

@@ -55,7 +55,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **named scalar pointer conversion leaks through embedded field access** ([#1522](https://github.com/podhmo/minigo/issues/1522)): a valid cross-package conversion like `*(*boolValue)(p)` can make a later read through an embedded pointer field trap `cannot use boolValue as bool` even though the underlying types match. Reproduce the `pflag`-shaped bool/string cases, fix typedef recovery through embedded pointer fields, and pin direct and promoted reads.
 
-- [ ] **pointer conversion between named slice types traps before the write**: `type A []int; type B []int; xs := make([]A, 1); *(*B)(&xs[0]) = B{2}` is valid Go but minigo rejects `*main.A` to `*B` during conversion-gate shape comparison. Found while triaging the #1522 pointer-storage review; scalar pointees already pass, so extend the structural comparison without weakening the identical-underlying-pointee rule.
+- [x] **pointer conversion between named slice types traps before the write**: `type A []int; type B []int; xs := make([]A, 1); *(*B)(&xs[0]) = B{2}` is valid Go but minigo rejected `*main.A` to `*B` because the nil slice zero value did not contribute its declared pointee type. Recover the `TypedNil` tag for the existing structural comparison without weakening the identical-underlying-pointee rule.
 
 ### Post-v0.1.0 correctness and host integration
 

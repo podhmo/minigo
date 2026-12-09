@@ -509,23 +509,34 @@ func (v *VM) pointeeIsHostType(x runtime.Value, et *runtime.TypeDef) bool {
 	return rt != nil && hostbridge.TypeOf(gv.V) == rt
 }
 
+// valueTypedef reads the type tag a value carries, including the type
+// preserved on a typed nil. Unlike declaredTag it also answers anonymous
+// container tags; callers decide how much identity they need.
+func valueTypedef(x runtime.Value) *runtime.TypeDef {
+	switch t := x.(type) {
+	case *runtime.Named:
+		return t.Typ
+	case *runtime.Struct:
+		return t.Def
+	case *runtime.Map:
+		return t.Typ
+	case *runtime.Slice:
+		return t.Typ
+	case *runtime.Chan:
+		return t.Typ
+	case *runtime.TypedNil:
+		return t.Typ
+	}
+	return nil
+}
+
 // pointeeShapeEq reports whether the value under an untagged pointer
 // shares et's underlying shape: the pointee's own typedef compares by
 // convShapeEq (`(*S)(&struct{X int}{1})` — a bare literal's anonymous
 // def spells differently from `typeNameOf`), falling back to the
 // type-spelling compare for scalar pointees that carry no typedef.
 func (v *VM) pointeeShapeEq(dv runtime.Value, et *runtime.TypeDef) bool {
-	var dtd *runtime.TypeDef
-	switch t := dv.(type) {
-	case *runtime.Named:
-		dtd = t.Typ
-	case *runtime.Struct:
-		dtd = t.Def
-	case *runtime.Slice:
-		dtd = t.Typ
-	case *runtime.Map:
-		dtd = t.Typ
-	}
+	dtd := valueTypedef(dv)
 	if dtd != nil {
 		if ue, err := v.H.Underlying(et); err == nil && ue != nil && v.convShapeEq(ue, dtd) {
 			return true
