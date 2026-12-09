@@ -717,14 +717,14 @@ func TestPanicTraceback(t *testing.T) {
 	for _, want := range []string{
 		"panic: kaboom",
 		"Traceback (most recent call first):",
-		"in boom()",
-		"in Wrap()",
+		"in main.boom()",
+		"in main.Wrap()",
 		"traceback/main.go",
 		"panic(\"kaboom\")", // source line under the boom frame
 		"boom()",            // source line under the Wrap frame
-		"line 19, column 2, in panic() (builtin)\n\t\tpanic(\"kaboom\")\n\t\t^",
-		"line 19, column 2, in boom()\n\t\tpanic(\"kaboom\")\n\t\t^",
-		"line 23, column 15, in Wrap()\n\t\tfunc Wrap() { boom() }\n\t\t              ^",
+		"at ./testdata/traceback/main.go:19:2 in panic() (builtin)\n\t\tpanic(\"kaboom\")\n\t\t^",
+		"at ./testdata/traceback/main.go:19:2 in main.boom()\n\t\tpanic(\"kaboom\")\n\t\t^",
+		"at ./testdata/traceback/main.go:23:15 in main.Wrap()\n\t\tfunc Wrap() { boom() }\n\t\t              ^",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Wrap traceback missing %q:\n%s", want, got)
@@ -733,7 +733,7 @@ func TestPanicTraceback(t *testing.T) {
 
 	// a host panic (Go runtime error) records frames too
 	got = runErr("Idx")
-	for _, want := range []string{"panic: runtime error: index out of range", "in Idx()", "xs[10]"} {
+	for _, want := range []string{"panic: runtime error: index out of range", "in main.Idx()", "xs[10]"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Idx traceback missing %q:\n%s", want, got)
 		}
@@ -741,7 +741,7 @@ func TestPanicTraceback(t *testing.T) {
 
 	// a panic escaping a deferred call names its registerer
 	got = runErr("WithDefer")
-	for _, want := range []string{"panic: in defer", "in DeferredCleanup()", "(deferred call)"} {
+	for _, want := range []string{"panic: in defer", "in main.DeferredCleanup()", "(deferred call)"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("WithDefer traceback missing %q:\n%s", want, got)
 		}
@@ -750,12 +750,12 @@ func TestPanicTraceback(t *testing.T) {
 	// a recover-then-repanic keeps the original panic site below the
 	// deferred call (Go runs it on top of the panicking frames)
 	got = runErr("Repanic")
-	for _, want := range []string{"panic: assignment to entry in nil map", "in main.Repanic.func1()", "in repanicOrigin()", `m["x"] = 1`, "in Repanic()"} {
+	for _, want := range []string{"panic: assignment to entry in nil map", "in main.Repanic.func1()", "in main.repanicOrigin()", `m["x"] = 1`, "in main.Repanic()"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Repanic traceback missing %q:\n%s", want, got)
 		}
 	}
-	if i, j := strings.Index(got, "Repanic.func1()"), strings.Index(got, "in repanicOrigin()"); i < 0 || j < i {
+	if i, j := strings.Index(got, "Repanic.func1()"), strings.Index(got, "in main.repanicOrigin()"); i < 0 || j < i {
 		t.Errorf("Repanic traceback: the deferred call must come before the origin:\n%s", got)
 	}
 
@@ -783,7 +783,7 @@ func TestPanicTraceback(t *testing.T) {
 	// a panic inside a host builtin names the builtin itself and carries
 	// the host goroutine stack (Panic.GoStack — issue #19)
 	got = runErr("BoomViaBuiltin")
-	for _, want := range []string{"negative Repeat count", "in strings.Repeat() (builtin)", "in BoomViaBuiltin()", "goroutine"} {
+	for _, want := range []string{"negative Repeat count", "in strings.Repeat() (builtin)", "in main.BoomViaBuiltin()", "goroutine"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("BoomViaBuiltin traceback missing %q:\n%s", want, got)
 		}
@@ -861,7 +861,7 @@ func TestPanicTraceback(t *testing.T) {
 		t.Fatal("Id: expected error")
 	}
 	got = err.Error()
-	for _, want := range []string{"panic: in generic", "in Id[int]()"} {
+	for _, want := range []string{"panic: in generic", "in main.Id[int]()"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Id traceback missing %q:\n%s", want, got)
 		}
@@ -887,13 +887,112 @@ func TestTrapTraceback(t *testing.T) {
 	for _, want := range []string{
 		"runtime trap: .(type) outside type switch",
 		"Traceback (most recent call first):",
-		"in Unsupported()",
+		"in main.Unsupported()",
 		"_ = x.(type)",
-		"line 36, column 6, in Unsupported()\n\t\t_ = x.(type)\n\t\t    ^",
+		"at ./testdata/traceback/main.go:36:6 in main.Unsupported()\n\t\t_ = x.(type)\n\t\t    ^",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("Unsupported traceback missing %q:\n%s", want, got)
 		}
+	}
+}
+
+// TestInterpretedStdlibTracebackFolding locks the noisy-stdlib contract:
+// frames inside a source-interpreted standard package fold behind a
+// package marker by default, while MINIGO_TRACEBACK=all keeps them.
+func TestInterpretedStdlibTracebackFolding(t *testing.T) {
+	dir := t.TempDir()
+	src := `package main
+import (
+	"os"
+	"strings"
+)
+func main() {
+	os.Unsetenv("MINIGO_TRACEBACK")
+	_ = strings.Repeat("a", -1)
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
+		"strings": minigo.ModeSource,
+	}))
+	runErr := func() string {
+		t.Helper()
+		_, err := e.Run(context.Background(), dir, "main")
+		if err == nil {
+			t.Fatal("expected strings.Repeat to panic")
+		}
+		return err.Error()
+	}
+
+	t.Setenv("MINIGO_TRACEBACK", "")
+	got := runErr()
+	for _, want := range []string{"... 2 frames in strings ...", "in main.main()"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("folded traceback missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "/strings/strings.go") {
+		t.Errorf("folded traceback still shows interpreted stdlib internals:\n%s", got)
+	}
+
+	t.Setenv("MINIGO_TRACEBACK", "all")
+	got = runErr()
+	for _, want := range []string{"/strings/strings.go", "in strings.Repeat()", "in main.main()"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("full traceback missing %q:\n%s", want, got)
+		}
+	}
+}
+
+func TestTracebackDirSurvivesScriptChdir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	src := `package main
+import "os"
+func main() {
+	if err := os.Chdir("sub"); err != nil { panic(err) }
+	panic("boom")
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(dir, testAssets)
+	_, err := e.Run(context.Background(), dir, "main")
+	if err == nil {
+		t.Fatal("expected panic")
+	}
+	got := err.Error()
+	if !strings.Contains(got, "at ./main.go:") {
+		t.Errorf("traceback did not stay relative to the invocation dir:\n%s", got)
+	}
+	if strings.Contains(got, filepath.ToSlash(dir)+"/main.go") {
+		t.Errorf("traceback fell back to an absolute in-cwd path after chdir:\n%s", got)
+	}
+}
+
+func TestTracebackQualifiesReceiverMatchingPackage(t *testing.T) {
+	dir := t.TempDir()
+	src := `package matching
+type matching int
+func (matching) Boom() { panic("boom") }
+func Call() { var m matching; m.Boom() }
+`
+	if err := os.WriteFile(filepath.Join(dir, "matching.go"), []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(dir, testAssets)
+	_, err := e.Run(context.Background(), dir, "Call")
+	if err == nil {
+		t.Fatal("expected panic")
+	}
+	if got := err.Error(); !strings.Contains(got, "in matching.matching.Boom()") {
+		t.Errorf("receiver method is not fully package-qualified:\n%s", got)
 	}
 }
 
@@ -3268,12 +3367,12 @@ func TestSpecialFormErrorUnwrap(t *testing.T) {
 	}
 	var names []string
 	for _, f := range trap.Frames {
-		// `File "<path>", line N, in <name>()` (+ an indented source line)
-		if i := strings.Index(f, ", in "); i >= 0 {
-			names = append(names, strings.SplitN(f[i+len(", in "):], "(", 2)[0])
+		// `at <path>:<line>[:<column>] in <name>()` (+ an indented source line)
+		if i := strings.Index(f, " in "); i >= 0 {
+			names = append(names, strings.SplitN(f[i+len(" in "):], "(", 2)[0])
 		}
 	}
-	if diff := cmp.Diff([]string{"failVia", "FailTyped"}, names); diff != "" {
+	if diff := cmp.Diff([]string{"main.failVia", "main.FailTyped"}, names); diff != "" {
 		t.Errorf("frames mismatch (-want +got):\n%s", diff)
 	}
 }

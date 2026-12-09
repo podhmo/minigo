@@ -21,13 +21,14 @@ package vm
 import (
 	"fmt"
 	"go/token"
+	"path/filepath"
 	"strings"
 
 	"github.com/podhmo/minigo/runtime"
 )
 
-// trace appends a traceback entry (PR #3's `File "...", line N, in f`
-// plus the source line under it) to an unwinding Trap/Panic.
+// trace appends a traceback entry (clickable position, package-qualified
+// function, source line, and caret) to an unwinding Trap/Panic.
 func (v *VM) trace(f *frame, r any) {
 	pos := f.pos()
 	exact := pos.IsValid()
@@ -37,18 +38,17 @@ func (v *VM) trace(f *frame, r any) {
 		pos = f.fn.Decl.Pos()
 	}
 	entry := v.frameLine(f, pos, v.frameName(f), exact)
-	switch e := r.(type) {
-	case *runtime.Trap:
-		e.Frames = append(e.Frames, entry)
-	case *runtime.Panic:
-		e.Frames = append(e.Frames, entry)
-	}
+	addTraceFrame(r, entry, traceFrameInfo(f), v.tracebackMode)
 }
 
-// frameName renders f's function for a traceback entry — `Id[int]` for an
-// instantiated generic, `T.M` for methods.
+// frameName renders f's function for a traceback entry — package-qualified
+// like `main.Id[int]` for an instantiated generic and `main.(*T).M` for a
+// pointer-receiver method.
 func (v *VM) frameName(f *frame) string {
 	name := f.fn.Name
+	if f.fn.PtrRecv && f.fn.Recv != "" && strings.HasPrefix(name, f.fn.Recv+".") {
+		name = "(*" + f.fn.Recv + ")" + name[len(f.fn.Recv):]
+	}
 	if len(f.fn.TParams) > 0 {
 		args := make([]string, len(f.fn.TParams))
 		for i, tp := range f.fn.TParams {
@@ -59,24 +59,39 @@ func (v *VM) frameName(f *frame) string {
 		}
 		name += "[" + strings.Join(args, ", ") + "]"
 	}
+	name = qualifyFuncName(f.fn.Pkg, name, f.fn.Recv)
 	return name + "()"
 }
 
-// frameLine formats one traceback entry — `File "<file>", line <n>,
-// column <c>, in <name>` followed by the source text and a caret when the
-// position is an exact instruction position. Declaration-position fallbacks
-// keep the older line-only shape rather than pretending to be the current
-// execution point.
+// qualifyFuncName prefixes a package-local function symbol. Method names
+// begin with their receiver type, not the package, so they must be qualified
+// even when the receiver type and package share a name.
+func qualifyFuncName(pkg *runtime.Package, name, recv string) string {
+	if pkg == nil || pkg.Name == "" {
+		return name
+	}
+	if recv != "" || !strings.HasPrefix(name, pkg.Name+".") {
+		return pkg.Name + "." + name
+	}
+	return name
+}
+
+// frameLine formats one traceback entry as `at <path>:<line>:<column> in
+// <name>` followed by the source text and a caret when the position is an
+// exact instruction position. Paths are cwd-relative when possible so the
+// contiguous path:line:col form is clickable in editors and terminals.
+// Declaration-position fallbacks keep the line-only shape rather than
+// pretending to be the current execution point.
 func (v *VM) frameLine(f *frame, pos token.Pos, name string, exact bool) string {
 	if !pos.IsValid() || f.fn.Pkg == nil || f.fn.Pkg.Fset == nil {
 		return name
 	}
 	p := f.fn.Pkg.Fset.Position(pos)
-	entry := fmt.Sprintf("File %q, line %d", p.Filename, p.Line)
+	entry := fmt.Sprintf("at %s:%d", v.displayFilename(p.Filename), p.Line)
 	if exact && p.Column > 0 {
-		entry += fmt.Sprintf(", column %d", p.Column)
+		entry += fmt.Sprintf(":%d", p.Column)
 	}
-	entry += ", in " + name
+	entry += " in " + name
 	if l := v.sourceLine(f.fn.Pkg, p.Filename, p.Line); l != "" {
 		text, caret := sourceSnippet(l, p.Column, exact)
 		if text != "" {
@@ -87,6 +102,27 @@ func (v *VM) frameLine(f *frame, pos token.Pos, name string, exact bool) string 
 		}
 	}
 	return entry
+}
+
+// displayFilename renders filename relative to the invocation cwd when it
+// is absolute. Paths inside that base get a ./ prefix; outside paths stay
+// absolute. In-memory names such as repl.go stay untouched.
+func (v *VM) displayFilename(filename string) string {
+	abs := v.H.TracebackAbs
+	if abs == nil {
+		abs = v.H.CwdAbs
+	}
+	if filename == "" || !filepath.IsAbs(filename) || abs == nil {
+		return filepath.ToSlash(filename)
+	}
+	rel, err := filepath.Rel(abs(""), filename)
+	if err != nil {
+		return filepath.ToSlash(filename)
+	}
+	if rel == ".." || strings.HasPrefix(rel, "../") || strings.HasPrefix(rel, `..\`) {
+		return filepath.ToSlash(filename)
+	}
+	return filepath.ToSlash("./" + rel)
 }
 
 // CallerPCs implements [runtime.VMCaller]. Frames the in-flight panic
@@ -157,9 +193,7 @@ func (v *VM) callSite(f *frame) runtime.CallSite {
 	// `main.main`, `main.call.name` for methods (Name already carries
 	// the receiver). Synthesized frames (`main.__init__`) are
 	// pre-qualified.
-	if f.fn.Pkg != nil && f.fn.Pkg.Name != "" && !strings.HasPrefix(name, f.fn.Pkg.Name+".") {
-		name = f.fn.Pkg.Name + "." + name
-	}
+	name = qualifyFuncName(f.fn.Pkg, name, f.fn.Recv)
 	site := runtime.CallSite{Name: name}
 	pos := f.pos()
 	if !pos.IsValid() && f.fn.Decl != nil {

@@ -24,6 +24,8 @@ flags (accepted before or after <ref>):
   --src pkg,...    interpret these packages from source even where a
                    host-bound version exists
   --tags tag,...   build tags for file selection, like go build -tags
+  --full-trace     show interpreted stdlib frames the traceback folds
+                   (same as MINIGO_TRACEBACK=all)
   --cpuprofile f   write a CPU profile of the interpreter to f
                    (default: $MINIGO_CPUPROFILE)
   --memprofile f   write an allocation profile of the interpreter to f
@@ -93,6 +95,8 @@ Profile a run (see minigo help env for the environment-variable forms):
                         allocation profile of the interpreter at exit
   MINIGO_SCRIPTPROFILE  default for --scriptprofile: write a pprof
                         profile of the script's own functions and lines
+  MINIGO_TRACEBACK      set to all to show interpreted stdlib frames
+                        that tracebacks fold by default
 
 Command-line flags override these defaults. The environment variables
 are useful when minigo is launched by a wrapper or executable script and

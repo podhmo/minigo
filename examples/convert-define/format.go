@@ -294,7 +294,7 @@ func (e *dslError) Error() string {
 	if len(e.de.Frames) > 1 {
 		b.WriteString("\nreached via (most recent call first):\n")
 		for _, f := range e.de.Frames {
-			// `File "...", line N, column C, in f()` plus its indented
+			// `at <path>:<line>:<column> in pkg.f()` plus its indented
 			// source line and caret. Strip the traceback's own two-tab
 			// indent and re-indent uniformly, preserving the caret's
 			// spacing relative to the source line.

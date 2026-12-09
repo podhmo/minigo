@@ -217,7 +217,7 @@ func TestFoldRepeatedFrames(t *testing.T) {
 	// a run at or under maxRunShown renders untouched — small repeats
 	// are real context, not noise
 	frames := []string{f("f"), f("f"), f("f"), f("f")}
-	got := renderFrames(frames)
+	got := renderFrames(frames, nil, "")
 	if diff := cmp.Diff(strings.Join(frames, "\n"), got); diff != "" {
 		t.Errorf("short identical run (-want +got):\n%s", diff)
 	}
@@ -227,7 +227,7 @@ func TestFoldRepeatedFrames(t *testing.T) {
 	for i := range frames {
 		frames[i] = f("f")
 	}
-	got = renderFrames(frames)
+	got = renderFrames(frames, nil, "")
 	want := strings.Repeat(f("f")+"\n", maxRunShown) + "... repeated 10 more times ..."
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("long identical run (-want +got):\n%s", diff)
@@ -238,14 +238,14 @@ func TestFoldRepeatedFrames(t *testing.T) {
 	frames = append(frames, f("c"))
 	want = f("a") + "\n" + strings.Repeat(f("b")+"\n", maxRunShown) +
 		"... repeated 2 more times ...\n" + f("c")
-	got = renderFrames(frames)
+	got = renderFrames(frames, nil, "")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mixed runs (-want +got):\n%s", diff)
 	}
 
 	// distinct entries are untouched
 	frames = []string{f("a"), f("b"), f("c")}
-	if got := renderFrames(frames); got != strings.Join(frames, "\n") {
+	if got := renderFrames(frames, nil, ""); got != strings.Join(frames, "\n") {
 		t.Errorf("distinct frames changed:\n%s", got)
 	}
 
@@ -255,10 +255,49 @@ func TestFoldRepeatedFrames(t *testing.T) {
 	for i := range frames {
 		frames[i] = f("f")
 	}
-	got = renderFrames(frames)
+	got = renderFrames(frames, nil, "")
 	want = strings.Repeat(f("f")+"\n", maxRunShown) + "... repeated 1950 more times ..."
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("cap-after-fold (-want +got):\n%s", diff)
+	}
+}
+
+// TestRenderFramesFoldsStdlib: interpreted stdlib internals collapse to
+// one contiguous-package marker by default, while MINIGO_TRACEBACK=all
+// keeps the full trace for interpreter debugging.
+func TestRenderFramesFoldsStdlib(t *testing.T) {
+	frames := []string{"user0", "std1", "std2", "user1", "std3", "user2"}
+	infos := []TracebackFrame{
+		{},
+		{PackagePath: "text/template", Standard: true},
+		{PackagePath: "text/template", Standard: true},
+		{},
+		{PackagePath: "strings", Standard: true},
+		{},
+	}
+
+	t.Setenv("MINIGO_TRACEBACK", "")
+	got := renderFrames(frames, infos, "")
+	want := "user0\n... 2 frames in text/template ...\nuser1\n... 1 frame in strings ...\nuser2"
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("folded stdlib frames (-want +got):\n%s", diff)
+	}
+
+	t.Setenv("MINIGO_TRACEBACK", "all")
+	got = renderFrames(frames, infos, "")
+	if diff := cmp.Diff(strings.Join(frames, "\n"), got); diff != "" {
+		t.Errorf("full trace (-want +got):\n%s", diff)
+	}
+
+	// An execution-stamped mode wins over later host environment changes.
+	got = renderFrames(frames, infos, TracebackFolded)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("stamped folded trace (-want +got):\n%s", diff)
+	}
+	t.Setenv("MINIGO_TRACEBACK", "")
+	got = renderFrames(frames, infos, TracebackFull)
+	if diff := cmp.Diff(strings.Join(frames, "\n"), got); diff != "" {
+		t.Errorf("stamped full trace (-want +got):\n%s", diff)
 	}
 }
 

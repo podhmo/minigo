@@ -130,6 +130,23 @@ func TestRunShebangScriptArgs(t *testing.T) {
 	}
 }
 
+func TestRunFullTraceFlag(t *testing.T) {
+	t.Setenv("MINIGO_TRACEBACK", "")
+	dir := t.TempDir()
+	script := filepath.Join(dir, "main.go")
+	src := "package main\nimport (\n\t\"os\"\n\t\"strings\"\n)\nfunc main() {\n\tos.Unsetenv(\"MINIGO_TRACEBACK\")\n\t_ = strings.Repeat(\"a\", -1)\n}\n"
+	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	err := run(context.Background(), []string{script, "--src", "strings", "--full-trace"})
+	if err == nil {
+		t.Fatal("expected strings.Repeat to panic")
+	}
+	if got := err.Error(); !strings.Contains(got, "/strings/strings.go") {
+		t.Errorf("--full-trace did not show interpreted stdlib frames:\n%s", got)
+	}
+}
+
 // `minigo run a.go b.go` runs the file list as one program.
 func TestRunFileList(t *testing.T) {
 	dir := filepath.Join("testdata", "multifile")

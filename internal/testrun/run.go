@@ -125,12 +125,7 @@ func Run(ctx context.Context, o Options) error {
 			modes[path] = mode
 		}
 	}
-	opts := []minigo.Option{
-		minigo.WithOutput(out),
-		minigo.WithArgs([]string{abs}),
-		minigo.WithBuildConfig(buildCfg),
-		minigo.WithPackageModes(modes),
-	}
+	opts := engineOptions(o, out, abs, buildCfg, modes)
 	e := minigo.NewEngine(abs, opts...)
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))

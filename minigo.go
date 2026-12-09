@@ -91,17 +91,19 @@ type sharedAssets struct {
 	// fingerprint and a fresh index (see indexCache).
 	ixcache *source.IndexCache
 
-	initMode     InitMode
-	specials     *execution.Registry[runtime.SymbolID, runtime.SpecialFunc]
-	hostPolicy   func(importPath, symbol string) bool // nil = allow all bound intrinsics
-	pkgModes     map[string]PackageMode               // per-path import mode; nil = ModeAuto everywhere
-	out          io.Writer                            // print/println/fmt.Print* destination; nil = io.Discard
-	cwd          string                               // virtual cwd for os.* path intrinsics (defaults to startDir)
-	args         []string                             // script-visible os.Args; nil = host process argv
-	prof         *ScriptProfiler                      // samples script stacks; nil = off
-	strictLazy   bool                                 // compile every indexed fact under IndexedOnly
-	verifyChunks bool                                 // run bytecode.Verify/VerifyKinds on every compiled chunk
-	assetAudit   bool                                 // hash package AST+index and verify on Call (M3-2; off = no hash cost)
+	initMode      InitMode
+	specials      *execution.Registry[runtime.SymbolID, runtime.SpecialFunc]
+	hostPolicy    func(importPath, symbol string) bool // nil = allow all bound intrinsics
+	pkgModes      map[string]PackageMode               // per-path import mode; nil = ModeAuto everywhere
+	out           io.Writer                            // print/println/fmt.Print* destination; nil = io.Discard
+	cwd           string                               // virtual cwd for os.* path intrinsics (defaults to startDir)
+	tracebackDir  string                               // display base for relative traceback paths (immutable once built)
+	tracebackMode runtime.TracebackMode                // empty inherits MINIGO_TRACEBACK when a Call starts
+	args          []string                             // script-visible os.Args; nil = host process argv
+	prof          *ScriptProfiler                      // samples script stacks; nil = off
+	strictLazy    bool                                 // compile every indexed fact under IndexedOnly
+	verifyChunks  bool                                 // run bytecode.Verify/VerifyKinds on every compiled chunk
+	assetAudit    bool                                 // hash package AST+index and verify on Call (M3-2; off = no hash cost)
 }
 
 // sessionState is the per-session part of an engine: a forked session
@@ -365,6 +367,9 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 		if abs, err := filepath.Abs(startDir); err == nil {
 			e.cwd = abs
 		}
+	}
+	if e.tracebackDir == "" {
+		e.tracebackDir = e.cwd
 	}
 	e.builtins = builtin.Env(bindEnv{e})
 	e.initTypedefResolver()

@@ -156,8 +156,8 @@ type Hooks struct {
 	// Write's error handed to host fmt.Fprintf, or a script error passed
 	// to a host `error` parameter, comes back to the script as itself.
 	// Nil falls back to the scriptIface proxy.
-	HostErr func(vc runtime.MemberCaller, v runtime.Value) error
-	// CwdAbs anchors a relative script path at the engine's virtual cwd.
-	// Nil leaves such paths untouched.
-	CwdAbs func(string) string
+	HostErr       func(vc runtime.MemberCaller, v runtime.Value) error
+	CwdAbs        func(string) string          // anchors script paths at the virtual cwd; nil leaves them untouched
+	TracebackAbs  func(string) string          // anchors traceback display paths; nil uses CwdAbs
+	TracebackMode func() runtime.TracebackMode // explicit traceback mode; empty inherits the environment
 }

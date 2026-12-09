@@ -10,9 +10,7 @@ import (
 	"github.com/podhmo/minigo/internal/testrun"
 )
 
-// runTest is `minigo test <dir>`: flag parsing around testrun.Run,
-// mirroring `go test`'s spellings. Flags are accepted before or after
-// the directory, like run's.
+// runTest is `minigo test <dir>`: flag parsing around testrun.Run, mirroring go test.
 func runTest(ctx context.Context, args []string) error {
 	o := testrun.Options{Out: os.Stdout, Count: 1}
 	var denys, srcs, tags []string
@@ -55,6 +53,7 @@ func runTest(ctx context.Context, args []string) error {
 		case isBool(&o.Short, "-short", "--short", "-test.short"):
 		case isBool(&o.FailFast, "-failfast", "--failfast", "-test.failfast"):
 		case isBool(&o.Isolate, "-isolate", "--isolate", "-test.isolate"):
+		case isBool(&o.FullTrace, "--full-trace", "-full-trace"):
 		case is("-run", "--run", "-test.run"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {

@@ -48,5 +48,7 @@ func (e *Engine) newVM() *vm.VM {
 		Linkname:         e.linknameTarget,
 		HostErr:          hostbridge.HostErrOf,
 		CwdAbs:           e.cwdAbs,
+		TracebackAbs:     e.tracebackAbs,
+		TracebackMode:    e.traceMode,
 	}}
 }
