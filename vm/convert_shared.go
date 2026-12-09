@@ -53,14 +53,16 @@ func (v *VM) convertShared(td *runtime.TypeDef, x runtime.Value, cur *runtime.Ty
 // through to the shared container — Go's conversion aliases both.
 func (v *VM) convertContainer(td *runtime.TypeDef, x runtime.Value) (runtime.Value, error) {
 	var cur *runtime.TypeDef
-	ok := true
-	switch c := x.(type) {
-	case *runtime.Map:
-		cur = c.Typ
-	case *runtime.Chan:
-		cur = c.Typ
-	default:
-		ok = false
+	ok := false
+	switch td.Kind {
+	case runtime.KindMap:
+		if c, isMap := x.(*runtime.Map); isMap {
+			cur, ok = c.Typ, true
+		}
+	case runtime.KindChan:
+		if c, isChan := x.(*runtime.Chan); isChan {
+			cur, ok = c.Typ, true
+		}
 	}
 	return v.convertShared(td, x, cur, ok)
 }
