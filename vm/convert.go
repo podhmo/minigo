@@ -671,8 +671,9 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 			return nil, fmt.Errorf("cannot convert %s to %s", tdName(s.Typ), tdName(td))
 		}
 		// Go shares the backing array on a conversion: re-tag, no copy.
-		// A virtual slice keeps its logical counters.
-		return &runtime.Slice{Elems: s.Elems, N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: td}, nil
+		// A virtual slice keeps its logical counters, and a host-backed
+		// slice keeps the host view so element stores still reach it.
+		return &runtime.Slice{Elems: s.Elems, N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: td, Host: s.Host}, nil
 	}
 	return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 }
