@@ -1,19 +1,19 @@
 package minigo_test
 
 import (
-	"context"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/pkg/gentest"
 	"github.com/podhmo/minigo/runtime"
 )
 
 func writeTypoModule(t *testing.T, mainSrc string) string {
 	t.Helper()
-	return gentest.WriteFiles(t, map[string]string{
+	dir := t.TempDir()
+	files := map[string]string{
 		"go.mod":  "module example.com/typomod\n\ngo 1.26\n",
 		"main.go": mainSrc,
 		"lib/lib.go": `package lib
@@ -29,12 +29,22 @@ func xprintf() {}
 func Println(v any) {}
 func init() { panic("lazy package initialized") }
 `,
-	})
+	}
+	for name, src := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", name, err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatalf("write %s: %v", name, err)
+		}
+	}
+	return dir
 }
 
 func runTypoFile(t *testing.T, e *minigo.Engine, dir string) error {
 	t.Helper()
-	_, err := e.RunFile(context.Background(), filepath.Join(dir, "main.go"), "main")
+	_, err := e.RunFile(t.Context(), filepath.Join(dir, "main.go"), "main")
 	if err == nil {
 		t.Fatal("RunFile succeeded, want undefined-name error")
 	}

@@ -60,8 +60,7 @@ func AddKeysWhere[V any](c *Collector, names map[string]V, keep func(string) boo
 
 // Candidates returns the collected names at optimal string alignment
 // distance 1 from missing, sorted lexically. The cap is applied after
-// use-site filtering so hidden names cannot crowd visible corrections
-// out. A positive minRunes suppresses short unrelated identifiers.
+// use-site filtering so hidden names cannot crowd visible corrections out.
 func (c *Collector) Candidates(missing string, minRunes int) []string {
 	if minRunes > 0 && utf8.RuneCountInString(missing) < minRunes {
 		return nil
