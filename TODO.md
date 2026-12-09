@@ -89,7 +89,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
 
-- [ ] **named scalar pointer conversions leak through embedded field access** ([#1522](https://github.com/podhmo/minigo/issues/1522); [docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): a valid cross-package conversion such as `(*boolValue)(p)` can make later reads through an embedded pointer field trap `cannot use boolValue as bool`. This is a core typedef/embedded-selector correctness bug; selfish's custom flag adapters are only a workaround.
+- [ ] **named scalar pointer conversions leak through embedded field access** ([#1522](https://github.com/podhmo/minigo/issues/1522); [docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): a valid cross-package conversion such as `(*boolValue)(p)` can make later reads through an embedded pointer field trap `cannot use boolValue as bool`. This is a core typedef/embedded-selector correctness bug; selfish keeps ordinary pflag registration as the repro after the adapter workaround was withdrawn.
 
 ### Post-v0.1.0 performance
 

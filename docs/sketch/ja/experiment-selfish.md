@@ -149,7 +149,7 @@ minigo の locator は single-line `require` をちょうど 3 field の行だ�
 
 ### selfish 側
 
-- `flagstruct` をやめ、`pflag` 登録 + env fallback を自前実装に変更。さらに `pflag` 内部の `boolValue` / `stringValue` pointer conversion を避けるため、field に直接書き込む小さな `flag.Value` adapter を使う
+- `flagstruct` をやめ、`pflag` 直接登録 + env fallback を自前実装に変更
 - `os/user.Current()` を `os.UserHomeDir()` に変更
 - `go mod tidy` 実施
 
@@ -199,7 +199,7 @@ runtime trap: cannot convert *http.Header to *http2.Header
 
 これは source-interpreted `net/http` が HTTP/2 初期化に進む境界である。仮に HTTP/2 を無効化しても、`crypto/tls` 以下は host binding されていないため、現状の real HTTPS upload は architectural boundary と判断した。
 
-なお、実通信の前に出た `cannot use boolValue as bool` / `cannot use stringValue as string` は、selfish 側の不正ではなく minigo 側の correctness bug と判断した。`pflag` の内部では `type boolValue bool` のような named scalar type へ valid Go の pointer conversion をしている。cross-package conversion と embedded pointer field read が組み合わさると、minigo が destination field の declared type ではなく foreign named scalar type を保持してしまう。最小 repro は issue に記録した: https://github.com/podhmo/minigo/issues/1522 。selfish 側の custom `flag.Value` adapter は root-cause fix ではなく workaround である。
+なお、実通信の前に出た `cannot use boolValue as bool` / `cannot use stringValue as string` は、selfish 側の不正ではなく minigo 側の correctness bug と判断した。`pflag` の内部では `type boolValue bool` のような named scalar type へ valid Go の pointer conversion をしている。cross-package conversion と embedded pointer field read が組み合わさると、minigo が destination field の declared type ではなく foreign named scalar type を保持してしまう。最小 repro は issue に記録した: https://github.com/podhmo/minigo/issues/1522 。一時的に selfish 側の custom `flag.Value` adapter も試したが、これは root-cause fix ではなく workaround なので取りやめ、通常の `pflag` registration を repro として残す方針に戻した。
 
 一方、レポートのアップロード自体は、minigo script から `os/exec` 経由で `gh gist create` を呼ぶ迂回で成功した。`gh` では secret が default なので `--secret` は使っていない。
 
@@ -208,7 +208,7 @@ runtime trap: cannot convert *http.Header to *http2.Header
 https://gist.github.com/podhmo/43715e6b9c0fb0dd16b9d014ef60738d
 ```
 
-つまり、minigo 経由で外部コマンドを使った gist upload は成功したが、selfish の `net/http` 実装経由での upload は未成功である。
+つまり、minigo 経由で外部コマンドを使った gist upload は成功したが、selfish の `net/http` 実装経由での upload は未成功である。selfish 本体は custom flag adapter を入れない通常の `pflag` 実装に戻しているため、issue #1522 が直るまでは `--alias` や bool flag を使う経路で named scalar conversion の trap が再現する。
 
 ## 情報の発見性
 
