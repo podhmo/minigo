@@ -14,4 +14,10 @@ func main() {
 	*p = c
 	cancel()
 	fmt.Println("ok")
+
+	_, c2 := context.WithCancel(context.Background())
+	f := (func())(c2)
+	var a any = f
+	_, ok := a.(func())
+	fmt.Println(ok)
 }

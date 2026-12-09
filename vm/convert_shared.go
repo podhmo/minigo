@@ -32,10 +32,7 @@ func (v *VM) convertHostFunc(td *runtime.TypeDef, x runtime.Value) (runtime.Valu
 	if !matches {
 		return nil, false
 	}
-	if tagIsNamed(td) {
-		return runtime.Tag(td, x), true
-	}
-	return x, true
+	return runtime.Tag(td, x), true
 }
 
 // convertShared shares the container a map/chan typedef conversion
