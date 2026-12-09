@@ -15,10 +15,7 @@ func addPackageMemberNames(c *namesuggest.Collector, p *runtime.Package, allName
 	if p == nil {
 		return
 	}
-	var keep func(string) bool
-	if !allNames {
-		keep = token.IsExported
-	}
+	keep := packageNameKeep(p, allNames)
 	if p.Globals != nil {
 		for _, name := range p.Globals.Names() {
 			if keep == nil || keep(name) {
@@ -32,6 +29,33 @@ func addPackageMemberNames(c *namesuggest.Collector, p *runtime.Package, allName
 		namesuggest.AddKeysWhere(c, p.Index.Consts, keep)
 		namesuggest.AddKeysWhere(c, p.Index.Vars, keep)
 	}
+}
+
+// packageNameKeep applies member visibility and hides the REPL's generated
+// step wrappers: following one as a correction re-runs the failed input.
+func packageNameKeep(p *runtime.Package, allNames bool) func(string) bool {
+	var keep func(string) bool
+	if !allNames {
+		keep = token.IsExported
+	}
+	if p.Path != "<repl>" {
+		return keep
+	}
+	return func(name string) bool {
+		return !replStepName(name) && (keep == nil || keep(name))
+	}
+}
+
+func replStepName(name string) bool {
+	if len(name) <= len("__step") || name[:len("__step")] != "__step" {
+		return false
+	}
+	for _, r := range name[len("__step"):] {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // undefinedGlobalCandidates collects close spellings after the ordinary

@@ -101,6 +101,15 @@ func TestREPLUndefinedNameSuggestion(t *testing.T) {
 	if !strings.Contains(err.Error(), "undefined: prinln (did you mean `println`?)") {
 		t.Fatalf("error = %v, want println candidate", err)
 	}
+
+	r = New(minigo.NewEngine("../testdata"))
+	_, err = r.EvalLine(context.Background(), "__step()")
+	if err == nil {
+		t.Fatal("EvalLine succeeded, want undefined-name error")
+	}
+	if strings.Contains(err.Error(), "`__step1`") {
+		t.Fatalf("error = %v, must not suggest the internal step wrapper", err)
+	}
 }
 
 func TestREPLRedefinition(t *testing.T) {
