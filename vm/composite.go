@@ -55,7 +55,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 		}
 		mv, err := v.memberOf(p, name, constOnlyFrame(f))
 		if err != nil {
-			f.trapErr(err)
+			f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
 		}
 		if c, isCell := mv.(*runtime.Cell); isCell {
 			mv = c.Elem
@@ -84,9 +84,9 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 				case "Path", "Name", "Dir", "State", "Standard":
 					hint = fmt.Sprintf("use inspect.%s(pkg)", name)
 				}
-				f.trapErr(fmt.Errorf("%w (inspect-layer package metadata — %s)", err, hint))
+				f.trapErr(fmt.Errorf("%w (inspect-layer package metadata — %s)", filterUndefinedCandidates(err, true), hint))
 			}
-			f.trapErr(err)
+			f.trapErr(filterUndefinedCandidates(err, true))
 		}
 		if c, isCell := mv.(*runtime.Cell); isCell {
 			mv = c.Elem

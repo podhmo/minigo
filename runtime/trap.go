@@ -39,12 +39,6 @@ func (s TrapSpec) DisasmConst() string {
 	return fmt.Sprintf("trap %s %q", s.Code, s.Reason)
 }
 
-// UndefinedError marks a resolution failure as [TrapCodeUndefined] when
-// it becomes a trap. It keeps that classification across `%w` wrapping.
-type UndefinedError struct{ Reason string }
-
-func (e *UndefinedError) Error() string { return e.Reason }
-
 // Trap is a failure the script cannot recover(), unlike a [Panic]: an
 // unsupported construct, an invalid operation, or an error returned by a
 // [BuiltinFunc] or [SpecialFunc]. Deferred calls run as it unwinds, but

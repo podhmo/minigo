@@ -514,7 +514,7 @@ func (c *compiler) typeExpr(e ast.Expr) {
 			// may not import pkg at all.
 			c.emit(bytecode.OpEvalFragment, c.constIdx(&bytecode.ASTFragment{Expr: t, File: file}), 0, e.Pos())
 		} else {
-			// pkg.Type: a selector cannot be shadowed by a local var
+			c.trapMissingHostTypeMember(t)
 			c.expr(t)
 		}
 	case *ast.ArrayType:
@@ -613,7 +613,7 @@ func (c *compiler) checkTypeExprMembers(e ast.Expr) {
 			return
 		}
 		if c.selMember(ref, t.Sel.Name).Kind == semantics.Missing {
-			c.trapCode(t.Pos(), runtime.TrapCodeUndefined, "undefined: %s.%s", id.Name, t.Sel.Name)
+			c.trapUndefinedTypeMember(t.Pos(), id.Name, t.Sel.Name, res.Val)
 		}
 	case *ast.StarExpr:
 		c.checkTypeExprMembers(t.X)
