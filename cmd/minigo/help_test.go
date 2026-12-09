@@ -135,6 +135,7 @@ func TestErrorGuidance(t *testing.T) {
 		{"runtime trap undefined", errors.New("runtime trap: undefined: fmt.Missing"), "first check whether the script name is misspelled"},
 		{"default entry missing", errors.New("undefined: main.main"), "pass the intended function name"},
 		{"default entry missing before traceback", errors.New("undefined: main.main\nTraceback"), "pass the intended function name"},
+		{"default entry missing with candidate", errors.New("undefined: main.main (did you mean `Main`?)\nTraceback"), "pass the intended function name"},
 		{"typed entry function", errors.New("undefined: main.mainTask"), "first check whether the script name is misspelled"},
 		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"package policy target", errors.New("minigo: import of \"example.com/p\" denied by package policy"), "package-policy rejection"},
