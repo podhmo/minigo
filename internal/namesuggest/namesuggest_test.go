@@ -21,11 +21,11 @@ func TestCandidates(t *testing.T) {
 	}
 }
 
-func TestCandidatesHideInternalNames(t *testing.T) {
+func TestCandidatesKeepWritableUnderscoreNames(t *testing.T) {
 	var c Collector
 	c.Add("__len")
-	if got := c.Candidates("_len", 0); len(got) != 0 {
-		t.Fatalf("internal-name candidates = %v, want none", got)
+	if diff := cmp.Diff([]string{"__len"}, c.Candidates("_len", 0)); diff != "" {
+		t.Fatalf("underscore-name candidates (-want +got):\n%s", diff)
 	}
 }
 

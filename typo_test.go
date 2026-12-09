@@ -114,6 +114,17 @@ func main() { println(coun) }
 		}
 	})
 
+	t.Run("double underscore package global", func(t *testing.T) {
+		dir := writeTypoModule(t, `package main
+var __count = 1
+func main() { println(__coun) }
+`)
+		err := runTypoFile(t, minigo.NewEngine(dir, testAssets), dir)
+		if !strings.Contains(err.Error(), "undefined: __coun (did you mean `__count`?)") {
+			t.Fatalf("error = %v, want __count candidate", err)
+		}
+	})
+
 	t.Run("import qualifier", func(t *testing.T) {
 		dir := writeTypoModule(t, `package main
 import "example.com/typomod/lib"

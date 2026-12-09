@@ -18,10 +18,10 @@ type Collector struct {
 	names []string
 }
 
-// Add records name as a possible candidate. Implementation-internal
-// spellings never name user-visible symbols, so they are ignored.
+// Add records name as a possible candidate. Implementation-only
+// spellings that cannot be written as user identifiers are ignored.
 func (c *Collector) Add(name string) {
-	if name == "" || strings.HasPrefix(name, "$") || strings.HasPrefix(name, ".imp:") || strings.HasPrefix(name, "__") {
+	if name == "" || strings.HasPrefix(name, "$") || strings.HasPrefix(name, ".imp:") {
 		return
 	}
 	if c.seen == nil {
