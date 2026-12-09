@@ -15,7 +15,7 @@ type App struct {
 	*Config
 }
 
-func useBool(v bool) bool { return v }
+func useBool(v bool) bool       { return v }
 func useString(v string) string { return v }
 
 func main() {

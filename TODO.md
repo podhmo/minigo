@@ -53,7 +53,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **archcheck `budgets.go` serializes every merge — revisit the exact-match design** ([#1396](https://github.com/podhmo/minigo/issues/1396)): `TestFileBudgetsMatchRepo` requires `budget == measured size` exactly, so the file is a function of whole-repo state and acts as a global lock — every in-flight PR goes stale when an ancestor merges (81/114 conflict files in the 290-PR sweep) and stale-CI merges break main outright (twice). Candidate directions in the issue: diff-scoped check, relative-to-base ratchet, per-package files, merge-time regen.
 
-- [ ] **named scalar pointer conversion leaks through embedded field access** ([#1522](https://github.com/podhmo/minigo/issues/1522)): a valid cross-package conversion like `*(*boolValue)(p)` can make a later read through an embedded pointer field trap `cannot use boolValue as bool` even though the underlying types match. Reproduce the `pflag`-shaped bool/string cases, fix typedef recovery through embedded pointer fields, and pin direct and promoted reads.
+- [x] **named scalar pointer conversion leaks through embedded field access** ([#1522](https://github.com/podhmo/minigo/issues/1522)): a valid cross-package conversion like `*(*boolValue)(p)` can make a later read through an embedded pointer field trap `cannot use boolValue as bool` even though the underlying types match. Reproduce the `pflag`-shaped bool/string cases, fix typedef recovery through embedded pointer fields, and pin direct and promoted reads.
 
 ### Post-v0.1.0 correctness and host integration
 

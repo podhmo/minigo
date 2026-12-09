@@ -387,6 +387,28 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 			}
 		}
 	}
+	if fr, ok := ur.(*runtime.FieldRef); ok && ptrTd != nil {
+		// A field is already typed by its declaring struct, unlike an
+		// inferred cell: writing through a converted pointer re-views the
+		// storage for this store only, then the field's declared type
+		// canonicalizes what later reads see.
+		var ft *runtime.TypeDef
+		if st, ix, ok := fr.Find(); ok {
+			if fts := v.fieldTypedefs(st.Def); ix < len(fts) {
+				ft = fts[ix]
+			}
+		}
+		val = v.convertedPtrStore(f, ptrTd, val, ft)
+	}
+	if ir, ok := ur.(*runtime.IndexRef); ok && ptrTd != nil {
+		var et *runtime.TypeDef
+		if s := ir.Slice(); s != nil {
+			et = v.elemTypedef(f, s.Typ)
+		} else if m := ir.Map(); m != nil {
+			et = v.elemTypedef(f, m.Typ)
+		}
+		val = v.convertedPtrStore(f, ptrTd, val, et)
+	}
 	// `*p = T{...}` overwrites the pointee in place: a pointer
 	// receiver bound through an implicit `&v` (v.M(), x.f.M()) wraps
 	// the variable's struct in a fresh cell, so rebinding that cell
@@ -398,6 +420,21 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 	if !runtime.SetRef(ref, val) {
 		f.trap("indirect store to non-pointer %T", ref)
 	}
+}
+
+// convertedPtrStore computes the stored representation of a write made
+// through a converted pointer. The value first satisfies the pointer
+// view's element type, then loses that view tag and is coerced back to
+// the storage location's own declared element type.
+func (v *VM) convertedPtrStore(f *frame, ptrTd *runtime.TypeDef, val runtime.Value, storageTd *runtime.TypeDef) runtime.Value {
+	if et := v.elemTypedef(f, ptrTd); et != nil {
+		val = v.coerce(f, val, et)
+	}
+	val = runtime.Unwrap(val)
+	if storageTd != nil {
+		val = v.coerce(f, val, storageTd)
+	}
+	return val
 }
 
 // overwriteStruct stores val into the struct a `*p` target already
