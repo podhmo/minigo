@@ -92,6 +92,17 @@ func TestREPL(t *testing.T) {
 	}
 }
 
+func TestREPLUndefinedNameSuggestion(t *testing.T) {
+	r := New(minigo.NewEngine("../testdata"))
+	_, err := r.EvalLine(context.Background(), "prinln(1)")
+	if err == nil {
+		t.Fatal("EvalLine succeeded, want undefined-name error")
+	}
+	if !strings.Contains(err.Error(), "undefined: prinln (did you mean `println`?)") {
+		t.Fatalf("error = %v, want println candidate", err)
+	}
+}
+
 func TestREPLRedefinition(t *testing.T) {
 	ctx := context.Background()
 	r := New(minigo.NewEngine("../testdata"))
