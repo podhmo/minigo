@@ -149,7 +149,7 @@ minigo の locator は single-line `require` をちょうど 3 field の行だ�
 
 ### selfish 側
 
-- `flagstruct` をやめ、`pflag` 直接登録 + env fallback を自前実装に変更
+- `flagstruct` をやめ、`pflag` 登録 + env fallback を自前実装に変更。さらに `pflag` 内部の `boolValue` / `stringValue` pointer conversion を避けるため、field に直接書き込む小さな `flag.Value` adapter を使う
 - `os/user.Current()` を `os.UserHomeDir()` に変更
 - `go mod tidy` 実施
 
@@ -188,6 +188,25 @@ make test
 - real network を伴う `net/http` の end-to-end は未確認。fake transport での request 構築と client 呼び出しは通るが、実際の network round trip は別問題
 - browser open 経路、認証済み GitHub client、実 API 応答の decode は未確認
 - 今回の成功は selfish の主要な fake dry-run 経路に対するもので、go-github の全機能が動くことを意味しない
+
+## 追記: 実アップロードの確認
+
+このレポート自体を secret gist としてアップロードも試した。`--alias` を使う selfish の実通信経路では、flag 周りの修正後も次の trap まで進んだが、実 HTTP 通信には到達できなかった。
+
+```text
+runtime trap: cannot convert *http.Header to *http2.Header
+```
+
+これは source-interpreted `net/http` が HTTP/2 初期化に進む境界である。仮に HTTP/2 を無効化しても、`crypto/tls` 以下は host binding されていないため、現状の real HTTPS upload は architectural boundary と判断した。
+
+一方、レポートのアップロード自体は、minigo script から `os/exec` 経由で `gh gist create` を呼ぶ迂回で成功した。`gh` では secret が default なので `--secret` は使っていない。
+
+```text
+✓ Created secret gist experiment-selfish.md
+https://gist.github.com/podhmo/43715e6b9c0fb0dd16b9d014ef60738d
+```
+
+つまり、minigo 経由で外部コマンドを使った gist upload は成功したが、selfish の `net/http` 実装経由での upload は未成功である。
 
 ## 情報の発見性
 
