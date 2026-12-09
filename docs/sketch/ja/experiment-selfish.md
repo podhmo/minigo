@@ -199,6 +199,8 @@ runtime trap: cannot convert *http.Header to *http2.Header
 
 これは source-interpreted `net/http` が HTTP/2 初期化に進む境界である。仮に HTTP/2 を無効化しても、`crypto/tls` 以下は host binding されていないため、現状の real HTTPS upload は architectural boundary と判断した。
 
+なお、実通信の前に出た `cannot use boolValue as bool` / `cannot use stringValue as string` は、selfish 側の不正ではなく minigo 側の correctness bug と判断した。`pflag` の内部では `type boolValue bool` のような named scalar type へ valid Go の pointer conversion をしている。cross-package conversion と embedded pointer field read が組み合わさると、minigo が destination field の declared type ではなく foreign named scalar type を保持してしまう。最小 repro は issue に記録した: https://github.com/podhmo/minigo/issues/1522 。selfish 側の custom `flag.Value` adapter は root-cause fix ではなく workaround である。
+
 一方、レポートのアップロード自体は、minigo script から `os/exec` 経由で `gh gist create` を呼ぶ迂回で成功した。`gh` では secret が default なので `--secret` は使っていない。
 
 ```text
