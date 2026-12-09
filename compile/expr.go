@@ -514,7 +514,7 @@ func (c *compiler) typeExpr(e ast.Expr) {
 			// may not import pkg at all.
 			c.emit(bytecode.OpEvalFragment, c.constIdx(&bytecode.ASTFragment{Expr: t, File: file}), 0, e.Pos())
 		} else {
-			// pkg.Type: a selector cannot be shadowed by a local var
+			c.trapMissingHostTypeMember(t)
 			c.expr(t)
 		}
 	case *ast.ArrayType:
@@ -604,11 +604,12 @@ func (c *compiler) checkTypeExprMembers(e ast.Expr) {
 		if !isPkg {
 			return
 		}
-		// An indexed source package or a ready host package can
-		// demonstrate a missing type member: host bindings are complete
-		// in Globals even though they have no index. Others stay lazy.
+		// Only a source-indexed package can demonstrate a member is
+		// missing — bound packages expose types through their host
+		// bindings instead (`exec.Cmd` is usable but never indexed),
+		// so a Missing answer there stays lazy like before.
 		res := c.askIndexed(ref)
-		if res.Val == nil || (res.Val.Index == nil && res.Val.State() != runtime.Ready) {
+		if res.Val == nil || res.Val.Index == nil {
 			return
 		}
 		if c.selMember(ref, t.Sel.Name).Kind == semantics.Missing {
