@@ -423,13 +423,21 @@ func jsonFieldIsIface(c runtime.FieldTyper, def *runtime.TypeDef, i int) bool {
 }
 
 // jsonIsEmpty mirrors encoding/json's isEmptyValue for `omitempty`:
-// false, 0, "", and empty/nil containers are dropped.
-func jsonIsEmpty(v any) bool {
+// false, 0, "", empty/nil containers, nil pointers, and nil interfaces
+// are dropped. A non-nil pointer or interface is not empty even when
+// its pointee or dynamic value is the zero value.
+func jsonIsEmpty(v any, td *runtime.TypeDef) bool {
+	if td != nil && (td.Kind == runtime.KindPointer || td.Kind == runtime.KindInterface) {
+		return jsonNilish(v)
+	}
 	switch x := v.(type) {
 	case *runtime.Named:
-		return jsonIsEmpty(x.V)
-	case *runtime.Cell:
-		return jsonIsEmpty(x.Elem)
+		if x.Typ != nil && (x.Typ.Kind == runtime.KindPointer || x.Typ.Kind == runtime.KindInterface) {
+			return jsonNilish(x)
+		}
+		return jsonIsEmpty(x.V, x.Typ)
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return jsonNilish(x)
 	case bool:
 		return !x
 	case int64:
@@ -1168,6 +1176,23 @@ func jsonEmbedStruct(c runtime.ZeroElemTyper, s *runtime.Struct, idx int, ftd *r
 	return nv, true
 }
 
+// jsonPathTyp reports the declared type of the leaf field reached by
+// path, following the same embedded-field hops as jsonPathIsIface.
+func jsonPathTyp(c runtime.ShapeTyper, td *runtime.TypeDef, path []int) *runtime.TypeDef {
+	cur := td
+	for h := 0; h < len(path)-1; h++ {
+		cur = jsonPeelPtr(c, jsonEmbedTyp(c, cur, path[h]))
+		if cur == nil {
+			return nil
+		}
+	}
+	leaf := path[len(path)-1]
+	if fts, err := c.FieldTypes(cur); err == nil && leaf >= 0 && leaf < len(fts) {
+		return fts[leaf]
+	}
+	return nil
+}
+
 // jsonPathIsIface reports whether the leaf field reached by path is
 // declared as an interface type — needed for `,string` marshal, which
 // gc applies by declared kind.
@@ -1175,6 +1200,9 @@ func jsonPathIsIface(c runtime.ShapeTyper, td *runtime.TypeDef, path []int) bool
 	cur := td
 	for h := 0; h < len(path)-1; h++ {
 		cur = jsonPeelPtr(c, jsonEmbedTyp(c, cur, path[h]))
+		if cur == nil {
+			return false
+		}
 	}
 	return jsonFieldIsIface(c, cur, path[len(path)-1])
 }

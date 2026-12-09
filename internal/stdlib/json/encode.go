@@ -152,7 +152,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 				// unreachable — gc omits them entirely
 				continue
 			}
-			if e.omit && jsonIsEmpty(f) {
+			if e.omit && jsonIsEmpty(f, jsonPathTyp(c, x.Def, e.path)) {
 				continue
 			}
 			// a field is addressable when the struct is, and also

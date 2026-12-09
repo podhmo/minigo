@@ -295,6 +295,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 
 	if len(env.AllowedRoots()) == 0 {
 		ospkg["Getenv"] = h.Fn("os.Getenv", func(a []any) (any, error) { return os.Getenv(stdlib.Str(a[0])), nil }, os.Getenv)
+		ospkg["LookupEnv"] = h.Fn1("os.LookupEnv", func(a []any) (any, error) {
+			v, ok := os.LookupEnv(stdlib.Str(a[0]))
+			return &runtime.Tuple{Elems: []runtime.Value{v, ok}}, nil
+		}, os.LookupEnv)
 		ospkg["Setenv"] = h.Fn2("os.Setenv", func(a []any) (any, error) { return stdlib.ErrVal(os.Setenv(stdlib.Str(a[0]), stdlib.Str(a[1]))), nil }, os.Setenv)
 		ospkg["Unsetenv"] = h.Fn1("os.Unsetenv", func(a []any) (any, error) { return stdlib.ErrVal(os.Unsetenv(stdlib.Str(a[0]))), nil }, os.Unsetenv)
 		ospkg["Clearenv"] = h.Fn("os.Clearenv", func(a []any) (any, error) { os.Clearenv(); return nil, nil }, os.Clearenv)

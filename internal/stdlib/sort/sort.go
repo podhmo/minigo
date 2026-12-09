@@ -12,9 +12,12 @@ import (
 
 func Install(bind stdlib.Bind, h stdlib.Helpers) {
 	bind("sort", stdlib.HostSliceBoundary(map[string]runtime.Value{
-		"Ints":     stdlib.SortInPlace("sort.Ints"),
-		"Float64s": stdlib.SortInPlace("sort.Float64s"),
-		"Strings":  stdlib.SortInPlace("sort.Strings"),
+		"StringSlice":  stdlib.HostType("sort.StringSlice", func() any { return gsort.StringSlice{} }),
+		"IntSlice":     stdlib.HostType("sort.IntSlice", func() any { return gsort.IntSlice{} }),
+		"Float64Slice": stdlib.HostType("sort.Float64Slice", func() any { return gsort.Float64Slice{} }),
+		"Ints":         stdlib.SortInPlace("sort.Ints"),
+		"Float64s":     stdlib.SortInPlace("sort.Float64s"),
+		"Strings":      stdlib.SortInPlace("sort.Strings"),
 		// gsort.Sort adapts a script object with Len/Less/Swap methods to
 		// a host gsort.Interface (a GoValue gsort.Interface passes through).
 		"Sort":  &runtime.BuiltinFunc{Name: "sort.Sort", Fn: stdlib.SortInterface},
