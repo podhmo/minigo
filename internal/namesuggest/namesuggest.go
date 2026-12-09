@@ -58,10 +58,10 @@ func AddKeysWhere[V any](c *Collector, names map[string]V, keep func(string) boo
 	}
 }
 
-// Candidates returns up to three collected names at optimal string
-// alignment distance 1 from missing. A positive minRunes suppresses
-// suggestions for very short misspellings, where one edit is often not a
-// typo correction but an unrelated short identifier.
+// Candidates returns the collected names at optimal string alignment
+// distance 1 from missing, sorted lexically. The cap is applied after
+// use-site filtering so hidden names cannot crowd visible corrections
+// out. A positive minRunes suppresses short unrelated identifiers.
 func (c *Collector) Candidates(missing string, minRunes int) []string {
 	if minRunes > 0 && utf8.RuneCountInString(missing) < minRunes {
 		return nil
@@ -72,7 +72,8 @@ func (c *Collector) Candidates(missing string, minRunes int) []string {
 			out = append(out, name)
 		}
 	}
-	return sortedCap(out)
+	sort.Strings(out)
+	return out
 }
 
 // Merge combines already-filtered candidate groups, deduplicates them,

@@ -160,4 +160,21 @@ func main() { hostlib.Printl("x") }
 			t.Fatalf("error = %v, want bound Println candidate", err)
 		}
 	})
+
+	t.Run("exported candidate survives hidden crowd", func(t *testing.T) {
+		dir := writeTypoModule(t, `package main
+import "example.com/hostlib"
+func main() { hostlib.Zprintf("x") }
+`)
+		e := minigo.NewEngine(dir, testAssets)
+		symbols := map[string]runtime.Value{}
+		for _, name := range []string{"aprintf", "bprintf", "cprintf", "Éprintf"} {
+			symbols[name] = minigo.WrapFunc("hostlib."+name, func(any) {})
+		}
+		e.Bind("example.com/hostlib", symbols)
+		err := runTypoFile(t, e, dir)
+		if !strings.Contains(err.Error(), "undefined: hostlib.Zprintf (did you mean `Éprintf`?)") {
+			t.Fatalf("error = %v, want exported Éprintf candidate", err)
+		}
+	})
 }

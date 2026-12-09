@@ -10,7 +10,7 @@ func TestCandidates(t *testing.T) {
 	var c Collector
 	c.AddAll([]string{"foo3", "foo1", "foo2", "foo4", "bar", "foo1", "$tmp", ".imp:x"})
 
-	if diff := cmp.Diff([]string{"foo1", "foo2", "foo3"}, c.Candidates("foo", 0)); diff != "" {
+	if diff := cmp.Diff([]string{"foo1", "foo2", "foo3", "foo4"}, c.Candidates("foo", 0)); diff != "" {
 		t.Fatalf("candidates (-want +got):\n%s", diff)
 	}
 	if got := c.Candidates("zzzz", 0); len(got) != 0 {
@@ -49,6 +49,7 @@ func TestSuffix(t *testing.T) {
 		{[]string{"Println"}, " (did you mean `Println`?)"},
 		{[]string{"A", "B"}, " (did you mean `A` or `B`?)"},
 		{[]string{"A", "B", "C"}, " (did you mean one of `A`, `B`, or `C`?)"},
+		{[]string{"A", "B", "C", "D"}, " (did you mean one of `A`, `B`, or `C`?)"},
 	} {
 		if diff := cmp.Diff(tt.want, Suffix(tt.candidates)); diff != "" {
 			t.Errorf("Suffix(%v) (-want +got):\n%s", tt.candidates, diff)
