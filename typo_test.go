@@ -67,6 +67,31 @@ func main() { var x lib.Stringe; _ = x }
 		}
 	})
 
+	t.Run("host package type member filters non-types", func(t *testing.T) {
+		dir := writeTypoModule(t, `package main
+import "fmt"
+func main() { var x fmt.Stringe; _ = x }
+`)
+		err := runTypoFile(t, minigo.NewEngine(dir, testAssets), dir)
+		if !strings.Contains(err.Error(), "undefined: fmt.Stringe (did you mean `Stringer`?)") {
+			t.Fatalf("error = %v, want only Stringer candidate", err)
+		}
+	})
+
+	t.Run("host package type member omits function candidates", func(t *testing.T) {
+		dir := writeTypoModule(t, `package main
+import "fmt"
+func main() { var x fmt.Printl; _ = x }
+`)
+		err := runTypoFile(t, minigo.NewEngine(dir, testAssets), dir)
+		if !strings.Contains(err.Error(), "undefined: fmt.Printl") {
+			t.Fatalf("error = %v, want undefined fmt.Printl", err)
+		}
+		if strings.Contains(err.Error(), "`Println`") {
+			t.Fatalf("error = %v, must not suggest function Println as a type", err)
+		}
+	})
+
 	t.Run("source package member hides unexported candidates", func(t *testing.T) {
 		dir := writeTypoModule(t, `package main
 import "example.com/typomod/lib"
