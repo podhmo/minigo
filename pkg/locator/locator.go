@@ -536,7 +536,7 @@ func getRequireDirectivesFromBytes(content []byte) (map[string]string, error) {
 			} else {
 				// Single line require
 				parts := strings.Fields(line)
-				if len(parts) == 3 { // require <path> <version>
+				if len(parts) >= 3 { // require <path> <version> (optionally followed by a comment)
 					requires[parts[1]] = parts[2]
 				}
 				continue

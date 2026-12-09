@@ -150,6 +150,12 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			}
 			return nil, fmt.Errorf("time.Since: not a Time")
 		}, stdtime.Since),
+		"Until": h.Fn("time.Until", func(a []any) (any, error) {
+			if t, ok := a[0].(stdtime.Time); ok {
+				return stdtime.Until(t), nil
+			}
+			return nil, fmt.Errorf("time.Until: not a Time")
+		}, stdtime.Until),
 		"Parse": h.Fn2("time.Parse", func(a []any) (any, error) {
 			t, err := stdtime.Parse(stdlib.Str(a[0]), stdlib.Str(a[1]))
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(t), stdlib.ErrVal(err)}}, nil

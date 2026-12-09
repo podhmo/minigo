@@ -935,3 +935,14 @@ replace example.com/dep => ./dep
 		})
 	}
 }
+
+func TestGetRequireDirectivesSingleLineIndirect(t *testing.T) {
+	got, err := getRequireDirectivesFromBytes([]byte("module example.com/m\n\nrequire example.com/dep v1.2.3 // indirect\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"example.com/dep": "v1.2.3"}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("requires mismatch (-want +got):\n%s", diff)
+	}
+}

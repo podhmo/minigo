@@ -83,6 +83,10 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [-] **source-interpreted `net/netip` fails at package init** (found adding P2-13 parity cases): `ModeSource` loading of `net/netip` makes any member call trap `cannot use interface value as EmptyInterface` — its `unique.Make`-based interning goes through `unsafe.Pointer`, which the source interpreter cannot model. Bound `netip` works (`TestGeneratedBindExtras`), so parity coverage for netip stays bound-only until the source side can init. Tracked in docs/ja/open-questions.md (src-netip — the `unique.Make`/`abi.TypeFor`/`unsafe.Pointer` trap needs an architectural decision).
 
+- [ ] **source-interpreted `os/user` needs small-platform syscall surface** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): `os/user.Current()` traps `undefined: syscall.ELOOP` before callers can use portable fallback paths. Decide whether to bind `os/user` directly, expose the needed syscall constants, or document `os.UserHomeDir` as the portable application-side workaround.
+
+- [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
+
 ### Post-v0.1.0 performance
 
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
