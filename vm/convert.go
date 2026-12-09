@@ -428,9 +428,9 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		}
 		return v.convertSlice(td, x)
 	case runtime.KindMap:
-		return v.convertMap(td, x)
+		return v.convertContainer(td, x)
 	case runtime.KindChan:
-		return v.convertChan(td, x)
+		return v.convertContainer(td, x)
 	case runtime.KindPointer:
 		return v.convertPointer(td, x, srcUnsafe)
 	case runtime.KindStruct:
