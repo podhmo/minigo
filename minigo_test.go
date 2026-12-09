@@ -3318,6 +3318,7 @@ func TestFuzzFixes(t *testing.T) {
 		{"ComplexOrdered", "complex numbers are not ordered"},
 		{"BodilessCall", "no implementation for bodiless decl"},
 		{"PtrConvDeclBad", "cannot convert *int to *SS"},
+		{"PtrConvSliceBad", "cannot convert *SA to *SB"},
 		{"PtrConvHostBad", "cannot convert *strings.Builder to *strings.Reader"},
 	}
 	for _, c := range traps {

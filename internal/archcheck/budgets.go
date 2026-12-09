@@ -345,6 +345,7 @@ var FileBudgets = map[string]int{
 	"vm/convert_basic.go":                            39,
 	"vm/convert_host.go":                             82,
 	"vm/convert_hoststruct.go":                       103,
+	"vm/convert_shared.go":                           78,
 	"vm/deferred.go":                                 98,
 	"vm/deferred_gate.go":                            114,
 	"vm/deferred_lit.go":                             57,
