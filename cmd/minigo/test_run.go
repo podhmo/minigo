@@ -53,8 +53,7 @@ func runTest(ctx context.Context, args []string) error {
 		case isBool(&o.Short, "-short", "--short", "-test.short"):
 		case isBool(&o.FailFast, "-failfast", "--failfast", "-test.failfast"):
 		case isBool(&o.Isolate, "-isolate", "--isolate", "-test.isolate"):
-		case is("--full-trace", "-full-trace"):
-			_ = os.Setenv("MINIGO_TRACEBACK", "all")
+		case isBool(&o.FullTrace, "--full-trace", "-full-trace"):
 		case is("-run", "--run", "-test.run"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {

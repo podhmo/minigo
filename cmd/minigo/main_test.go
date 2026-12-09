@@ -134,7 +134,7 @@ func TestRunFullTraceFlag(t *testing.T) {
 	t.Setenv("MINIGO_TRACEBACK", "")
 	dir := t.TempDir()
 	script := filepath.Join(dir, "main.go")
-	src := "package main\nimport \"strings\"\nfunc main() { _ = strings.Repeat(\"a\", -1) }\n"
+	src := "package main\nimport (\n\t\"os\"\n\t\"strings\"\n)\nfunc main() {\n\tos.Unsetenv(\"MINIGO_TRACEBACK\")\n\t_ = strings.Repeat(\"a\", -1)\n}\n"
 	if err := os.WriteFile(script, []byte(src), 0o644); err != nil {
 		t.Fatal(err)
 	}

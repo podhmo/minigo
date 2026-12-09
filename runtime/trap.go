@@ -46,11 +46,12 @@ func (s TrapSpec) DisasmConst() string {
 // host as the error of [github.com/podhmo/minigo.Engine.Call]; Err,
 // reachable with errors.As, is the host error it was raised from.
 type Trap struct {
-	Pos       token.Pos
-	Code      TrapCode
-	Reason    string
-	Frames    []string         // rendered `at path:line[:col] in pkg.func()` entries collected while unwinding
-	FrameInfo []TracebackFrame // metadata aligned with Frames when VM-collected
+	Pos           token.Pos
+	Code          TrapCode
+	Reason        string
+	Frames        []string         // rendered `at path:line[:col] in pkg.func()` entries collected while unwinding
+	FrameInfo     []TracebackFrame // metadata aligned with Frames when VM-collected
+	TracebackMode TracebackMode    // execution-scoped rendering mode; empty inherits MINIGO_TRACEBACK
 	// Err is the host error the trap was raised from (a special-form
 	// handler, builtin or host call that returned an error), or nil for
 	// a trap the VM raised itself. Reason is its text; keeping the value
@@ -75,5 +76,5 @@ func (t *Trap) Error() string {
 	if len(t.Frames) == 0 {
 		return fmt.Sprintf("runtime trap: %s", t.Reason)
 	}
-	return fmt.Sprintf("runtime trap: %s\nTraceback (most recent call first):\n%s", t.Reason, renderFrames(t.Frames, t.FrameInfo))
+	return fmt.Sprintf("runtime trap: %s\nTraceback (most recent call first):\n%s", t.Reason, renderFrames(t.Frames, t.FrameInfo, t.TracebackMode))
 }

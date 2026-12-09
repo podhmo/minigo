@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/internal/testrun"
 )
 
@@ -321,10 +322,41 @@ func TestPanic(t *testing.T) {
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
-	for _, want := range []string{"--- PANIC: TestBoom", "panic: kaboom", "--- PASS: TestAfter", "FAIL\t"} {
+	for _, want := range []string{"--- PANIC: TestBoom", "panic: kaboom", "at ./testdata/panic/panic_test.go:", "--- PASS: TestAfter", "FAIL\t"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("output missing %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestFullTraceSurvivesScriptUnsetenv(t *testing.T) {
+	t.Setenv("MINIGO_TRACEBACK", "")
+	modes := map[string]minigo.PackageMode{"strings": minigo.ModeSource}
+	folded, err := run(t, "testdata/stdtrace", func(o *testrun.Options) { o.Modes = modes })
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	if !strings.Contains(folded, "... 2 frames in strings ...") || strings.Contains(folded, "/strings/strings.go") {
+		t.Errorf("default trace did not fold interpreted stdlib frames:\n%s", folded)
+	}
+	full, err := run(t, "testdata/stdtrace", func(o *testrun.Options) {
+		o.Modes = modes
+		o.FullTrace = true
+	})
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	if !strings.Contains(full, "/strings/strings.go") {
+		t.Errorf("FullTrace did not survive script unsetenv:\n%s", full)
+	}
+
+	t.Setenv("MINIGO_TRACEBACK", "all")
+	envFull, err := run(t, "testdata/stdtrace", func(o *testrun.Options) { o.Modes = modes })
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	if !strings.Contains(envFull, "/strings/strings.go") {
+		t.Errorf("MINIGO_TRACEBACK=all did not survive script unsetenv:\n%s", envFull)
 	}
 }
 

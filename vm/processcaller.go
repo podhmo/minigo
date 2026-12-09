@@ -34,7 +34,7 @@ func bindCaller(vc runtime.VMCaller) runtime.VMCaller {
 // VM's current one. Its metadata/memos can also be used by a foreign callback's
 // argument/result adapters without touching the original owner's frames.
 func (c processCaller) anchor() *VM {
-	v := &VM{H: c.H, task: c.task}
+	v := &VM{H: c.H, task: c.task, tracebackMode: c.tracebackMode}
 	v.proc.Store(c.p)
 	return v
 }

@@ -116,6 +116,9 @@ type VM struct {
 	// srcCache maps filename -> source lines for traceback snippets;
 	// populated lazily and only on the error path.
 	srcCache map[string][]string
+	// tracebackMode is captured when the first Call on this process VM
+	// starts, so a script cannot change it by mutating the host environment.
+	tracebackMode runtime.TracebackMode
 
 	// proc is the process this VM belongs to: every goroutine spawned by
 	// `go` shares it. The outermost Call owns it; when that Call returns,

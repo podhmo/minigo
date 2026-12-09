@@ -147,6 +147,7 @@ func run(ctx context.Context, args []string) error {
 	var entry string
 	var rest []string
 	var denys, srcs, tags []string
+	var fullTrace bool
 	cpuProfile, memProfile := os.Getenv("MINIGO_CPUPROFILE"), os.Getenv("MINIGO_MEMPROFILE")
 	scriptProfile := os.Getenv("MINIGO_SCRIPTPROFILE")
 	for i := 0; i < len(args); i++ {
@@ -185,7 +186,7 @@ func run(ctx context.Context, args []string) error {
 		case strings.HasPrefix(a, "--tags="), strings.HasPrefix(a, "-tags="):
 			tags = append(tags, splitTags(strings.SplitN(a, "=", 2)[1])...)
 		case a == "--full-trace" || a == "-full-trace":
-			_ = os.Setenv("MINIGO_TRACEBACK", "all")
+			fullTrace = true
 		case a == "--cpuprofile" || a == "-cpuprofile":
 			i++
 			if i >= len(args) {
@@ -265,6 +266,9 @@ func run(ctx context.Context, args []string) error {
 	}
 	if len(tags) > 0 {
 		opts = append(opts, minigo.WithBuildConfig(resolve.BuildConfig{Tags: tags}))
+	}
+	if fullTrace {
+		opts = append(opts, minigo.WithFullTrace())
 	}
 	stop, err := startProfiles(cpuProfile, memProfile)
 	if err != nil {

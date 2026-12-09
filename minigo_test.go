@@ -903,8 +903,14 @@ func TestTrapTraceback(t *testing.T) {
 func TestInterpretedStdlibTracebackFolding(t *testing.T) {
 	dir := t.TempDir()
 	src := `package main
-import "strings"
-func main() { _ = strings.Repeat("a", -1) }
+import (
+	"os"
+	"strings"
+)
+func main() {
+	os.Unsetenv("MINIGO_TRACEBACK")
+	_ = strings.Repeat("a", -1)
+}
 `
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o666); err != nil {
 		t.Fatal(err)
@@ -938,6 +944,55 @@ func main() { _ = strings.Repeat("a", -1) }
 		if !strings.Contains(got, want) {
 			t.Errorf("full traceback missing %q:\n%s", want, got)
 		}
+	}
+}
+
+func TestTracebackDirSurvivesScriptChdir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "sub"), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	src := `package main
+import "os"
+func main() {
+	if err := os.Chdir("sub"); err != nil { panic(err) }
+	panic("boom")
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(dir, testAssets)
+	_, err := e.Run(context.Background(), dir, "main")
+	if err == nil {
+		t.Fatal("expected panic")
+	}
+	got := err.Error()
+	if !strings.Contains(got, "at ./main.go:") {
+		t.Errorf("traceback did not stay relative to the invocation dir:\n%s", got)
+	}
+	if strings.Contains(got, filepath.ToSlash(dir)+"/main.go") {
+		t.Errorf("traceback fell back to an absolute in-cwd path after chdir:\n%s", got)
+	}
+}
+
+func TestTracebackQualifiesReceiverMatchingPackage(t *testing.T) {
+	dir := t.TempDir()
+	src := `package matching
+type matching int
+func (matching) Boom() { panic("boom") }
+func Call() { var m matching; m.Boom() }
+`
+	if err := os.WriteFile(filepath.Join(dir, "matching.go"), []byte(src), 0o666); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(dir, testAssets)
+	_, err := e.Run(context.Background(), dir, "Call")
+	if err == nil {
+		t.Fatal("expected panic")
+	}
+	if got := err.Error(); !strings.Contains(got, "in matching.matching.Boom()") {
+		t.Errorf("receiver method is not fully package-qualified:\n%s", got)
 	}
 }
 

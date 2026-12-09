@@ -3352,10 +3352,11 @@ type SpecialContext interface {
 // with errors.As); its Error method prints it as Go would, with a
 // traceback.
 type Panic struct {
-	Value     Value
-	Frames    []string         // rendered `at path:line[:col] in pkg.func()` entries collected while unwinding
-	FrameInfo []TracebackFrame // metadata aligned with Frames when VM-collected
-	GoStack   string           // host goroutine stack at panic time (host panics only)
+	Value         Value
+	Frames        []string         // rendered `at path:line[:col] in pkg.func()` entries collected while unwinding
+	FrameInfo     []TracebackFrame // metadata aligned with Frames when VM-collected
+	TracebackMode TracebackMode    // execution-scoped rendering mode; empty inherits MINIGO_TRACEBACK
+	GoStack       string           // host goroutine stack at panic time (host panics only)
 	// VC is the caller a script payload's Error()/String() runs through
 	// when Error() renders `panic: <v>` — set by the panic builtin so
 	// `panic(err)` prints the method's text instead of a value dump,
@@ -3390,7 +3391,7 @@ func (p *Panic) Error() string {
 			// the dying method's frames.
 			s := fmt.Sprintf("fatal error: panic while printing panic value: %s", pf.describe(chain[i].VC))
 			if len(pf.inner.Frames) > 0 {
-				s += "\nTraceback (most recent call first):\n" + renderFrames(pf.inner.Frames, pf.inner.FrameInfo)
+				s += "\nTraceback (most recent call first):\n" + renderFrames(pf.inner.Frames, pf.inner.FrameInfo, pf.inner.TracebackMode)
 			}
 			return s
 		}
@@ -3401,7 +3402,7 @@ func (p *Panic) Error() string {
 	}
 	s := sb.String()
 	if len(p.Frames) > 0 {
-		s += "\nTraceback (most recent call first):\n" + renderFrames(p.Frames, p.FrameInfo)
+		s += "\nTraceback (most recent call first):\n" + renderFrames(p.Frames, p.FrameInfo, p.TracebackMode)
 	}
 	if p.GoStack != "" {
 		s += "\n" + p.GoStack

@@ -6,6 +6,18 @@ import (
 	"strings"
 )
 
+// TracebackMode selects how a collected traceback renders. The empty mode
+// inherits MINIGO_TRACEBACK at render time for errors built outside a VM;
+// VM-collected errors stamp an explicit mode when their execution starts.
+type TracebackMode string
+
+const (
+	// TracebackFolded folds noisy interpreted standard-library frames.
+	TracebackFolded TracebackMode = "folded"
+	// TracebackFull renders every collected frame.
+	TracebackFull TracebackMode = "all"
+)
+
 // TracebackFrame is optional metadata for one entry in Trap.Frames or
 // Panic.Frames. FrameInfo is positionally aligned with Frames when the VM
 // collected the trace; manually built errors may leave it empty.
@@ -46,9 +58,15 @@ type tracebackEntry struct {
 // points — with the middle elided.
 const maxTracebackEntries = 1000
 
-func renderFrames(frames []string, infos []TracebackFrame) string {
+func renderFrames(frames []string, infos []TracebackFrame, mode TracebackMode) string {
+	if mode == "" {
+		mode = TracebackFolded
+		if os.Getenv("MINIGO_TRACEBACK") == "all" {
+			mode = TracebackFull
+		}
+	}
 	entries := traceEntries(frames, infos)
-	if os.Getenv("MINIGO_TRACEBACK") != "all" {
+	if mode != TracebackFull {
 		entries = foldStdlibFrames(entries)
 	}
 	entries = foldRepeatedFrames(entries)

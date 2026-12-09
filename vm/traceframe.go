@@ -2,13 +2,43 @@ package vm
 
 import (
 	"go/token"
+	"os"
 
 	"github.com/podhmo/minigo/runtime"
 )
 
+// initialTracebackMode captures the display setting when a process VM's
+// first Call starts. After that the mode rides on the VM and on each error,
+// so script os.Setenv/Unsetenv calls cannot change their own traceback.
+func initialTracebackMode(h Hooks) runtime.TracebackMode {
+	if h.TracebackMode != nil {
+		if mode := h.TracebackMode(); mode != "" {
+			return mode
+		}
+	}
+	if os.Getenv("MINIGO_TRACEBACK") == "all" {
+		return runtime.TracebackFull
+	}
+	return runtime.TracebackFolded
+}
+
+func stampTracebackMode(r any, mode runtime.TracebackMode) {
+	switch e := r.(type) {
+	case *runtime.Trap:
+		if e.TracebackMode == "" {
+			e.TracebackMode = mode
+		}
+	case *runtime.Panic:
+		if e.TracebackMode == "" {
+			e.TracebackMode = mode
+		}
+	}
+}
+
 // addTraceFrame appends one frame to a trap or panic while keeping its
 // optional metadata aligned with the rendered frame list.
-func addTraceFrame(r any, entry string, info runtime.TracebackFrame) {
+func addTraceFrame(r any, entry string, info runtime.TracebackFrame, mode runtime.TracebackMode) {
+	stampTracebackMode(r, mode)
 	switch e := r.(type) {
 	case *runtime.Trap:
 		e.AddTracebackFrame(entry, info)
@@ -20,13 +50,13 @@ func addTraceFrame(r any, entry string, info runtime.TracebackFrame) {
 // appendTraceFrames copies frames underneath r, preserving whatever
 // metadata the original trace collected. Manually built traces may have a
 // short or empty FrameInfo slice; missing entries mean "not stdlib".
-func appendTraceFrames(r any, frames []string, infos []runtime.TracebackFrame) {
+func appendTraceFrames(r any, frames []string, infos []runtime.TracebackFrame, mode runtime.TracebackMode) {
 	for i, entry := range frames {
 		var info runtime.TracebackFrame
 		if i < len(infos) {
 			info = infos[i]
 		}
-		addTraceFrame(r, entry, info)
+		addTraceFrame(r, entry, info, mode)
 	}
 }
 

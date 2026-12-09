@@ -17,11 +17,11 @@ type Options struct {
 	Run     string // -run: "/" separated unanchored regexps
 	Count   int    // -count: run the whole suite this many times (<=0 runs it once)
 	Timeout time.Duration
-	// TestTimeout bounds each top-level test invocation. It is a library
-	// harness control, not go test's suite-wide -timeout semantics.
+	// TestTimeout bounds each test invocation; it is not go test's suite-wide -timeout.
 	TestTimeout time.Duration
 	FailFast    bool // -failfast: stop scheduling after the first failing test
 	Isolate     bool // fork an isolated engine session for each test
+	FullTrace   bool // --full-trace: show interpreted stdlib frames
 
 	// Modes/Tags carry `minigo run`'s --src/--deny/--tags plumbing:
 	// Modes is minigo.WithPackageModes, Tags the build tag list.

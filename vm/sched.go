@@ -191,9 +191,9 @@ func (v *VM) spawn(fn runtime.Value, args []runtime.Value, statics []*runtime.Ty
 		return t
 	default:
 	}
-	v.callMu.Unlock()
 	t := &runtime.Task{Done: make(chan struct{}), Parent: v.task}
-	child := &VM{H: v.H, task: t, syncCall: !failProc}
+	child := &VM{H: v.H, task: t, syncCall: !failProc, tracebackMode: v.tracebackMode}
+	v.callMu.Unlock()
 	child.proc.Store(p)
 	go func() {
 		r, err := child.callBounded(fn, args, statics, spreadTd)
@@ -218,7 +218,7 @@ func (v *VM) spawn(fn runtime.Value, args []runtime.Value, statics []*runtime.Ty
 // ran one does — so Panic.Error()'s Error()/String() probes keep
 // working after the panic's own process is dead.
 func (v *VM) probeCaller() runtime.VMCaller {
-	return &VM{H: v.H}
+	return &VM{H: v.H, tracebackMode: v.tracebackMode}
 }
 
 // Task implements [runtime.VMCaller]; it is nil on the root goroutine.

@@ -38,7 +38,7 @@ func (v *VM) trace(f *frame, r any) {
 		pos = f.fn.Decl.Pos()
 	}
 	entry := v.frameLine(f, pos, v.frameName(f), exact)
-	addTraceFrame(r, entry, traceFrameInfo(f))
+	addTraceFrame(r, entry, traceFrameInfo(f), v.tracebackMode)
 }
 
 // frameName renders f's function for a traceback entry — package-qualified
@@ -59,10 +59,21 @@ func (v *VM) frameName(f *frame) string {
 		}
 		name += "[" + strings.Join(args, ", ") + "]"
 	}
-	if f.fn.Pkg != nil && f.fn.Pkg.Name != "" && !strings.HasPrefix(name, f.fn.Pkg.Name+".") {
-		name = f.fn.Pkg.Name + "." + name
-	}
+	name = qualifyFuncName(f.fn.Pkg, name, f.fn.Recv)
 	return name + "()"
+}
+
+// qualifyFuncName prefixes a package-local function symbol. Method names
+// begin with their receiver type, not the package, so they must be qualified
+// even when the receiver type and package share a name.
+func qualifyFuncName(pkg *runtime.Package, name, recv string) string {
+	if pkg == nil || pkg.Name == "" {
+		return name
+	}
+	if recv != "" || !strings.HasPrefix(name, pkg.Name+".") {
+		return pkg.Name + "." + name
+	}
+	return name
 }
 
 // frameLine formats one traceback entry as `at <path>:<line>:<column> in
@@ -93,14 +104,18 @@ func (v *VM) frameLine(f *frame, pos token.Pos, name string, exact bool) string 
 	return entry
 }
 
-// displayFilename renders filename relative to the engine's virtual cwd
-// when it is absolute. Paths inside the cwd get a ./ prefix; outside paths
-// stay absolute. In-memory names such as repl.go stay untouched.
+// displayFilename renders filename relative to the invocation cwd when it
+// is absolute. Paths inside that base get a ./ prefix; outside paths stay
+// absolute. In-memory names such as repl.go stay untouched.
 func (v *VM) displayFilename(filename string) string {
-	if filename == "" || !filepath.IsAbs(filename) || v.H.CwdAbs == nil {
+	abs := v.H.TracebackAbs
+	if abs == nil {
+		abs = v.H.CwdAbs
+	}
+	if filename == "" || !filepath.IsAbs(filename) || abs == nil {
 		return filepath.ToSlash(filename)
 	}
-	rel, err := filepath.Rel(v.H.CwdAbs(""), filename)
+	rel, err := filepath.Rel(abs(""), filename)
 	if err != nil {
 		return filepath.ToSlash(filename)
 	}
@@ -178,9 +193,7 @@ func (v *VM) callSite(f *frame) runtime.CallSite {
 	// `main.main`, `main.call.name` for methods (Name already carries
 	// the receiver). Synthesized frames (`main.__init__`) are
 	// pre-qualified.
-	if f.fn.Pkg != nil && f.fn.Pkg.Name != "" && !strings.HasPrefix(name, f.fn.Pkg.Name+".") {
-		name = f.fn.Pkg.Name + "." + name
-	}
+	name = qualifyFuncName(f.fn.Pkg, name, f.fn.Recv)
 	site := runtime.CallSite{Name: name}
 	pos := f.pos()
 	if !pos.IsValid() && f.fn.Decl != nil {

@@ -390,11 +390,11 @@ func (v *VM) runOneDefer(f *frame, unwinding *runtime.Panic) {
 		}
 		switch e := r.(type) {
 		case *runtime.Panic:
-			appendTraceFrames(e, below, belowInfo)
+			appendTraceFrames(e, below, belowInfo, v.tracebackMode)
 			v.inflight = e
 			v.unwindDepth = depth
 		case *runtime.Trap:
-			appendTraceFrames(e, below, belowInfo)
+			appendTraceFrames(e, below, belowInfo, v.tracebackMode)
 			if runtime.TrapDrainsDefers(e) {
 				f.holdDeferredTrap(e, v.inflight)
 				return

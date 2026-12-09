@@ -116,6 +116,9 @@ func (v *VM) callBoundedCatch(callee runtime.Value, args []runtime.Value, static
 	// a SyncCallbacks builtin skip it through ownerCaller.
 	gid := goroutineID()
 	v.callMu.Lock()
+	if v.tracebackMode == "" {
+		v.tracebackMode = initialTracebackMode(v.H)
+	}
 	if v.callDepth > 0 && v.callGid != gid {
 		v.callMu.Unlock()
 		// a foreign goroutine — a retained host callback firing off-VM
@@ -431,7 +434,7 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 			} else {
 				entry = c.Name + "() (builtin)"
 			}
-			addTraceFrame(r, entry, info)
+			addTraceFrame(r, entry, info, v.tracebackMode)
 		}
 		panic(r)
 	}()
