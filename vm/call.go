@@ -425,7 +425,7 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 			var entry string
 			if n := len(v.frames); n > 0 {
 				caller := v.frames[n-1]
-				entry = v.frameLine(caller, caller.pos(), c.Name+"() (builtin)")
+				entry = v.frameLine(caller, caller.pos(), c.Name+"() (builtin)", true)
 			} else {
 				entry = c.Name + "() (builtin)"
 			}
