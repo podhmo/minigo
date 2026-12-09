@@ -3343,54 +3343,6 @@ type SpecialContext interface {
 	Errorf(n ast.Node, format string, args ...any) error
 }
 
-// maxTracebackEntries bounds how many frames Error() renders; the full
-// list stays in Frames for programmatic use, but a runaway recursion
-// shouldn't dump tens of thousands of lines. Long traces keep both ends —
-// the innermost frames where the failure happened and the outermost entry
-// points — with the middle elided.
-const maxTracebackEntries = 1000
-
-func renderFrames(frames []string) string {
-	frames = foldRepeatedFrames(frames)
-	if len(frames) <= maxTracebackEntries {
-		return strings.Join(frames, "\n")
-	}
-	half := maxTracebackEntries / 2
-	return strings.Join(frames[:half], "\n") +
-		fmt.Sprintf("\n... %d frames elided ...\n", len(frames)-maxTracebackEntries) +
-		strings.Join(frames[len(frames)-half:], "\n")
-}
-
-// maxRunShown bounds how many entries of one repeated run render
-// verbatim before folding: a stack trace with ~50 real frames is still
-// debuggable, while a runaway recursion's thousands are not.
-const maxRunShown = 50
-
-// foldRepeatedFrames collapses long runs of the same entry into
-// "<entry> x50\n... repeated N more times ..." — a bounded-verbosity
-// version of the fold CPython does for a RecursionError. A
-// stack-exhausted recursion otherwise renders the same frame hundreds of
-// times, which is noise for a human and context poison for an agent;
-// keeping the run's first maxRunShown preserves the depth feel. Folding
-// runs before the head/tail cap so the cap measures the folded list.
-func foldRepeatedFrames(frames []string) []string {
-	out := make([]string, 0, len(frames))
-	for i := 0; i < len(frames); {
-		j := i + 1
-		for j < len(frames) && frames[j] == frames[i] {
-			j++
-		}
-		if n := j - i; n > maxRunShown {
-			out = append(out, frames[i:i+maxRunShown]...)
-			out = append(out, fmt.Sprintf("... repeated %d more times ...", n-maxRunShown))
-		} else {
-			out = append(out, frames[i:j]...)
-		}
-		i = j
-	}
-	return out
-}
-
 // Panic is a script panic in flight. Unlike a [Trap], script code can
 // recover() it. Go code such as a [BuiltinFunc]
 // raises one by calling panic with it (see [RuntimePanic] and
@@ -3400,9 +3352,10 @@ func foldRepeatedFrames(frames []string) []string {
 // with errors.As); its Error method prints it as Go would, with a
 // traceback.
 type Panic struct {
-	Value   Value
-	Frames  []string // "func at file:line" entries collected while unwinding
-	GoStack string   // host goroutine stack at panic time (host panics only)
+	Value     Value
+	Frames    []string         // rendered `at path:line[:col] in pkg.func()` entries collected while unwinding
+	FrameInfo []TracebackFrame // metadata aligned with Frames when VM-collected
+	GoStack   string           // host goroutine stack at panic time (host panics only)
 	// VC is the caller a script payload's Error()/String() runs through
 	// when Error() renders `panic: <v>` — set by the panic builtin so
 	// `panic(err)` prints the method's text instead of a value dump,
@@ -3437,7 +3390,7 @@ func (p *Panic) Error() string {
 			// the dying method's frames.
 			s := fmt.Sprintf("fatal error: panic while printing panic value: %s", pf.describe(chain[i].VC))
 			if len(pf.inner.Frames) > 0 {
-				s += "\nTraceback (most recent call first):\n" + renderFrames(pf.inner.Frames)
+				s += "\nTraceback (most recent call first):\n" + renderFrames(pf.inner.Frames, pf.inner.FrameInfo)
 			}
 			return s
 		}
@@ -3448,7 +3401,7 @@ func (p *Panic) Error() string {
 	}
 	s := sb.String()
 	if len(p.Frames) > 0 {
-		s += "\nTraceback (most recent call first):\n" + renderFrames(p.Frames)
+		s += "\nTraceback (most recent call first):\n" + renderFrames(p.Frames, p.FrameInfo)
 	}
 	if p.GoStack != "" {
 		s += "\n" + p.GoStack

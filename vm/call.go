@@ -423,18 +423,15 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 		// to the OpCall site so its failure names the builtin.
 		if c.Name != "" {
 			var entry string
+			var info runtime.TracebackFrame
 			if n := len(v.frames); n > 0 {
 				caller := v.frames[n-1]
 				entry = v.frameLine(caller, caller.pos(), c.Name+"() (builtin)", true)
+				info = traceFrameInfo(caller)
 			} else {
 				entry = c.Name + "() (builtin)"
 			}
-			switch e := r.(type) {
-			case *runtime.Panic:
-				e.Frames = append(e.Frames, entry)
-			case *runtime.Trap:
-				e.Frames = append(e.Frames, entry)
-			}
+			addTraceFrame(r, entry, info)
 		}
 		panic(r)
 	}()

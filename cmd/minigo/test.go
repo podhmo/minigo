@@ -28,10 +28,10 @@ flags (accepted before or after dir):
   --tags tag,...    build tags for file selection, like go build -tags
   --deny pkg,...    make importing these packages fail with a clear error
   --src pkg,...     interpret these packages from source even where a host-bound version exists
+  --full-trace      show interpreted stdlib frames the traceback folds
   -h, --help        show this help
 
-Not supported in this version (reported loudly): external
-'package foo_test' files, FuzzXxx, examples with an
-// Output: comment, TestMain, t.Parallel scheduling, t.Setenv, t.Chdir.
+Not supported in this version (reported loudly): external 'package foo_test' files,
+FuzzXxx, examples with an // Output: comment, TestMain, t.Parallel scheduling, t.Setenv, t.Chdir.
 `
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"path/filepath"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -78,15 +79,37 @@ func TestFrameLineSuppressesColumnForFallbackPosition(t *testing.T) {
 	v := &VM{}
 
 	exact := v.frameLine(fr, pos, "f()", true)
-	wantExact := "File \"main.go\", line 4, column 2, in f()\n\t\tpanic(\"x\")\n\t\t^"
+	wantExact := "at main.go:4:2 in f()\n\t\tpanic(\"x\")\n\t\t^"
 	if diff := cmp.Diff(wantExact, exact); diff != "" {
 		t.Errorf("exact frame (-want +got):\n%s", diff)
 	}
 
 	fallback := v.frameLine(fr, pos, "f()", false)
-	wantFallback := "File \"main.go\", line 4, in f()\n\t\tpanic(\"x\")"
+	wantFallback := "at main.go:4 in f()\n\t\tpanic(\"x\")"
 	if diff := cmp.Diff(wantFallback, fallback); diff != "" {
 		t.Errorf("fallback frame (-want +got):\n%s", diff)
+	}
+}
+
+func TestDisplayFilenameCwdRelative(t *testing.T) {
+	cwd := t.TempDir()
+	outside := t.TempDir()
+	v := &VM{H: Hooks{CwdAbs: func(p string) string {
+		if filepath.IsAbs(p) {
+			return p
+		}
+		return filepath.Join(cwd, p)
+	}}}
+	inside := filepath.Join(cwd, "sub", "x.go")
+	if diff := cmp.Diff("./sub/x.go", v.displayFilename(inside)); diff != "" {
+		t.Errorf("inside cwd (-want +got):\n%s", diff)
+	}
+	outsideFile := filepath.Join(outside, "x.go")
+	if diff := cmp.Diff(filepath.ToSlash(outsideFile), v.displayFilename(outsideFile)); diff != "" {
+		t.Errorf("outside cwd (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff("repl.go", v.displayFilename("repl.go")); diff != "" {
+		t.Errorf("in-memory name (-want +got):\n%s", diff)
 	}
 }
 

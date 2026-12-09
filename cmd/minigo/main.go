@@ -184,6 +184,8 @@ func run(ctx context.Context, args []string) error {
 			tags = append(tags, splitTags(args[i])...)
 		case strings.HasPrefix(a, "--tags="), strings.HasPrefix(a, "-tags="):
 			tags = append(tags, splitTags(strings.SplitN(a, "=", 2)[1])...)
+		case a == "--full-trace" || a == "-full-trace":
+			_ = os.Setenv("MINIGO_TRACEBACK", "all")
 		case a == "--cpuprofile" || a == "-cpuprofile":
 			i++
 			if i >= len(args) {

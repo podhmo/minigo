@@ -11,7 +11,7 @@ func TestMinigoError(t *testing.T) {
 		name, stderr, want string
 	}{
 		{"none", "", ""},
-		{"trap", "minigo: runtime trap: undefined: complex128\nTraceback (most recent call first):\nFile \"main.go\", line 3, in main()\n", "runtime trap: undefined: complex128"},
+		{"trap", "minigo: runtime trap: undefined: complex128\nTraceback (most recent call first):\nat main.go:3 in main.main()\n", "runtime trap: undefined: complex128"},
 		{"panic", "minigo: panic: assignment to entry in nil map\nTraceback (most recent call first):\n", "panic: assignment to entry in nil map"},
 		{"script stderr first", "minigo: from the script\nminigo: panic: boom\n", "panic: boom"},
 	}

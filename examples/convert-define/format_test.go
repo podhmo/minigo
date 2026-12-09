@@ -273,10 +273,10 @@ Fix the define file at that position; no code was generated.
     17 | }
 
 reached via (most recent call first):
-  File "DIR/define.go", line 14, column 2, in register()
+  at ./define.go:14:2 in main.register()
       define.Convert(func(c *define.Config, dst *destination.B, src *source.A) {
       ^
-  File "DIR/define.go", line 10, column 2, in main()
+  at ./define.go:10:2 in main.main()
       register()
       ^
 `,
