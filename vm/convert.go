@@ -428,14 +428,17 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		}
 		return v.convertSlice(td, x)
 	case runtime.KindMap:
-		return v.convertMap(td, x)
+		return v.convertContainer(td, x)
 	case runtime.KindChan:
-		return v.convertChan(td, x)
+		return v.convertContainer(td, x)
 	case runtime.KindPointer:
 		return v.convertPointer(td, x, srcUnsafe)
 	case runtime.KindStruct:
 		return v.convertStruct(td, x, srcTag)
 	case runtime.KindFunc:
+		if r, ok := v.convertHostFunc(td, x); ok {
+			return r, nil
+		}
 		// generalized inference (Go 1.27): `F(Id)` instantiates the
 		// generic function against F's signature first — the inferred
 		// binds carry over into the (possibly named) result.
@@ -506,23 +509,34 @@ func (v *VM) pointeeIsHostType(x runtime.Value, et *runtime.TypeDef) bool {
 	return rt != nil && hostbridge.TypeOf(gv.V) == rt
 }
 
+// valueTypedef reads the type tag a value carries, including the type
+// preserved on a typed nil. Unlike declaredTag it also answers anonymous
+// container tags; callers decide how much identity they need.
+func valueTypedef(x runtime.Value) *runtime.TypeDef {
+	switch t := x.(type) {
+	case *runtime.Named:
+		return t.Typ
+	case *runtime.Struct:
+		return t.Def
+	case *runtime.Map:
+		return t.Typ
+	case *runtime.Slice:
+		return t.Typ
+	case *runtime.Chan:
+		return t.Typ
+	case *runtime.TypedNil:
+		return t.Typ
+	}
+	return nil
+}
+
 // pointeeShapeEq reports whether the value under an untagged pointer
 // shares et's underlying shape: the pointee's own typedef compares by
 // convShapeEq (`(*S)(&struct{X int}{1})` — a bare literal's anonymous
 // def spells differently from `typeNameOf`), falling back to the
 // type-spelling compare for scalar pointees that carry no typedef.
 func (v *VM) pointeeShapeEq(dv runtime.Value, et *runtime.TypeDef) bool {
-	var dtd *runtime.TypeDef
-	switch t := dv.(type) {
-	case *runtime.Named:
-		dtd = t.Typ
-	case *runtime.Struct:
-		dtd = t.Def
-	case *runtime.Slice:
-		dtd = t.Typ
-	case *runtime.Map:
-		dtd = t.Typ
-	}
+	dtd := valueTypedef(dv)
 	if dtd != nil {
 		if ue, err := v.H.Underlying(et); err == nil && ue != nil && v.convShapeEq(ue, dtd) {
 			return true
@@ -671,48 +685,11 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 			return nil, fmt.Errorf("cannot convert %s to %s", tdName(s.Typ), tdName(td))
 		}
 		// Go shares the backing array on a conversion: re-tag, no copy.
-		// A virtual slice keeps its logical counters.
-		return &runtime.Slice{Elems: s.Elems, N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: td}, nil
+		// A virtual slice keeps its logical counters, and a host-backed
+		// slice keeps the host view so element stores still reach it.
+		return &runtime.Slice{Elems: s.Elems, N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: td, Host: s.Host}, nil
 	}
 	return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
-}
-
-// convertMap implements `M(x)` on map typedefs: identical underlying
-// shapes share the same map (key types are part of the shape). The Named
-// wrap keeps the declared tag while sends/indexes resolve through to the
-// shared underlying map — Go's conversion aliases the map.
-func (v *VM) convertMap(td *runtime.TypeDef, x runtime.Value) (runtime.Value, error) {
-	m, ok := x.(*runtime.Map)
-	var cur *runtime.TypeDef
-	if m != nil {
-		cur = m.Typ
-	}
-	return v.convertShared(td, x, cur, ok)
-}
-
-// convertChan implements `C(x)` on channel typedefs: identical underlying
-// shapes share the same channel. The Named wrap keeps the declared tag
-// while the underlying queue stays shared — Go's conversion aliases the
-// channel.
-func (v *VM) convertChan(td *runtime.TypeDef, x runtime.Value) (runtime.Value, error) {
-	ch, ok := x.(*runtime.Chan)
-	var cur *runtime.TypeDef
-	if ch != nil {
-		cur = ch.Typ
-	}
-	return v.convertShared(td, x, cur, ok)
-}
-
-// convertShared shares the container a map/chan typedef conversion
-// aliases: cur is the value's declared shape when one is known.
-func (v *VM) convertShared(td *runtime.TypeDef, x runtime.Value, cur *runtime.TypeDef, ok bool) (runtime.Value, error) {
-	if !ok {
-		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
-	}
-	if cur != nil && !v.convShapeEq(cur, td) {
-		return nil, fmt.Errorf("cannot convert %s to %s", tdName(cur), tdName(td))
-	}
-	return runtime.Tag(td, x), nil
 }
 
 // convertPointer implements `*T(x)` and `P(x)` on pointer typedefs. A
