@@ -36,7 +36,8 @@ func TestSourceSnippetCaret(t *testing.T) {
 		{"leading tab", "\tpanic(\"x\")", 2, `panic("x")`, 1},
 		{"ascii expression", "func Wrap() { boom() }", 15, "func Wrap() { boom() }", 15},
 		{"inline tab", "x := 1;\tpanic(\"x\")", 9, `x := 1;    panic("x")`, 12},
-		{"unicode before position", "println(\"あ\"); panic(\"x\")", 17, `println("あ"); panic("x")`, 15},
+		{"wide rune before position", "println(\"あ\"); panic(\"x\")", 17, `println("あ"); panic("x")`, 16},
+		{"combining mark before position", "println(\"e\u0301\"); panic(\"x\")", 17, `println("é"); panic("x")`, 15},
 		{"fallback without exact position", "\tpanic(\"x\")", 0, `panic("x")`, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

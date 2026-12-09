@@ -371,7 +371,7 @@ var FileBudgets = map[string]int{
 	"vm/suggest.go":                                  127,
 	"vm/trap.go":                                     63,
 	"vm/trace.go":                                    216,
-	"vm/tracesrc.go":                                 112,
+	"vm/tracesrc.go":                                 141,
 	"vm/vm.go":                                       1037,
 	"vm/callerpos.go":                                44,
 	"internal/stdlib/bind.go":                        463,

@@ -10,8 +10,8 @@ import (
 
 // sourceSnippet renders one source line in the traceback's trimmed form and,
 // when column is exact, the 1-based display cell of its caret. token columns
-// count bytes; the caret counts display cells after tabs are expanded, like
-// the surrounding terminal output. Leading whitespace is removed by the
+// count bytes; the caret counts approximate terminal display cells after tabs
+// are expanded. Leading whitespace is removed by the
 // traceback format, so the byte position is adjusted before it is mapped to
 // display cells.
 func sourceSnippet(line string, column int, exact bool) (text string, caret int) {
@@ -34,8 +34,9 @@ func sourceSnippet(line string, column int, exact bool) (text string, caret int)
 	return text, displayOffset(trimmed, rel) + 1
 }
 
-// displayOffset counts display cells in text before byte offset off. Every
-// rune is one cell except a tab, which expandTabs renders as four spaces.
+// displayOffset counts display cells in text before byte offset off. A tab
+// is four cells because expandTabs renders it as four spaces; combining marks
+// are zero and East Asian wide runes are two, approximating terminal width.
 func displayOffset(text string, off int) int {
 	cells := 0
 	for i, r := range text {
@@ -45,10 +46,38 @@ func displayOffset(text string, off int) int {
 		if r == '\t' {
 			cells += 4
 		} else {
-			cells++
+			cells += runeDisplayCells(r)
 		}
 	}
 	return cells
+}
+
+// runeDisplayCells approximates terminal width without taking a dependency
+// on a wcwidth table. The wide ranges follow the common East Asian Width=W/F
+// blocks; ambiguous-width runes stay one cell, matching most modern terminal
+// defaults outside an East Asian locale.
+func runeDisplayCells(r rune) int {
+	if unicode.Is(unicode.Mn, r) || unicode.Is(unicode.Me, r) ||
+		r == 0x200b || (r >= 0xfe00 && r <= 0xfe0f) {
+		return 0
+	}
+	for _, rg := range [][2]rune{
+		{0x1100, 0x115f},   // Hangul Jamo
+		{0x2e80, 0xa4cf},   // CJK radicals through Yi
+		{0xac00, 0xd7a3},   // Hangul syllables
+		{0xf900, 0xfaff},   // CJK compatibility ideographs
+		{0xfe30, 0xfe4f},   // CJK compatibility forms
+		{0xff00, 0xff60},   // fullwidth forms
+		{0xffe0, 0xffe6},   // fullwidth signs
+		{0x1f300, 0x1faff}, // emoji and symbols
+		{0x20000, 0x2fffd}, // supplementary ideographs
+		{0x30000, 0x3fffd}, // extension G and later planes
+	} {
+		if r >= rg[0] && r <= rg[1] {
+			return 2
+		}
+	}
+	return 1
 }
 
 // expandTabs renders tabs in a source snippet as four spaces so the caret's
