@@ -52,9 +52,9 @@ func Define(router *routes.Router, handlers routes.Handlers) {
 }
 ```
 
-`cmd/routegen` calls this `Define` entrypoint through `Engine.Run` using the
-web package's import path. Generation only reads the registered route metadata
-and writes `frontend/src/generated/ziggy-routes.json`, the client-side route
+`cmd/routegen` calls this `Define` entrypoint through `Engine.Run` using an
+absolute directory ref for the web package. Generation only reads the
+registered route metadata and writes `frontend/src/generated/ziggy-routes.json`, the client-side route
 table bundled by Vite. It does not generate Go route-registration code.
 
 At runtime the server imports the same `web` package and calls its compiled
@@ -62,8 +62,9 @@ At runtime the server imports the same `web` package and calls its compiled
 declarations, so handlers such as redirect creation can use
 `Lookup("users.show")` instead of duplicating path strings.
 The mapping from method+path+name to the real HTTP handler lives in the route
-script rather than in a parallel host dispatch table. An import-path ref avoids
-the process-cwd-sensitive nature of directory refs in embedded hosts.
+script rather than in a parallel host dispatch table. The routes binding path
+is derived with `reflect.TypeOf(routes.Router{}).PkgPath()` instead of a
+duplicated string constant.
 
 Path parameters use the overlapping syntax shared by Go 1.22+ `ServeMux` and
 Ziggy: `/users/{id}`.

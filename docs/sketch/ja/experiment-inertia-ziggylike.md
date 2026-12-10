@@ -47,7 +47,7 @@ func Define(router *routes.Router, handlers routes.Handlers) {
 }
 ```
 
-`cmd/routegen` は `Define` の引数に実際の `*routes.Router` と、生成時には使われない noop handler を集めた `routes.Handlers` を渡す。`Router.Get` / `Router.Post` は `http.ServeMux` へ handler を登録すると同時に、method、name、pattern、action を registry へ記録する。generator は registry の route metadata だけを読み、`frontend/src/generated/ziggy-routes.json` として Vite が bundle する client-side route table を生成する。Go 側の route 登録 code は生成しない。
+`cmd/routegen` は `Define` の引数に実際の `*routes.Router` と、生成時には使われない noop handler を集めた `routes.Handlers` を渡す。`routes` package の bind path は文字列定数ではなく `reflect.TypeOf(routes.Router{}).PkgPath()` から取る。`Router.Get` / `Router.Post` は `http.ServeMux` へ handler を登録すると同時に、method、name、pattern、action を registry へ記録する。generator は registry の route metadata だけを読み、`frontend/src/generated/ziggy-routes.json` として Vite が bundle する client-side route table を生成する。Go 側の route 登録 code は生成しない。
 
 これにより URL、method、route name、action の対応は `web/routes.go` だけに書ける。host 側に route name を key にした並行した dispatch table は作らない。script は Go tooling でも typecheck できるようにし、example 自体の `go test ./...` でも壊れないようにする。
 
@@ -140,7 +140,7 @@ frontend の build は `npm test` 相当ではなく `npm run build` で確認�
 
 一方で、次の運用上の注意が確認できた。
 
-- directory ref は process cwd 基準である。embedded host では `./web` ではなく module 内 package の import path ref を使うのが安全である。
+- directory ref は process cwd 基準である。今回の generator では `web` へ渡す ref を absolute path へ変換している。汎用の embedded host では module 内 package の import path ref を使う方が安全である。
 - `ziggy-js` の config には `defaults` が必要である。空でも `defaults: {}` がないと route 生成時に例外になる。
 - Vite で chunk を `/assets/chunks/...` へ配信するなら `base: '/assets/'` を指定する。指定しない場合、modulepreload が `/chunks/...` を指す。
 - 単純な `{id}` は Go の `ServeMux` と Ziggy で共有できるが、Go 側だけの wildcard 形式まで無変換で共有できるわけではない。

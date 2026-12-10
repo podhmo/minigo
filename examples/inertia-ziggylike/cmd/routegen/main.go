@@ -11,15 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 	"github.com/podhmo/minigo/runtime"
-)
-
-const (
-	routesImportPath = "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
-	webImportPath    = "github.com/podhmo/minigo/examples/inertia-ziggylike/web"
 )
 
 func noopHandler(http.ResponseWriter, *http.Request) {}
@@ -38,7 +34,7 @@ func noopHandlers() routes.Handlers {
 func loadDefinition(ctx context.Context, dir, ref string, handlers routes.Handlers) (*routes.Router, error) {
 	router := routes.NewRouter()
 	e := minigo.NewEngine(dir, minigo.WithWorkingDir(dir))
-	e.Bind(routesImportPath, map[string]runtime.Value{
+	e.Bind(reflect.TypeOf(routes.Router{}).PkgPath(), map[string]runtime.Value{
 		"Handler":  minigo.HostTypeOf(routes.Handler(nil)),
 		"Handlers": minigo.HostTypeOf(routes.Handlers{}),
 		"Router":   minigo.HostTypeOf(routes.Router{}),
@@ -64,8 +60,16 @@ func ziggyJSON(router *routes.Router) ([]byte, error) {
 	return append(ziggy, '\n'), nil
 }
 
+func webDefinitionRef(dir string) (string, error) {
+	return filepath.Abs(filepath.Join(dir, "web"))
+}
+
 func generate(ctx context.Context, dir, ziggyOut string) error {
-	router, err := loadDefinition(ctx, dir, webImportPath, noopHandlers())
+	ref, err := webDefinitionRef(dir)
+	if err != nil {
+		return err
+	}
+	router, err := loadDefinition(ctx, dir, ref, noopHandlers())
 	if err != nil {
 		return fmt.Errorf("run Define: %w", err)
 	}

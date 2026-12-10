@@ -8,13 +8,24 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 )
 
-func TestLoadDefinitionEntrypoint(t *testing.T) {
-	router, err := loadDefinition(context.Background(), "../..", webImportPath, noopHandlers())
+func loadWebDefinition(t *testing.T) *routes.Router {
+	t.Helper()
+	ref, err := webDefinitionRef("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router, err := loadDefinition(context.Background(), "../..", ref, noopHandlers())
 	if err != nil {
 		t.Fatalf("loadDefinition() error = %v", err)
 	}
+	return router
+}
+
+func TestLoadDefinitionEntrypoint(t *testing.T) {
+	router := loadWebDefinition(t)
 	var got []string
 	for _, rt := range router.Routes() {
 		got = append(got, rt.Name+":"+rt.Method+":"+rt.Pattern)
@@ -35,10 +46,7 @@ func TestLoadDefinitionEntrypoint(t *testing.T) {
 }
 
 func TestGeneratedZiggyConfigIsCurrent(t *testing.T) {
-	router, err := loadDefinition(context.Background(), "../..", webImportPath, noopHandlers())
-	if err != nil {
-		t.Fatalf("loadDefinition() error = %v", err)
-	}
+	router := loadWebDefinition(t)
 	got, err := ziggyJSON(router)
 	if err != nil {
 		t.Fatalf("ziggyJSON() error = %v", err)
