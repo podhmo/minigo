@@ -2,6 +2,8 @@
 
 対象は `examples/inertia-ziggylike`。目的は、Inertia v3 の React アプリからサーバー側の named route を Ziggy のように参照し、そのルート定義を minigo が解釈する Go ソースから作ることである。Inertia や React の学習用サンプルではなく、「動的な定義ファイルを host アプリケーションへ組み込む」minigo の利用例として作る。
 
+Ziggy は Laravel の named route を JavaScript 側へ公開するための仕組みである。サーバー側の route 定義を JSON などの設定として client へ渡し、`ziggy-js` の `route(name, params)` で URL を生成する。これにより、React 側に `/users/1` のような文字列を直接書かず、`route('users.show', { id: 1 })` のように route 名と parameter から URL を組み立てられる。この example で作るのは Laravel の Ziggy そのものではなく、この「サーバー側 route 定義を client 側の URL 生成へ共有する」考え方と `ziggy-js` の config/client だけを借りた小さな仕組みである。
+
 ## 1. 作るもの
 
 次の要素を持つ小さなユーザー管理アプリを作る。
