@@ -87,7 +87,7 @@ var FileBudgets = map[string]int{
 	"internal/hostbridge/structorig_lifetime.go": 24,
 	"internal/hostbridge/structorig_weak.go":     65,
 	"internal/hostbridge/native.go":              128,
-	"internal/hostbridge/adapt.go":               267,
+	"internal/hostbridge/adapt.go":               277,
 	"internal/hostbridge/iface.go":               662,
 	"internal/hostbridge/writestring.go":         23,
 	"internal/hostbridge/maketype.go":            145,
@@ -427,7 +427,7 @@ var FileBudgetExceptions = map[string]string{
 	"internal/cmd/simcheck/main.go": "simcheck-ratchet: comment-only window skip + same-file dup counting + receiver-qualified pair ids (TODO #238)",
 	"index/index.go":                "gosimilarity R1 residue: Index.TypeSpec shared by compile + inspect",
 	"internal/hostbridge/argas.go":  "funcmap-typedef-slice: Lift lifts a host-projected slice's elements (Slice.Host set) and unboxes a host-map GoValue pair-wise so []Level / map[Level]T FuncMap params get tagged elements (TODO #187); named host maps keep their box, NaN keys read through MapRange",
-	"internal/hostbridge/adapt.go":  "funcmap-hostiface: projected-arg resolution + script->host resync (TODO #275); panicstruct: funcMapPanicValue derefs a struct projection to the struct value the script panicked with",
+	"internal/hostbridge/adapt.go":  "funcmap-hostiface: projected-arg resolution + script->host resync (TODO #275); panicstruct: funcMapPanicValue derefs a struct projection to the struct value the script panicked with; host function values round-trip into named func parameters",
 	"vm/deferred_gate.go":           "the opCmpGate typedef compare peels alias typedefs the way binop does",
 
 	"internal/stdlib/htmltemplate/htmltemplate.go": "ParseFiles completes the existing ParseFS file-loading bind surface",
