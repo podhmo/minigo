@@ -136,3 +136,16 @@ External assets such as the app's CSS still need a suitable serving setup.
 See [storybook/README.md](./storybook/README.md) and the design discussion
 (Japanese) in
 [docs/sketch/ja/experiment-storybook.md](../docs/sketch/ja/experiment-storybook.md).
+
+## inertia-ziggylike — Inertia v3 + React with ziggylike named routes
+
+A small React/Inertia application whose named route table is declared in
+ordinary Go source. The compiled server calls it directly, while `go generate`
+interprets the same `Define` entrypoint through minigo to produce only the JSON
+route table consumed by `ziggy-js`. The example
+exercises host object methods and function-value round trips rather than
+source inspection or special forms.
+
+See [inertia-ziggylike/README.md](./inertia-ziggylike/README.md) and the design
+notes (Japanese) in
+[docs/sketch/ja/experiment-inertia-ziggylike.md](../docs/sketch/ja/experiment-inertia-ziggylike.md).

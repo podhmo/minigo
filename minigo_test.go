@@ -2748,6 +2748,49 @@ func TestBindDefaultName(t *testing.T) {
 	}
 }
 
+type hostRelayHandler func(string) string
+
+type hostRelayRouter struct {
+	result string
+}
+
+func (r *hostRelayRouter) Register(fn hostRelayHandler) {
+	r.result = fn("x")
+}
+
+// TestHostMethodFuncValueRoundTrip passes a host function value through a
+// script and back into a host method whose parameter is a named func type.
+func TestHostMethodFuncValueRoundTrip(t *testing.T) {
+	fname := filepath.Join(t.TempDir(), "main.go")
+	src := `package main
+
+import "example.com/relay"
+
+func Run(router *relay.Router, fn relay.Handler) {
+	router.Register(fn)
+}
+`
+	if err := os.WriteFile(fname, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t)
+	e.Bind("example.com/relay", map[string]runtime.Value{
+		"Handler": minigo.HostTypeOf(hostRelayHandler(nil)),
+		"Router":  minigo.HostTypeOf(hostRelayRouter{}),
+	})
+	router := &hostRelayRouter{}
+	_, err := e.RunFile(context.Background(), fname, "Run",
+		minigo.ValueOf(router),
+		minigo.ValueOf(hostRelayHandler(strings.ToUpper)),
+	)
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if diff := cmp.Diff("X", router.result); diff != "" {
+		t.Errorf("result mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // TestBindPlainGoValues: Bind accepts plain Go values as symbols — funcs
 // are wrapped with WrapFunc, other values convert with ValueOf — so a host
 // package binds without a WrapFunc per entry.

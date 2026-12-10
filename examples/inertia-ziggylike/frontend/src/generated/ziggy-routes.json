@@ -1,0 +1,49 @@
+{
+  "url": "http://localhost",
+  "port": null,
+  "defaults": {},
+  "routes": {
+    "home": {
+      "uri": "/",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "domain": null
+    },
+    "users.create": {
+      "uri": "users/create",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "domain": null
+    },
+    "users.index": {
+      "uri": "users",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "domain": null
+    },
+    "users.show": {
+      "uri": "users/{id}",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "domain": null,
+      "parameters": [
+        "id"
+      ]
+    },
+    "users.store": {
+      "uri": "users",
+      "methods": [
+        "POST"
+      ],
+      "domain": null
+    }
+  }
+}

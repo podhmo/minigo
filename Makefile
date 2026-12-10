@@ -24,7 +24,7 @@ go-mod-tidy-all:
 # per module. TEST_MODULES must match test.work's `use` list; a module
 # missing there fails loudly ("not one of the workspace modules").
 # test-root / test-module/<dir> still run one module on its own.
-TEST_MODULES := examples/task-run examples/convert-define examples/gen-sync examples/test-detect examples/minigo-generate examples/extract-schema examples/storybook .claude/skills/todo-md/todo-gc
+TEST_MODULES := examples/task-run examples/convert-define examples/gen-sync examples/test-detect examples/minigo-generate examples/extract-schema examples/storybook examples/inertia-ziggylike .claude/skills/todo-md/todo-gc
 test: test-workspace test-storybook-tag
 
 test-workspace:

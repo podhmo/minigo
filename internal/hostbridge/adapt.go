@@ -176,6 +176,11 @@ type AdaptOpts struct {
 // adaptFuncWith is adaptFuncOut with the full option set.
 func (m *Marshal) AdaptFuncWith(x runtime.Value, t reflect.Type, vc runtime.VMCaller, o AdaptOpts) (reflect.Value, error) {
 	opaque := o.Opaque
+	if gv, ok := runtime.Unwrap(x).(*runtime.GoValue); ok {
+		if av := reflect.ValueOf(gv.V); av.IsValid() && av.Type().AssignableTo(t) {
+			return av, nil
+		}
+	}
 	if vc == nil {
 		return reflect.Value{}, fmt.Errorf("cannot adapt %T to %s off-VM", x, t)
 	}
