@@ -140,7 +140,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **inertia-ziggylike: hot-reload interpreted route definitions** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): `web/routes.go` is interpreted once at server startup, so changing a route requires restarting the server. Explore rebuilding the registry safely and invalidating the embedded Ziggy config during development.
 
-- [ ] **inertia-ziggylike: decouple action dispatch from hard-coded route names** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): page routing is data-driven, but POST dispatch still uses a host-side map keyed by `users.store`. Design an action-key or host-function binding convention so script-defined routes do not require a parallel host switch.
+- [x] **inertia-ziggylike: decouple action dispatch from hard-coded route names** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): page routing is data-driven, but POST dispatch still uses a host-side map keyed by `users.store`. Design an action-key or host-function binding convention so script-defined routes do not require a parallel host switch.
 
 - [ ] **inertia-ziggylike: expand protocol and wildcard coverage** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): the example supports GET/POST and simple `{id}` parameters only, with validation errors rendered directly rather than shared through redirects/session state. If it becomes an adapter seed, cover canonical Inertia error sharing, CSRF, partial reloads, and conversion rules for Go-only ServeMux wildcard forms.
 

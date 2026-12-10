@@ -15,28 +15,44 @@ import (
 
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
-	registry, err := loadRegistry(context.Background(), ".")
+	handler, err := newApplication(context.Background(), ".", func() string { return "test-version" })
 	if err != nil {
-		t.Fatalf("loadRegistry() error = %v", err)
+		t.Fatalf("newApplication() error = %v", err)
 	}
-	return newApplication(registry, newUserStore(), func() string { return "test-version" })
+	return handler
 }
 
-func TestLoadRegistry(t *testing.T) {
-	registry, err := loadRegistry(context.Background(), ".")
+func noopHandler(http.ResponseWriter, *http.Request) {}
+
+func noopHandlers() routes.Handlers {
+	h := routes.Handler(noopHandler)
+	return routes.Handlers{
+		Home:        h,
+		UsersIndex:  h,
+		UsersCreate: h,
+		UsersStore:  h,
+		UsersShow:   h,
+	}
+}
+
+func TestLoadRouter(t *testing.T) {
+	router, err := loadRouter(context.Background(), ".", noopHandlers())
 	if err != nil {
-		t.Fatalf("loadRegistry() error = %v", err)
+		t.Fatalf("loadRouter() error = %v", err)
 	}
 	var got []string
-	for _, rt := range registry.Routes() {
-		got = append(got, rt.Name+":"+rt.Method+":"+rt.Pattern+":"+rt.Component)
+	for _, rt := range router.Routes() {
+		got = append(got, rt.Name+":"+rt.Method+":"+rt.Pattern)
+		if rt.Action == nil {
+			t.Errorf("%s action is nil", rt.Name)
+		}
 	}
 	want := []string{
-		"home:GET:/:Home",
-		"users.index:GET:/users:Users/Index",
-		"users.create:GET:/users/create:Users/Create",
-		"users.store:POST:/users:",
-		"users.show:GET:/users/{id}:Users/Show",
+		"home:GET:/",
+		"users.index:GET:/users",
+		"users.create:GET:/users/create",
+		"users.store:POST:/users",
+		"users.show:GET:/users/{id}",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("routes mismatch (-want +got):\n%s", diff)
@@ -68,9 +84,9 @@ func TestInitialHTML(t *testing.T) {
 }
 
 func TestDuplicateRouteDefinitionReturnsError(t *testing.T) {
-	registry, err := loadRegistryRef(context.Background(), "./testdata/duplicate", "./testdata/duplicate/web")
+	router, err := loadRouterRef(context.Background(), "./testdata/duplicate", "./testdata/duplicate/web", noopHandlers())
 	if err == nil {
-		t.Fatalf("loadRegistry() error = nil; routes = %#v", registry.Routes())
+		t.Fatalf("loadRouter() error = nil; routes = %#v", router.Routes())
 	}
 	if !strings.Contains(err.Error(), "duplicate route") {
 		t.Errorf("error = %q", err)
@@ -127,8 +143,8 @@ func TestInertiaVersionMismatch(t *testing.T) {
 
 func TestZiggyConfig(t *testing.T) {
 	registry := routes.NewRegistry()
-	registry.Get("home", "/", "Home")
-	registry.Get("users.show", "/users/{id}", "Users/Show")
+	registry.Get("home", "/", routes.Handler(noopHandler))
+	registry.Get("users.show", "/users/{id}", routes.Handler(noopHandler))
 	got := registry.ZiggyConfig("http://example.com")
 
 	if got.Defaults == nil {

@@ -2,10 +2,10 @@
 
 A small user-management application demonstrating one embedding shape for
 minigo: **the route table is ordinary Go source interpreted at server
-startup**, while the functions it calls are host bindings that record routes
-in the running Go application.
+startup**, and the router object it configures is the running Go
+application's real HTTP router.
 
-The same registry is used twice:
+The same route declarations are used twice:
 
 - to register handlers on Go's `http.ServeMux`;
 - to emit a Ziggy-compatible JSON route table consumed by `ziggy-js` in the
@@ -39,21 +39,25 @@ committed.
 `web/routes.go` is valid Go and is also the script executed by minigo:
 
 ```go
-func Define() {
-    routes.Get("home", "/", "Home")
-    routes.Get("users.index", "/users", "Users/Index")
-    routes.Get("users.create", "/users/create", "Users/Create")
-    routes.Post("users.store", "/users", "")
-    routes.Get("users.show", "/users/{id}", "Users/Show")
+func Define(router *routes.Router, handlers routes.Handlers) {
+    router.Get("home", "/", handlers.Home)
+    router.Get("users.index", "/users", handlers.UsersIndex)
+    router.Get("users.create", "/users/create", handlers.UsersCreate)
+    router.Post("users.store", "/users", handlers.UsersStore)
+    router.Get("users.show", "/users/{id}", handlers.UsersShow)
 }
 ```
 
-`main.go` binds the routes import path to methods of a host-side
-`routes.Registry`, then calls `Define` through `Engine.Run` using the web
-package's import path. An import-path ref avoids the process-cwd-sensitive
-nature of directory refs in embedded hosts. Changing the route script and
-restarting the server changes both server routing and the client-side route
-table without changing the host binary's route registration code.
+`main.go` calls `Define` through `Engine.Run` using the web package's import
+path. The arguments are the real `*routes.Router` and a host-side
+`routes.Handlers` value. `Router.Get` and `Router.Post` register handlers on
+`http.ServeMux` while recording the same declarations for the client-side
+route table, so the mapping from method+path+name to the real HTTP handler
+lives in this route file rather than in a parallel host dispatch table. An
+import-path ref avoids the process-cwd-sensitive nature of directory refs in
+embedded hosts. Changing the route script and restarting the server changes
+both server routing and the client-side route table without changing the host
+binary's route registration code.
 
 Path parameters use the overlapping syntax shared by Go 1.22+ `ServeMux` and
 Ziggy: `/users/{id}`.

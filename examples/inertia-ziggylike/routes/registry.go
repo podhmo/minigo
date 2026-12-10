@@ -1,21 +1,35 @@
 // Package routes defines the small route-registration vocabulary used by
-// web/routes.go. The server binds these functions into minigo and records
-// calls in a Registry.
+// web/routes.go. Router records calls for the client-side route table while
+// registering the same handlers on a real http.ServeMux.
 package routes
 
 import (
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 )
 
+// Handler is the action signature passed through the route script. It is a
+// distinct type so web/routes.go can mention it without importing net/http.
+type Handler func(http.ResponseWriter, *http.Request)
+
+// Handlers is the host implementation surface wired by web/routes.go.
+type Handlers struct {
+	Home        Handler
+	UsersIndex  Handler
+	UsersCreate Handler
+	UsersStore  Handler
+	UsersShow   Handler
+}
+
 // Route is one named route shared by the Go mux and the client-side
 // ziggylike helper.
 type Route struct {
-	Name      string
-	Method    string
-	Pattern   string
-	Component string
+	Name    string
+	Method  string
+	Pattern string
+	Action  Handler
 }
 
 // Methods returns the methods advertised to Ziggy. HEAD is implicit for GET.
@@ -74,7 +88,7 @@ func NewRegistry() *Registry {
 	return &Registry{byName: map[string]Route{}}
 }
 
-func (g *Registry) Register(method, name, pattern, component string) {
+func (g *Registry) Register(method, name, pattern string, action Handler) {
 	method = strings.ToUpper(method)
 	if name == "" || pattern == "" {
 		panic("routes.Register: name and pattern are required")
@@ -84,16 +98,16 @@ func (g *Registry) Register(method, name, pattern, component string) {
 	if _, exists := g.byName[name]; exists {
 		panic(fmt.Sprintf("routes.Register: duplicate route %q", name))
 	}
-	g.byName[name] = Route{Name: name, Method: method, Pattern: pattern, Component: component}
+	g.byName[name] = Route{Name: name, Method: method, Pattern: pattern, Action: action}
 	g.order = append(g.order, name)
 }
 
-func (g *Registry) Get(name, pattern, component string) {
-	g.Register("GET", name, pattern, component)
+func (g *Registry) Get(name, pattern string, action Handler) {
+	g.Register("GET", name, pattern, action)
 }
 
-func (g *Registry) Post(name, pattern, component string) {
-	g.Register("POST", name, pattern, component)
+func (g *Registry) Post(name, pattern string, action Handler) {
+	g.Register("POST", name, pattern, action)
 }
 
 func (g *Registry) Routes() []Route {
@@ -137,10 +151,57 @@ func (g *Registry) ZiggyConfig(baseURL string) ZiggyConfig {
 	return z
 }
 
-// Default exists so web/routes.go is ordinary compilable Go. The example
-// server does not use this global registry; it binds methods of its own
-// Registry into minigo instead.
-var Default = NewRegistry()
+// Router is the real HTTP router passed through the interpreted route script.
+// It keeps a Registry so the same declarations can be exported as ziggy-js
+// configuration.
+type Router struct {
+	mux      *http.ServeMux
+	registry *Registry
+}
 
-func Get(name, pattern, component string)  { Default.Get(name, pattern, component) }
-func Post(name, pattern, component string) { Default.Post(name, pattern, component) }
+func NewRouter() *Router {
+	return &Router{mux: http.NewServeMux(), registry: NewRegistry()}
+}
+
+func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	r.mux.ServeHTTP(w, req)
+}
+
+func (r *Router) Handle(pattern string, handler http.Handler) {
+	r.mux.Handle(pattern, handler)
+}
+
+func (r *Router) Routes() []Route {
+	return r.registry.Routes()
+}
+
+func (r *Router) Lookup(name string) (Route, bool) {
+	return r.registry.Lookup(name)
+}
+
+func (r *Router) ZiggyConfig(baseURL string) ZiggyConfig {
+	return r.registry.ZiggyConfig(baseURL)
+}
+
+func muxPattern(pattern string) string {
+	if pattern == "/" {
+		return "/{$}"
+	}
+	return pattern
+}
+
+func (r *Router) Get(name, pattern string, action Handler) {
+	r.register("GET", name, pattern, action)
+}
+
+func (r *Router) Post(name, pattern string, action Handler) {
+	r.register("POST", name, pattern, action)
+}
+
+func (r *Router) register(method, name, pattern string, action Handler) {
+	if action == nil {
+		panic(fmt.Sprintf("routes.Router: %s %q action is nil", method, name))
+	}
+	r.registry.Register(method, name, pattern, action)
+	r.mux.HandleFunc(method+" "+muxPattern(pattern), action)
+}

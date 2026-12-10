@@ -37,21 +37,22 @@ package web
 
 import "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 
-func Define() {
-    routes.Get("home", "/", "Home")
-    routes.Get("users.index", "/users", "Users/Index")
-    routes.Get("users.show", "/users/{id}", "Users/Show")
+func Define(router *routes.Router, handlers routes.Handlers) {
+    router.Get("home", "/", handlers.Home)
+    router.Get("users.index", "/users", handlers.UsersIndex)
+    router.Post("users.store", "/users", handlers.UsersStore)
+    router.Get("users.show", "/users/{id}", handlers.UsersShow)
 }
 ```
 
-host は `routes` import path を `Engine.Bind` で差し替える。script から見ると普通の package 呼び出しだが、実際には host の registry へ route を登録する。script は Go tooling でも typecheck できるようにし、example 自体の `go test ./...` でも壊れないようにする。
+host は `Define` の引数に実際の `*routes.Router` と、host 側 handler を集めた `routes.Handlers` を渡す。`Router.Get` / `Router.Post` は `http.ServeMux` へ handler を登録すると同時に、Ziggy config 用の registry へ method、name、pattern を記録する。script は `handlers` の field を opaque な値として router へ渡すだけなので、URL、method、route name、action の対応は `web/routes.go` だけに書ける。host 側に route name を key にした並行した dispatch table は作らない。script は Go tooling でも typecheck できるようにし、example 自体の `go test ./...` でも壊れないようにする。
 
 route には少なくとも次を持たせる。
 
 - name: `users.show` のような Ziggy 風の名前。
 - method: `GET`, `POST` など。
 - pattern: Go 1.22 以降の `http.ServeMux` pattern と揃えた `/users/{id}`。
-- component: Inertia page component 名。
+- action: 実際の HTTP handler。host 側の関数値を script が受け取り、登録 helper へそのまま渡す。
 
 最初の scope では GET/HEAD によるページ表示と POST による作成だけを扱う。PUT/DELETE の form method spoofing や CSRF は作らない。
 
@@ -69,12 +70,12 @@ route('users.show', { id: 1 }) // /users/1
 
 この例で確認したいのは、minigo が次の境界で十分に動くかである。
 
-1. host が `Engine.Bind` で application 固有の package を供給する。
-2. script が普通の Go 関数呼び出しとして route を登録する。
-3. host が script の実行結果を、HTTP routing と client 向け config の両方へ再利用する。
+1. host が `Engine.Bind` で application 固有の型を供給する。
+2. script が普通の Go の method call として route を登録し、host 由来の handler 値をそのまま結び付ける。
+3. router が script から受けた同じ宣言を、HTTP routing と client 向け config の両方へ利用する。
 4. ルート定義を変えたとき、host の再 build なしに server を再起動するだけで反映される。
 
-`inspect` で AST を読む必要はない。呼び出しそのものを実行して registry に入れる方が、params や component 名の default を扱う script 側の式も自然に動く。この example は convert-define のような special form ではなく、task-run に近い host intrinsic の利用例である。
+`inspect` で AST を読む必要はない。呼び出しそのものを実行して router に入れる方が、base path の連結や handler の受け渡しを含む script 側の式も自然に動く。この example は convert-define のような special form ではなく、task-run に近い host intrinsic の利用例である。
 
 ## 4. 作らないもの
 
@@ -97,7 +98,7 @@ examples/inertia-ziggylike/
   public/              # build 済み assets の出力先（生成物はコミットしない）
 ```
 
-`main.go` は起動時に engine を作り、`web` package を import path ref で指定して `Define` を呼ぶ。embedded host で `./web` のような directory ref を使うと process cwd へ依存するため、module 内の script は import path ref を優先する。得た registry から `http.ServeMux` へ登録し、同じ registry から Ziggy config を作る。こうして server-side routing と client-side URL 生成が 1 つの定義を共有する。
+`main.go` は起動時に engine を作り、`web` package を import path ref で指定して `Define` を呼ぶ。引数には実際の `*routes.Router` と、`application` の method から作った `routes.Handlers` を渡す。embedded host で `./web` のような directory ref を使うと process cwd へ依存するため、module 内の script は import path ref を優先する。`Router` は method call を受けた時点で `http.ServeMux` へ登録し、同じ宣言から Ziggy config を作れるように記録する。server-side routing と client-side URL 生成が 1 つの定義を共有し、POST action も route script 側で結び付く。
 
 ## 6. テスト
 
@@ -116,6 +117,7 @@ frontend の build は `npm test` 相当ではなく `npm run build` で確認�
 実装を通して、少なくとも次を観察する。
 
 - bound package の Go 関数を script から自然に呼べるか。
+- host の struct や function value を script 経由で別の host 関数へ受け渡せるか。
 - script 側で slice/map などの引数が必要になったとき host 側で受けやすいか。
 - route 定義の変更を server 起動時に読む形で、開発ループが不快でないか。
 - `http.ServeMux` の `{id}` 形式と Ziggy 側の parameter 抽出を変換なしで共有できるか。
@@ -123,7 +125,9 @@ frontend の build は `npm test` 相当ではなく `npm run build` で確認�
 
 ## 8. 実装して分かったこと
 
-minigo 側で進行を止める問題は出なかった。`routes.Get` / `routes.Post` のような host の Go 関数を `Engine.Bind` 経由で呼べ、script 内の helper 関数や文字列連結もそのまま動いた。host 側で duplicate route を `panic` にした場合も、server startup へ `duplicate route` を含む error として返ってきた。
+`routes.Handlers` の host struct を `Define` の引数に渡し、その field の function value を script 経由で `Router` へ戻す形は動いた。おかげで POST action 用の並行した dispatch table は不要になった。script 内の helper 関数や文字列連結もそのまま動く。host 側で duplicate route を `panic` にした場合も、server startup へ `duplicate route` を含む error として返ってきた。
+
+一方、host object の method が named func 型の引数を持つ場合、script 経由で戻ってきた host function value をその型へ変換できない問題が minigo 側にあった。`internal/hostbridge` で boxed host func を target func type へ渡せるように修正し、regression test を追加した。この修正があるため `Router.Get(..., action routes.Handler)` は型付きのままにできる。
 
 一方で、次の運用上の注意が確認できた。
 
@@ -132,4 +136,4 @@ minigo 側で進行を止める問題は出なかった。`routes.Get` / `routes
 - Vite で chunk を `/assets/chunks/...` へ配信するなら `base: '/assets/'` を指定する。指定しない場合、modulepreload が `/chunks/...` を指す。
 - 単純な `{id}` は Go の `ServeMux` と Ziggy で共有できるが、Go 側だけの wildcard 形式まで無変換で共有できるわけではない。
 
-残っている不足は `TODO.md` に記録した。大きいものは、route 定義の hot reload がないこと、POST action の dispatch が host 側の hard-coded route name に残っていること、Inertia/Ziggy 互換の対応範囲が最小限であることである。
+残っている不足は `TODO.md` に記録した。大きいものは、route 定義の hot reload がないことと、Inertia/Ziggy 互換の対応範囲が最小限であることである。

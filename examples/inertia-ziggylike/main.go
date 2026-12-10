@@ -82,55 +82,39 @@ func (s *userStore) create(name string) user {
 }
 
 type application struct {
-	registry *routes.Registry
-	store    *userStore
-	version  func() string
+	router  *routes.Router
+	store   *userStore
+	version func() string
 }
 
-func loadRegistry(ctx context.Context, dir string) (*routes.Registry, error) {
-	return loadRegistryRef(ctx, dir, webImportPath)
+func loadRouter(ctx context.Context, dir string, handlers routes.Handlers) (*routes.Router, error) {
+	return loadRouterRef(ctx, dir, webImportPath, handlers)
 }
 
-func loadRegistryRef(ctx context.Context, dir, ref string) (*routes.Registry, error) {
-	registry := routes.NewRegistry()
+func loadRouterRef(ctx context.Context, dir, ref string, handlers routes.Handlers) (*routes.Router, error) {
+	router := routes.NewRouter()
 	e := minigo.NewEngine(dir, minigo.WithWorkingDir(dir))
 	e.Bind(routesImportPath, map[string]runtime.Value{
-		"Get":  registry.Get,
-		"Post": registry.Post,
+		"Handler":  minigo.HostTypeOf(routes.Handler(nil)),
+		"Handlers": minigo.HostTypeOf(routes.Handlers{}),
+		"Router":   minigo.HostTypeOf(routes.Router{}),
 	})
-	if _, err := e.Run(ctx, ref, "Define"); err != nil {
+	if _, err := e.Run(ctx, ref, "Define", minigo.ValueOf(router), minigo.ValueOf(handlers)); err != nil {
 		return nil, err
 	}
-	return registry, nil
+	return router, nil
 }
 
-func muxPattern(pattern string) string {
-	if pattern == "/" {
-		return "/{$}"
+func newApplication(ctx context.Context, dir string, version func() string) (http.Handler, error) {
+	a := &application{store: newUserStore(), version: version}
+	router, err := loadRouter(ctx, dir, a.handlers())
+	if err != nil {
+		return nil, err
 	}
-	return pattern
-}
-
-func newApplication(registry *routes.Registry, store *userStore, version func() string) http.Handler {
-	a := &application{registry: registry, store: store, version: version}
-	mux := http.NewServeMux()
-	actions := map[string]http.HandlerFunc{
-		"users.store": a.createUser,
-	}
-	for _, rt := range registry.Routes() {
-		rt := rt
-		pattern := rt.Method + " " + muxPattern(rt.Pattern)
-		if action, ok := actions[rt.Name]; ok {
-			mux.HandleFunc(pattern, action)
-			continue
-		}
-		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-			a.showPage(w, r, rt)
-		})
-	}
-	mux.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("public/assets"))))
-	mux.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
-	return mux
+	a.router = router
+	router.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("public/assets"))))
+	router.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
+	return router, nil
 }
 
 func (a *application) ziggyJSON(r *http.Request) []byte {
@@ -138,7 +122,7 @@ func (a *application) ziggyJSON(r *http.Request) []byte {
 	if r.TLS != nil {
 		scheme = "https"
 	}
-	cfg := a.registry.ZiggyConfig(scheme + "://" + r.Host)
+	cfg := a.router.ZiggyConfig(scheme + "://" + r.Host)
 	b, err := json.Marshal(cfg)
 	if err != nil {
 		return []byte(`{"url":"","port":null,"defaults":{},"routes":{}}`)
@@ -164,35 +148,46 @@ func (a *application) render(w http.ResponseWriter, r *http.Request, component s
 	writePage(w, r, page, a.ziggyJSON(r), version)
 }
 
-func (a *application) showPage(w http.ResponseWriter, r *http.Request, rt routes.Route) {
-	switch rt.Component {
-	case "Home":
-		a.render(w, r, rt.Component, map[string]any{
-			"userCount": len(a.store.list()),
-		})
-	case "Users/Index":
-		a.render(w, r, rt.Component, map[string]any{
-			"users": a.store.list(),
-		})
-	case "Users/Create":
-		a.render(w, r, rt.Component, map[string]any{})
-	case "Users/Show":
-		id, err := strconv.Atoi(r.PathValue("id"))
-		if err != nil {
-			writePlainNotFound(w, r)
-			return
-		}
-		u, ok := a.store.find(id)
-		if !ok {
-			writePlainNotFound(w, r)
-			return
-		}
-		a.render(w, r, rt.Component, map[string]any{
-			"user": u,
-		})
-	default:
-		http.Error(w, "unknown component "+rt.Component, http.StatusInternalServerError)
+func (a *application) handlers() routes.Handlers {
+	return routes.Handlers{
+		Home:        routes.Handler(a.home),
+		UsersIndex:  routes.Handler(a.usersIndex),
+		UsersCreate: routes.Handler(a.usersCreate),
+		UsersStore:  routes.Handler(a.createUser),
+		UsersShow:   routes.Handler(a.usersShow),
 	}
+}
+
+func (a *application) home(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "Home", map[string]any{
+		"userCount": len(a.store.list()),
+	})
+}
+
+func (a *application) usersIndex(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "Users/Index", map[string]any{
+		"users": a.store.list(),
+	})
+}
+
+func (a *application) usersCreate(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "Users/Create", map[string]any{})
+}
+
+func (a *application) usersShow(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+	if err != nil {
+		writePlainNotFound(w, r)
+		return
+	}
+	u, ok := a.store.find(id)
+	if !ok {
+		writePlainNotFound(w, r)
+		return
+	}
+	a.render(w, r, "Users/Show", map[string]any{
+		"user": u,
+	})
 }
 
 func readUserName(r *http.Request) (string, error) {
@@ -224,7 +219,7 @@ func (a *application) createUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := a.store.create(name)
-	rt, _ := a.registry.Lookup("users.show")
+	rt, _ := a.router.Lookup("users.show")
 	location := rt.URL(map[string]string{"id": strconv.Itoa(u.ID)})
 	if r.Header.Get("X-Inertia") == "true" {
 		w.Header().Set("X-Inertia", "true")
@@ -248,12 +243,11 @@ func runMain(ctx context.Context, argv []string, stderr io.Writer) int {
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
-	registry, err := loadRegistry(ctx, ".")
+	handler, err := newApplication(ctx, ".", assetVersion)
 	if err != nil {
 		fmt.Fprintf(stderr, "load routes: %v\n", err)
 		return 1
 	}
-	handler := newApplication(registry, newUserStore(), assetVersion)
 	slog.InfoContext(ctx, "listening", "addr", *addr)
 	if err := http.ListenAndServe(*addr, handler); err != nil {
 		slog.ErrorContext(ctx, "server failed", "error", err)
