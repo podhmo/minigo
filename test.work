@@ -13,5 +13,6 @@ use (
 	./examples/minigo-generate
 	./examples/extract-schema
 	./examples/storybook
+	./examples/inertia-ziggy
 	./.claude/skills/todo-md/todo-gc
 )

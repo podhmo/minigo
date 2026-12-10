@@ -136,3 +136,15 @@ External assets such as the app's CSS still need a suitable serving setup.
 See [storybook/README.md](./storybook/README.md) and the design discussion
 (Japanese) in
 [docs/sketch/ja/experiment-storybook.md](../docs/sketch/ja/experiment-storybook.md).
+
+## inertia-ziggy — Inertia v3 + React with Ziggy-style named routes
+
+A small React/Inertia application whose named route table is declared in
+ordinary Go source interpreted by minigo. Host bindings record the calls in a
+registry; the same registry registers `http.ServeMux` handlers and produces
+the JSON route table consumed by `ziggy-js`. The example exercises ordinary
+host function bindings rather than source inspection or special forms.
+
+See [inertia-ziggy/README.md](./inertia-ziggy/README.md) and the design
+notes (Japanese) in
+[docs/sketch/ja/experiment-inertia-ziggy.md](../docs/sketch/ja/experiment-inertia-ziggy.md).
