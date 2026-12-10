@@ -1,16 +1,12 @@
 import { route as ziggyRoute } from 'ziggy-js'
+import generatedConfig from '../generated/ziggy-routes.json'
 
 let cachedConfig
 
 function ziggyConfig() {
-  if (cachedConfig) {
-    return cachedConfig
+  if (!cachedConfig) {
+    cachedConfig = { ...generatedConfig, url: window.location.origin }
   }
-  const el = document.getElementById('ziggy-routes-json')
-  if (!el) {
-    throw new Error('ziggy-routes-json is missing')
-  }
-  cachedConfig = JSON.parse(el.textContent)
   return cachedConfig
 }
 

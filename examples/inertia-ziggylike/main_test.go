@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -15,33 +14,15 @@ import (
 
 func testHandler(t *testing.T) http.Handler {
 	t.Helper()
-	handler, err := newApplication(context.Background(), ".", func() string { return "test-version" })
-	if err != nil {
-		t.Fatalf("newApplication() error = %v", err)
-	}
-	return handler
+	return newApplication(func() string { return "test-version" })
 }
 
 func noopHandler(http.ResponseWriter, *http.Request) {}
 
-func noopHandlers() routes.Handlers {
-	h := routes.Handler(noopHandler)
-	return routes.Handlers{
-		Home:        h,
-		UsersIndex:  h,
-		UsersCreate: h,
-		UsersStore:  h,
-		UsersShow:   h,
-	}
-}
-
-func TestLoadRouter(t *testing.T) {
-	router, err := loadRouter(context.Background(), ".", noopHandlers())
-	if err != nil {
-		t.Fatalf("loadRouter() error = %v", err)
-	}
+func TestCompiledRouteDefinitions(t *testing.T) {
+	app := newApplication(func() string { return "test-version" })
 	var got []string
-	for _, rt := range router.Routes() {
+	for _, rt := range app.router.Routes() {
 		got = append(got, rt.Name+":"+rt.Method+":"+rt.Pattern)
 		if rt.Action == nil {
 			t.Errorf("%s action is nil", rt.Name)
@@ -74,22 +55,10 @@ func TestInitialHTML(t *testing.T) {
 		`<script type="application/json" data-page="app">`,
 		`"component":"Users/Show"`,
 		`"name":"Alice"`,
-		`<script type="application/json" id="ziggy-routes-json">`,
-		`"users.show"`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("body does not contain %q", want)
 		}
-	}
-}
-
-func TestDuplicateRouteDefinitionReturnsError(t *testing.T) {
-	router, err := loadRouterRef(context.Background(), "./testdata/duplicate", "./testdata/duplicate/web", noopHandlers())
-	if err == nil {
-		t.Fatalf("loadRouter() error = nil; routes = %#v", router.Routes())
-	}
-	if !strings.Contains(err.Error(), "duplicate route") {
-		t.Errorf("error = %q", err)
 	}
 }
 

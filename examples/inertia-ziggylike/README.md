@@ -1,15 +1,16 @@
 # inertia-ziggylike — Inertia v3 + React with ziggylike named routes
 
 A small user-management application demonstrating one embedding shape for
-minigo: **the route table is ordinary Go source interpreted at server
-startup**, and the router object it configures is the running Go
-application's real HTTP router.
+minigo: **the route table is ordinary Go source shared by the compiled server
+and a generator**. The server calls the route definition directly. At the same
+stage of the build as the Vite frontend bundle, `go generate` invokes the
+script's `Define` entrypoint through minigo to read the same table.
 
 The same route declarations are used twice:
 
-- to register handlers on Go's `http.ServeMux`;
-- to emit a Ziggy-compatible JSON route table consumed by `ziggy-js` in the
-  React client.
+- as compiled Go code registering handlers on `http.ServeMux`;
+- as a generated Ziggy-compatible JSON route table bundled into the React
+  client and consumed by `ziggy-js`.
 
 The client uses `@inertiajs/react` v3. The server implements only the small
 Inertia protocol subset needed by this example.
@@ -19,10 +20,11 @@ Inertia protocol subset needed by this example.
 ```sh
 cd examples/inertia-ziggylike
 npm --prefix frontend install
-npm --prefix frontend run build
+make build
 go run . -addr 127.0.0.1:8080
 ```
 
+`make build` runs `go generate ./...` before `npm --prefix frontend run build`.
 Open <http://127.0.0.1:8080/>.
 
 During frontend work, rebuild continuously with:
@@ -32,7 +34,9 @@ npm --prefix frontend run dev
 ```
 
 Generated files under `public/assets` and `frontend/node_modules` are not
-committed.
+committed. `frontend/src/generated/ziggy-routes.json` is a committed generated
+file so the frontend build and tests do not depend on generation order; re-run
+`make generate` after editing `web/routes.go`.
 
 ## Route definitions
 
@@ -48,16 +52,18 @@ func Define(router *routes.Router, handlers routes.Handlers) {
 }
 ```
 
-`main.go` calls `Define` through `Engine.Run` using the web package's import
-path. The arguments are the real `*routes.Router` and a host-side
-`routes.Handlers` value. `Router.Get` and `Router.Post` register handlers on
-`http.ServeMux` while recording the same declarations for the client-side
-route table, so the mapping from method+path+name to the real HTTP handler
-lives in this route file rather than in a parallel host dispatch table. An
-import-path ref avoids the process-cwd-sensitive nature of directory refs in
-embedded hosts. Changing the route script and restarting the server changes
-both server routing and the client-side route table without changing the host
-binary's route registration code.
+`cmd/routegen` calls this `Define` entrypoint through `Engine.Run` using the
+web package's import path. Generation only reads the registered route metadata
+and writes `frontend/src/generated/ziggy-routes.json`, the client-side route
+table bundled by Vite. It does not generate Go route-registration code.
+
+At runtime the server imports the same `web` package and calls its compiled
+`Define` directly with real handlers. The router object records the same
+declarations, so handlers such as redirect creation can use
+`Lookup("users.show")` instead of duplicating path strings.
+The mapping from method+path+name to the real HTTP handler lives in the route
+script rather than in a parallel host dispatch table. An import-path ref avoids
+the process-cwd-sensitive nature of directory refs in embedded hosts.
 
 Path parameters use the overlapping syntax shared by Go 1.22+ `ServeMux` and
 Ziggy: `/users/{id}`.

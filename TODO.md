@@ -138,7 +138,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **storybook Library static export** ([#1498](https://github.com/podhmo/minigo/issues/1498)): `Library` covers the live multi-book server chrome, but there is no multi-book snapshot layout. Design namespaced story/grid output and static asset collision rules, then add the export API and coverage.
 
-- [ ] **inertia-ziggylike: hot-reload interpreted route definitions** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): `web/routes.go` is interpreted once at server startup, so changing a route requires restarting the server. Explore rebuilding the registry safely and invalidating the embedded Ziggy config during development.
+- [ ] **inertia-ziggylike: improve the generated-route development loop** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): changing `web/routes.go` requires `go generate` plus a server rebuild/restart before the compiled registration and bundled Ziggy config both update. Explore watcher-based regeneration and safe server reload during development.
 
 - [x] **inertia-ziggylike: decouple action dispatch from hard-coded route names** ([docs/sketch/ja/experiment-inertia-ziggylike.md](./docs/sketch/ja/experiment-inertia-ziggylike.md)): page routing is data-driven, but POST dispatch still uses a host-side map keyed by `users.store`. Design an action-key or host-function binding convention so script-defined routes do not require a parallel host switch.
 

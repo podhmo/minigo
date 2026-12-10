@@ -140,11 +140,11 @@ See [storybook/README.md](./storybook/README.md) and the design discussion
 ## inertia-ziggylike — Inertia v3 + React with ziggylike named routes
 
 A small React/Inertia application whose named route table is declared in
-ordinary Go source interpreted by minigo. The script wires host handler values
-into a real router; the same declarations register `http.ServeMux` handlers
-and produce the JSON route table consumed by `ziggy-js`. The example exercises
-host object methods and function-value round trips rather than source
-inspection or special forms.
+ordinary Go source. The compiled server calls it directly, while `go generate`
+interprets the same `Define` entrypoint through minigo to produce only the JSON
+route table consumed by `ziggy-js`. The example
+exercises host object methods and function-value round trips rather than
+source inspection or special forms.
 
 See [inertia-ziggylike/README.md](./inertia-ziggylike/README.md) and the design
 notes (Japanese) in

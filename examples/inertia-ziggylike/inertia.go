@@ -16,7 +16,7 @@ type Page struct {
 	EncryptHistory bool           `json:"encryptHistory"`
 }
 
-func writePage(w http.ResponseWriter, r *http.Request, page Page, ziggyJSON []byte, version string) {
+func writePage(w http.ResponseWriter, r *http.Request, page Page, version string) {
 	if r.Header.Get("X-Inertia") == "true" {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {
 			if v := r.Header.Get("X-Inertia-Version"); v != "" && v != version {
@@ -51,11 +51,10 @@ func writePage(w http.ResponseWriter, r *http.Request, page Page, ziggyJSON []by
 <body>
   <div id="app"></div>
   <script type="application/json" data-page="app">%s</script>
-  <script type="application/json" id="ziggy-routes-json">%s</script>
   <script type="module" src="/assets/app.js"></script>
 </body>
 </html>
-`, bytes.TrimSpace(pageJSON), bytes.TrimSpace(ziggyJSON))
+`, bytes.TrimSpace(pageJSON))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Vary", "X-Inertia")
 	_, _ = body.WriteTo(w)

@@ -1,5 +1,5 @@
 // Command inertia-ziggylike serves a small Inertia v3 + React application whose
-// named routes are declared in an interpreted minigo script.
+// named routes are declared in Go and exported by a minigo-based generator.
 package main
 
 import (
@@ -17,14 +17,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
-	"github.com/podhmo/minigo/runtime"
-)
-
-const (
-	routesImportPath = "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
-	webImportPath    = "github.com/podhmo/minigo/examples/inertia-ziggylike/web"
+	"github.com/podhmo/minigo/examples/inertia-ziggylike/web"
 )
 
 type user struct {
@@ -87,47 +81,18 @@ type application struct {
 	version func() string
 }
 
-func loadRouter(ctx context.Context, dir string, handlers routes.Handlers) (*routes.Router, error) {
-	return loadRouterRef(ctx, dir, webImportPath, handlers)
-}
-
-func loadRouterRef(ctx context.Context, dir, ref string, handlers routes.Handlers) (*routes.Router, error) {
-	router := routes.NewRouter()
-	e := minigo.NewEngine(dir, minigo.WithWorkingDir(dir))
-	e.Bind(routesImportPath, map[string]runtime.Value{
-		"Handler":  minigo.HostTypeOf(routes.Handler(nil)),
-		"Handlers": minigo.HostTypeOf(routes.Handlers{}),
-		"Router":   minigo.HostTypeOf(routes.Router{}),
-	})
-	if _, err := e.Run(ctx, ref, "Define", minigo.ValueOf(router), minigo.ValueOf(handlers)); err != nil {
-		return nil, err
-	}
-	return router, nil
-}
-
-func newApplication(ctx context.Context, dir string, version func() string) (http.Handler, error) {
+func newApplication(version func() string) *application {
 	a := &application{store: newUserStore(), version: version}
-	router, err := loadRouter(ctx, dir, a.handlers())
-	if err != nil {
-		return nil, err
-	}
+	router := routes.NewRouter()
+	web.Define(router, a.handlers())
 	a.router = router
 	router.Handle("/assets/", http.StripPrefix("/assets/", http.FileServer(http.Dir("public/assets"))))
 	router.Handle("/static/", http.StripPrefix("/static/", http.FileServer(http.Dir("static"))))
-	return router, nil
+	return a
 }
 
-func (a *application) ziggyJSON(r *http.Request) []byte {
-	scheme := "http"
-	if r.TLS != nil {
-		scheme = "https"
-	}
-	cfg := a.router.ZiggyConfig(scheme + "://" + r.Host)
-	b, err := json.Marshal(cfg)
-	if err != nil {
-		return []byte(`{"url":"","port":null,"defaults":{},"routes":{}}`)
-	}
-	return b
+func (a *application) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	a.router.ServeHTTP(w, r)
 }
 
 func (a *application) render(w http.ResponseWriter, r *http.Request, component string, props map[string]any) {
@@ -145,7 +110,7 @@ func (a *application) render(w http.ResponseWriter, r *http.Request, component s
 		Version:        version,
 		EncryptHistory: false,
 	}
-	writePage(w, r, page, a.ziggyJSON(r), version)
+	writePage(w, r, page, version)
 }
 
 func (a *application) handlers() routes.Handlers {
@@ -243,11 +208,7 @@ func runMain(ctx context.Context, argv []string, stderr io.Writer) int {
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
-	handler, err := newApplication(ctx, ".", assetVersion)
-	if err != nil {
-		fmt.Fprintf(stderr, "load routes: %v\n", err)
-		return 1
-	}
+	handler := newApplication(assetVersion)
 	slog.InfoContext(ctx, "listening", "addr", *addr)
 	if err := http.ListenAndServe(*addr, handler); err != nil {
 		slog.ErrorContext(ctx, "server failed", "error", err)

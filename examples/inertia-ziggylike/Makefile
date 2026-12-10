@@ -1,9 +1,12 @@
-.PHONY: test build run dev
+.PHONY: test generate build run dev
 
 test:
 	go test ./...
 
-build:
+generate:
+	go generate ./...
+
+build: generate
 	npm --prefix frontend run build
 
 run: build
