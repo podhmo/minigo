@@ -177,13 +177,8 @@ type AdaptOpts struct {
 func (m *Marshal) AdaptFuncWith(x runtime.Value, t reflect.Type, vc runtime.VMCaller, o AdaptOpts) (reflect.Value, error) {
 	opaque := o.Opaque
 	if gv, ok := runtime.Unwrap(x).(*runtime.GoValue); ok {
-		if av := reflect.ValueOf(gv.V); av.IsValid() {
-			if av.Type().AssignableTo(t) {
-				return av, nil
-			}
-			if av.Type().ConvertibleTo(t) {
-				return av.Convert(t), nil
-			}
+		if av := reflect.ValueOf(gv.V); av.IsValid() && av.Type().AssignableTo(t) {
+			return av, nil
 		}
 	}
 	if vc == nil {

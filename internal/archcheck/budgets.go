@@ -87,7 +87,7 @@ var FileBudgets = map[string]int{
 	"internal/hostbridge/structorig_lifetime.go": 24,
 	"internal/hostbridge/structorig_weak.go":     65,
 	"internal/hostbridge/native.go":              128,
-	"internal/hostbridge/adapt.go":               277,
+	"internal/hostbridge/adapt.go":               272,
 	"internal/hostbridge/iface.go":               662,
 	"internal/hostbridge/writestring.go":         23,
 	"internal/hostbridge/maketype.go":            145,
