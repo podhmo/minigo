@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/examples/inertia-ziggy/routes"
+	"github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 )
 
 func testHandler(t *testing.T) http.Handler {

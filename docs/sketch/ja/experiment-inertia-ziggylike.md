@@ -1,6 +1,6 @@
 # Inertia v3 + React で Ziggy 的なルート参照を使う: minigo 製ルート定義の実験
 
-対象は `examples/inertia-ziggy`。目的は、Inertia v3 の React アプリからサーバー側の named route を Ziggy のように参照し、そのルート定義を minigo が解釈する Go ソースから作ることである。Inertia や React の学習用サンプルではなく、「動的な定義ファイルを host アプリケーションへ組み込む」minigo の利用例として作る。
+対象は `examples/inertia-ziggylike`。目的は、Inertia v3 の React アプリからサーバー側の named route を Ziggy のように参照し、そのルート定義を minigo が解釈する Go ソースから作ることである。Inertia や React の学習用サンプルではなく、「動的な定義ファイルを host アプリケーションへ組み込む」minigo の利用例として作る。
 
 ## 1. 作るもの
 
@@ -12,7 +12,7 @@
 - Ziggy 相当の route 設定。サーバーが minigo 実行結果から組み立て、最初の HTML へ埋め込む。
 - クライアント側の `route(name, params)` helper。`ziggy-js` に設定を渡して URL を生成する。
 
-名前は `inertia-ziggy` とする。`ziggy` だけでは Laravel 向け Ziggy そのものと紛らわしく、`spa-routes` では Inertia v3 への依存が見えないためである。あくまで Ziggy 風の仕組みであり、Ziggy の完全な再実装ではない。
+名前は `inertia-ziggylike` とする。`inertia-ziggy` や `ziggy` だけでは Laravel 向け Ziggy そのものの example に見え、`spa-routes` では Inertia v3 への依存が見えないためである。内部では `ziggy-js` の config 形式と client を利用するが、この example が作る仕組みは Ziggy 風の route 共有であって、Ziggy の完全な再実装ではない。
 
 ## 2. 必要なもの
 
@@ -35,7 +35,7 @@ script は次の形に近い普通の Go ソースとする。
 ```go
 package web
 
-import "github.com/podhmo/minigo/examples/inertia-ziggy/routes"
+import "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 
 func Define() {
     routes.Get("home", "/", "Home")
@@ -88,7 +88,7 @@ route('users.show', { id: 1 }) // /users/1
 ## 5. 実装の構成
 
 ```text
-examples/inertia-ziggy/
+examples/inertia-ziggylike/
   main.go              # server entrypoint
   inertia.go           # 最小限の page object / response
   routes/              # host 側 registry と script 用 package

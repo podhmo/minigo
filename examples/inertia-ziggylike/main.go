@@ -1,4 +1,4 @@
-// Command inertia-ziggy serves a small Inertia v3 + React application whose
+// Command inertia-ziggylike serves a small Inertia v3 + React application whose
 // named routes are declared in an interpreted minigo script.
 package main
 
@@ -18,13 +18,13 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/examples/inertia-ziggy/routes"
+	"github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 	"github.com/podhmo/minigo/runtime"
 )
 
 const (
-	routesImportPath = "github.com/podhmo/minigo/examples/inertia-ziggy/routes"
-	webImportPath    = "github.com/podhmo/minigo/examples/inertia-ziggy/web"
+	routesImportPath = "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
+	webImportPath    = "github.com/podhmo/minigo/examples/inertia-ziggylike/web"
 )
 
 type user struct {
@@ -242,7 +242,7 @@ func assetVersion() string {
 }
 
 func runMain(ctx context.Context, argv []string, stderr io.Writer) int {
-	fs := flag.NewFlagSet("inertia-ziggy", flag.ContinueOnError)
+	fs := flag.NewFlagSet("inertia-ziggylike", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	addr := fs.String("addr", "127.0.0.1:8080", "listen address")
 	if err := fs.Parse(argv); err != nil {

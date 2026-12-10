@@ -45,7 +45,7 @@ func writePage(w http.ResponseWriter, r *http.Request, page Page, ziggyJSON []by
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>inertia-ziggy</title>
+  <title>inertia-ziggylike</title>
   <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>

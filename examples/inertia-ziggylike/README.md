@@ -1,4 +1,4 @@
-# inertia-ziggy — Inertia v3 + React with Ziggy-style named routes
+# inertia-ziggylike — Inertia v3 + React with ziggylike named routes
 
 A small user-management application demonstrating one embedding shape for
 minigo: **the route table is ordinary Go source interpreted at server
@@ -17,7 +17,7 @@ Inertia protocol subset needed by this example.
 ## Run
 
 ```sh
-cd examples/inertia-ziggy
+cd examples/inertia-ziggylike
 npm --prefix frontend install
 npm --prefix frontend run build
 go run . -addr 127.0.0.1:8080
@@ -76,7 +76,7 @@ production Inertia adapter.
 ## Test
 
 ```sh
-cd examples/inertia-ziggy
+cd examples/inertia-ziggylike
 go test ./...
 npm --prefix frontend run build
 ```

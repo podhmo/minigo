@@ -10,7 +10,7 @@ import (
 )
 
 // Route is one named route shared by the Go mux and the client-side
-// Ziggy-style helper.
+// ziggylike helper.
 type Route struct {
 	Name      string
 	Method    string

@@ -4,9 +4,9 @@ import { route } from '../lib/route'
 
 export default function Home({ userCount }) {
   return (
-    <Layout title="inertia-ziggy">
+    <Layout title="inertia-ziggylike">
       <section className="card">
-        <h1>Inertia v3 + React + Ziggy-style routes</h1>
+        <h1>Inertia v3 + React + ziggylike routes</h1>
         <p>
           This link is generated client-side with <code>route('users.index')</code>:
         </p>

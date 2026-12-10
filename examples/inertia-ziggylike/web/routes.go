@@ -2,7 +2,7 @@
 // Go so editors and ordinary package tests can typecheck the route calls.
 package web
 
-import "github.com/podhmo/minigo/examples/inertia-ziggy/routes"
+import "github.com/podhmo/minigo/examples/inertia-ziggylike/routes"
 
 func Define() {
 	routes.Get("home", "/", "Home")

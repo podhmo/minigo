@@ -1,4 +1,4 @@
-module github.com/podhmo/minigo/examples/inertia-ziggy
+module github.com/podhmo/minigo/examples/inertia-ziggylike
 
 go 1.26.0
 
