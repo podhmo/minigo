@@ -97,6 +97,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
 
+- [ ] **correctness and coverage gaps exposed by the declscope probe** ([docs/sketch/ja/experiment-declscope.md](./docs/sketch/ja/experiment-declscope.md)): investigate the concrete runtime gaps independently: missing `os.Executable` and `syscall.SysProcAttr` coverage, `fmt.Sscanf` writing `int64` through an interpreted `*int`, bound JSON not honoring host `time.Time`'s `UnmarshalJSON`, and the `go/types` package-init trap `cannot take address of topTypeSet`. This is a runtime bug/coverage list, not a plan to support `go/packages` / `go/types` wholesale.
+
 ### Post-v0.1.0 performance
 
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
