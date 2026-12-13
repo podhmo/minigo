@@ -589,11 +589,13 @@ func TestExportGalleryIndexHidesNonGalleryRows(t *testing.T) {
 //
 //storybook:category pages
 //storybook:gallery
+//storybook:group renderPage
 func StoryGallery() { fmt.Print("gallery") }
 
 // StoryAll renders an exhaustive-set page.
 //
 //storybook:category pages
+//storybook:group renderPage
 func StoryAll() { fmt.Print("all") }
 `, nil)
 	stories, err := storybook.Discover(dir, "story")
@@ -626,5 +628,8 @@ func StoryAll() { fmt.Print("all") }
 	}
 	if !strings.Contains(body, `<span class="category-name">pages</span>`) {
 		t.Errorf("static export must render categories; body:\n%s", body)
+	}
+	if !strings.Contains(body, `href="grid_renderPage.html"`) {
+		t.Errorf("static export sidebar must link the exported grid; body:\n%s", body)
 	}
 }

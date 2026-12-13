@@ -88,16 +88,28 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 			entries[i].Hidden = !entries[i].Gallery
 		}
 	}
+	view := "all"
+	viewTotal := len(stories)
+	if hasGallery {
+		view = "gallery"
+		viewTotal = galleryCount
+	}
 	// The variants grid exports too: one page per render function whose
 	// iframes point at the exported story pages.
+	linkExportedGroup := func(g *group) {
+		if g.Name == "" {
+			return
+		}
+		g.Href = "grid_" + g.Name + ".html"
+		g.Src = g.Href
+		g.Target = "story"
+	}
 	groups := groupEntries(entries)
 	for i := range groups {
-		if groups[i].Name == "" {
+		linkExportedGroup(&groups[i])
+		if groups[i].Href == "" {
 			continue
 		}
-		groups[i].Href = "grid_" + groups[i].Name + ".html"
-		groups[i].Src = groups[i].Href
-		groups[i].Target = "story"
 		f, err := os.Create(filepath.Join(dir, groups[i].Href))
 		if err != nil {
 			return err
@@ -109,6 +121,7 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 			"IndexTarget": "_top",
 			"Name":        groups[i].Name,
 			"Stories":     gridRows(groups[i]),
+			"View":        view,
 		})
 		f.Close()
 		if err != nil {
@@ -148,15 +161,17 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 		}
 	}
 	excluded, _ := b.Excluded()
-	view := "all"
-	viewTotal := len(stories)
-	if hasGallery {
-		view = "gallery"
-		viewTotal = galleryCount
+	lanes := lanesFromEntries(entries)
+	for li := range lanes {
+		for ci := range lanes[li].Categories {
+			for gi := range lanes[li].Categories[ci].Groups {
+				linkExportedGroup(&lanes[li].Categories[ci].Groups[gi])
+			}
+		}
 	}
 	data := map[string]any{
 		"Dir":          b.Dir,
-		"Lanes":        lanesFromEntries(entries),
+		"Lanes":        lanes,
 		"Total":        len(stories),
 		"View":         view,
 		"DefaultView":  view,
