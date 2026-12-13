@@ -11,6 +11,7 @@ import (
 	"html/template"
 	"io"
 	"io/fs"
+	"iter"
 	"math"
 	"net"
 	"net/http"
@@ -4489,6 +4490,41 @@ func TestBoundStarStarAssert(t *testing.T) {
 
 type starPtrT struct{ X int }
 type starPtrU struct{ Y int }
+
+func TestHostSeqRange(t *testing.T) {
+	e := newEngine(t)
+	e.Bind("example.com/lib", map[string]runtime.Value{
+		"Pairs": &runtime.GoValue{V: func() iter.Seq2[string, int] {
+			return func(yield func(string, int) bool) {
+				if !yield("a", 1) {
+					return
+				}
+				if !yield("b", 2) {
+					return
+				}
+			}
+		}},
+		"Naturals": &runtime.GoValue{V: func() iter.Seq[int] {
+			return func(yield func(int) bool) {
+				for i := 0; ; i++ {
+					if !yield(i) {
+						return
+					}
+				}
+			}
+		}},
+	})
+	for fn, want := range map[string]runtime.Value{
+		"BytesSplitSeq": "a|b",
+		"HostSeq2":      int64(5),
+		"HostSeqBreak":  int64(3),
+	} {
+		got := run(t, e, "./testdata/hostseqrange", fn)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("%s mismatch (-want +got):\n%s", fn, diff)
+		}
+	}
+}
 
 // A seq crossing to a host any carries its element's host type when one
 // exists: iter.Seq[time.Duration] marshals as func(func(time.Duration)

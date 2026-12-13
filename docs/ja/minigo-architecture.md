@@ -127,7 +127,7 @@ minigo run ./app --entry F
 
 コルーチンはありません。push モデルの生産者を pull モデルのループ内で駆動します:
 
-- `newIterator` が `*Function`/`*Closure`/`*BoundMethod`/`*BuiltinFunc` を受けて `Iterator{Kind:'f', Fn}` を返す。
+- `newIterator` が `*Function`/`*Closure`/`*BoundMethod`/`*BuiltinFunc`、または func kind の host `*GoValue`（`bytes.SplitSeq` の返す `iter.Seq` など）を受けて `Iterator{Kind:'f', Fn}` を返す。
 - 最初の `OpRangeNext` で `driveFuncIter` が生産者を **1回だけ** 呼ぶ。引数は `yield` BuiltinFunc。
 - `yield` は引数をループ値として push → `f.ip = 本体先頭` → `runBounded`（`boundLo`/`boundHi` 内だけ `v.loop` を走らせる）で本体を実行。
 - 本体が `top`（バックエッジ）に戻れば `yield` は `true`、それ以外（`break`/`goto`/`return`）では `false` + `it.Exited`。`false` の後に `yield` したら Go と同じパニック「range function continued iteration after yield returned false」。
