@@ -281,7 +281,11 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 		for _, gr := range groups {
 			if gr.Key == g {
 				gName = gr.Name
-				src = embeddedGridURL(links.gridURL(g), wpx)
+				gridView := ""
+				if hasGallery {
+					gridView = view
+				}
+				src = embeddedGridURL(links.gridURL(g), wpx, gridView)
 			}
 		}
 		if src == "" {

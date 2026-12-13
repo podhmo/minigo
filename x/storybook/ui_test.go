@@ -143,3 +143,34 @@ func RenderPage() {}
 		t.Errorf("mixed categories must name the uncategorized bucket; body:\n%s", body)
 	}
 }
+
+func TestGridLinksPreserveGalleryView(t *testing.T) {
+	dir := storyPackage(t, `import "fmt"
+
+// StoryOverview renders the representative page.
+//
+//storybook:gallery
+//storybook:group RenderPage
+func StoryOverview() { fmt.Print("overview") }
+`, nil)
+	h := (&storybook.Book{Dir: dir, Tag: "story"}).Handler()
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?g=RenderPage&view=all", nil))
+	if body := rec.Body.String(); !strings.Contains(body, `/grid/RenderPage?embed=1&amp;view=all`) {
+		t.Errorf("index must embed the grid with its collection view; body:\n%s", body)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/grid/RenderPage?view=all", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`href="/?view=all"`,
+		`href="/?s=StoryOverview&view=all"`,
+		`href="?w=320&view=all"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("grid missing view-preserving link %q; body:\n%s", want, body)
+		}
+	}
+}

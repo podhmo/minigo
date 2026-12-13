@@ -303,7 +303,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     if(el.dataset.kind==='grid'){
       cur.g=el.dataset.name;cur.s='';
       frame.classList.remove('sized');frame.style.width='';
-      var src=el.dataset.src+(el.dataset.src.indexOf('?')<0?'?':'&')+'embed=1'+(w?'&w='+encodeURIComponent(w):'');
+      var src=el.dataset.src+(el.dataset.src.indexOf('?')<0?'?':'&')+'embed=1'+(w?'&w='+encodeURIComponent(w):'')+(hasGallery?'&view='+encodeURIComponent(viewMode):'');
       if(frameNeeds(src)){frame.src=src}
       showCrumb('grid',el.dataset.name+' variants','');
       actGrid.hidden=true;
