@@ -55,6 +55,7 @@ type group struct {
 	Src     string // the grid document itself (serve: /grid/, export: grid_X.html)
 	Target  string
 	Hidden  bool // every entry filtered out under ?q=
+	Visible int  // entries not hidden by the server-rendered filter/mode
 	Entries []entry
 }
 
@@ -100,6 +101,9 @@ func groupEntries(entries []entry) []group {
 			byKey[key] = g
 			order = append(order, key)
 		}
+		if !e.Hidden {
+			g.Visible++
+		}
 		g.Entries = append(g.Entries, e)
 	}
 	slices.Sort(order)
@@ -108,7 +112,13 @@ func groupEntries(entries []entry) []group {
 		groups = append(groups, *byKey[n])
 	}
 	if len(rest) > 0 {
-		groups = append(groups, group{Entries: rest})
+		visible := 0
+		for _, e := range rest {
+			if !e.Hidden {
+				visible++
+			}
+		}
+		groups = append(groups, group{Visible: visible, Entries: rest})
 	}
 	return groups
 }

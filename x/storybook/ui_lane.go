@@ -12,6 +12,7 @@ type lane struct {
 	Key        string
 	Name       string
 	Count      int
+	Visible    int
 	Hidden     bool
 	Categories []category
 }
@@ -22,11 +23,12 @@ type lane struct {
 // appearance. In a mixed book the anonymous category is displayed as
 // "other" and sorted last.
 type category struct {
-	Key    string
-	Name   string
-	Count  int
-	Hidden bool
-	Groups []group
+	Key     string
+	Name    string
+	Count   int
+	Visible int
+	Hidden  bool
+	Groups  []group
 }
 
 func lanesFromEntries(entries []entry) []lane {
@@ -82,12 +84,13 @@ func lanesFromEntries(entries []entry) []lane {
 			}
 			catVisible := false
 			for _, g := range c.Groups {
+				c.Visible += g.Visible
 				if !g.Hidden {
 					catVisible = true
-					break
 				}
 			}
 			c.Hidden = !catVisible
+			l.Visible += c.Visible
 			l.Categories = append(l.Categories, c)
 		}
 		visible := false

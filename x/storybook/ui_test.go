@@ -132,12 +132,18 @@ func RenderPage() {}
 	if got := row(body, "StoryOverview"); strings.Contains(got, " hidden") {
 		t.Errorf("gallery row must stay visible in the default view; row:\n%s", got)
 	}
+	if n := strings.Count(body, `data-count>1/2</span>`); n != 2 {
+		t.Errorf("gallery view must show visible/total counts on the issues group and category, got %d; body:\n%s", n, body)
+	}
 
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?view=all", nil))
 	body = rec.Body.String()
 	if got := row(body, "StoryEdge"); strings.Contains(got, " hidden") {
 		t.Errorf("all view must show non-gallery rows; row:\n%s", got)
+	}
+	if strings.Contains(body, `data-count>1/2</span>`) {
+		t.Errorf("all view must restore total counts; body:\n%s", body)
 	}
 	if !strings.Contains(body, `<span class="category-name">other</span>`) {
 		t.Errorf("mixed categories must name the uncategorized bucket; body:\n%s", body)

@@ -153,10 +153,10 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 {{if .Excluded}}<div class="warn" role="note" title="these Story-prefixed funcs are not in //go:build story files and never render">skipped:{{range .Excluded}} <code title="{{.Pos}}">{{.Name}}</code>{{end}}</div>{{end}}
 </header>
 <div class="list" id="list">
-{{range .Lanes}}{{if .Name}}<details class="lane" id="lane-{{.Key}}" open{{if .Hidden}} hidden{{end}}><summary><span class="lane-name">{{.Name}}</span><span class="grp-n">{{.Count}}</span></summary>{{else}}<div class="lane-flat">{{end}}
-{{range .Categories}}{{if .Name}}<details class="category" open{{if .Hidden}} hidden{{end}}><summary><span class="category-name">{{.Name}}</span><span class="grp-n">{{.Count}}</span></summary>{{else}}<div class="category-flat"{{if .Hidden}} hidden{{end}}>{{end}}
+{{range .Lanes}}{{if .Name}}<details class="lane" id="lane-{{.Key}}" open{{if .Hidden}} hidden{{end}}><summary><span class="lane-name">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible .Count}}{{.Visible}}/{{end}}{{.Count}}</span></summary>{{else}}<div class="lane-flat">{{end}}
+{{range .Categories}}{{if .Name}}<details class="category" open{{if .Hidden}} hidden{{end}}><summary><span class="category-name">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible .Count}}{{.Visible}}/{{end}}{{.Count}}</span></summary>{{else}}<div class="category-flat"{{if .Hidden}} hidden{{end}}>{{end}}
 {{range .Groups}}<section class="grp"{{if .Hidden}} hidden{{end}}>
-{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n">{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
+{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible (len .Entries)}}{{.Visible}}/{{end}}{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
 {{range .Entries}}<a class="story{{if eq .Key $.S}} active{{end}}" data-name="{{.Key}}" data-group="{{.Group}}" data-groupkey="{{.GroupKey}}" data-category="{{.Category}}"{{if .Gallery}} data-gallery="1"{{end}}{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Key $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .Gallery}}<span class="kind gallery" title="curated overview story">gallery</span>{{end}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
 {{if .Blurb}}<small>{{.Blurb}}</small>{{end}}{{if .Err}}<small class="err">{{.Err}}</small>{{end}}</a>
 {{end}}</section>{{end}}
@@ -436,6 +436,13 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     applyFilter(false);
     if(push!==false){history.pushState(null,'',buildURL())}
   }
+  function updateCount(container){
+    var rows=[].slice.call(container.querySelectorAll('a.story'));
+    var total=rows.length;
+    var vis=rows.filter(function(a){return !a.hidden}).length;
+    var label=container.querySelector('[data-count]');
+    if(label){label.textContent=vis===total?String(total):vis+'/'+total}
+  }
   function applyFilter(save){
     var tokens=(q.value||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
     var shown=0;
@@ -451,18 +458,21 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       });
       sec.hidden=vis===0;
       shown+=vis;
+      updateCount(sec);
     });
     categories.forEach(function(cat){
       var vis=false;
       [].forEach.call(cat.querySelectorAll('section.grp'),function(sec){if(!sec.hidden){vis=true}});
       cat.hidden=!vis;
       if(tokens.length&&vis&&cat.open!==undefined){cat.open=true}
+      updateCount(cat);
     });
     lanes.forEach(function(lane){
       var vis=false;
       [].forEach.call(lane.querySelectorAll('section.grp'),function(sec){if(!sec.hidden){vis=true}});
       lane.hidden=!vis;
       if(tokens.length&&vis){lane.open=true}
+      updateCount(lane);
     });
     count.textContent=tokens.length?shown+' of '+eligible+' shown':'';
     empty.hidden=shown>0;
