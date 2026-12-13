@@ -48,7 +48,7 @@ func runTourFile(t *testing.T, file string) (string, error) {
 	t.Helper()
 	var out tourLockedBuffer
 	e := minigo.NewEngine(".", testAssets, minigo.WithOutput(&out))
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	_, err := e.Run(ctx, file, "main")
 	return out.String(), err

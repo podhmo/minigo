@@ -98,6 +98,7 @@ upstream file は変更せず、official solutions の algorithm を使った修
 - `moretypes/append.go` の capacity は native Go と差が出る。Go spec上は implementation-specific だが、minigo は gc の growslice model を寄せている途中で、non-escape proof までは持っていない。既存の append capacity TODO/residual と同じ系統として扱い、この実験では完走ブロッカーにしなかった。
 - `math/rand` の regression で `rand.Seed` に依存する exact output を期待すると modern Go では再現しない。`randseednop` default の影響である。
 - PNG の exact hash pin は CI で一度失敗した。原因は minigo の意味差ではなく、host Go の encoder output差なので semantic assertion に変えた。
+- race detector 付きでは 256x256 pixel loop の解釈だけで 20 秒を超えた。`pic` は表示用 support package なので host bind も検討したが、host 関数は engine output ではなく process stdout に書くため capture 契約が変わる。今回は example 側の source 解釈を保ち、per-file timeout を 60 秒にした。
 
 ## 7. 残っている論点
 
