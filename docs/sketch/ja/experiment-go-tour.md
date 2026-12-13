@@ -77,6 +77,15 @@ upstream file は変更せず、official solutions の algorithm を使った修
 
 `Run` / `RunFiles` で synthetic `<file>` package を実行するときだけ、body のない declaration を実行前に検査する。`//go:linkname` は gc と同じく例外にする。
 
+### 4.3 review で見つかった boundary の修正
+
+初回の実装レビューでは、tour 完走そのものではなく host/source boundary の partial な再現例が 4 件見つかった。いずれも小さな regression test を残して修正した。
+
+- `image/png` を host bind すると、host 側の `image` registry には png が登録されるが、source 解釈された `image` package の registry には登録されず、`image.Decode` が `image: unknown format` になった。`image/png` の init side effect に相当する登録を、`image.Decode` / `image.DecodeConfig` の初回呼び出し時に script-side registry へ遅延 mirror する。単に `Engine.Package` で load しただけでは `image` を初期化しない境界は保つ。
+- `rand.New` は host 側が `rand.Source` interface を要求するため、script 実装の `Int63` / `Seed` を渡せなかった。generic な `scriptIface` をさらに広げるのではなく、`math/rand.Source` / `Source64` 用の narrow proxy を用意し、script が宣言していない method を opportunistic type assertion から見せないようにした。
+- `//go:linkname` と bodiless declaration の間に blank line があると、doc comment だけを見る実装では例外扱いできなかった。gc は file 内の linkname directive を declaration に対応付けるので、minigo も file comments から local name を集める。
+- script image / color callback 内の panic は `scriptIface.call` の error 戻り値を捨てていたため、host `png.Encode` が成功したように見えた。error は host panic として再送出し、minigo 側では元の script panic / trap として recover できる。
+
 ## 5. native bind に寄せた package と source mode の記録
 
 方針は「unsafe / OS / architecture internals に入るものは最小の native bind で迂回し、source mode 化に必要な情報を残す」だった。
@@ -114,7 +123,7 @@ upstream file は変更せず、official solutions の algorithm を使った修
 
 実験時は一時 harness で `go test . -run '^TestTour(Corpus|FixedExercises)$' -count=1` を通した。upstream/fixed corpus を外した後の永続 regression では少なくとも次を確認する。
 
-- `go test . -run 'TestDiffRegressions/(missing_return|png_custom_image|mathrand_seed_perm|crc32_ieee|color_palette)$' -count=1`
+- `go test . -run 'TestDiffRegressions/(missing_return|png_custom_image|png_decode_registered|png_callback_panic|mathrand_seed_perm|mathrand_script_source|crc32_ieee|color_palette)$' -count=1`
 - `make format`
 - `make lint`
 - `make archcheck`

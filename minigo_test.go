@@ -1264,6 +1264,20 @@ func TestLazyInitMode(t *testing.T) {
 	}
 }
 
+func TestPNGRegistrationKeepsImageLoadLazy(t *testing.T) {
+	e := newEngine(t)
+	if _, err := e.Package(context.Background(), "image/png"); err != nil {
+		t.Fatal(err)
+	}
+	img, err := e.Package(context.Background(), "image")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if img.State() == runtime.Ready {
+		t.Fatal("loading image beside host-bound png must not initialize it")
+	}
+}
+
 func TestConstMemberSkipsInit(t *testing.T) {
 	// A const member binds without running the package initializer —
 	// constinit's Touched panics on init, so reading its consts must
@@ -4603,6 +4617,15 @@ func greet() string {
 	eLinked := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	if _, err := eLinked.RunFiles(context.Background(), []string{linked}, "main"); err != nil {
 		t.Fatalf("linknamed bodiless declaration: %v", err)
+	}
+
+	linkedBlank := filepath.Join(root, "linkedblank.go")
+	if err := os.WriteFile(linkedBlank, []byte("package main\n\nimport _ \"unsafe\"\n\n//go:linkname nanotime runtime.nanotime\n\nfunc nanotime() int64\n\nfunc main() {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	eLinkedBlank := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	if _, err := eLinkedBlank.RunFiles(context.Background(), []string{linkedBlank}, "main"); err != nil {
+		t.Fatalf("linknamed bodiless declaration after a blank line: %v", err)
 	}
 
 	// different package clauses in the list are rejected

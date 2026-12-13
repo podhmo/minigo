@@ -29,9 +29,18 @@ func (e *Engine) callValidatedMain(ctx context.Context, pkg *runtime.Package, fn
 func validateFileProgramBodies(pkg *runtime.Package) error {
 	var b strings.Builder
 	for _, sf := range pkg.Files {
+		linknamed := map[string]bool{}
+		for _, group := range sf.AST.Comments {
+			for _, c := range group.List {
+				fields := strings.Fields(c.Text)
+				if len(fields) > 1 && fields[0] == "//go:linkname" {
+					linknamed[fields[1]] = true
+				}
+			}
+		}
 		for _, decl := range sf.AST.Decls {
 			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || fn.Body != nil || hasLinkname(fn.Doc) {
+			if !ok || fn.Body != nil || linknamed[fn.Name.Name] {
 				continue
 			}
 			fmt.Fprintf(&b, "%s: missing function body\n", pkg.Fset.Position(fn.Name.Pos()))
@@ -41,16 +50,4 @@ func validateFileProgramBodies(pkg *runtime.Package) error {
 		return nil
 	}
 	return errors.New(strings.TrimSuffix(b.String(), "\n"))
-}
-
-func hasLinkname(doc *ast.CommentGroup) bool {
-	if doc == nil {
-		return false
-	}
-	for _, c := range doc.List {
-		if strings.HasPrefix(c.Text, "//go:linkname") {
-			return true
-		}
-	}
-	return false
 }

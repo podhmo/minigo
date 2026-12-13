@@ -156,6 +156,12 @@ type sessionState struct {
 	byDirLenient map[string]*runtime.Package
 	filesLenient map[string]*runtime.Package
 	links        map[*runtime.Function]linkEntry // //go:linkname resolutions, cached per decl
+	// pngFormatRequested records that this session actually loaded image/png;
+	// pngFormatRegistered dedupes the source-image registration performed
+	// for its host binding. Inherited bound packages alone do not count.
+	pngFormatRequested  bool
+	pngFormatRegistered bool
+	pngFormatMu         sync.Mutex
 
 	// buildMu serializes package construction (locate/parse/index): two
 	// goroutines cold-loading the same package converge on one build.
@@ -1065,6 +1071,16 @@ func (e *Engine) loadPathFrom(ctx context.Context, fromDir, path string) (*runti
 }
 
 func (e *Engine) loadPathMode(ctx context.Context, fromDir, path string, lenient bool) (*runtime.Package, error) {
+	p, err := e.loadPathModeImpl(ctx, fromDir, path, lenient)
+	if err == nil && path == "image/png" && p.Index == nil {
+		e.mu.Lock()
+		e.pngFormatRequested = true
+		e.mu.Unlock()
+	}
+	return p, err
+}
+
+func (e *Engine) loadPathModeImpl(ctx context.Context, fromDir, path string, lenient bool) (*runtime.Package, error) {
 	mode := e.pkgModes[path]
 	if mode == ModeDeny {
 		return nil, fmt.Errorf("minigo: import of %q denied by package policy", path)
@@ -1633,10 +1649,14 @@ func (e *Engine) materializeOne(pkg *runtime.Package, d *index.Decl) (runtime.Va
 				}}, nil
 			}
 		}
-		return &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: d.Name,
+		fn := &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: d.Name,
 			TParams:      typedef.TypeParamNames(d.Func.Type.TypeParams),
 			TConstraints: typedef.TypeParamConstraints(d.Func.Type.TypeParams),
-			Compile:      e.compileFunc}, nil
+			Compile:      e.compileFunc}
+		if pkg.Path == "image" && (d.Name == "Decode" || d.Name == "DecodeConfig") {
+			return e.pngAwareImageFunc(fn, d.Name), nil
+		}
+		return fn, nil
 	case index.TypeDecl:
 		return e.typeDefOf(pkg, d)
 	case index.ConstDecl, index.VarDecl:

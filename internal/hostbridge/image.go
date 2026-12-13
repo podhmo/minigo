@@ -15,27 +15,27 @@ import (
 // interfaces can be assigned to.
 
 func (s *scriptIface) ColorModel() color.Model {
-	rs, _ := s.call("ColorModel")
+	rs := s.mustCall("ColorModel")
 	return s.m.colorModelOut(s.vc, rs, 0)
 }
 
 func (s *scriptIface) Bounds() image.Rectangle {
-	rs, _ := s.call("Bounds")
+	rs := s.mustCall("Bounds")
 	return rectangleOut(s.vc, rs, 0)
 }
 
 func (s *scriptIface) At(x, y int) color.Color {
-	rs, _ := s.call("At", int64(x), int64(y))
+	rs := s.mustCall("At", int64(x), int64(y))
 	return s.m.colorOut(s.vc, rs, 0)
 }
 
 func (s *scriptIface) RGBA() (r, g, b, a uint32) {
-	rs, _ := s.call("RGBA")
+	rs := s.mustCall("RGBA")
 	return uint32Out(rs, 0), uint32Out(rs, 1), uint32Out(rs, 2), uint32Out(rs, 3)
 }
 
 func (s *scriptIface) Convert(c color.Color) color.Color {
-	rs, _ := s.call("Convert", &runtime.GoValue{V: c})
+	rs := s.mustCall("Convert", &runtime.GoValue{V: c})
 	return s.m.colorOut(s.vc, rs, 0)
 }
 
@@ -142,4 +142,12 @@ func intScalar(v runtime.Value) int {
 		}
 	}
 	return 0
+}
+
+func (s *scriptIface) mustCall(name string, args ...runtime.Value) []runtime.Value {
+	rs, err := s.call(name, args...)
+	if err != nil {
+		panic(err)
+	}
+	return rs
 }
