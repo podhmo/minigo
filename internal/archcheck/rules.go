@@ -12,10 +12,10 @@ package archcheck
 // so self-edges never appear.
 var Rules = map[string][]string{
 	".": {"builtin", "bytecode", "compile", "index", "inspect", "internal/assetaudit", "internal/bind", "internal/execution", "internal/hostbridge", "internal/replhooks", "internal/source", "internal/spike", "internal/stdlib", "internal/stdlib/context", "internal/stdlib/base64", "internal/stdlib/bufio", "internal/stdlib/bytes",
-		"internal/stdlib/bytealg", "internal/stdlib/crand", "internal/stdlib/atomic", "internal/stdlib/csv", "internal/stdlib/filepath", "internal/stdlib/goruntime", "internal/stdlib/host", "internal/stdlib/os", "internal/stdlib/osexec", "internal/stdlib/errors", "internal/stdlib/godebug",
+		"internal/stdlib/bytealg", "internal/stdlib/color", "internal/stdlib/crand", "internal/stdlib/atomic", "internal/stdlib/crc32", "internal/stdlib/csv", "internal/stdlib/filepath", "internal/stdlib/goruntime", "internal/stdlib/host", "internal/stdlib/os", "internal/stdlib/osexec", "internal/stdlib/errors", "internal/stdlib/godebug",
 		"internal/stdlib/io", "internal/stdlib/importmanager", "internal/stdlib/maps", "internal/stdlib/reflect", "internal/stdlib/reflectlite", "internal/stdlib/unsafe", "internal/stdlib/inspect", "internal/stdlib/json", "internal/stdlib/fmt", "internal/typedef", "internal/vet",
 		"internal/stdlib/slices", "internal/stdlib/sort",
-		"internal/stdlib/hex", "internal/stdlib/math", "internal/stdlib/net", "internal/stdlib/netip", "internal/stdlib/path", "internal/stdlib/race",
+		"internal/stdlib/hex", "internal/stdlib/math", "internal/stdlib/mrand", "internal/stdlib/net", "internal/stdlib/netip", "internal/stdlib/path", "internal/stdlib/png", "internal/stdlib/race",
 		"internal/stdlib/regexp", "internal/stdlib/sha256", "internal/stdlib/strconv", "internal/stdlib/strings", "internal/stdlib/stringslite",
 		"internal/stdlib/sync", "internal/stdlib/syscall", "internal/stdlib/testenv", "internal/stdlib/unicode", "internal/stdlib/html", "internal/stdlib/htmltemplate", "internal/stdlib/texttemplate", "internal/stdlib/time", "internal/stdlib/utf8", "minireflect", "repl", "resolve", "runtime", "special", "syntax", "vm"},
 	"builtin":                       {"compile", "internal/hostbridge", "internal/source", "minireflect", "runtime", "vm"},
@@ -66,6 +66,10 @@ var Rules = map[string][]string{
 	"internal/stdlib/testenv":       {"internal/stdlib", "runtime"},
 	"internal/stdlib/netip":         {"internal/stdlib", "runtime"},
 	"internal/stdlib/path":          {"internal/stdlib", "runtime"},
+	"internal/stdlib/color":         {"internal/stdlib", "runtime"},
+	"internal/stdlib/crc32":         {"internal/stdlib", "runtime"},
+	"internal/stdlib/mrand":         {"internal/stdlib", "runtime"},
+	"internal/stdlib/png":           {"internal/stdlib", "runtime"},
 	"internal/stdlib/sha256":        {"internal/stdlib", "runtime"},
 	"internal/stdlib/strconv":       {"internal/stdlib", "runtime"},
 	"internal/stdlib/unicode":       {"internal/stdlib", "runtime"},

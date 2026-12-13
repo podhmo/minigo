@@ -79,6 +79,12 @@ func (m *Marshal) adaptIface(v runtime.Value, t reflect.Type, vc runtime.MemberC
 				st = reflect.TypeOf(proxy)
 			}
 		}
+		if !st.Implements(t) {
+			if sv := scriptSourceProxy(vc, v, m); reflect.TypeOf(sv).Implements(t) {
+				proxy = sv
+				st = reflect.TypeOf(proxy)
+			}
+		}
 	}
 	if !st.Implements(t) {
 		return reflect.Value{}, false

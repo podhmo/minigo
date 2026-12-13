@@ -276,8 +276,7 @@ func compileFuncStrict(fn *runtime.Function, strict bool) error {
 			c.emit(bytecode.OpCoerceTop, 0, 0, fn.Decl.End())
 		}
 	}
-	// implicit return
-	c.emit(bytecode.OpReturn, nresults, 0, fn.Decl.End())
+	c.emitImplicitReturn(fn, nresults)
 	fn.Chunk = c.finishChunk()
 	return nil
 }
