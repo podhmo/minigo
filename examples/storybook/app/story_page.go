@@ -24,6 +24,10 @@ var (
 )
 
 // StoryUser renders the user page for a typical user.
+//
+//storybook:category users
+//storybook:gallery
+//storybook:rendergroup RenderUser
 func StoryUser() {
 	var b strings.Builder
 	if err := RenderUser(&b, alice); err != nil {
@@ -33,6 +37,9 @@ func StoryUser() {
 }
 
 // StoryUserEscaped renders a hostile name and no tags.
+//
+//storybook:category users
+//storybook:rendergroup RenderUser
 func StoryUserEscaped() {
 	var b strings.Builder
 	if err := RenderUser(&b, hostile); err != nil {
@@ -42,6 +49,9 @@ func StoryUserEscaped() {
 }
 
 // StoryUserLongName renders a very long name and many tags.
+//
+//storybook:category users
+//storybook:rendergroup RenderUser
 func StoryUserLongName() {
 	var b strings.Builder
 	if err := RenderUser(&b, long); err != nil {
@@ -51,6 +61,10 @@ func StoryUserLongName() {
 }
 
 // StoryUserList renders the list page with several users.
+//
+//storybook:category users
+//storybook:gallery
+//storybook:rendergroup RenderUserList
 func StoryUserList() {
 	var b strings.Builder
 	if err := RenderUserList(&b, UserListView{Users: []*User{hostile, alice, bob}, Filters: []string{"sort=name"}}); err != nil {
@@ -60,6 +74,9 @@ func StoryUserList() {
 }
 
 // StoryUserListEmpty renders the list page when nothing matches.
+//
+//storybook:category users
+//storybook:rendergroup RenderUserList
 func StoryUserListEmpty() {
 	var b strings.Builder
 	if err := RenderUserList(&b, UserListView{Filters: []string{"sort=name", "tag=nobody"}}); err != nil {

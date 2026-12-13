@@ -132,7 +132,7 @@ stories — every request re-reads the current file contents, no restart
 needed. It also serves `app/static/` under `/static/`, so stylesheet
 edits need no re-execution at all, and the index offers fixed iframe
 widths (320px, 360px, 768px) for checking narrow layouts. The sidebar
-filters stories by name, doc, or group (`?q=`, works without JS), and
+filters stories by name, doc, category, or group (`?q=`, works without JS), and
 each group links a side-by-side variants grid that can preview inside
 the same pane (`?g=`). Use it when
 repeated exports become inconvenient; it is not needed for a one-time
@@ -152,7 +152,12 @@ convention the last unqualified call in the story body (`RenderUser`,
 `RenderUserList`), so handler stories stay ungrouped. That heuristic is
 a guess: a `//storybook:rendergroup <func>` line in the story's doc comment
 declares the group explicitly, which is what to use when the story must
-end on a helper. Story funcs the tag does not select (a missing
+end on a helper. The example stories also demonstrate the browsing metadata:
+`//storybook:category` splits them into `users` and `http` sections, while
+`//storybook:gallery` on `StoryUser`, `StoryUserList`, and
+`StoryHttpShowUser` makes the index open on a curated 3-story overview; the
+`all` view keeps the full 8-story regression set available. Story funcs the
+tag does not select (a missing
 `//go:build story`, a mismatched tag) never reach the index, so the
 sidebar names them under a "skipped" warning and `-list` reports them on
 stderr instead of dropping them silently. A filter box at

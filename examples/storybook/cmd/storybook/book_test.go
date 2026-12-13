@@ -58,6 +58,21 @@ func TestStories(t *testing.T) {
 		"StoryUserList":      "RenderUserList",
 		"StoryUserListEmpty": "RenderUserList",
 	}
+	wantCategory := map[string]string{
+		"StoryUser":                 "users",
+		"StoryUserEscaped":          "users",
+		"StoryUserLongName":         "users",
+		"StoryUserList":             "users",
+		"StoryUserListEmpty":        "users",
+		"StoryHttpListUsersByTag":   "http",
+		"StoryHttpShowUser":         "http",
+		"StoryHttpShowUserNotFound": "http",
+	}
+	wantGallery := map[string]bool{
+		"StoryUser":         true,
+		"StoryUserList":     true,
+		"StoryHttpShowUser": true,
+	}
 	for _, s := range stories {
 		names = append(names, s.Name)
 		if s.Doc == "" || !strings.HasPrefix(s.Pos, filepath.Join(appDir, "story_")) {
@@ -70,6 +85,12 @@ func TestStories(t *testing.T) {
 		// stories call methods only and stay ungrouped.
 		if diff := cmp.Diff(wantGroup[s.Name], s.Group); diff != "" {
 			t.Errorf("%s: group (-want +got):\n%s", s.Name, diff)
+		}
+		if diff := cmp.Diff(wantCategory[s.Name], s.Category); diff != "" {
+			t.Errorf("%s: category (-want +got):\n%s", s.Name, diff)
+		}
+		if diff := cmp.Diff(wantGallery[s.Name], s.Gallery); diff != "" {
+			t.Errorf("%s: gallery (-want +got):\n%s", s.Name, diff)
 		}
 	}
 	if diff := cmp.Diff(storyNames(), names); diff != "" {
@@ -215,7 +236,7 @@ func TestExport(t *testing.T) {
 	}
 	// The grid renders inside the story iframe; its back link must
 	// leave the frame, not nest a second index inside the first.
-	if !bytes.Contains(grid, []byte(`href="index.html" target="_top"`)) {
+	if !bytes.Contains(grid, []byte(`href="index.html?view=gallery" target="_top"`)) {
 		t.Error("grid back link stays inside the story iframe")
 	}
 }
@@ -494,7 +515,7 @@ func TestHandler(t *testing.T) {
 	rec := httptest.NewRecorder()
 	b.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	body := rec.Body.String()
-	if !strings.Contains(body, `href="?s=StoryUser"`) {
+	if !strings.Contains(body, `href="?s=StoryUser&amp;view=gallery"`) {
 		t.Error("index misses story link")
 	}
 	if !strings.Contains(body, `target="_blank"`) {
@@ -503,7 +524,7 @@ func TestHandler(t *testing.T) {
 	if !strings.Contains(body, `?w=360`) {
 		t.Error("index misses viewport widths")
 	}
-	if !strings.Contains(body, `href="?g=RenderUser"`) {
+	if !strings.Contains(body, `href="?g=RenderUser&amp;view=gallery"`) {
 		t.Error("index misses the variants grid pill")
 	}
 	if !strings.Contains(body, `data-src="/grid/RenderUser"`) {
@@ -518,7 +539,7 @@ func TestHandler(t *testing.T) {
 	// iframe itself, not just a sidebar pill carrying the same src.
 	rec = httptest.NewRecorder()
 	b.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?g=RenderUser", nil))
-	if !strings.Contains(rec.Body.String(), `id="frame" name="story" src="/grid/RenderUser?embed=1"`) {
+	if !strings.Contains(rec.Body.String(), `id="frame" name="story" src="/grid/RenderUser?embed=1&amp;view=gallery"`) {
 		t.Error("?g should preview the grid in the index frame")
 	}
 	// ?q filters the nav server-side so the book still works without JS.
@@ -528,7 +549,7 @@ func TestHandler(t *testing.T) {
 		t.Error("?q with no matches should say so")
 	}
 	rec = httptest.NewRecorder()
-	b.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?q=StoryUserEscaped", nil))
+	b.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?q=StoryUserEscaped&view=all", nil))
 	body = rec.Body.String()
 	if !strings.Contains(body, `data-name="StoryUserEscaped"`) {
 		t.Error("?q drops a matching story")

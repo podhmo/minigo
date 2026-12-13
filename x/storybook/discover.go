@@ -168,7 +168,7 @@ func scanDir(dir, tag string) (stories, excluded []Story, err error) {
 			// grid that cannot frame it.
 			switch {
 			case markers.group != "" && kind == KindHTTP:
-				return nil, nil, fmt.Errorf("%s: %s: storybook:rendergroup is ignored on handler stories; remove the marker", s.Pos, s.Name)
+				return nil, nil, fmt.Errorf("%s: %s: storybook:rendergroup cannot be used on handler stories; remove the marker", s.Pos, s.Name)
 			case markers.group != "":
 				s.Group = markers.group
 			case kind == KindPrint:

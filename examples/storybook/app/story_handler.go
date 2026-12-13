@@ -37,18 +37,25 @@ func (s fakeStore) List() []*User {
 var users = fakeStore{"1": alice, "2": hostile, "3": bob}
 
 // StoryHttpShowUser drives the real mux for a successful lookup.
+//
+//storybook:category http
+//storybook:gallery
 func StoryHttpShowUser(w http.ResponseWriter, r *http.Request) {
 	(&Handler{Store: users}).Routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users/1", nil))
 }
 
 // StoryHttpShowUserNotFound drives the handler's error path; the preview
 // replays the 404 status and text/plain body a print story would hide.
+//
+//storybook:category http
 func StoryHttpShowUserNotFound(w http.ResponseWriter, r *http.Request) {
 	(&Handler{Store: users}).Routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users/404", nil))
 }
 
 // StoryHttpListUsersByTag fixes a tag filter and sorts by ID; the
 // preview replays the X-Total-Count response header too.
+//
+//storybook:category http
 func StoryHttpListUsersByTag(w http.ResponseWriter, r *http.Request) {
 	(&Handler{Store: users}).Routes().ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/users?tag=go&sort=id", nil))
 }

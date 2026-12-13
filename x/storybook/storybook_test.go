@@ -514,8 +514,10 @@ func TestDiscoverRejectsMalformedMarkers(t *testing.T) {
 		name, marker, want string
 	}{
 		{"empty category", "//storybook:category", "category needs a navigation category name"},
+		{"empty rendergroup", "//storybook:rendergroup", "rendergroup needs a render function name"},
 		{"gallery argument", "//storybook:gallery yes", "gallery takes no arguments"},
 		{"duplicate category", "//storybook:category a\n//storybook:category b", "category is duplicated"},
+		{"duplicate rendergroup", "//storybook:rendergroup a\n//storybook:rendergroup b", "rendergroup is duplicated"},
 		{"duplicate gallery", "//storybook:gallery\n//storybook:gallery", "gallery is duplicated"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
