@@ -49,6 +49,19 @@ func storyPackage(t *testing.T, storySrc string, extra map[string]string) string
 	return writePackage(t, files)
 }
 
+func discoverStoriesByName(t *testing.T, dir string) map[string]storybook.Story {
+	t.Helper()
+	stories, err := storybook.Discover(dir, "story")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]storybook.Story{}
+	for _, s := range stories {
+		byName[s.Name] = s
+	}
+	return byName
+}
+
 func TestDiscover(t *testing.T) {
 	dir := writePackage(t, map[string]string{
 		"go.mod": "module x\n\ngo 1.26\n",
@@ -437,14 +450,7 @@ func RenderA() {}
 func RenderB() {}
 func helper()  {}
 `, nil)
-	stories, err := storybook.Discover(dir, "story")
-	if err != nil {
-		t.Fatal(err)
-	}
-	byName := map[string]storybook.Story{}
-	for _, s := range stories {
-		byName[s.Name] = s
-	}
+	byName := discoverStoriesByName(t, dir)
 	if diff := cmp.Diff("RenderA", byName["StoryMarked"].Group); diff != "" {
 		t.Errorf("marked group (-want +got):\n%s", diff)
 	}
@@ -486,14 +492,7 @@ func StoryHttpC(w http.ResponseWriter, r *http.Request) {}
 
 func RenderA() {}
 `, nil)
-	stories, err := storybook.Discover(dir, "story")
-	if err != nil {
-		t.Fatal(err)
-	}
-	byName := map[string]storybook.Story{}
-	for _, s := range stories {
-		byName[s.Name] = s
-	}
+	byName := discoverStoriesByName(t, dir)
 	if diff := cmp.Diff(map[string]string{
 		"StoryA":     "issue pages",
 		"StoryB":     "issue pages",
@@ -506,7 +505,7 @@ func RenderA() {}
 		t.Errorf("categories (-want +got):\n%s", diff)
 	}
 	if !byName["StoryA"].Gallery || byName["StoryB"].Gallery || !byName["StoryHttpC"].Gallery {
-		t.Errorf("gallery flags: %+v", stories)
+		t.Errorf("gallery flags: %+v", byName)
 	}
 }
 

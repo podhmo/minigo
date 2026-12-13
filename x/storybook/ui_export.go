@@ -90,9 +90,11 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 	}
 	view := "all"
 	viewTotal := len(stories)
+	gridView := ""
 	if hasGallery {
 		view = "gallery"
 		viewTotal = galleryCount
+		gridView = view
 	}
 	// The variants grid exports too: one page per render function whose
 	// iframes point at the exported story pages.
@@ -121,7 +123,7 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 			"IndexTarget": "_top",
 			"Name":        groups[i].Name,
 			"Stories":     gridRows(groups[i]),
-			"View":        view,
+			"View":        gridView,
 		})
 		f.Close()
 		if err != nil {

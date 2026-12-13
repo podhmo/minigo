@@ -315,7 +315,7 @@ var FileBudgets = map[string]int{
 	"x/storybook/live.go":                            127,
 	"x/storybook/library_watch.go":                   56,
 	"x/storybook/ui.go":                              191,
-	"x/storybook/ui_export.go":                       292,
+	"x/storybook/ui_export.go":                       294,
 	"x/storybook/ui_index.go":                        364,
 	"x/storybook/ui_lane.go":                         105,
 	"x/storybook/ui_grid_tmpl.go":                    88,
