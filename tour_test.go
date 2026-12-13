@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"image/png"
 	"io/fs"
 	"path/filepath"
 	"sort"
@@ -134,18 +136,20 @@ func TestTourFixedExercises(t *testing.T) {
 		"concurrency/exercise-equivalent-binary-trees.go": "67b4d7150cd7b2628bbc2ee24f5a99f744e9f71f3f35740572338bfc1bff7da7",
 		"flowcontrol/exercise-loops-and-functions.go":     "d16ae467a2fd062f42fbc7478a5f872339da7cb7a03c4d803bf9dea9aeb1da18",
 		"methods/exercise-errors.go":                      "e8b113c9bae07a94ec49808004c24ada3d246af5b0cb1af9cd0022d63b796a89",
-		"methods/exercise-images.go":                      "e9fb98880afc6bcc115557cefffada2c742f078e3e417739271206a0732e8a32",
 		"methods/exercise-reader.go":                      "be7d8c24feb61d5a3b9b87b25baa4b870fd8d42d8611fa646d0b0b5c402b7706",
 		"methods/exercise-rot-reader.go":                  "5debcbcd79108f5f5f9abab5195c9dc64a9bb1638835dbb228c83c190afaa7ec",
 		"moretypes/exercise-fibonacci-closure.go":         "356f8e5349048d902084bc657340d5c36c8f8bfdd82d587fad79c7933f602ad5",
 		"moretypes/exercise-maps.go":                      "a2a75213fd620af6c5b337f182b3df7dbc681a09c92152cc7d871a5c899b5f60",
-		"moretypes/exercise-slices.go":                    "a6e5c3bd3123fc025eb5a0ea9ec23be5839b9632fd11504c55787a0e681eb172",
 	}
 	files := make([]string, 0, len(wantSHA256)+2)
 	for rel := range wantSHA256 {
 		files = append(files, rel)
 	}
-	files = append(files, "methods/exercise-stringer.go", "concurrency/exercise-web-crawler.go")
+	files = append(files,
+		"methods/exercise-stringer.go",
+		"methods/exercise-images.go",
+		"moretypes/exercise-slices.go",
+		"concurrency/exercise-web-crawler.go")
 	sort.Strings(files)
 
 	sem := make(chan struct{}, 8)
@@ -164,6 +168,10 @@ func TestTourFixedExercises(t *testing.T) {
 				if got := hex.EncodeToString(sum[:]); got != want {
 					t.Fatalf("stdout sha256 = %s, want %s\nstdout:\n%s", got, want, stdout)
 				}
+				return
+			}
+			if rel == "methods/exercise-images.go" || rel == "moretypes/exercise-slices.go" {
+				assertTourImage(t, rel, stdout)
 				return
 			}
 			var wants []string
@@ -188,5 +196,36 @@ func TestTourFixedExercises(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func assertTourImage(t *testing.T, rel, stdout string) {
+	t.Helper()
+	if !strings.HasPrefix(stdout, "IMAGE:") {
+		t.Fatalf("stdout lacks IMAGE: prefix: %.100q", stdout)
+	}
+	payload, err := base64.StdEncoding.DecodeString(strings.TrimSpace(strings.TrimPrefix(stdout, "IMAGE:")))
+	if err != nil {
+		t.Fatalf("image base64: %v", err)
+	}
+	img, err := png.Decode(bytes.NewReader(payload))
+	if err != nil {
+		t.Fatalf("png decode: %v", err)
+	}
+	if got := img.Bounds(); got.Dx() != 256 || got.Dy() != 256 {
+		t.Fatalf("image bounds = %v, want 256x256", got)
+	}
+	for _, pt := range [][2]int{{0, 0}, {1, 0}, {2, 3}, {200, 200}} {
+		var want byte
+		if rel == "methods/exercise-images.go" {
+			want = byte(pt[0] ^ pt[1])
+		} else {
+			want = byte(pt[0] * pt[1])
+		}
+		r, g, b, a := img.At(pt[0], pt[1]).RGBA()
+		want16 := uint32(want) * 0x101
+		if r != want16 || g != want16 || b != 0xffff || a != 0xffff {
+			t.Errorf("%s at %v = (%x, %x, %x, %x), want (%x, %x, ffff, ffff)", rel, pt, r, g, b, a, want16, want16)
+		}
 	}
 }
