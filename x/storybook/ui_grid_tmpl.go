@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-func embeddedGridURL(src, w string) string {
+func embeddedGridURL(src, w, view string) string {
 	sep := "?"
 	if strings.Contains(src, "?") {
 		sep = "&"
@@ -14,6 +14,9 @@ func embeddedGridURL(src, w string) string {
 	src += sep + "embed=1"
 	if w != "" {
 		src += "&w=" + url.QueryEscape(w)
+	}
+	if view != "" {
+		src += "&view=" + url.QueryEscape(view)
 	}
 	return src
 }
@@ -46,17 +49,29 @@ figcaption .open:hover { color: var(--accent); }
 figure iframe { flex: 1; border: 0; width: 100%; }
 </style></head>
 <body>
-<header><a class="back" href="{{.Index}}"{{if .IndexTarget}} target="{{.IndexTarget}}"{{end}}>&#8592; index</a><strong>{{.Name}}</strong><span class="count">{{len .Stories}} variants</span>
-{{if not .Embedded}}<div class="viewport">{{range .Widths}}<a href="?w={{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}flex{{end}}</a>{{end}}</div>{{end}}
+<header><a class="back" href="{{.Index}}{{if .View}}?view={{.View}}{{end}}"{{if .IndexTarget}} target="{{.IndexTarget}}"{{end}}>&#8592; index</a><strong>{{.Name}}</strong><span class="count">{{len .Stories}} variants</span>
+{{if not .Embedded}}<div class="viewport">{{range .Widths}}<a href="?w={{.}}{{if $.View}}&view={{$.View}}{{end}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}flex{{end}}</a>{{end}}</div>{{end}}
 </header>
 <div class="row">
-{{range .Stories}}<figure{{if $.W}} class="sized"{{end}}><figcaption><a class="name" href="{{$.Index}}?s={{.Key}}"{{if $.IndexTarget}} target="{{$.IndexTarget}}"{{end}} title="open {{.Name}} in the index">{{.Name}}</a><a class="open" href="{{.Href}}" target="_blank" title="open this story in its own tab">&#8599;</a></figcaption><iframe src="{{.Href}}"{{if $.W}} style="width: {{$.W}}px"{{end}}></iframe></figure>
+{{range .Stories}}<figure{{if $.W}} class="sized"{{end}}><figcaption><a class="name" href="{{$.Index}}?s={{.Key}}{{if $.View}}&view={{$.View}}{{end}}"{{if $.IndexTarget}} target="{{$.IndexTarget}}"{{end}} title="open {{.Name}} in the index">{{.Name}}</a><a class="open" href="{{.Href}}" target="_blank" title="open this story in its own tab">&#8599;</a></figcaption><iframe src="{{.Href}}"{{if $.W}} style="width: {{$.W}}px"{{end}}></iframe></figure>
 {{end}}</div>
 <script>(function(){
   // The export writes one static page per grid; ?w= still reaches it
   // through the iframe src the index builds, so apply it client-side.
   var params=new URL(location.href).searchParams;
   if(params.get('embed')==='1'){var vp=document.querySelector('header .viewport');if(vp){vp.hidden=true}}
+  var view=params.get('view')||'';
+  if(view){
+    // Static grid files cannot render a per-mode link target. Carry the
+    // mode arriving on the iframe URL into the index-bound links; live
+    // grids already render it server-side, making this a no-op there.
+    [].forEach.call(document.querySelectorAll('header .back,figcaption .name,header .viewport a'),function(a){
+      var href=a.getAttribute('href')||'';
+      var u=new URL(href,location.href);
+      u.searchParams.set('view',view);
+      a.setAttribute('href',href.split('?')[0]+u.search);
+    });
+  }
   var w=params.get('w')||'';
   if(!w){return}
   [].forEach.call(document.querySelectorAll('figure'),function(f){
@@ -64,7 +79,8 @@ figure iframe { flex: 1; border: 0; width: 100%; }
     f.querySelector('iframe').style.width=w+'px';
   });
   [].forEach.call(document.querySelectorAll('.viewport a'),function(a){
-    a.classList.toggle('active',(a.getAttribute('href')||'')==='?w='+w);
+    var href=new URL(a.getAttribute('href')||'',location.href);
+    a.classList.toggle('active',(href.searchParams.get('w')||'')===w);
   });
 })();</script>
 </body></html>

@@ -73,16 +73,45 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 			return err
 		}
 	}
+	galleryCount := 0
+	for _, e := range entries {
+		if e.Gallery {
+			galleryCount++
+		}
+	}
+	hasGallery := galleryCount > 0
+	if hasGallery {
+		// The static snapshot has no server-side filtering request, so
+		// its no-JS first paint must already be the curated view. The
+		// inline script can still reveal the exhaustive set.
+		for i := range entries {
+			entries[i].Hidden = !entries[i].Gallery
+		}
+	}
+	view := "all"
+	viewTotal := len(stories)
+	gridView := ""
+	if hasGallery {
+		view = "gallery"
+		viewTotal = galleryCount
+		gridView = view
+	}
 	// The variants grid exports too: one page per render function whose
 	// iframes point at the exported story pages.
+	linkExportedGroup := func(g *group) {
+		if g.Name == "" {
+			return
+		}
+		g.Href = "grid_" + g.Name + ".html"
+		g.Src = g.Href
+		g.Target = "story"
+	}
 	groups := groupEntries(entries)
 	for i := range groups {
-		if groups[i].Name == "" {
+		linkExportedGroup(&groups[i])
+		if groups[i].Href == "" {
 			continue
 		}
-		groups[i].Href = "grid_" + groups[i].Name + ".html"
-		groups[i].Src = groups[i].Href
-		groups[i].Target = "story"
 		f, err := os.Create(filepath.Join(dir, groups[i].Href))
 		if err != nil {
 			return err
@@ -94,6 +123,7 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 			"IndexTarget": "_top",
 			"Name":        groups[i].Name,
 			"Stories":     gridRows(groups[i]),
+			"View":        gridView,
 		})
 		f.Close()
 		if err != nil {
@@ -107,12 +137,21 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 	defer f.Close()
 	// The first frameable story is the snapshot's landing page; the
 	// toolbar shows it selected the way the live index does. Prefer a
-	// print story when one exists, matching the live index's default.
+	// gallery print story when the book declares a curated view, then any
+	// print story, matching the live index's default.
 	var sel *entry
 	for i := range entries {
-		if !entries[i].IsHTTP() {
+		if !entries[i].IsHTTP() && (!hasGallery || entries[i].Gallery) {
 			sel = &entries[i]
 			break
+		}
+	}
+	if sel == nil {
+		for i := range entries {
+			if !entries[i].IsHTTP() {
+				sel = &entries[i]
+				break
+			}
 		}
 	}
 	if sel == nil {
@@ -124,7 +163,28 @@ func (b *Book) Export(ctx context.Context, dir string, stories []Story) error {
 		}
 	}
 	excluded, _ := b.Excluded()
-	data := map[string]any{"Dir": b.Dir, "Lanes": lanesFromGroups(groups), "Total": len(stories), "Excluded": excluded, "Widths": []string{"", "320", "360", "768"}}
+	lanes := lanesFromEntries(entries)
+	for li := range lanes {
+		for ci := range lanes[li].Categories {
+			for gi := range lanes[li].Categories[ci].Groups {
+				linkExportedGroup(&lanes[li].Categories[ci].Groups[gi])
+			}
+		}
+	}
+	data := map[string]any{
+		"Dir":          b.Dir,
+		"Lanes":        lanes,
+		"Total":        len(stories),
+		"View":         view,
+		"DefaultView":  view,
+		"HasGallery":   hasGallery,
+		"GalleryCount": galleryCount,
+		"GalleryHref":  "?view=gallery",
+		"AllHref":      "?view=all",
+		"ViewTotal":    viewTotal,
+		"Excluded":     excluded,
+		"Widths":       []string{"", "320", "360", "768"},
+	}
 	if sel != nil {
 		data["S"] = sel.Name
 		data["Src"] = sel.Src

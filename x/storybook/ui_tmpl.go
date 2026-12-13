@@ -74,11 +74,21 @@ search form { display: flex; gap: .375rem; }
 .lanes { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .55rem; }
 .lanes a { padding: .14rem .5rem; font-size: .7rem; color: var(--text-muted); text-decoration: none; border: 1px solid var(--border); border-radius: 99px; }
 .lanes a:hover, .lanes a:focus-visible { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.viewmodes { display: flex; gap: .25rem; margin-top: .55rem; }
+.viewmodes a { flex: 1; padding: .22rem .5rem; font-size: .72rem; text-align: center; color: var(--text-muted); text-decoration: none; border: 1px solid var(--border); border-radius: 99px; }
+.viewmodes a:hover, .viewmodes a:focus-visible { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.viewmodes a.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 650; }
 details.lane > summary { list-style: none; display: flex; align-items: center; gap: .375rem; margin-top: .55rem; padding: .25rem .5rem; font-size: .76rem; font-weight: 650; color: var(--text-muted); border-radius: 6px; cursor: pointer; }
 details.lane > summary::before { content: "▸"; font-size: .75rem; }
 details.lane[open] > summary::before { content: "▾"; }
 details.lane > summary:hover { color: var(--accent); background: var(--surface-hover); }
 details.lane > summary .grp-n { margin-inline-start: auto; }
+details.category > summary { list-style: none; display: flex; align-items: center; gap: .375rem; margin-top: .6rem; padding: .22rem .5rem; font-size: .73rem; font-weight: 650; color: var(--text-muted); border-radius: 6px; cursor: pointer; }
+details.category > summary::before { content: "▸"; font-size: .72rem; }
+details.category[open] > summary::before { content: "▾"; }
+details.category > summary:hover { color: var(--accent); background: var(--surface-hover); }
+details.category > summary .grp-n { margin-inline-start: auto; }
+details.category .grp { margin-inline-start: .4rem; }
 .group { display: flex; align-items: center; gap: .375rem; margin-top: .875rem; padding: .25rem .5rem; position: sticky; top: -.375rem; background: var(--surface); z-index: 2; border-bottom: 1px solid var(--border-muted); }
 .group:first-child { margin-top: .375rem; }
 .group .gname { font-size: .72rem; font-weight: 600; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -89,11 +99,13 @@ details.lane > summary .grp-n { margin-inline-start: auto; }
 .gridlink.active { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
 .story { display: block; padding: .4rem .55rem; border-radius: 6px; color: inherit; text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
 .story:hover { background: var(--surface-hover); }
-.story:focus-visible, .gridlink:focus-visible, .act:focus-visible, .viewport a:focus-visible, .lanes a:focus-visible, details.lane > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.story:focus-visible, .gridlink:focus-visible, .act:focus-visible, .viewport a:focus-visible, .lanes a:focus-visible, .viewmodes a:focus-visible, details.lane > summary:focus-visible, details.category > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .story.active { background: var(--accent-soft); color: var(--accent); }
 .story .sname { display: flex; align-items: center; flex-wrap: wrap; gap: .125rem .375rem; font-size: .85rem; font-weight: 500; word-break: break-word; }
 .story.active .sname { font-weight: 600; }
 .story .kind { margin-inline-start: auto; padding: 0 .35rem; font-size: .62rem; font-weight: 400; letter-spacing: .03em; color: var(--text-muted); border: 1px solid var(--border); border-radius: 99px; }
+.story .kind + .kind { margin-inline-start: 0; }
+.story .kind.gallery { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .story small { display: block; margin-top: .1rem; font-size: .74rem; font-weight: 400; color: var(--text-muted); }
 .empty { padding: .75rem .5rem; font-size: .78rem; color: var(--text-muted); }
 .list::before, .list::after { content: ""; display: block; position: sticky; block-size: .5rem; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .2s; }
@@ -132,20 +144,23 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 {{if .Err}}<small class="err">{{.Err}}</small>{{end}}
 <search><form action="" method="get">
 <input id="q" name="q" type="search" value="{{.Q}}" placeholder="filter stories — press /" autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" aria-label="filter stories">
-{{if .S}}<input type="hidden" name="s" value="{{.S}}">{{end}}{{if .G}}<input type="hidden" name="g" value="{{.G}}">{{end}}{{if .W}}<input type="hidden" name="w" value="{{.W}}">{{end}}
+{{if .S}}<input type="hidden" name="s" value="{{.S}}">{{end}}{{if .G}}<input type="hidden" name="g" value="{{.G}}">{{end}}{{if .W}}<input type="hidden" name="w" value="{{.W}}">{{end}}{{if .HasGallery}}<input type="hidden" name="view" value="{{.View}}">{{end}}
 <button class="qgo" type="submit">filter</button>
 </form></search>
-<div class="meta" id="count" role="status">{{if .Q}}{{.Matched}} of {{.Total}} shown{{end}}</div>
+<div class="meta" id="count" role="status">{{if .Q}}{{.Matched}} of {{.ViewTotal}} shown{{end}}</div>
+{{if .HasGallery}}<div class="viewmodes" data-active-view="{{.View}}" data-default-view="{{.DefaultView}}" role="group" aria-label="story collection view"><a href="{{.GalleryHref}}" data-view="gallery"{{if eq .View "gallery"}} class="active" aria-current="true"{{end}}>gallery <span>{{.GalleryCount}}</span></a><a href="{{.AllHref}}" data-view="all"{{if eq .View "all"}} class="active" aria-current="true"{{end}}>all <span>{{.Total}}</span></a></div>{{end}}
 {{if .LaneNav}}<div class="lanes" aria-label="books">{{range .Lanes}}<a href="#lane-{{.Key}}">{{.Name}}</a>{{end}}</div>{{end}}
 {{if .Excluded}}<div class="warn" role="note" title="these Story-prefixed funcs are not in //go:build story files and never render">skipped:{{range .Excluded}} <code title="{{.Pos}}">{{.Name}}</code>{{end}}</div>{{end}}
 </header>
 <div class="list" id="list">
-{{range .Lanes}}{{if .Name}}<details class="lane" id="lane-{{.Key}}" open{{if .Hidden}} hidden{{end}}><summary><span class="lane-name">{{.Name}}</span><span class="grp-n">{{.Count}}</span></summary>{{else}}<div class="lane-flat">{{end}}
+{{range .Lanes}}{{if .Name}}<details class="lane" id="lane-{{.Key}}" open{{if .Hidden}} hidden{{end}}><summary><span class="lane-name">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible .Count}}{{.Visible}}/{{end}}{{.Count}}</span></summary>{{else}}<div class="lane-flat">{{end}}
+{{range .Categories}}{{if .Name}}<details class="category" open{{if .Hidden}} hidden{{end}}><summary><span class="category-name">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible .Count}}{{.Visible}}/{{end}}{{.Count}}</span></summary>{{else}}<div class="category-flat"{{if .Hidden}} hidden{{end}}>{{end}}
 {{range .Groups}}<section class="grp"{{if .Hidden}} hidden{{end}}>
-{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n">{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
-{{range .Entries}}<a class="story{{if eq .Key $.S}} active{{end}}" data-name="{{.Key}}" data-group="{{.Group}}" data-groupkey="{{.GroupKey}}"{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Key $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
+{{if .Name}}<div class="group"><span class="gname">{{.Name}}</span><span class="grp-n" data-count>{{if ne .Visible (len .Entries)}}{{.Visible}}/{{end}}{{len .Entries}}</span>{{if .Key}}<a class="gridlink{{if eq .Key $.G}} active{{end}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}} data-kind="grid" data-src="{{.Src}}" data-name="{{.Key}}" title="all variants side by side">grid &#10514;</a>{{end}}</div>{{end}}
+{{range .Entries}}<a class="story{{if eq .Key $.S}} active{{end}}" data-name="{{.Key}}" data-group="{{.Group}}" data-groupkey="{{.GroupKey}}" data-category="{{.Category}}"{{if .Gallery}} data-gallery="1"{{end}}{{if .Src}} data-kind="story" data-src="{{.Src}}"{{end}}{{if .Grid}} data-grid="{{.Grid}}"{{end}} data-pos="{{.Pos}}" data-haystack="{{.Hay}}" href="{{.Href}}"{{if .Target}} target="{{.Target}}"{{end}}{{if eq .Key $.S}} aria-current="true"{{end}}{{if .Hidden}} hidden{{end}} title="{{.Pos}}"><span class="sname">{{.Name}}{{if .Gallery}}<span class="kind gallery" title="curated overview story">gallery</span>{{end}}{{if .IsHTTP}}<span class="kind" title="handler story — replays real status and headers">http &#8599;</span>{{end}}</span>
 {{if .Blurb}}<small>{{.Blurb}}</small>{{end}}{{if .Err}}<small class="err">{{.Err}}</small>{{end}}</a>
 {{end}}</section>{{end}}
+{{if .Name}}</details>{{else}}</div>{{end}}{{end}}
 {{if .Name}}</details>{{else}}</div>{{end}}{{end}}
 <p class="empty" id="empty"{{if not .None}} hidden{{end}}>no stories match &#8220;{{.Q}}&#8221;</p>
 </div>
@@ -156,7 +171,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
 <span class="spacer"></span>
 <a id="act-grid" class="act" href="{{.GridHref}}"{{if not .GridHref}} hidden{{end}}{{if .GridSrc}} data-kind="grid" data-src="{{.GridSrc}}" data-name="{{.SelGroupKey}}"{{end}} title="all variants of this template side by side">grid &#10514;</a>
 <a id="act-open" class="act"{{if .OpenHref}} href="{{.OpenHref}}"{{else}} hidden{{end}} target="_blank" title="open this story in its own tab">open &#8599;</a>
-<div class="viewport" aria-label="preview width">{{range .Widths}}<a href="?w={{.}}{{if $.S}}&s={{$.S}}{{end}}{{if $.G}}&g={{$.G}}{{end}}" data-w="{{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}full{{end}}</a>{{end}}</div>
+<div class="viewport" aria-label="preview width">{{range .Widths}}<a href="?w={{.}}{{if $.S}}&s={{$.S}}{{end}}{{if $.G}}&g={{$.G}}{{end}}{{if $.HasGallery}}&view={{$.View}}{{end}}" data-w="{{.}}"{{if eq . $.W}} class="active"{{end}}>{{if .}}{{.}}px{{else}}full{{end}}</a>{{end}}</div>
 </div>
 <iframe id="frame" name="story"{{if .Src}} src="{{.Src}}"{{end}}{{if .Sized}} class="sized" style="width: {{.W}}px"{{end}}></iframe>
 </main>
@@ -166,8 +181,13 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   var list=document.getElementById('list');
   var items=[].slice.call(list.querySelectorAll('a.story'));
   var sections=[].slice.call(list.querySelectorAll('section.grp'));
+  var categories=[].slice.call(list.querySelectorAll('details.category,.category-flat'));
   var lanes=[].slice.call(list.querySelectorAll('details.lane'));
   var pills=[].slice.call(list.querySelectorAll('a.gridlink'));
+  var viewNav=document.querySelector('.viewmodes');
+  var viewLinks=viewNav?[].slice.call(viewNav.querySelectorAll('a[data-view]')):[];
+  var hasGallery=!!viewNav;
+  var viewMode=hasGallery?(viewNav.dataset.activeView||'all'):'all';
   var crumbGroup=document.getElementById('crumb-group');
   var crumbSep=document.getElementById('crumb-sep');
   var crumbName=document.getElementById('crumb-name');
@@ -205,6 +225,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
   function buildURL(){
     var u=new URL(location.href);
     ['s','g','w'].forEach(function(k){cur[k]?u.searchParams.set(k,cur[k]):u.searchParams.delete(k)});
+    if(hasGallery){u.searchParams.set('view',viewMode)}else{u.searchParams.delete('view')}
     var t=(q.value||'').trim();
     t?u.searchParams.set('q',t):u.searchParams.delete('q');
     return u;
@@ -254,16 +275,21 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       }
       var u=new URL(href,location.href);
       keys.forEach(function(k){
-        var v=k==='q'?t:cur[k];
+        var v=k==='q'?t:(k==='view'?(hasGallery?viewMode:''):cur[k]);
         v?u.searchParams.set(k,v):u.searchParams.delete(k);
       });
       // A ?-link is replaced wholesale; a file link keeps its path.
       a.setAttribute('href',(rel?href.split('?')[0].split('#')[0]:'')+u.search);
     }
-    items.forEach(function(a){if(a.dataset.src){patch(a,['w','q'])}});
-    pills.forEach(function(a){patch(a,['w','q'])});
-    widths.forEach(function(a){patch(a,['s','g','q'])});
-    if(!actGrid.hidden){patch(actGrid,['w','q'])}
+    items.forEach(function(a){if(a.dataset.src){patch(a,['w','q','view'])}});
+    pills.forEach(function(a){patch(a,['w','q','view'])});
+    widths.forEach(function(a){patch(a,['s','g','q','view'])});
+    if(!actGrid.hidden){patch(actGrid,['w','q','view'])}
+    viewLinks.forEach(function(a){
+      var u=buildURL();
+      u.searchParams.set('view',a.dataset.view);
+      a.setAttribute('href',u.search);
+    });
   }
   // The iframe can navigate itself (in-page links), leaving the src
   // attribute behind the live location — compare against the latter so
@@ -277,7 +303,7 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     if(el.dataset.kind==='grid'){
       cur.g=el.dataset.name;cur.s='';
       frame.classList.remove('sized');frame.style.width='';
-      var src=el.dataset.src+(el.dataset.src.indexOf('?')<0?'?':'&')+'embed=1'+(w?'&w='+encodeURIComponent(w):'');
+      var src=el.dataset.src+(el.dataset.src.indexOf('?')<0?'?':'&')+'embed=1'+(w?'&w='+encodeURIComponent(w):'')+(hasGallery?'&view='+encodeURIComponent(viewMode):'');
       if(frameNeeds(src)){frame.src=src}
       showCrumb('grid',el.dataset.name+' variants','');
       actGrid.hidden=true;
@@ -368,8 +394,15 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       ev.preventDefault();applyWidth(a.dataset.w,true);
     });
   });
+  viewLinks.forEach(function(a){
+    a.addEventListener('click',function(ev){
+      if(!plainClick(ev)){return}
+      ev.preventDefault();setViewMode(a.dataset.view,true);
+    });
+  });
   window.addEventListener('popstate',function(){
     var u=new URL(location.href);
+    if(hasGallery){setViewMode(u.searchParams.get('view')||viewNav.dataset.defaultView||'gallery',false)}
     var pq=u.searchParams.get('q')||'';
     if((q.value||'')!==pq){q.value=pq;applyFilter(false)}
     cur.w=u.searchParams.get('w')||'';
@@ -379,31 +412,69 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
     var a=itemByName(u.searchParams.get('s')||'');
     if(a&&a.dataset.src){activate(a,false)}
   });
+  function modeAllows(a){
+    return viewMode!=='gallery'||a.dataset.gallery==='1';
+  }
   function visible(){return items.filter(function(a){
     if(a.hidden){return false}
+    var cat=a.closest('details.category');
+    if(cat&&(!cat.open||cat.hidden)){return false}
     var lane=a.closest('details.lane');
     return !lane||(lane.open&&!lane.hidden);
   })}
+  function markViewMode(){
+    viewLinks.forEach(function(a){
+      var on=a.dataset.view===viewMode;
+      a.classList.toggle('active',on);
+      if(on){a.setAttribute('aria-current','true')}else{a.removeAttribute('aria-current')}
+    });
+  }
+  function setViewMode(mode,push){
+    if(mode!=='gallery'&&mode!=='all'){mode=hasGallery?(viewNav.dataset.defaultView||'gallery'):'all'}
+    viewMode=mode;
+    markViewMode();
+    applyFilter(false);
+    if(push!==false){history.pushState(null,'',buildURL())}
+  }
+  function updateCount(container){
+    var rows=[].slice.call(container.querySelectorAll('a.story'));
+    var total=rows.length;
+    var vis=rows.filter(function(a){return !a.hidden}).length;
+    var label=container.querySelector('[data-count]');
+    if(label){label.textContent=vis===total?String(total):vis+'/'+total}
+  }
   function applyFilter(save){
     var tokens=(q.value||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
     var shown=0;
+    var eligible=0;
     sections.forEach(function(sec){
       var vis=0;
       [].forEach.call(sec.querySelectorAll('a.story'),function(a){
-        var ok=tokens.every(function(t){return (a.dataset.haystack||'').indexOf(t)>=0});
+        var inView=modeAllows(a);
+        if(inView){eligible++}
+        var ok=inView&&tokens.every(function(t){return (a.dataset.haystack||'').indexOf(t)>=0});
         a.hidden=!ok;
         if(ok){vis++}
       });
       sec.hidden=vis===0;
       shown+=vis;
+      updateCount(sec);
+    });
+    categories.forEach(function(cat){
+      var vis=false;
+      [].forEach.call(cat.querySelectorAll('section.grp'),function(sec){if(!sec.hidden){vis=true}});
+      cat.hidden=!vis;
+      if(tokens.length&&vis&&cat.open!==undefined){cat.open=true}
+      updateCount(cat);
     });
     lanes.forEach(function(lane){
       var vis=false;
       [].forEach.call(lane.querySelectorAll('section.grp'),function(sec){if(!sec.hidden){vis=true}});
       lane.hidden=!vis;
       if(tokens.length&&vis){lane.open=true}
+      updateCount(lane);
     });
-    count.textContent=tokens.length?shown+' of '+items.length+' shown':'';
+    count.textContent=tokens.length?shown+' of '+eligible+' shown':'';
     empty.hidden=shown>0;
     if(!empty.hidden){empty.textContent='no stories match \u201c'+(q.value||'').trim()+'\u201d'}
     syncHrefs();
@@ -440,14 +511,15 @@ iframe.sized { margin-inline: auto; border-inline: 1px dashed var(--border); }
       var vis=visible();if(vis[0]){vis[0].click()}
     }
   });
-  // Honor ?s=/?g=/?w=/?q= in both modes: the live server pre-renders
-  // them and the static export relies on this script alone.
+  // Honor ?s=/?g=/?w=/?q=/?view= in both modes: the live server
+  // pre-renders them and the static export relies on this script alone.
   var u=new URL(location.href);
   if(u.searchParams.get('q')&&(q.value||'')!==u.searchParams.get('q')){q.value=u.searchParams.get('q')}
+  if(hasGallery){setViewMode(u.searchParams.get('view')||viewNav.dataset.defaultView||'gallery',false)}
   cur.s=u.searchParams.get('s')||'';
   cur.g=u.searchParams.get('g')||'';
   cur.w=u.searchParams.get('w')||'';
-  if((q.value||'').trim()){applyFilter(false)}
+  if((q.value||'').trim()||hasGallery){applyFilter(false)}
   applyWidth(cur.w,false);
   if(cur.g){var el=pillByName(cur.g);if(el){activate(el,false)}}
   else{

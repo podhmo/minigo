@@ -1,35 +1,3 @@
-// Package storybook discovers and renders "stories" — functions a
-// net/http application keeps in build-tagged files — without building
-// the application.
-//
-// A story is an exported func in a file the default build excludes but
-// a tagged build (the book's [Book.Tag], conventionally "story")
-// selects, in one of two shapes:
-//
-//	func StoryXxx()                                  // [KindPrint]: writes HTML to stdout
-//	func StoryHttpXxx(w http.ResponseWriter, r *http.Request) // [KindHTTP]: handler-shaped
-//
-// [Discover] scans a package directory for those functions; [Book]
-// adds the render loop a preview server needs: it keeps one configured
-// base [*minigo.Engine] and forks a session ([Engine.NewSession]) per
-// render, so a source, template, or //go:embed edit shows up on the
-// next call while bound packages stay loaded — every render reads the
-// current file contents; no restart is needed to pick up edits. Print
-// stories render by capturing stdout; handler stories drive an
-// [httptest.ResponseRecorder] so status code and headers are captured
-// too.
-//
-// [Book.Watch] is the opt-in browser side of that loop: while it runs,
-// file changes under the book's directory publish a reload to every
-// open page embedding [Book.ScriptTag].
-//
-// The package also carries the browsing chrome a preview server needs:
-// [Book.Handler] serves the index (sidebar, filter, width presets),
-// /story/<Name>, /grid/<group> and the book's /static/ assets, with
-// [Book.Fallback] as the catch-all for an application's own routes;
-// [Book.Export] writes the same pages as a static snapshot. [Library]
-// composes several independent books into one live index and delegates
-// each render back to the book that owns it.
 package storybook
 
 import (
