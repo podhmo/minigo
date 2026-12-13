@@ -2,27 +2,27 @@
 
 対象: [issue #1525](https://github.com/podhmo/minigo/issues/1525)。公式 tour のコード例を pinned commit から取り出し、成功すべきものは minigo で実行し、意図的な失敗例は回復可能なエラーになることを確認したうえで修正版を実行する。
 
-結論: **完走できた**。106 件の upstream corpus のうち 93 件はそのまま実行成功、11 件は意図どおりの失敗を制御されたエラーで報告、2 件は `norun` の長時間実行例として個別確認した。11 件の exercise については修正版を `testdata/tour/fixed` に用意し、すべて実行成功と出力検証まで行った。
+結論: **完走できた**。106 件の upstream corpus のうち 93 件はそのまま実行成功、11 件は意図どおりの失敗を制御されたエラーで報告、2 件は `norun` の長時間実行例として個別確認した。11 件の exercise については official solutions を写した修正版を一時 workdir に用意し、すべて実行成功と出力検証まで行った。
 
 ## 1. corpus と harness
 
-tour のコード本文は `golang/tour` ではなく `golang/website` の `_content/tour` にある。pin は `testdata/tour/PINNED` に記録した。
+tour のコード本文は `golang/tour` ではなく `golang/website` の `_content/tour` にある。pin は次のとおり。upstream の大量のコード例自体は repo に vendor しない方針になったので、この文書に commit id だけを残す。
 
 - `golang/website`: `560077d51958213ba3e68f647ceaaff2addfb977`
 - `golang/tour`: `11c9ad7eadf5e916a1137ad4dcc113f307f27874`
-- upstream example: 106 件を `testdata/tour/upstream` に vendor
+- upstream example: 106 件を一時 workdir に展開して実行した。repo には commit していない
 - support package: `golang.org/x/tour/pic` / `reader` / `tree` / `wc`。module version `v0.1.0` のこれらのソースは pinned commit と一致することを確認した
 
-`TestTourCorpus` は 106 件を走査し、成功すべき例は `Run` がエラーなしで終わることだけを検証する。時刻・乱数・goroutine 順序を含む例が多いので、ここでは stdout exact match を要求しない。`testdata/tour/fixed` の exercise 修正版は `TestTourFixedExercises` で、決定的なものは stdout hash、map 順序と goroutine 順序が絡むものは内容 assertion、PNG 出力は decode 後の画像内容で検証する。
+実験時の一時 harness は 106 件を走査し、成功すべき例は `Run` がエラーなしで終わることだけを検証した。時刻・乱数・goroutine 順序を含む例が多いので、stdout exact match は要求しなかった。exercise 修正版は、決定的なものは stdout hash、map 順序と goroutine 順序が絡むものは内容 assertion、PNG 出力は decode 後の画像内容で検証した。upstream corpus と修正版 exercise はコミットしないので、永続化した regression test は小さな `testdata/difffuzz` case 側に寄せる。
 
 ## 2. 分類
 
 | 分類 | 件数 | 扱い |
 |---|---:|---|
-| 実行成功すべき例 | 93 | `TestTourCorpus` で成功を確認 |
+| 実行成功すべき例 | 93 | 一時 harness で成功を確認 |
 | 意図的な compile/runtime failure | 11 | minigo が制御されたエラーを返すことを確認 |
 | `norun` の長時間実行例 | 2 | harness では skip。個別に挙動確認 |
-| exercise 修正版 | 11 | `TestTourFixedExercises` で成功と出力を確認 |
+| exercise 修正版 | 11 | 一時 harness で成功と出力を確認 |
 
 意図的な失敗例の結果:
 
@@ -47,7 +47,7 @@ tour のコード本文は `golang/tour` ではなく `golang/website` の `_con
 
 ## 3. exercise の修正版
 
-upstream file は変更せず、official solutions の algorithm を使った修正版を `testdata/tour/fixed` に置いた。対象は次の 11 件。
+upstream file は変更せず、official solutions の algorithm を使った修正版を一時 workdir に置いた。対象は次の 11 件。これらも upstream corpus に含まれるコードなので repo には残さない。
 
 - `flowcontrol/exercise-loops-and-functions.go`
 - `methods/exercise-errors.go`
@@ -98,7 +98,7 @@ upstream file は変更せず、official solutions の algorithm を使った修
 - `moretypes/append.go` の capacity は native Go と差が出る。Go spec上は implementation-specific だが、minigo は gc の growslice model を寄せている途中で、non-escape proof までは持っていない。既存の append capacity TODO/residual と同じ系統として扱い、この実験では完走ブロッカーにしなかった。
 - `math/rand` の regression で `rand.Seed` に依存する exact output を期待すると modern Go では再現しない。`randseednop` default の影響である。
 - PNG の exact hash pin は CI で一度失敗した。原因は minigo の意味差ではなく、host Go の encoder output差なので semantic assertion に変えた。
-- race detector 付きでは 256x256 pixel loop の解釈だけで 20 秒を超えた。`pic` は表示用 support package なので host bind も検討したが、host 関数は engine output ではなく process stdout に書くため capture 契約が変わる。今回は example 側の source 解釈を保ち、per-file timeout を 60 秒にした。
+- race detector 付きでは 256x256 pixel loop の解釈だけで 20 秒を超えた。`pic` は表示用 support package なので host bind も検討したが、host 関数は engine output ではなく process stdout に書くため capture 契約が変わる。一時 harness では example 側の source 解釈を保ち、per-file timeout を 60 秒にした。
 
 ## 7. 残っている論点
 
@@ -112,7 +112,9 @@ upstream file は変更せず、official solutions の algorithm を使った修
 
 ## 8. 検証
 
-- `go test . -run '^TestTour(Corpus|FixedExercises)$' -count=1`
+実験時は一時 harness で `go test . -run '^TestTour(Corpus|FixedExercises)$' -count=1` を通した。upstream/fixed corpus を外した後の永続 regression では少なくとも次を確認する。
+
+- `go test . -run 'TestDiffRegressions/(missing_return|png_custom_image|mathrand_seed_perm|crc32_ieee|color_palette)$' -count=1`
 - `make format`
 - `make lint`
 - `make archcheck`

@@ -6,7 +6,6 @@ require (
 	github.com/google/go-cmp v0.7.0
 	golang.org/x/mod v0.41.0
 	golang.org/x/term v0.46.0
-	golang.org/x/tour v0.1.0
 )
 
 require (

@@ -17,6 +17,10 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### v0.1.0 release blockers
 
+- [x] **result-bearing functions can fall off the end without a controlled error** ([#1525](https://github.com/podhmo/minigo/issues/1525)): empty tour exercise bodies such as `func Sqrt(x float64) float64 {}` previously reached host operand underflow when called. `compile` now emits a conservative `missing return` runtime trap only for fallthrough shapes it cannot prove terminating, pinned by difffuzz `missing_return`.
+
+- [x] **named-file programs accept unreachable bodiless function declarations** ([#1525](https://github.com/podhmo/minigo/issues/1525)): lazy compilation let `go run file.go`-shaped programs exit successfully when a bodiless declaration was never called, unlike gc. `Run`/`RunFiles` now reject bodiless declarations in synthetic `<file>` packages before dispatch, while preserving the `//go:linkname` exception.
+
 - [x] **Decide and pin nested-module ref resolution** ([#923](https://github.com/podhmo/minigo/issues/923)): v0.1.0 keeps one fixed module context per engine and rejects directory refs owned by a nested module instead of spelling them through the parent; `cd outer && minigo run ./sub` now fails when `sub/go.mod` exists, while `cd outer/sub && minigo run .` uses `example.com/inner`. README, CLI help, Go package docs, and resolver coverage pin the contract.
 
 - [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, and remove resolved open questions.
