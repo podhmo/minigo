@@ -19,6 +19,13 @@
 // [httptest.ResponseRecorder] so status code and headers are captured
 // too.
 //
+// A story's doc comment can declare browsing metadata without changing
+// how it renders: `//storybook:group <renderFunc>` overrides the
+// variants-grid group, `//storybook:category <name>` places the row in
+// a collapsible sidebar category, and `//storybook:gallery` marks the
+// story as part of the curated overview subset. Unknown marker names
+// are ignored so newer story files remain readable by older books.
+//
 // [Book.Watch] is the opt-in browser side of that loop: while it runs,
 // file changes under the book's directory publish a reload to every
 // open page embedding [Book.ScriptTag].

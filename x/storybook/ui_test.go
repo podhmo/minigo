@@ -65,3 +65,81 @@ func TestHandlerFallbackDispatch(t *testing.T) {
 		t.Errorf("GET /app/issues without Fallback (-want +got):\n%s", diff)
 	}
 }
+
+func TestHandlerIndexGalleryAndCategories(t *testing.T) {
+	dir := storyPackage(t, `import "net/http"
+
+// StoryOverview renders the representative page.
+//
+//storybook:category issues
+//storybook:gallery
+//storybook:group RenderPage
+func StoryOverview() { RenderPage() }
+
+// StoryEdge renders an edge case.
+//
+//storybook:category issues
+//storybook:group RenderPage
+func StoryEdge() { RenderPage() }
+
+// StoryHttpCheck drives the handler.
+//
+//storybook:category http
+//storybook:gallery
+func StoryHttpCheck(w http.ResponseWriter, r *http.Request) {}
+
+// StoryLoose has no category.
+func StoryLoose() { RenderPage() }
+
+func RenderPage() {}
+`, nil)
+	b := &storybook.Book{Dir: dir, Tag: "story"}
+	h := b.Handler()
+
+	row := func(body, name string) string {
+		i := strings.Index(body, `data-name="`+name+`"`)
+		if i < 0 {
+			t.Fatalf("%s row missing:\n%s", name, body)
+		}
+		start := strings.LastIndex(body[:i], "<a class=\"story")
+		end := strings.Index(body[i:], "</a>")
+		if start < 0 || end < 0 {
+			t.Fatalf("%s row boundaries missing:\n%s", name, body)
+		}
+		return body[start : i+end]
+	}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	body := rec.Body.String()
+	for _, want := range []string{
+		`class="viewmodes"`,
+		`data-view="gallery"`,
+		`<span class="category-name">issues</span>`,
+		`<span class="category-name">http</span>`,
+		`data-gallery="1"`,
+		`kind gallery`,
+		`gallery <span>2</span>`,
+		`all <span>4</span>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("gallery index missing %q; body:\n%s", want, body)
+		}
+	}
+	if got := row(body, "StoryEdge"); !strings.Contains(got, " hidden") {
+		t.Errorf("default gallery view must hide a non-gallery row; row:\n%s", got)
+	}
+	if got := row(body, "StoryOverview"); strings.Contains(got, " hidden") {
+		t.Errorf("gallery row must stay visible in the default view; row:\n%s", got)
+	}
+
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/?view=all", nil))
+	body = rec.Body.String()
+	if got := row(body, "StoryEdge"); strings.Contains(got, " hidden") {
+		t.Errorf("all view must show non-gallery rows; row:\n%s", got)
+	}
+	if !strings.Contains(body, `<span class="category-name">other</span>`) {
+		t.Errorf("mixed categories must name the uncategorized bucket; body:\n%s", body)
+	}
+}

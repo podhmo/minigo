@@ -47,6 +47,15 @@ type Story struct {
 	// steals the group. Consumers can surface inferred groups as a
 	// "probably right, declare it to be sure" hint.
 	GroupInferred bool
+	// Category is the navigation label declared by a
+	// `//storybook:category <name>` line. It is orthogonal to Group:
+	// categories organize the sidebar while groups keep naming the
+	// variants grid. Empty means uncategorized.
+	Category string
+	// Gallery reports a `//storybook:gallery` line. Gallery stories are
+	// the curated representative subset of the full story set; rendering
+	// and checking them does not differ from other stories.
+	Gallery bool
 }
 
 // IsHTTP reports whether the story is the handler-shaped kind.
@@ -148,18 +157,20 @@ func scanDir(dir, tag string) (stories, excluded []Story, err error) {
 			} else if !isStoryShape(fd.Type) {
 				return nil, nil, fmt.Errorf("%s: %s must be func()", s.Pos, s.Name)
 			}
-			marked, err := markedGroup(fd.Doc)
+			markers, err := storyMarkers(fd.Doc)
 			if err != nil {
 				return nil, nil, fmt.Errorf("%s: %s: %w", s.Pos, s.Name, err)
 			}
+			s.Category = markers.category
+			s.Gallery = markers.gallery
 			// Only print stories group: a handler story calling an
 			// unqualified helper would otherwise point an index at a
 			// grid that cannot frame it.
 			switch {
-			case marked != "" && kind == KindHTTP:
+			case markers.group != "" && kind == KindHTTP:
 				return nil, nil, fmt.Errorf("%s: %s: storybook:group is ignored on handler stories; remove the marker", s.Pos, s.Name)
-			case marked != "":
-				s.Group = marked
+			case markers.group != "":
+				s.Group = markers.group
 			case kind == KindPrint:
 				s.Group = storyGroup(fd.Body)
 				s.GroupInferred = s.Group != ""
@@ -172,26 +183,61 @@ func scanDir(dir, tag string) (stories, excluded []Story, err error) {
 	return stories, excluded, nil
 }
 
-// markedGroup reads the explicit group override out of a story's doc
-// comment — a line like `//storybook:group RenderUser` — so a story
-// that must end on a helper (must(...), defer, a wrapper) can still
-// name its render function instead of letting the heuristic steal it.
-func markedGroup(doc *ast.CommentGroup) (string, error) {
+type markerSet struct {
+	group    string
+	category string
+	gallery  bool
+}
+
+// storyMarkers reads the explicit metadata lines out of a story's doc
+// comment. Unknown //storybook:* lines are ignored so an older book can
+// still scan stories written for a newer one; malformed uses of the
+// markers this version knows are errors because they would otherwise
+// sit silently doing nothing.
+func storyMarkers(doc *ast.CommentGroup) (markerSet, error) {
+	var markers markerSet
 	if doc == nil {
-		return "", nil
+		return markers, nil
 	}
+	seen := map[string]bool{}
 	for _, c := range doc.List {
-		rest, ok := strings.CutPrefix(c.Text, "//storybook:group")
+		rest, ok := strings.CutPrefix(c.Text, "//storybook:")
 		if !ok {
 			continue
 		}
-		name, _, _ := strings.Cut(strings.TrimSpace(rest), " ")
-		if name == "" {
-			return "", fmt.Errorf("//storybook:group needs a render function name")
+		rest = strings.TrimSpace(rest)
+		key := rest
+		value := ""
+		if i := strings.IndexAny(rest, " \t"); i >= 0 {
+			key = rest[:i]
+			value = strings.TrimSpace(rest[i+1:])
 		}
-		return name, nil
+		switch key {
+		case "group", "category", "gallery":
+			if seen[key] {
+				return markers, fmt.Errorf("//storybook:%s is duplicated", key)
+			}
+			seen[key] = true
+		}
+		switch key {
+		case "group":
+			if value == "" {
+				return markers, fmt.Errorf("//storybook:group needs a render function name")
+			}
+			markers.group = value
+		case "category":
+			if value == "" {
+				return markers, fmt.Errorf("//storybook:category needs a navigation category name")
+			}
+			markers.category = value
+		case "gallery":
+			if value != "" {
+				return markers, fmt.Errorf("//storybook:gallery takes no arguments")
+			}
+			markers.gallery = true
+		}
 	}
-	return "", nil
+	return markers, nil
 }
 
 // storyGroup reads the render function out of a story body: the last

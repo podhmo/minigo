@@ -27,7 +27,7 @@ type entry struct {
 // haystack is the searchable text carried on each row's data-haystack
 // attribute; the server-side and live filters match it token by token.
 func haystack(s Story) string {
-	return strings.ToLower(s.Name + " " + s.Doc + " " + s.Group)
+	return strings.ToLower(s.Name + " " + s.Doc + " " + s.Group + " " + s.Category)
 }
 
 // blurb is the doc line without its redundant "StoryXxx renders ..."
@@ -159,16 +159,42 @@ func matchHaystack(hay, q string) bool {
 func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir string, scriptTag template.HTML, links indexLinks) map[string]any {
 	wpx := r.URL.Query().Get("w")
 	q := r.URL.Query().Get("q")
-	state := ""
+	galleryCount := 0
+	for _, item := range items {
+		if item.Gallery {
+			galleryCount++
+		}
+	}
+	hasGallery := galleryCount > 0
+	view := r.URL.Query().Get("view")
+	if !hasGallery {
+		view = "all"
+	} else if view != "all" && view != "gallery" {
+		// The curated view is the landing view once a book declares one:
+		// the exhaustive set stays one click away as "all".
+		view = "gallery"
+	}
+	viewTotal := 0
+	for _, item := range items {
+		if view != "gallery" || item.Gallery {
+			viewTotal++
+		}
+	}
+	baseState := ""
 	if wpx != "" {
-		state += "&w=" + url.QueryEscape(wpx)
+		baseState += "&w=" + url.QueryEscape(wpx)
 	}
 	if q != "" {
-		state += "&q=" + url.QueryEscape(q)
+		baseState += "&q=" + url.QueryEscape(q)
+	}
+	state := baseState
+	if hasGallery {
+		state += "&view=" + view
 	}
 	// Non-matching stories are rendered with a hidden marker rather
 	// than omitted: no-JS readers still get the filtered view, and
-	// the live filter can un-hide rows when the query changes.
+	// the live filter can un-hide rows when the query changes. The
+	// gallery view uses the same mechanism for non-gallery rows.
 	entries := make([]entry, len(items))
 	matched := 0
 	for i, item := range items {
@@ -181,7 +207,11 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 			hay += " " + strings.ToLower(item.Book)
 		}
 		it := indexItem{Story: item.Story, Key: key, Book: item.Book}
-		e := entry{Story: item.Story, Key: key, Book: item.Book, Hay: hay, Blurb: blurb(item.Story), Hidden: q != "" && !matchHaystack(hay, q)}
+		hidden := q != "" && !matchHaystack(hay, q)
+		if view == "gallery" && !item.Gallery {
+			hidden = true
+		}
+		e := entry{Story: item.Story, Key: key, Book: item.Book, Hay: hay, Blurb: blurb(item.Story), Hidden: hidden}
 		e.GroupKey = groupKey(e)
 		if item.IsHTTP() {
 			// Handler stories replay the app's real response headers,
@@ -216,28 +246,31 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 	if !known {
 		sel = ""
 		for _, e := range entries {
-			if !e.IsHTTP() {
+			if !e.IsHTTP() && (view != "gallery" || e.Gallery) {
 				sel = e.Key
 				break
 			}
 		}
-	}
-	groups := groupEntries(entries)
-	for i := range groups {
-		visible := false
-		for _, e := range groups[i].Entries {
-			if !e.Hidden {
-				visible = true
-				break
+		if sel == "" {
+			for _, e := range entries {
+				if !e.IsHTTP() {
+					sel = e.Key
+					break
+				}
 			}
 		}
-		groups[i].Hidden = !visible
-		if groups[i].Key == "" {
-			continue
-		}
-		groups[i].Href = "?g=" + url.QueryEscape(groups[i].Key) + state
-		groups[i].Src = links.gridURL(groups[i].Key)
 	}
+	groups := groupEntries(entries)
+	linkGroups := func(groups []group) {
+		for i := range groups {
+			if groups[i].Key == "" {
+				continue
+			}
+			groups[i].Href = "?g=" + url.QueryEscape(groups[i].Key) + state
+			groups[i].Src = links.gridURL(groups[i].Key)
+		}
+	}
+	linkGroups(groups)
 	// ?g=<key> previews the variants grid inside the index frame, the
 	// same pane stories render in; the grid page itself stays reachable
 	// for a full-width compare.
@@ -268,25 +301,47 @@ func indexTemplateData(r *http.Request, items []indexItem, excluded []Story, dir
 			break
 		}
 	}
-	lanes := lanesFromGroups(groups)
+	lanes := lanesFromEntries(entries)
+	for li := range lanes {
+		for ci := range lanes[li].Categories {
+			linkGroups(lanes[li].Categories[ci].Groups)
+		}
+	}
+	modeState := baseState
+	if g != "" {
+		modeState += "&g=" + url.QueryEscape(g)
+	} else if sel != "" {
+		modeState += "&s=" + url.QueryEscape(sel)
+	}
+	defaultView := "all"
+	if hasGallery {
+		defaultView = "gallery"
+	}
 	td := map[string]any{
-		"Dir":         dir,
-		"Lanes":       lanes,
-		"LaneNav":     len(lanes) > 1,
-		"S":           sel,
-		"G":           g,
-		"GName":       gName,
-		"SelGroup":    selGroup,
-		"SelGroupKey": selGroupKey,
-		"SelPos":      selPos,
-		"W":           wpx,
-		"Q":           q,
-		"Total":       len(items),
-		"Matched":     matched,
-		"None":        q != "" && matched == 0,
-		"Excluded":    excluded,
-		"Widths":      []string{"", "320", "360", "768"},
-		"ScriptTag":   scriptTag,
+		"Dir":          dir,
+		"Lanes":        lanes,
+		"LaneNav":      len(lanes) > 1,
+		"S":            sel,
+		"G":            g,
+		"GName":        gName,
+		"SelGroup":     selGroup,
+		"SelGroupKey":  selGroupKey,
+		"SelPos":       selPos,
+		"W":            wpx,
+		"Q":            q,
+		"View":         view,
+		"DefaultView":  defaultView,
+		"HasGallery":   hasGallery,
+		"GalleryCount": galleryCount,
+		"GalleryHref":  "?view=gallery" + modeState,
+		"AllHref":      "?view=all" + modeState,
+		"Total":        len(items),
+		"ViewTotal":    viewTotal,
+		"Matched":      matched,
+		"None":         q != "" && matched == 0,
+		"Excluded":     excluded,
+		"Widths":       []string{"", "320", "360", "768"},
+		"ScriptTag":    scriptTag,
 	}
 	if g != "" {
 		td["Src"] = src

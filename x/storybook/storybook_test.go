@@ -461,6 +461,74 @@ func helper()  {}
 	}
 }
 
+// Category and gallery markers are display metadata only: they apply to
+// print and handler stories without changing the shape or grouping rules.
+func TestDiscoverCategoryAndGalleryMarkers(t *testing.T) {
+	dir := storyPackage(t, `import "net/http"
+
+// StoryA renders a representative state.
+//
+//storybook:category issue pages
+//storybook:gallery
+//storybook:group RenderA
+func StoryA() { RenderA() }
+
+// StoryB renders an edge case.
+//
+//storybook:category issue pages
+func StoryB() { RenderA() }
+
+// StoryHttpC drives the handler.
+//
+//storybook:category http
+//storybook:gallery
+func StoryHttpC(w http.ResponseWriter, r *http.Request) {}
+
+func RenderA() {}
+`, nil)
+	stories, err := storybook.Discover(dir, "story")
+	if err != nil {
+		t.Fatal(err)
+	}
+	byName := map[string]storybook.Story{}
+	for _, s := range stories {
+		byName[s.Name] = s
+	}
+	if diff := cmp.Diff(map[string]string{
+		"StoryA":     "issue pages",
+		"StoryB":     "issue pages",
+		"StoryHttpC": "http",
+	}, map[string]string{
+		"StoryA":     byName["StoryA"].Category,
+		"StoryB":     byName["StoryB"].Category,
+		"StoryHttpC": byName["StoryHttpC"].Category,
+	}); diff != "" {
+		t.Errorf("categories (-want +got):\n%s", diff)
+	}
+	if !byName["StoryA"].Gallery || byName["StoryB"].Gallery || !byName["StoryHttpC"].Gallery {
+		t.Errorf("gallery flags: %+v", stories)
+	}
+}
+
+func TestDiscoverRejectsMalformedMarkers(t *testing.T) {
+	for _, tc := range []struct {
+		name, marker, want string
+	}{
+		{"empty category", "//storybook:category", "category needs a navigation category name"},
+		{"gallery argument", "//storybook:gallery yes", "gallery takes no arguments"},
+		{"duplicate category", "//storybook:category a\n//storybook:category b", "category is duplicated"},
+		{"duplicate gallery", "//storybook:gallery\n//storybook:gallery", "gallery is duplicated"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := storyPackage(t, tc.marker+"\nfunc StoryX() {}\n", nil)
+			_, err := storybook.Discover(dir, "story")
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want marker error %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
 // A marker on a handler story has no grid to group into — an explicit
 // marker must not sit there silently doing nothing.
 func TestDiscoverGroupMarkerOnHTTPStory(t *testing.T) {
@@ -511,5 +579,52 @@ func TestDiscoverNoStories(t *testing.T) {
 	_, err := storybook.Discover(dir, "story")
 	if err == nil || !strings.Contains(err.Error(), "no Story funcs") {
 		t.Fatalf("want no-stories error, got %v", err)
+	}
+}
+
+func TestExportGalleryIndexHidesNonGalleryRows(t *testing.T) {
+	dir := storyPackage(t, `import "fmt"
+
+// StoryGallery renders the representative page.
+//
+//storybook:category pages
+//storybook:gallery
+func StoryGallery() { fmt.Print("gallery") }
+
+// StoryAll renders an exhaustive-set page.
+//
+//storybook:category pages
+func StoryAll() { fmt.Print("all") }
+`, nil)
+	stories, err := storybook.Discover(dir, "story")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	if err := (&storybook.Book{Dir: dir, Tag: "story"}).Export(t.Context(), out, stories); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(data)
+	row := func(name string) string {
+		i := strings.Index(body, `data-name="`+name+`"`)
+		if i < 0 {
+			t.Fatalf("%s row missing:\n%s", name, body)
+		}
+		start := strings.LastIndex(body[:i], "<a class=\"story")
+		end := strings.Index(body[i:], "</a>")
+		return body[start : i+end]
+	}
+	if got := row("StoryAll"); !strings.Contains(got, " hidden") {
+		t.Errorf("static export must pre-hide a non-gallery row; row:\n%s", got)
+	}
+	if got := row("StoryGallery"); strings.Contains(got, " hidden") {
+		t.Errorf("static export must show a gallery row; row:\n%s", got)
+	}
+	if !strings.Contains(body, `<span class="category-name">pages</span>`) {
+		t.Errorf("static export must render categories; body:\n%s", body)
 	}
 }
