@@ -13,7 +13,7 @@ type spec struct {
 	Skip map[string]bool
 }
 
-var specs = []spec{
+var specs = append([]spec{
 	{Path: "encoding/hex", File: "encoding_hex", Dir: "internal/stdlib/hex",
 		// Encode/Decode write through the dst argument; the encoder
 		// constructors take io.Writer/io.Reader — all handwritten.
@@ -52,4 +52,4 @@ var specs = []spec{
 			"WithCancel": true, "WithCancelCause": true,
 			"WithDeadline": true, "WithDeadlineCause": true,
 			"WithTimeout": true, "WithTimeoutCause": true, "WithoutCancel": true}},
-}
+}, mediaSpecs...)

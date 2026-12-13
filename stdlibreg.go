@@ -22,7 +22,6 @@ import (
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
 	stdlibmaps "github.com/podhmo/minigo/internal/stdlib/maps"
-	stdlibmath "github.com/podhmo/minigo/internal/stdlib/math"
 	stdlibnet "github.com/podhmo/minigo/internal/stdlib/net"
 	stdlibnetip "github.com/podhmo/minigo/internal/stdlib/netip"
 	stdlibos "github.com/podhmo/minigo/internal/stdlib/os"
@@ -59,7 +58,7 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("bytes", func() { stdlibbytes.Install(e.bindBound) })
 	e.pending.Register("unicode", func() { stdlibunicode.Install(e.bindBound) })
 	e.pending.Register("unicode/utf8", func() { stdlibutf8.Install(e.bindBound) })
-	e.pending.Register("math", func() { stdlibmath.Install(e.bindBound, h) })
+	e.registerStdlibMedia(h)
 	e.pending.Register("regexp", func() { stdlibregexp.Install(e.bindBound, h) })
 	e.pending.Register("encoding/base64", func() { stdlibbase64.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("encoding/hex", func() { stdlibhex.Install(e.bindBound, h, h.ioAdapters()) })

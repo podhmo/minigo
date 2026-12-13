@@ -4586,6 +4586,25 @@ func greet() string {
 		t.Fatalf("RunFiles linked file mismatch (-want +got):\n%s", diff)
 	}
 
+	// like gc, a named-file program rejects a bodiless declaration even
+	// when main never reaches it; //go:linkname is the supported exception.
+	bodiless := filepath.Join(root, "bodiless.go")
+	if err := os.WriteFile(bodiless, []byte("package main\n\nfunc Walk()\n\nfunc main() {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	eBodies := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	if _, err := eBodies.RunFiles(context.Background(), []string{bodiless}, "main"); err == nil || !strings.Contains(err.Error(), "missing function body") {
+		t.Fatalf("expected a missing function body error, got %v", err)
+	}
+	linked := filepath.Join(root, "linked.go")
+	if err := os.WriteFile(linked, []byte("package main\n\nimport _ \"unsafe\"\n\n//go:linkname nanotime runtime.nanotime\nfunc nanotime() int64\n\nfunc main() {}\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	eLinked := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	if _, err := eLinked.RunFiles(context.Background(), []string{linked}, "main"); err != nil {
+		t.Fatalf("linknamed bodiless declaration: %v", err)
+	}
+
 	// different package clauses in the list are rejected
 	if err := os.WriteFile(names[1], []byte("package other\n"), 0644); err != nil {
 		t.Fatal(err)

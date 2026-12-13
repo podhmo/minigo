@@ -1510,7 +1510,7 @@ func (e *Engine) callMain(ctx context.Context, pkg *runtime.Package, fnName stri
 	if e.mainPkg == nil {
 		e.mainPkg = pkg
 	}
-	return e.Call(ctx, pkg, fnName, args...)
+	return e.callValidatedMain(ctx, pkg, fnName, args...)
 }
 
 func (e *Engine) packageFiles(ctx context.Context, files []string) (*runtime.Package, error) {
