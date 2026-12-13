@@ -25,7 +25,7 @@ Story の形は増やさない。既存の 2 種類のままとする。
 //
 //storybook:category issues
 //storybook:gallery
-//storybook:group renderIssueList
+//storybook:rendergroup renderIssueList
 func StoryIssueList() { ... }
 ```
 
@@ -43,7 +43,7 @@ func StoryIssueList() { ... }
 - category は render function の group とは直交する。group は引き続き variants grid の単位で、category は navigation の単位である。
 - 名前から自動推導しない。`renderIssue*` のような prefix 規則はアプリケーション固有であり、minigo が意味を決めない。
 - 1 story につき 1 つだけ指定できる。空・重複は discovery error とする。
-- print/handler どちらにも付けられる。handler story でも group marker は無効だが、category/gallery marker は有効とする。
+- print/handler どちらにも付けられる。handler story でも rendergroup marker は無効だが、category/gallery marker は有効とする。
 - 未知の `//storybook:*` marker は無視する。古い storybook が新しい marker 付きの story を読んだとき、将来の拡張だけで discovery が落ちないようにするため。既知 marker の malformed な使い方は従来どおり error にする。
 
 ## index の見た目
