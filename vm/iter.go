@@ -116,6 +116,10 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 			return mkIter(runtime.Iterator{Kind: 'h', HostRV: cp, Limit: cp.Len()})
 		case hostbridge.IsString(rv):
 			return mkIter(runtime.Iterator{Kind: 'x', String: rv.String()})
+		case hostbridge.IsFunc(rv):
+			// a host iter.Seq/Seq2 (bytes.SplitSeq and friends) is a
+			// func value; driveFuncIter calls it with the loop's yield.
+			return mkIter(runtime.Iterator{Kind: 'f', Fn: c})
 		}
 		f.trap("range over %T", coll)
 		return nil
