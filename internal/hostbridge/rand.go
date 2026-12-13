@@ -35,26 +35,5 @@ func (s *scriptSource) Seed(seed int64) {
 
 func (s *scriptSource64) Uint64() uint64 {
 	rs := s.core.mustCall("Uint64")
-	return uint64Out(rs, 0)
-}
-
-func uint64Out(rs []runtime.Value, i int) uint64 {
-	if i >= len(rs) {
-		return 0
-	}
-	switch n := runtime.Unwrap(rs[i]).(type) {
-	case int64:
-		return uint64(n)
-	case uint64:
-		return n
-	case int:
-		return uint64(n)
-	case float64:
-		return uint64(n)
-	case *runtime.GoValue:
-		if u, ok := n.V.(uint64); ok {
-			return u
-		}
-	}
-	return 0
+	return uintScalar(rs, 0)
 }

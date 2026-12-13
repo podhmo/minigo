@@ -1,13 +1,21 @@
 package minigo
 
-import "github.com/podhmo/minigo/runtime"
+import (
+	"image"
+
+	"github.com/podhmo/minigo/runtime"
+)
 
 // pngAwareImageFunc delays the mirror of image/png's init registration
 // until image.Decode or image.DecodeConfig is really called. Merely
 // loading image or image/png must not initialize image: Engine.Package's
 // lazy contract and ModeSource inspection both depend on that boundary.
 func (e *Engine) pngAwareImageFunc(fn runtime.Value, name string) runtime.Value {
-	return &runtime.BuiltinFunc{Name: "image." + name, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	target := any(image.Decode)
+	if name == "DecodeConfig" {
+		target = image.DecodeConfig
+	}
+	return &runtime.BuiltinFunc{Name: "image." + name, Target: target, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if err := e.registerPNGFormat(vc); err != nil {
 			return nil, err
 		}

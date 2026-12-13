@@ -40,21 +40,30 @@ func (s *scriptIface) Convert(c color.Color) color.Color {
 }
 
 func uint32Out(rs []runtime.Value, i int) uint32 {
+	return uint32(uintScalar(rs, i))
+}
+
+func uintScalar(rs []runtime.Value, i int) uint64 {
 	if i >= len(rs) {
 		return 0
 	}
 	switch n := runtime.Unwrap(rs[i]).(type) {
 	case int64:
-		return uint32(n)
-	case uint32:
+		return uint64(n)
+	case uint64:
 		return n
+	case uint32:
+		return uint64(n)
 	case int:
-		return uint32(n)
+		return uint64(n)
 	case float64:
-		return uint32(n)
+		return uint64(n)
 	case *runtime.GoValue:
-		if u, ok := n.V.(uint32); ok {
+		if u, ok := n.V.(uint64); ok {
 			return u
+		}
+		if u, ok := n.V.(uint32); ok {
+			return uint64(u)
 		}
 	}
 	return 0
