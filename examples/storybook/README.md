@@ -150,7 +150,7 @@ the next reload and does not stop watching.
 The index groups stories by the render function they drive — by
 convention the last unqualified call in the story body (`RenderUser`,
 `RenderUserList`), so handler stories stay ungrouped. That heuristic is
-a guess: a `//storybook:group <func>` line in the story's doc comment
+a guess: a `//storybook:rendergroup <func>` line in the story's doc comment
 declares the group explicitly, which is what to use when the story must
 end on a helper. Story funcs the tag does not select (a missing
 `//go:build story`, a mismatched tag) never reach the index, so the

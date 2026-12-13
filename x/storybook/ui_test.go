@@ -73,13 +73,13 @@ func TestHandlerIndexGalleryAndCategories(t *testing.T) {
 //
 //storybook:category issues
 //storybook:gallery
-//storybook:group RenderPage
+//storybook:rendergroup RenderPage
 func StoryOverview() { RenderPage() }
 
 // StoryEdge renders an edge case.
 //
 //storybook:category issues
-//storybook:group RenderPage
+//storybook:rendergroup RenderPage
 func StoryEdge() { RenderPage() }
 
 // StoryHttpCheck drives the handler.
@@ -156,7 +156,7 @@ func TestGridLinksPreserveGalleryView(t *testing.T) {
 // StoryOverview renders the representative page.
 //
 //storybook:gallery
-//storybook:group RenderPage
+//storybook:rendergroup RenderPage
 func StoryOverview() { fmt.Print("overview") }
 `, nil)
 	h := (&storybook.Book{Dir: dir, Tag: "story"}).Handler()

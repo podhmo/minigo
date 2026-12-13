@@ -20,7 +20,7 @@
 // too.
 //
 // A story's doc comment can declare browsing metadata without changing
-// how it renders: `//storybook:group <renderFunc>` overrides the
+// how it renders: `//storybook:rendergroup <renderFunc>` overrides the
 // variants-grid group, `//storybook:category <name>` places the row in
 // a collapsible sidebar category, and `//storybook:gallery` marks the
 // story as part of the curated overview subset. Unknown marker names

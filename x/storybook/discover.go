@@ -35,14 +35,14 @@ type Story struct {
 	Kind StoryKind
 	// Group names the render function the story drives — by convention
 	// the last non-builtin unqualified call in the story body, e.g.
-	// RenderUser. A `//storybook:group <name>` line in the story's doc
+	// RenderUser. A `//storybook:rendergroup <name>` line in the story's doc
 	// comment overrides the heuristic for stories that must end on a
 	// helper instead. An index uses it to lay a template's data-state
 	// variants out together; "" when neither source names a group
 	// (handler stories call methods, so they stay ungrouped).
 	Group string
 	// GroupInferred reports that Group came from the last-call
-	// heuristic rather than an explicit //storybook:group marker — the
+	// heuristic rather than an explicit //storybook:rendergroup marker — the
 	// heuristic reads the body, so a trailing helper call silently
 	// steals the group. Consumers can surface inferred groups as a
 	// "probably right, declare it to be sure" hint.
@@ -168,7 +168,7 @@ func scanDir(dir, tag string) (stories, excluded []Story, err error) {
 			// grid that cannot frame it.
 			switch {
 			case markers.group != "" && kind == KindHTTP:
-				return nil, nil, fmt.Errorf("%s: %s: storybook:group is ignored on handler stories; remove the marker", s.Pos, s.Name)
+				return nil, nil, fmt.Errorf("%s: %s: storybook:rendergroup is ignored on handler stories; remove the marker", s.Pos, s.Name)
 			case markers.group != "":
 				s.Group = markers.group
 			case kind == KindPrint:
@@ -213,16 +213,16 @@ func storyMarkers(doc *ast.CommentGroup) (markerSet, error) {
 			value = strings.TrimSpace(rest[i+1:])
 		}
 		switch key {
-		case "group", "category", "gallery":
+		case "rendergroup", "category", "gallery":
 			if seen[key] {
 				return markers, fmt.Errorf("//storybook:%s is duplicated", key)
 			}
 			seen[key] = true
 		}
 		switch key {
-		case "group":
+		case "rendergroup":
 			if value == "" {
-				return markers, fmt.Errorf("//storybook:group needs a render function name")
+				return markers, fmt.Errorf("//storybook:rendergroup needs a render function name")
 			}
 			markers.group = value
 		case "category":

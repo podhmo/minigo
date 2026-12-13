@@ -435,12 +435,12 @@ func helper() {}
 	}
 }
 
-// A //storybook:group doc marker overrides the last-call heuristic, so
+// A //storybook:rendergroup doc marker overrides the last-call heuristic, so
 // a story that must end on a helper can still name its render function.
 func TestDiscoverGroupMarker(t *testing.T) {
 	dir := storyPackage(t, `// StoryMarked renders a but must end on a helper.
 //
-//storybook:group RenderA
+//storybook:rendergroup RenderA
 func StoryMarked() { RenderA(); helper() }
 
 // StoryPlain relies on the heuristic.
@@ -476,7 +476,7 @@ func TestDiscoverCategoryAndGalleryMarkers(t *testing.T) {
 //
 //storybook:category issue pages
 //storybook:gallery
-//storybook:group RenderA
+//storybook:rendergroup RenderA
 func StoryA() { RenderA() }
 
 // StoryB renders an edge case.
@@ -533,11 +533,11 @@ func TestDiscoverRejectsMalformedMarkers(t *testing.T) {
 func TestDiscoverGroupMarkerOnHTTPStory(t *testing.T) {
 	dir := storyPackage(t, `import "net/http"
 
-//storybook:group RenderA
+//storybook:rendergroup RenderA
 func StoryHttpX(w http.ResponseWriter, r *http.Request) {}
 `, nil)
 	_, err := storybook.Discover(dir, "story")
-	if err == nil || !strings.Contains(err.Error(), "storybook:group") {
+	if err == nil || !strings.Contains(err.Error(), "storybook:rendergroup") {
 		t.Fatalf("want marker-on-handler error, got %v", err)
 	}
 }
@@ -588,13 +588,13 @@ func TestExportGalleryIndexHidesNonGalleryRows(t *testing.T) {
 //
 //storybook:category pages
 //storybook:gallery
-//storybook:group renderPage
+//storybook:rendergroup renderPage
 func StoryGallery() { fmt.Print("gallery") }
 
 // StoryAll renders an exhaustive-set page.
 //
 //storybook:category pages
-//storybook:group renderPage
+//storybook:rendergroup renderPage
 func StoryAll() { fmt.Print("all") }
 `, nil)
 	stories, err := storybook.Discover(dir, "story")
