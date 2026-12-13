@@ -6,6 +6,7 @@ require (
 	github.com/google/go-cmp v0.7.0
 	golang.org/x/mod v0.41.0
 	golang.org/x/term v0.46.0
+	golang.org/x/tour v0.1.0
 )
 
 require (
@@ -15,7 +16,6 @@ require (
 	golang.org/x/sys v0.48.0 // indirect
 	golang.org/x/telemetry v0.0.0-20260908163034-4bcc4b2ee518 // indirect
 	golang.org/x/tools v0.50.0 // indirect
-	golang.org/x/tour v0.1.0 // indirect
 	honnef.co/go/tools v0.8.1 // indirect
 )
 
