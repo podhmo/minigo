@@ -93,7 +93,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
 
-- [ ] **declscope analysis blockers** ([docs/sketch/ja/experiment-declscope.md](./docs/sketch/ja/experiment-declscope.md)): non-analysis subcommands run, but the analyzer cannot reach its workload. Split into separate fixes as needed: bind or reject `os.Executable`; decide how much of `syscall.SysProcAttr` / process-group control to expose; fix `fmt.Sscanf` writing `int64` through an interpreted `*int`; make bound JSON honor host `time.Time`'s `UnmarshalJSON`; investigate the `go/types` package-init failure `cannot take address of topTypeSet`. The last item is architectural because declscope requires `go/packages` and `go/types`.
+- [ ] **correctness and coverage gaps exposed by the declscope probe** ([docs/sketch/ja/experiment-declscope.md](./docs/sketch/ja/experiment-declscope.md)): investigate the concrete runtime gaps independently: missing `os.Executable` and `syscall.SysProcAttr` coverage, `fmt.Sscanf` writing `int64` through an interpreted `*int`, bound JSON not honoring host `time.Time`'s `UnmarshalJSON`, and the `go/types` package-init trap `cannot take address of topTypeSet`. This is a runtime bug/coverage list, not a plan to support `go/packages` / `go/types` wholesale.
 
 ### Post-v0.1.0 performance
 
