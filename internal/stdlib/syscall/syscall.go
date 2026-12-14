@@ -1,7 +1,6 @@
 package syscall
 
 import (
-	"go/ast"
 	"syscall"
 
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -23,11 +22,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"SIGUSR1": &runtime.GoValue{V: syscall.SIGUSR1},
 		"SIGUSR2": &runtime.GoValue{V: syscall.SIGUSR2},
 		"SIGPIPE": &runtime.GoValue{V: syscall.SIGPIPE},
-		// Errno binds like time.Weekday — a named basic typedef whose
-		// HostScalar makes conversions box host errnos that print via
-		// their Error method.
-		"Errno": &runtime.TypeDef{Name: "syscall.Errno", Kind: runtime.KindNamedBasic,
-			Anon: ast.NewIdent("uintptr"), HostScalar: syscall.Errno(0)},
+		"Errno":   errnoTyp(),
 		"ENOENT":  &runtime.GoValue{V: syscall.ENOENT},
 		"EEXIST":  &runtime.GoValue{V: syscall.EEXIST},
 		"EINTR":   &runtime.GoValue{V: syscall.EINTR},
@@ -56,6 +51,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"EDOM":    &runtime.GoValue{V: syscall.EDOM},
 		"ERANGE":  &runtime.GoValue{V: syscall.ERANGE},
 		"ENOSYS":  &runtime.GoValue{V: syscall.ENOSYS},
-		"Getpid":  h.Fn("syscall.Getpid", func(a []any) (any, error) { return int(syscall.Getpid()), nil }, syscall.Getpid),
+
+		"SysProcAttr": sysProcAttrTyp(),
+		"Getpid":      h.Fn("syscall.Getpid", func(a []any) (any, error) { return int(syscall.Getpid()), nil }, syscall.Getpid),
 	})
 }
