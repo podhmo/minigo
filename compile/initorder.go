@@ -96,6 +96,7 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		// while resolved local structs still drop their field names.
 		return true
 	}
+	typeOracle := newInitTypeOracle(ix, localAt, typeExprName)
 	var walkRefs func(ast.Node, *syntax.File, map[string]bool)
 	var walkTypeRefs func(ast.Expr, *syntax.File, map[string]bool)
 	walkTypeRefs = func(e ast.Expr, file *syntax.File, out map[string]bool) {
@@ -173,7 +174,8 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			switch x := x.(type) {
 			case *ast.SelectorExpr:
 				walkRefs(x.X, file, out)
-				if methods[x.Sel.Name] != nil {
+				isField := typeOracle.isField(file, x.X, x.Sel.Name)
+				if !isField && methods[x.Sel.Name] != nil {
 					out[x.Sel.Name] = true
 				}
 				return false
