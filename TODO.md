@@ -29,6 +29,12 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **source-interpreted `net/http` server initialization traps on `http2server`** ([docs/sketch/ja/exploration-gom-sandbox.md](./docs/sketch/ja/exploration-gom-sandbox.md)): `net/http/httptest` and a script `http.HandlerFunc` server both trap `cannot take address of http2server` in `Server.protocols()` while the simpler `srv` case passes. Repro: `go run ./tools/gomsandbox -case '^(hs|probe-handler)$'`; separate the `internal/godebug` package-var/method binding problem from HandlerFunc adaptation and pin the fixed entry points.
 
+- [ ] **promoted methods through defined struct-type chains**: `type Wrap Base` does not expose methods promoted through the embedded fields of `Base`'s underlying struct (`Wrap has no field or method read`); tracked in [#1535](https://github.com/podhmo/minigo/issues/1535). Resolve member sets through the underlying struct chain without treating `Base`'s own methods as inherited.
+
+- [ ] **package variables are not addressable before their initializer**: dynamic method calls, notably through interfaces, can take `&later` while gc permits the address even before `later`'s initializer; minigo traps because cells are materialized by `OpNewGlobal` during initialization; tracked in [#1535](https://github.com/podhmo/minigo/issues/1535). Decide whether to preallocate package variable cells or document the limitation.
+
+- [ ] **initialization dependency scanning lacks generic type substitution**: embedded generic fields and type parameters across files can confuse field/method resolution, adding or dropping initialization dependencies. Needs a small type environment without `go/types`; tracked in [#1535](https://github.com/podhmo/minigo/issues/1535).
+
 - [ ] **`==`/`switch` operand check: residual surface** ([#724](https://github.com/podhmo/minigo/issues/724)): statically-unknown comparisons still evaluate where gc rejects — `f.Tag == s` via `reflect.TypeOf` (interface method results are opaque). Needs interface-method result typing.
 
 - [x] **method expressions: classify missing promoted methods before nil receiver dereference**: embedded method expressions defer lookup until invocation, so `var p *A; f := (*A).Missing; f(p)` can expose a recoverable nil-pointer panic instead of `MG-UNDEF` when the name is absent. Resolve method existence through the static promoted method set before using the receiver: missing names stay `MG-UNDEF`, while an existing promoted method reached through nil embedded storage keeps Go's nil-pointer panic.
@@ -97,7 +103,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
 
-- [ ] **correctness and coverage gaps exposed by the declscope probe** ([docs/sketch/ja/experiment-declscope.md](./docs/sketch/ja/experiment-declscope.md)): investigate the concrete runtime gaps independently: missing `os.Executable` and `syscall.SysProcAttr` coverage, `fmt.Sscanf` writing `int64` through an interpreted `*int`, bound JSON not honoring host `time.Time`'s `UnmarshalJSON`, and the `go/types` package-init trap `cannot take address of topTypeSet`. This is a runtime bug/coverage list, not a plan to support `go/packages` / `go/types` wholesale.
+- [x] **correctness and coverage gaps exposed by the declscope probe** ([docs/sketch/ja/experiment-declscope.md](./docs/sketch/ja/experiment-declscope.md)): investigate the concrete runtime gaps independently: missing `os.Executable` and `syscall.SysProcAttr` coverage, `fmt.Sscanf` writing `int64` through an interpreted `*int`, bound JSON not honoring host `time.Time`'s `UnmarshalJSON`, and the `go/types` package-init trap `cannot take address of topTypeSet`. This is a runtime bug/coverage list, not a plan to support `go/packages` / `go/types` wholesale.
 
 ### Post-v0.1.0 performance
 
