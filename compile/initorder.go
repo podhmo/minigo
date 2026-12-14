@@ -237,7 +237,9 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			return nil
 		}
 		r := map[string]bool{}
-		refs(d.File, d.Func.Body, r)
+		if d.Func != nil && d.Func.Body != nil {
+			refs(d.File, d.Func.Body, r)
+		}
 		// follow function-valued references one level further
 		for n := range r {
 			if declared[n] {
