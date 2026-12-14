@@ -174,6 +174,10 @@ func (o *initTypeOracle) member(file *syntax.File, te ast.Expr, sel string, dept
 	switch x := ast.Unparen(te).(type) {
 	case *ast.StarExpr:
 		return o.member(file, x.X, sel, depth-1)
+	case *ast.IndexExpr:
+		return o.member(file, x.X, sel, depth-1)
+	case *ast.IndexListExpr:
+		return o.member(file, x.X, sel, depth-1)
 	case *ast.StructType:
 		return o.structMember(file, x, sel, depth-1)
 	case *ast.InterfaceType:
