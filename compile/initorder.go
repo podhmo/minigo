@@ -24,28 +24,35 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		declared[n] = true
 	}
 
-	// a method name stands for one declaring type's method (the first
-	// the type map yields, as the per-name scan did)
+	// Exact method references key by receiver type so same-name methods do
+	// not capture each other's bodies. The bare-name entries remain as the
+	// conservative fallback for receivers the syntactic oracle cannot type;
+	// ix.Methods is source-ordered, unlike the type map.
 	methods := map[string]*index.Decl{}
-	for _, td := range ix.Types {
-		for name, m := range td.Methods {
-			if m != nil && methods[name] == nil {
-				methods[name] = m
-			}
+	for _, md := range ix.Methods {
+		if tname := index.ReceiverTypeName(md.Func.Recv); tname != "" {
+			methods[tname+"."+md.Name] = md
+		}
+		if methods[md.Name] == nil {
+			methods[md.Name] = md
 		}
 	}
 
 	localScopes := map[*syntax.File]*syntax.LocalScopes{}
-	localAt := func(file *syntax.File, name string, pos token.Pos) bool {
+	scopeFor := func(file *syntax.File) *syntax.LocalScopes {
 		if file == nil || file.AST == nil {
-			return false
+			return nil
 		}
 		sc := localScopes[file]
 		if sc == nil {
 			sc = syntax.NewLocalScopes(file.AST)
 			localScopes[file] = sc
 		}
-		return sc.At(name, pos)
+		return sc
+	}
+	localAt := func(file *syntax.File, name string, pos token.Pos) bool {
+		sc := scopeFor(file)
+		return sc != nil && sc.At(name, pos)
 	}
 
 	// package-level names referenced by an AST (also covers nested func
@@ -96,7 +103,7 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		// while resolved local structs still drop their field names.
 		return true
 	}
-	typeOracle := newInitTypeOracle(ix, localAt, typeExprName)
+	typeOracle := newInitTypeOracle(ix, scopeFor, typeExprName)
 	var walkRefs func(ast.Node, *syntax.File, map[string]bool)
 	var walkTypeRefs func(ast.Expr, *syntax.File, map[string]bool)
 	walkTypeRefs = func(e ast.Expr, file *syntax.File, out map[string]bool) {
@@ -174,8 +181,10 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			switch x := x.(type) {
 			case *ast.SelectorExpr:
 				walkRefs(x.X, file, out)
-				isField := typeOracle.isField(file, x.X, x.Sel.Name)
-				if !isField && methods[x.Sel.Name] != nil {
+				member := typeOracle.selectorMember(file, x.X, x.Sel.Name)
+				if member.kind == initMemberMethod && member.decl != nil {
+					out[index.ReceiverTypeName(member.decl.Func.Recv)+"."+x.Sel.Name] = true
+				} else if member.kind == initMemberMethod || (member.kind == initMemberUnknown && methods[x.Sel.Name] != nil) {
 					out[x.Sel.Name] = true
 				}
 				return false

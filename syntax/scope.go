@@ -22,22 +22,40 @@ import (
 type LocalScopes struct {
 	spans map[string][]span // every below-package binding, type parameters included
 	local map[string][]span // the same minus type parameters — they are declarations of the generic's own contract, not shadowable locals
+	binds map[string][]LocalBinding
 }
 
 type span struct{ from, to token.Pos }
 
+// LocalBinding is the syntactic binding visible at one use position.
+// Type is the variable's declared type when one was written; Value is
+// its matching rhs for a one-to-one inferred binding. TypeSpec is set
+// for a local type declaration, TypeParam for a type parameter.
+type LocalBinding struct {
+	Type      ast.Expr
+	Value     ast.Expr
+	TypeSpec  *ast.TypeSpec
+	TypeParam bool
+	from      token.Pos
+	to        token.Pos
+}
+
 // NewLocalScopes collects the local bindings of f.
 func NewLocalScopes(f *ast.File) *LocalScopes {
-	s := &LocalScopes{spans: map[string][]span{}, local: map[string][]span{}}
-	bind := func(name string, from, to token.Pos) {
-		if name != "_" && to != token.NoPos {
-			s.spans[name] = append(s.spans[name], span{from, to})
-			s.local[name] = append(s.local[name], span{from, to})
+	s := &LocalScopes{spans: map[string][]span{}, local: map[string][]span{}, binds: map[string][]LocalBinding{}}
+	bind := func(name string, from, to token.Pos, b LocalBinding) {
+		if name == "_" || to == token.NoPos {
+			return
 		}
+		s.spans[name] = append(s.spans[name], span{from, to})
+		s.local[name] = append(s.local[name], span{from, to})
+		b.from, b.to = from, to
+		s.binds[name] = append(s.binds[name], b)
 	}
 	bindParam := func(name string, from, to token.Pos) {
 		if name != "_" && to != token.NoPos {
 			s.spans[name] = append(s.spans[name], span{from, to})
+			s.binds[name] = append(s.binds[name], LocalBinding{TypeParam: true, from: from, to: to})
 		}
 	}
 	bindFields := func(fl *ast.FieldList, body *ast.BlockStmt) {
@@ -46,7 +64,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 		}
 		for _, f := range fl.List {
 			for _, n := range f.Names {
-				bind(n.Name, body.Pos(), body.End())
+				bind(n.Name, body.Pos(), body.End(), LocalBinding{Type: f.Type})
 			}
 		}
 	}
@@ -89,9 +107,14 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 			}
 		case *ast.AssignStmt:
 			if x.Tok == token.DEFINE {
-				for _, lhs := range x.Lhs {
+				oneToOne := len(x.Lhs) == len(x.Rhs)
+				for i, lhs := range x.Lhs {
 					if id, ok := lhs.(*ast.Ident); ok {
-						bind(id.Name, x.End(), scopeEnd())
+						b := LocalBinding{}
+						if oneToOne {
+							b.Value = x.Rhs[i]
+						}
+						bind(id.Name, x.End(), scopeEnd(), b)
 					}
 				}
 			}
@@ -99,7 +122,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 			if x.Tok == token.DEFINE {
 				for _, e := range []ast.Expr{x.Key, x.Value} {
 					if id, ok := e.(*ast.Ident); ok {
-						bind(id.Name, x.Body.Pos(), x.Body.End())
+						bind(id.Name, x.Body.Pos(), x.Body.End(), LocalBinding{})
 					}
 				}
 			}
@@ -109,11 +132,16 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 				for _, spec := range gd.Specs {
 					switch sp := spec.(type) {
 					case *ast.ValueSpec:
-						for _, id := range sp.Names {
-							bind(id.Name, sp.End(), end)
+						oneToOne := len(sp.Names) == len(sp.Values)
+						for i, id := range sp.Names {
+							b := LocalBinding{Type: sp.Type}
+							if oneToOne {
+								b.Value = sp.Values[i]
+							}
+							bind(id.Name, sp.End(), end, b)
 						}
 					case *ast.TypeSpec:
-						bind(sp.Name.Name, sp.Name.Pos(), end)
+						bind(sp.Name.Name, sp.Name.Pos(), end, LocalBinding{TypeSpec: sp})
 					}
 				}
 			}
@@ -135,6 +163,18 @@ func (s *LocalScopes) At(name string, pos token.Pos) bool {
 // asks, where a type parameter keeps its own answer instead.
 func (s *LocalScopes) AtLocal(name string, pos token.Pos) bool {
 	return s.in(s.local, name, pos)
+}
+
+// BindingAt returns the innermost binding of name visible at pos.
+func (s *LocalScopes) BindingAt(name string, pos token.Pos) (LocalBinding, bool) {
+	var out LocalBinding
+	found := false
+	for _, b := range s.binds[name] {
+		if b.from <= pos && pos < b.to && (!found || out.from < b.from) {
+			out, found = b, true
+		}
+	}
+	return out, found
 }
 
 func (s *LocalScopes) in(m map[string][]span, name string, pos token.Pos) bool {

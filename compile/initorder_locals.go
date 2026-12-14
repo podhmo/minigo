@@ -8,112 +8,44 @@ import (
 	"github.com/podhmo/minigo/syntax"
 )
 
-type initTypeBinding struct {
-	from, to token.Pos
-	typ      ast.Expr
+type initMemberKind int
+
+const (
+	initMemberUnknown initMemberKind = iota
+	initMemberNone
+	initMemberField
+	initMemberMethod
+)
+
+type initMember struct {
+	kind  initMemberKind
+	typ   ast.Expr
+	decl  *index.Decl
+	depth int
 }
 
-// initLocalTypes records the type expressions of simple local variable
-// bindings. It exists for initialization-order dependency scanning only:
-// nil means unknown, and unknown stays conservative rather than guessing.
-type initLocalTypes struct {
-	binds map[string][]initTypeBinding
-}
-
-func newInitLocalTypes(f *ast.File, infer func(ast.Expr) ast.Expr) *initLocalTypes {
-	s := &initLocalTypes{binds: map[string][]initTypeBinding{}}
-	bind := func(name string, typ ast.Expr, from, to token.Pos) {
-		if name != "_" && typ != nil && to != token.NoPos {
-			s.binds[name] = append(s.binds[name], initTypeBinding{from: from, to: to, typ: typ})
-		}
-	}
-	bindFields := func(fl *ast.FieldList, body *ast.BlockStmt) {
-		if fl == nil || body == nil {
-			return
-		}
-		for _, f := range fl.List {
-			for _, n := range f.Names {
-				bind(n.Name, f.Type, body.Pos(), body.End())
-			}
-		}
-	}
-	var stack []ast.Node
-	scopeEnd := func() token.Pos {
-		for i := len(stack) - 1; i >= 0; i-- {
-			switch n := stack[i].(type) {
-			case *ast.BlockStmt, *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt,
-				*ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt,
-				*ast.CaseClause, *ast.CommClause:
-				return n.End()
-			}
-		}
-		return token.NoPos
-	}
-	ast.Inspect(f, func(n ast.Node) bool {
-		if n == nil {
-			stack = stack[:len(stack)-1]
-			return true
-		}
-		switch x := n.(type) {
-		case *ast.FuncDecl:
-			bindFields(x.Recv, x.Body)
-			bindFields(x.Type.Params, x.Body)
-			bindFields(x.Type.Results, x.Body)
-		case *ast.FuncLit:
-			bindFields(x.Type.Params, x.Body)
-			bindFields(x.Type.Results, x.Body)
-		case *ast.AssignStmt:
-			if x.Tok == token.DEFINE {
-				for i, lhs := range x.Lhs {
-					id, ok := lhs.(*ast.Ident)
-					if !ok || i >= len(x.Rhs) {
-						continue
-					}
-					bind(id.Name, infer(x.Rhs[i]), x.End(), scopeEnd())
-				}
-			}
-		case *ast.DeclStmt:
-			if gd, ok := x.Decl.(*ast.GenDecl); ok {
-				end := scopeEnd()
-				for _, spec := range gd.Specs {
-					if sp, ok := spec.(*ast.ValueSpec); ok {
-						for i, id := range sp.Names {
-							typ := sp.Type
-							if typ == nil && i < len(sp.Values) {
-								typ = infer(sp.Values[i])
-							}
-							bind(id.Name, typ, sp.End(), end)
-						}
-					}
-				}
-			}
-		}
-		stack = append(stack, n)
-		return true
-	})
-	return s
-}
-
-func (s *initLocalTypes) At(name string, pos token.Pos) ast.Expr {
-	var typ ast.Expr
-	best := token.NoPos
-	for _, b := range s.binds[name] {
-		if b.from <= pos && pos < b.to && (typ == nil || best < b.from) {
-			typ, best = b.typ, b.from
-		}
-	}
-	return typ
-}
-
+// initTypeOracle answers small static-type questions for package
+// initialization ordering. It is deliberately local and syntactic: an
+// unknown shape stays unknown, so the dependency scan can fall back to
+// its conservative approximation without mistaking one shape for another.
 type initTypeOracle struct {
 	ix           *index.Index
-	localAt      func(*syntax.File, string, token.Pos) bool
+	scopeFor     func(*syntax.File) *syntax.LocalScopes
 	typeExprName func(ast.Expr, int) bool
-	localTypes   map[*syntax.File]*initLocalTypes
 }
 
-func newInitTypeOracle(ix *index.Index, localAt func(*syntax.File, string, token.Pos) bool, typeExprName func(ast.Expr, int) bool) *initTypeOracle {
-	return &initTypeOracle{ix: ix, localAt: localAt, typeExprName: typeExprName, localTypes: map[*syntax.File]*initLocalTypes{}}
+func newInitTypeOracle(ix *index.Index, scopeFor func(*syntax.File) *syntax.LocalScopes, typeExprName func(ast.Expr, int) bool) *initTypeOracle {
+	return &initTypeOracle{ix: ix, scopeFor: scopeFor, typeExprName: typeExprName}
+}
+
+func (o *initTypeOracle) conversionType(e ast.Expr) ast.Expr {
+	if x, ok := ast.Unparen(e).(*ast.CallExpr); ok {
+		fun := ast.Unparen(x.Fun)
+		if o.typeExprName(fun, 0) {
+			return fun
+		}
+	}
+	return nil
 }
 
 func (o *initTypeOracle) inferSimpleType(e ast.Expr) ast.Expr {
@@ -125,38 +57,34 @@ func (o *initTypeOracle) inferSimpleType(e ast.Expr) ast.Expr {
 			return o.inferSimpleType(x.X)
 		}
 	case *ast.CallExpr:
-		fun := ast.Unparen(x.Fun)
-		if o.typeExprName(fun, 0) {
-			return fun
-		}
+		return o.conversionType(x)
 	}
 	return nil
-}
-
-func (o *initTypeOracle) localTypeAt(file *syntax.File, name string, pos token.Pos) ast.Expr {
-	if file == nil || file.AST == nil {
-		return nil
-	}
-	lt := o.localTypes[file]
-	if lt == nil {
-		lt = newInitLocalTypes(file.AST, o.inferSimpleType)
-		o.localTypes[file] = lt
-	}
-	return lt.At(name, pos)
 }
 
 func (o *initTypeOracle) staticType(e ast.Expr, file *syntax.File) ast.Expr {
 	switch x := ast.Unparen(e).(type) {
 	case *ast.Ident:
-		if o.localAt(file, x.Name, x.Pos()) {
-			return o.localTypeAt(file, x.Name, x.Pos())
+		if sc := o.scopeFor(file); sc != nil {
+			if b, ok := sc.BindingAt(x.Name, x.Pos()); ok {
+				if b.Type != nil {
+					return b.Type
+				}
+				if b.Value != nil {
+					return o.inferSimpleType(b.Value)
+				}
+				return nil
+			}
+		}
+		if o.ix.Types[x.Name] != nil {
+			return x
 		}
 		if d := o.ix.Vars[x.Name]; d != nil {
 			if vs, ok := d.Spec.(*ast.ValueSpec); ok {
 				if vs.Type != nil {
 					return vs.Type
 				}
-				if d.NameIdx < len(vs.Values) {
+				if len(vs.Values) == len(vs.Names) && d.NameIdx < len(vs.Values) {
 					return o.inferSimpleType(vs.Values[d.NameIdx])
 				}
 			}
@@ -167,58 +95,126 @@ func (o *initTypeOracle) staticType(e ast.Expr, file *syntax.File) ast.Expr {
 		if x.Op == token.AND {
 			return o.staticType(x.X, file)
 		}
-	case *ast.CallExpr:
-		fun := ast.Unparen(x.Fun)
-		if o.typeExprName(fun, 0) {
-			return fun
+	case *ast.StarExpr:
+		return o.staticType(x.X, file)
+	case *ast.SelectorExpr:
+		if bt := o.staticType(x.X, file); bt != nil {
+			if m := o.member(file, bt, x.Sel.Name, 8); m.kind == initMemberField {
+				return m.typ
+			}
 		}
+	case *ast.CallExpr:
+		return o.conversionType(x)
 	}
 	return nil
 }
 
-func (o *initTypeOracle) isField(file *syntax.File, recv ast.Expr, sel string) bool {
-	bt := o.staticType(recv, file)
-	if bt == nil {
-		return false
+func (o *initTypeOracle) typeSpecOf(file *syntax.File, id *ast.Ident) (*ast.TypeSpec, *syntax.File) {
+	if sc := o.scopeFor(file); sc != nil {
+		if b, ok := sc.BindingAt(id.Name, id.Pos()); ok {
+			if b.TypeSpec == nil {
+				return nil, nil
+			}
+			return b.TypeSpec, file
+		}
 	}
-	_, ok := initFieldType(o.ix, bt, sel, 8)
-	return ok
+	td := o.ix.Types[id.Name]
+	if td == nil || td.Decl == nil {
+		return nil, nil
+	}
+	ts, _ := td.Decl.Spec.(*ast.TypeSpec)
+	return ts, td.Decl.File
 }
 
-// initFieldType reports the declared type of a struct field when te is a
-// source-indexed struct type that certainly has that field. Unknown imported,
-// local, generic, or non-struct shapes report false and stay conservative.
-func initFieldType(ix *index.Index, te ast.Expr, sel string, depth int) (ast.Expr, bool) {
+func mergeInitMember(best, next initMember) initMember {
+	if next.kind == initMemberUnknown || next.kind == initMemberNone {
+		return best
+	}
+	if best.kind == initMemberUnknown || best.kind == initMemberNone || next.depth < best.depth {
+		return next
+	}
+	if next.depth == best.depth {
+		return initMember{kind: initMemberNone}
+	}
+	return best
+}
+
+func (o *initTypeOracle) structMember(file *syntax.File, st *ast.StructType, sel string, depth int) initMember {
+	if st == nil || st.Fields == nil {
+		return initMember{kind: initMemberNone}
+	}
+	for _, f := range st.Fields.List {
+		for _, n := range f.Names {
+			if n.Name == sel {
+				return initMember{kind: initMemberField, typ: f.Type}
+			}
+		}
+	}
+	best := initMember{kind: initMemberNone}
+	for _, f := range st.Fields.List {
+		if len(f.Names) != 0 {
+			continue
+		}
+		m := o.member(file, f.Type, sel, depth-1)
+		if m.kind == initMemberField || m.kind == initMemberMethod {
+			m.depth++
+			best = mergeInitMember(best, m)
+		}
+	}
+	return best
+}
+
+// member resolves sel on te just far enough to distinguish a field from
+// a method. Depth zero members win over promotions; equal-depth ambiguous
+// members are treated as absent because gc rejects that selector.
+func (o *initTypeOracle) member(file *syntax.File, te ast.Expr, sel string, depth int) initMember {
 	if depth <= 0 || te == nil {
-		return nil, false
+		return initMember{kind: initMemberUnknown}
 	}
 	switch x := ast.Unparen(te).(type) {
 	case *ast.StarExpr:
-		return initFieldType(ix, x.X, sel, depth-1)
-	case *ast.Ident:
-		ts := ix.TypeSpec(x.Name)
-		if ts == nil {
-			return nil, false
-		}
-		return initFieldType(ix, ts.Type, sel, depth-1)
+		return o.member(file, x.X, sel, depth-1)
 	case *ast.StructType:
-		if x.Fields == nil {
-			return nil, false
-		}
-		for _, f := range x.Fields.List {
-			for _, n := range f.Names {
-				if n.Name == sel {
-					return f.Type, true
+		return o.structMember(file, x, sel, depth-1)
+	case *ast.InterfaceType:
+		if x.Methods != nil {
+			for _, f := range x.Methods.List {
+				for _, n := range f.Names {
+					if n.Name == sel {
+						return initMember{kind: initMemberNone}
+					}
 				}
 			}
 		}
-		for _, f := range x.Fields.List {
-			if len(f.Names) == 0 {
-				if typ, ok := initFieldType(ix, f.Type, sel, depth-1); ok {
-					return typ, true
-				}
+		return initMember{kind: initMemberNone}
+	case *ast.Ident:
+		ts, tsfile := o.typeSpecOf(file, x)
+		if ts == nil {
+			return initMember{kind: initMemberUnknown}
+		}
+		if td := o.ix.Types[x.Name]; td != nil {
+			if md := td.Methods[sel]; md != nil {
+				return initMember{kind: initMemberMethod, decl: md}
 			}
 		}
+		if ts.Assign.IsValid() {
+			return o.member(tsfile, ts.Type, sel, depth-1)
+		}
+		if st, ok := ast.Unparen(ts.Type).(*ast.StructType); ok {
+			return o.structMember(tsfile, st, sel, depth-1)
+		}
+		if it, ok := ast.Unparen(ts.Type).(*ast.InterfaceType); ok {
+			return o.member(tsfile, it, sel, depth-1)
+		}
+		return initMember{kind: initMemberNone}
 	}
-	return nil, false
+	return initMember{kind: initMemberUnknown}
+}
+
+func (o *initTypeOracle) selectorMember(file *syntax.File, recv ast.Expr, sel string) initMember {
+	bt := o.staticType(recv, file)
+	if bt == nil {
+		return initMember{kind: initMemberUnknown}
+	}
+	return o.member(file, bt, sel, 8)
 }
