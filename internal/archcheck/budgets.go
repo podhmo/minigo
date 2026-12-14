@@ -33,7 +33,7 @@ var FileBudgets = map[string]int{
 	"compile/compile.go":                         335,
 	"compile/return.go":                          65,
 	"compile/initfunc.go":                        118,
-	"compile/initorder.go":                       273,
+	"compile/initorder.go":                       366,
 	"compile/synthimports.go":                    29,
 	"compile/trap.go":                            18,
 	"compile/constfold.go":                       1174,

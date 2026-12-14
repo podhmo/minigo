@@ -2,9 +2,11 @@ package compile
 
 import (
 	"go/ast"
+	"go/token"
 
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // orderSpecs sorts var/const specs in dependency order (Go spec: package-level
@@ -33,12 +35,25 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		}
 	}
 
+	localScopes := map[*syntax.File]*syntax.LocalScopes{}
+	localAt := func(file *syntax.File, name string, pos token.Pos) bool {
+		if file == nil || file.AST == nil {
+			return false
+		}
+		sc := localScopes[file]
+		if sc == nil {
+			sc = syntax.NewLocalScopes(file.AST)
+			localScopes[file] = sc
+		}
+		return sc.At(name, pos)
+	}
+
 	// package-level names referenced by an AST (also covers nested func
 	// literals). Locals, fields and builtins never feed a dependency, so
-	// they stay out of the sets funcRefs merges transitively. Type
-	// positions are not value references either: without that distinction
-	// `new(term)` can chase a method named term, and keyed struct literal
-	// fields can invent dependencies on same-named package vars.
+	// they stay out of the sets funcRefs merges transitively. Type names in
+	// type positions are not value references (array lengths in those types
+	// still are): without that distinction `new(term)` can chase a method
+	// named term, and keyed struct literal fields can invent dependencies.
 	var typeExprName func(ast.Expr, int) bool
 	typeExprName = func(e ast.Expr, depth int) bool {
 		if depth > 16 || e == nil {
@@ -81,40 +96,116 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		// while resolved local structs still drop their field names.
 		return true
 	}
-	var walkRefs func(ast.Node, map[string]bool)
-	walkRefs = func(n ast.Node, out map[string]bool) {
+	var walkRefs func(ast.Node, *syntax.File, map[string]bool)
+	var walkTypeRefs func(ast.Expr, *syntax.File, map[string]bool)
+	walkTypeRefs = func(e ast.Expr, file *syntax.File, out map[string]bool) {
+		if e == nil {
+			return
+		}
+		fieldTypes := func(fl *ast.FieldList) {
+			if fl != nil {
+				for _, f := range fl.List {
+					walkTypeRefs(f.Type, file, out)
+				}
+			}
+		}
+		switch x := ast.Unparen(e).(type) {
+		case *ast.ArrayType:
+			if x.Len != nil {
+				if _, ellipsis := x.Len.(*ast.Ellipsis); !ellipsis {
+					walkRefs(x.Len, file, out)
+				}
+			}
+			walkTypeRefs(x.Elt, file, out)
+		case *ast.MapType:
+			walkTypeRefs(x.Key, file, out)
+			walkTypeRefs(x.Value, file, out)
+		case *ast.StructType:
+			fieldTypes(x.Fields)
+		case *ast.FuncType:
+			fieldTypes(x.TypeParams)
+			fieldTypes(x.Params)
+			fieldTypes(x.Results)
+		case *ast.InterfaceType:
+			fieldTypes(x.Methods)
+		case *ast.ChanType:
+			walkTypeRefs(x.Value, file, out)
+		case *ast.StarExpr:
+			walkTypeRefs(x.X, file, out)
+		case *ast.IndexExpr:
+			walkTypeRefs(x.X, file, out)
+			walkTypeRefs(x.Index, file, out)
+		case *ast.IndexListExpr:
+			walkTypeRefs(x.X, file, out)
+			for _, ix := range x.Indices {
+				walkTypeRefs(ix, file, out)
+			}
+		case *ast.Ellipsis:
+			walkTypeRefs(x.Elt, file, out)
+		case *ast.UnaryExpr:
+			walkTypeRefs(x.X, file, out)
+		case *ast.BinaryExpr:
+			walkTypeRefs(x.X, file, out)
+			walkTypeRefs(x.Y, file, out)
+		}
+	}
+	typeNode := func(n ast.Node) ast.Expr {
+		te, ok := n.(ast.Expr)
+		if !ok {
+			return nil
+		}
+		switch te.(type) {
+		case *ast.ArrayType, *ast.MapType, *ast.StructType, *ast.FuncType,
+			*ast.InterfaceType, *ast.ChanType, *ast.Ellipsis:
+			return te
+		}
+		return nil
+	}
+	walkRefs = func(n ast.Node, file *syntax.File, out map[string]bool) {
+		if n == nil {
+			return
+		}
 		ast.Inspect(n, func(x ast.Node) bool {
+			if te := typeNode(x); te != nil {
+				walkTypeRefs(te, file, out)
+				return false
+			}
 			switch x := x.(type) {
 			case *ast.CompositeLit:
+				walkTypeRefs(x.Type, file, out)
 				keysAreValues := literalKeysAreValues(x.Type, 0)
 				for _, elt := range x.Elts {
 					if kv, ok := elt.(*ast.KeyValueExpr); ok && !keysAreValues {
-						walkRefs(kv.Value, out)
+						walkRefs(kv.Value, file, out)
 					} else {
-						walkRefs(elt, out)
+						walkRefs(elt, file, out)
 					}
 				}
 				return false
 			case *ast.CallExpr:
 				fun := ast.Unparen(x.Fun)
 				if id, ok := fun.(*ast.Ident); ok && (id.Name == "new" || id.Name == "make") {
-					if _, shadowed := ix.Lookup(id.Name); !shadowed {
+					_, packageShadowed := ix.Lookup(id.Name)
+					if !packageShadowed && !localAt(file, id.Name, id.Pos()) {
 						if len(x.Args) > 1 {
 							for _, arg := range x.Args[1:] {
-								walkRefs(arg, out)
+								walkRefs(arg, file, out)
 							}
 						}
 						return false
 					}
 				}
 				if !typeExprName(fun, 0) {
-					walkRefs(x.Fun, out)
+					walkRefs(x.Fun, file, out)
 				}
 				for _, arg := range x.Args {
-					walkRefs(arg, out)
+					walkRefs(arg, file, out)
 				}
 				return false
 			case *ast.Ident:
+				if localAt(file, x.Name, x.Pos()) {
+					return true
+				}
 				if declared[x.Name] || ix.Funcs[x.Name] != nil || methods[x.Name] != nil {
 					out[x.Name] = true
 				}
@@ -122,8 +213,8 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			return true
 		})
 	}
-	refs := func(n ast.Node, out map[string]bool) {
-		walkRefs(n, out)
+	refs := func(file *syntax.File, n ast.Node, out map[string]bool) {
+		walkRefs(n, file, out)
 	}
 
 	// funcRefs(name) = package-level names reachable from the function's
@@ -146,7 +237,7 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			return nil
 		}
 		r := map[string]bool{}
-		refs(d.Func, r)
+		refs(d.File, d.Func.Body, r)
 		// follow function-valued references one level further
 		for n := range r {
 			if declared[n] {
@@ -179,8 +270,10 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		ds := map[*ast.ValueSpec]bool{}
 		names := map[string]bool{}
 		for _, e := range vals {
-			refs(e, names)
+			refs(d.File, e, names)
 		}
+		walkTypeRefs(vs.Type, d.File, names)
+		walkTypeRefs(d.InheritedType, d.File, names)
 		// widen direct references through function bodies
 		for n := range names {
 			if declared[n] {
