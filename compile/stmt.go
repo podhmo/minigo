@@ -643,6 +643,18 @@ func isBlankIdent(e ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
+// patchFallthroughTraps points each fallthrough jump at one shared trap:
+// the final clause has no next body to enter.
+func (c *compiler) patchFallthroughTraps(pos token.Pos, falls []int) {
+	if len(falls) == 0 {
+		return
+	}
+	ti := c.trap(pos, "fallthrough out of the final case clause")
+	for _, fi := range falls {
+		c.patchA(fi, ti)
+	}
+}
+
 // endCtrlBlock patches a construct's exit and break jumps to its end,
 // then pops the control context and lexical block in one place.
 func (c *compiler) endCtrlBlock(cc *ctrlCtx, exits []int) {
@@ -760,12 +772,7 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 	if defaultBody >= 0 && lastJNext >= 0 {
 		c.patchA(lastJNext, defaultBody)
 	}
-	if len(pendingFalls) > 0 {
-		ti := c.trap(st.Pos(), "fallthrough out of the final case clause")
-		for _, fi := range pendingFalls {
-			c.patchA(fi, ti)
-		}
-	}
+	c.patchFallthroughTraps(st.Pos(), pendingFalls)
 	c.endCtrlBlock(cc, jumpOuts)
 }
 
@@ -1228,11 +1235,6 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		}
 		c.fs.popBlock()
 	}
-	if len(pendingFalls) > 0 {
-		ti := c.trap(st.Pos(), "fallthrough out of the final case clause")
-		for _, fi := range pendingFalls {
-			c.patchA(fi, ti)
-		}
-	}
+	c.patchFallthroughTraps(st.Pos(), pendingFalls)
 	c.endCtrlBlock(cc, jumpOuts)
 }
