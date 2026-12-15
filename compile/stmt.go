@@ -643,6 +643,20 @@ func isBlankIdent(e ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
+// endCtrlBlock patches a construct's exit and break jumps to its end,
+// then pops the control context and lexical block in one place.
+func (c *compiler) endCtrlBlock(cc *ctrlCtx, exits []int) {
+	end := len(c.ch.Code)
+	for _, j := range exits {
+		c.patchA(j, end)
+	}
+	for _, b := range cc.breaks {
+		c.patchA(b, end)
+	}
+	c.ctrl = c.ctrl[:len(c.ctrl)-1]
+	c.fs.popBlock()
+}
+
 func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 	c.fs.pushBlock()
 	if st.Init != nil {
@@ -752,15 +766,7 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 			c.patchA(fi, ti)
 		}
 	}
-	end := len(c.ch.Code)
-	for _, j := range jumpOuts {
-		c.patchA(j, end)
-	}
-	for _, b := range cc.breaks {
-		c.patchA(b, end)
-	}
-	c.ctrl = c.ctrl[:len(c.ctrl)-1]
-	c.fs.popBlock()
+	c.endCtrlBlock(cc, jumpOuts)
 }
 
 // selectStmt compiles a real blocking select. The Go spec evaluates every
@@ -870,15 +876,7 @@ func (c *compiler) selectStmt(st *ast.SelectStmt) {
 			c.stmt(bs)
 		}
 	}
-	end := len(c.ch.Code)
-	for _, j := range exits {
-		c.patchA(j, end)
-	}
-	for _, b := range cc.breaks {
-		c.patchA(b, end)
-	}
-	c.ctrl = c.ctrl[:len(c.ctrl)-1]
-	c.fs.popBlock()
+	c.endCtrlBlock(cc, exits)
 }
 
 // selectRecv extracts a receive case from a CommClause's comm statement:
@@ -1236,13 +1234,5 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 			c.patchA(fi, ti)
 		}
 	}
-	end := len(c.ch.Code)
-	for _, j := range jumpOuts {
-		c.patchA(j, end)
-	}
-	for _, b := range cc.breaks {
-		c.patchA(b, end)
-	}
-	c.ctrl = c.ctrl[:len(c.ctrl)-1]
-	c.fs.popBlock()
+	c.endCtrlBlock(cc, jumpOuts)
 }
