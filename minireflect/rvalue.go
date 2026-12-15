@@ -268,6 +268,16 @@ func (e *Env) wrapHost(vc runtime.VMCaller, rv reflect.Value) *RValue {
 	return &RValue{e: e, vc: vc, rv: rv}
 }
 
+// wrapHostValues wraps one host result list, keeping the caller attached
+// to every value like wrapHost does for a single result.
+func (e *Env) wrapHostValues(vc runtime.VMCaller, rvs []reflect.Value) []*RValue {
+	var out []*RValue
+	for _, rv := range rvs {
+		out = append(out, e.wrapHost(vc, rv))
+	}
+	return out
+}
+
 // typeOfValue derives a typedef from a dynamic script value, mirroring
 // vm.typeOfValue closely enough for the facade.
 func typeOfValue(e *Env, v runtime.Value) *runtime.TypeDef {
@@ -1673,11 +1683,7 @@ func (v *RValue) MapIndex(k *RValue) *RValue {
 func (v *RValue) MapKeys() []*RValue {
 	v.mustValid("MapKeys")
 	if v.host() {
-		var out []*RValue
-		for _, k := range v.rv.MapKeys() {
-			out = append(out, v.e.wrapHost(v.vc, k))
-		}
-		return out
+		return v.e.wrapHostValues(v.vc, v.rv.MapKeys())
 	}
 	m, ok := v.get().(*runtime.Map)
 	if !ok {
@@ -2666,12 +2672,7 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 			}
 			args[i] = rv
 		}
-		out := v.rv.Call(args)
-		var res []*RValue
-		for _, o := range out {
-			res = append(res, v.e.wrapHost(v.vc, o))
-		}
-		return res
+		return v.e.wrapHostValues(v.vc, v.rv.Call(args))
 	}
 	v.expectKind("Call", reflect.Func)
 	// Go reports arity before touching argument values: `reflect: Call
@@ -2951,12 +2952,7 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 			}
 			args[i] = rv
 		}
-		out := v.rv.CallSlice(args)
-		var res []*RValue
-		for _, o := range out {
-			res = append(res, v.e.wrapHost(v.vc, o))
-		}
-		return res
+		return v.e.wrapHostValues(v.vc, v.rv.CallSlice(args))
 	}
 	v.expectKind("CallSlice", reflect.Func)
 	// Go's gate order — variadic, exact arity (NumIn counts the

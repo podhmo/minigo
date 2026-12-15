@@ -43,10 +43,5 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 		}
 		rest[i] = rv
 	}
-	out := dm.Call(rest)
-	res := make([]*RValue, 0, len(out))
-	for _, o := range out {
-		res = append(res, v.e.wrapHost(v.vc, o))
-	}
-	return res, true
+	return v.e.wrapHostValues(v.vc, dm.Call(rest)), true
 }
