@@ -1063,16 +1063,7 @@ func (v *VM) typedMember(f *frame, td *runtime.TypeDef, name string, recv runtim
 			if err := m.EnsureCompiled(); err != nil {
 				f.trapErr(err)
 			}
-			r := recv
-			if m.PtrRecv {
-				r = v.ptrReceiver(r)
-			} else {
-				if dv, ok := runtime.Deref(r); ok {
-					r = dv
-				}
-				r = valueCopy(r)
-			}
-			return &runtime.BoundMethod{Recv: r, Fn: m}
+			return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}
 		}
 	}
 	f.trapCode(runtime.TrapCodeUndefined, "select %s on %s", name, what)

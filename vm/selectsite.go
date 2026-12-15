@@ -87,6 +87,19 @@ func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime
 	return val
 }
 
+// methodReceiver binds recv for a method whose receiver flavor is already
+// known: pointer receivers keep the addressable slot through ptrReceiver,
+// while value receivers dereference once and copy like a Go assignment.
+func (v *VM) methodReceiver(recv runtime.Value, ptrRecv bool) runtime.Value {
+	if ptrRecv {
+		return v.ptrReceiver(recv)
+	}
+	if dv, ok := runtime.Deref(recv); ok {
+		recv = dv
+	}
+	return valueCopy(recv)
+}
+
 // applySelectSlot replays a cached resolution on this call's value —
 // the part of member selection that must run per access.
 func (v *VM) applySelectSlot(f *frame, s *runtime.Struct, name string, recv runtime.Value, res *selRes) (runtime.Value, bool) {
@@ -98,17 +111,7 @@ func (v *VM) applySelectSlot(f *frame, s *runtime.Struct, name string, recv runt
 		if err := m.EnsureCompiled(); err != nil {
 			f.trapErr(err)
 		}
-		r := recv
-		if m.PtrRecv {
-			r = v.ptrReceiver(r)
-		} else {
-			// value receiver operates on a copy
-			if dv, ok := runtime.Deref(r); ok {
-				r = dv
-			}
-			r = valueCopy(r)
-		}
-		return &runtime.BoundMethod{Recv: r, Fn: m}, true
+		return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}, true
 	case selPath:
 		return v.fieldAtPath(f, s, res.path, name), true
 	case selMemberSet:
@@ -146,17 +149,7 @@ func (v *VM) structMemberRes(f *frame, s *runtime.Struct, name string, recv runt
 		if err := m.EnsureCompiled(); err != nil {
 			f.trapErr(err)
 		}
-		r := recv
-		if m.PtrRecv {
-			r = v.ptrReceiver(r)
-		} else {
-			// value receiver operates on a copy
-			if dv, ok := runtime.Deref(r); ok {
-				r = dv
-			}
-			r = valueCopy(r)
-		}
-		return &runtime.BoundMethod{Recv: r, Fn: m}, &selRes{kind: selMethod, m: m}
+		return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}, &selRes{kind: selMethod, m: m}
 	}
 	// promoted member: fields, methods, interface-stored values and
 	// host members all compete at promotion depth, breadth-first like
