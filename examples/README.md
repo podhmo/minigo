@@ -2,9 +2,10 @@
 
 Each example is a separate Go module demonstrating minigo through
 interpreted task definitions, metadata scripts, generators, or application
-preview entry points. The exception is
-`test-detect`, a pure-stdlib experiment that shares the theme —
-Go source as data — without running the interpreter.
+preview entry points. The exceptions are
+`test-detect`, a pure-stdlib experiment, and `unexport`, which uses
+minigo's source layer (`resolve`, `syntax`) without the interpreter; both
+share the theme — Go source as data.
 
 ## task-run — a mage-style task runner
 
@@ -95,6 +96,18 @@ modules; packages without tests are dropped from the output by default.
 
 See [test-detect/README.md](./test-detect/README.md) and the design notes in
 [docs/sketch/plan-test-detect.md](../docs/sketch/plan-test-detect.md).
+
+## unexport — unexport exported symbols nothing else uses
+
+List the exported package-level funcs, types, vars and consts of a module
+that no other package of the module refers to, and rename them to their
+unexported spelling with `-w`. Only the module's own files are parsed
+(`resolve.ScanRepo` + `syntax.ParseFile`); an import that names no package
+of the module is matched by path and never located, so dependencies, the
+module cache and go.sum are never read. vendor/ is read only for files
+that import the module back.
+
+See [unexport/README.md](./unexport/README.md).
 
 ## storybook — Storybook-style previews for server-rendered pages (experiment)
 
