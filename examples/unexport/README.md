@@ -11,6 +11,7 @@ go run ./ -C path/to/module -v        # report, with the reason for every kept s
 go run ./ -C path/to/module -w        # rewrite
 go run ./ -C path/to/module ./pkg/... # consider only some packages (paths relative to the cwd)
 go run ./ -ignore ./api/... -w        # never rewrite api/..., but still count its references
+go run ./ -enum -v                    # keep enum-like types and their constants
 ```
 
 `-ignore pattern` (repeatable) treats every symbol of the matching
@@ -40,6 +41,26 @@ This is the shape `go/packages` cannot take: it type-checks, so it loads
 every dependency first. The whole minigo repository (about 1,300 exported
 symbols) is analysed in about 0.4 s.
 
+## Enums (`-enum`)
+
+`-enum` treats enum-like constants as public interface: a type with at
+least one constant of its own keeps its name, and so do its exported
+constants. Membership is decided from syntax alone (nothing is
+evaluated, no import is followed). A const belongs to a type `T`
+declared in the same package when
+
+- it is declared with `T`: `X T = ...`
+- it inherits `T` in its group: `A T = iota; B`
+- its initializer converts to `T`, also when repeated implicitly:
+  `X = T("google")`, `X = T(iota); Y`
+- its initializer combines a member of `T` with untyped operands:
+  `C = B + 1`, `Micro = 1000 * Nano`
+
+The same membership drives `-api`'s rule that the constants of a kept type
+keep their names. On this repository it recognises every exported type
+that `inspect.EnumMembers` reports (and also `X = T(iota); Y`, which
+`EnumMembers` misses: podhmo/minigo#1540).
+
 ## Test files
 
 Every `_test.go` file is read, in the module, vendor/ and nested modules:
@@ -67,6 +88,7 @@ Run with `-v` to see the reason for each symbol:
 |---|---|
 | used by / dot-imported by another package | the point of the tool; external tests (`package x_test`) and the `export_test.go` idiom count |
 | used by vendor/… or a nested module | see above; `-nested=false` stops reading nested modules |
+| an enum type / a value of the enum T (`-enum`) | see Enums above |
 | appears in the exported API of X | `-api` (default on): a type that a kept exported func, var, type or method mentions stays exported, and so do the constants of a kept type; packages under `internal/` and package `main` are exempt |
 | embedded as a struct field | the field name would change, and a selector on it from another package needs type information to see |
 | declared in / referenced from a generated file | regeneration would undo the edit |

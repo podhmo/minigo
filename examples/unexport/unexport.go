@@ -60,6 +60,7 @@ type pkg struct {
 
 	types map[string]*ast.TypeSpec // package-level type specs by name
 	names map[string]bool          // every package-level name, unexported ones included
+	enums map[string]string        // const name → the package type it is a value of (see enumMembers)
 }
 
 // Module is the analysed main module.
@@ -67,12 +68,13 @@ type Module struct {
 	Dir  string // module root (the directory holding go.mod)
 	Path string // module path
 
-	fset     *token.FileSet
-	pkgs     map[string]*pkg  // by import path
-	order    []*pkg           // sorted by directory
-	readers  []*file          // files read for references only: vendor/, nested modules
-	unparsed []unparsedImport // readers that failed to parse but import the module
-	keepAPI  bool
+	fset      *token.FileSet
+	pkgs      map[string]*pkg  // by import path
+	order     []*pkg           // sorted by directory
+	readers   []*file          // files read for references only: vendor/, nested modules
+	unparsed  []unparsedImport // readers that failed to parse but import the module
+	keepAPI   bool
+	keepEnums bool
 }
 
 // Options controls Load.
@@ -86,6 +88,10 @@ type Options struct {
 	// importers cannot name. Packages under internal/ and package main
 	// are exempt: nothing outside the module imports them.
 	KeepAPI bool
+	// KeepEnums treats enum-like constants as public interface: a type
+	// with at least one constant of its own (see enumMembers) keeps its
+	// name, and so do its exported constants.
+	KeepEnums bool
 }
 
 // Load parses every package of the module rooted at (or above) dir. It
@@ -97,7 +103,7 @@ func Load(dir string, opts Options) (*Module, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &Module{Dir: root, Path: resolve.ModulePath(root), fset: token.NewFileSet(), pkgs: map[string]*pkg{}, keepAPI: opts.KeepAPI}
+	m := &Module{Dir: root, Path: resolve.ModulePath(root), fset: token.NewFileSet(), pkgs: map[string]*pkg{}, keepAPI: opts.KeepAPI, keepEnums: opts.KeepEnums}
 	if m.Path == "" {
 		return nil, fmt.Errorf("%s: go.mod declares no module path", root)
 	}
@@ -214,6 +220,7 @@ func (m *Module) loadPackage(rp *resolve.RepoPackage) (*pkg, error) {
 			}
 		}
 	}
+	p.enums = enumMembers(p)
 	return p, nil
 }
 
@@ -325,7 +332,6 @@ type Candidate struct {
 	edits   []edit
 	decl    ast.Node // *ast.FuncDecl, *ast.TypeSpec or *ast.ValueSpec
 	file    *file
-	typ     ast.Expr // a const's declared type, inherited within its group
 }
 
 type edit struct {
@@ -364,6 +370,9 @@ func (m *Module) Analyze(match, ignore func(dir string) bool) *Plan {
 					c.Keep = &Reason{Why: "in a package excluded by -ignore"}
 				}
 			}
+		}
+		if m.keepEnums {
+			keepEnums(p, cands)
 		}
 		taken := map[string]*Candidate{}
 		for _, c := range cands {
@@ -439,7 +448,6 @@ func (m *Module) candidates(p *pkg) []*Candidate {
 				add(f, d, d.Name, "func", d.Doc)
 			case *ast.GenDecl:
 				kind := strings.ToLower(d.Tok.String())
-				var inherited ast.Expr
 				groupDoc = d.Doc
 				for _, s := range d.Specs {
 					switch s := s.(type) {
@@ -456,13 +464,8 @@ func (m *Module) candidates(p *pkg) []*Candidate {
 						if doc == nil && len(d.Specs) == 1 && len(s.Names) == 1 {
 							doc = d.Doc
 						}
-						if d.Tok == token.CONST && (s.Type != nil || len(s.Values) > 0) {
-							inherited = s.Type
-						}
 						for _, n := range s.Names {
-							if c := add(f, s, n, kind, doc); c != nil && d.Tok == token.CONST {
-								c.typ = inherited
-							}
+							add(f, s, n, kind, doc)
 						}
 					}
 				}
@@ -1126,8 +1129,8 @@ func (m *Module) keepAPISurface(p *pkg, cands []*Candidate) {
 	// importer that can name the type needs them too.
 	consts := map[string][]*Candidate{}
 	for _, c := range cands {
-		if id, ok := c.typ.(*ast.Ident); ok {
-			consts[id.Name] = append(consts[id.Name], c)
+		if t, ok := p.enums[c.Sym.Name]; ok && c.Kind == "const" {
+			consts[t] = append(consts[t], c)
 		}
 	}
 	for len(work) > 0 {
@@ -1251,4 +1254,129 @@ func fileIgnored(f *file) bool {
 		}
 	}
 	return false
+}
+
+// enumMembers maps each package-level const of p to the package type it
+// is a value of, decided from syntax alone so that nothing is evaluated
+// and no import is followed. A const belongs to T when
+//
+//   - it is declared with T: X T = ...
+//   - it inherits T in its group: A T = iota; B
+//   - its initializer converts to T, also when repeated implicitly:
+//     X = T("google"), or X = T(iota); Y
+//   - its initializer combines a member of T with untyped operands:
+//     C = B + 1, Microsecond = 1000 * Nanosecond
+//
+// T must be a type declared in p. A type with no member is not an enum.
+func enumMembers(p *pkg) map[string]string {
+	type entry struct {
+		name string
+		typ  ast.Expr // declared or inherited type, nil when untyped
+		val  ast.Expr // own or inherited initializer, nil when none
+	}
+	var entries []entry
+	for _, f := range p.Files {
+		for _, d := range f.ast().Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok || gd.Tok != token.CONST {
+				continue
+			}
+			var typ ast.Expr
+			var vals []ast.Expr
+			for _, spec := range gd.Specs {
+				vs := spec.(*ast.ValueSpec)
+				if vs.Type != nil || len(vs.Values) > 0 {
+					typ, vals = vs.Type, vs.Values
+				}
+				for i, n := range vs.Names {
+					e := entry{name: n.Name, typ: typ}
+					if i < len(vals) {
+						e.val = vals[i]
+					}
+					entries = append(entries, e)
+				}
+			}
+		}
+	}
+	isType := func(e ast.Expr) string {
+		for {
+			pe, ok := e.(*ast.ParenExpr)
+			if !ok {
+				break
+			}
+			e = pe.X
+		}
+		if id, ok := e.(*ast.Ident); ok && p.types[id.Name] != nil {
+			return id.Name
+		}
+		return ""
+	}
+	out := map[string]string{}
+	var typeOf func(e ast.Expr) string
+	typeOf = func(e ast.Expr) string {
+		switch e := e.(type) {
+		case *ast.ParenExpr:
+			return typeOf(e.X)
+		case *ast.UnaryExpr:
+			return typeOf(e.X)
+		case *ast.CallExpr:
+			if len(e.Args) == 1 {
+				return isType(e.Fun)
+			}
+		case *ast.BinaryExpr:
+			switch e.Op {
+			case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ, token.LAND, token.LOR:
+				return "" // a comparison is an untyped bool
+			case token.SHL, token.SHR:
+				return typeOf(e.X)
+			}
+			if t := typeOf(e.X); t != "" {
+				return t
+			}
+			return typeOf(e.Y)
+		case *ast.Ident:
+			return out[e.Name]
+		}
+		return ""
+	}
+	// members found through another member can come later in the
+	// source (or in another file), so repeat until nothing changes.
+	for changed := true; changed; {
+		changed = false
+		for _, e := range entries {
+			if _, done := out[e.name]; done || e.name == "_" {
+				continue
+			}
+			t := ""
+			if e.typ != nil {
+				t = isType(e.typ)
+			} else if e.val != nil {
+				t = typeOf(e.val)
+			}
+			if t != "" {
+				out[e.name] = t
+				changed = true
+			}
+		}
+	}
+	return out
+}
+
+// keepEnums keeps every enum type of p and its exported constants.
+func keepEnums(p *pkg, cands []*Candidate) {
+	enumTypes := map[string]bool{}
+	for _, t := range p.enums {
+		enumTypes[t] = true
+	}
+	for _, c := range cands {
+		if c.Keep != nil {
+			continue
+		}
+		switch {
+		case c.Kind == "type" && enumTypes[c.Sym.Name]:
+			c.Keep = &Reason{Why: "an enum type (-enum)"}
+		case c.Kind == "const" && p.enums[c.Sym.Name] != "":
+			c.Keep = &Reason{Why: "a value of the enum " + p.enums[c.Sym.Name] + " (-enum)"}
+		}
+	}
 }

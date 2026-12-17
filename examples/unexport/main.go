@@ -1,7 +1,7 @@
 // Command unexport finds exported package-level symbols of a Go module
 // that no other package of the module refers to, and unexports them.
 //
-//	unexport [-w] [-v] [-C dir] [-ignore pattern]... [-nested=false] [-api=false] [pattern ...]
+//	unexport [-w] [-v] [-C dir] [-ignore pattern]... [-enum] [-nested=false] [-api=false] [pattern ...]
 //
 //	-w        rewrite the files (default: only report)
 //	-v        also list the symbols that keep their names, with the reason
@@ -11,6 +11,8 @@
 //	          never rewrite (or report) the symbols of these packages, as
 //	          if each carried //unexport:ignore; their references still
 //	          count. Repeatable, same pattern syntax as below.
+//	-enum     treat enum-like constants as public interface: a type with
+//	          constants of its own keeps its name, and so do they
 //	-api      keep types that the remaining exported API mentions, so no
 //	          exported func returns a type its callers cannot name
 //	          (packages under internal/ and package main are exempt)
@@ -45,13 +47,14 @@ func run(argv []string, stdout, stderr io.Writer) int {
 	verbose := fs.Bool("v", false, "also list symbols that keep their names, with the reason")
 	dir := fs.String("C", ".", "a directory inside the module to analyse")
 	nested := fs.Bool("nested", true, "also count references from nested modules under the module root")
+	enum := fs.Bool("enum", false, "keep enum-like types and their constants exported, as public interface")
 	api := fs.Bool("api", true, "keep types the remaining exported API mentions (internal/ and main packages are exempt)")
 	var ignores patternList
 	fs.Var(&ignores, "ignore", "package pattern whose symbols are never rewritten (repeatable); its references still count")
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
-	m, err := Load(*dir, Options{Nested: *nested, KeepAPI: *api})
+	m, err := Load(*dir, Options{Nested: *nested, KeepAPI: *api, KeepEnums: *enum})
 	if err != nil {
 		fmt.Fprintln(stderr, "unexport:", err)
 		return 1

@@ -117,6 +117,46 @@ func TestIgnore(t *testing.T) {
 	}
 }
 
+// TestEnum keeps enum-like types and their constants with -enum, in
+// every shape enumMembers recognises, and nothing else.
+func TestEnum(t *testing.T) {
+	dir := t.TempDir()
+	copyTree(t, "testdata/app/in", dir)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-v", "-enum", "-C", dir, filepath.Join(dir, "lib")}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(stdout.String()), "\n") {
+		if strings.Contains(line, "(-enum)") {
+			_, rest, _ := strings.Cut(line, "example.com/app/lib.")
+			got = append(got, rest)
+		}
+	}
+	want := []string{
+		"AdAccountType: an enum type (-enum)",
+		"AdAccountTypeGoogle: a value of the enum AdAccountType (-enum)",
+		"AdAccountTypeFacebook: a value of the enum AdAccountType (-enum)",
+		"Weekday: an enum type (-enum)",
+		"Sunday: a value of the enum Weekday (-enum)",
+		"Monday: a value of the enum Weekday (-enum)",
+		"Tuesday: a value of the enum Weekday (-enum)",
+		"Unit: an enum type (-enum)",
+		"Nano: a value of the enum Unit (-enum)",
+		"Micro: a value of the enum Unit (-enum)",
+		"Milli: a value of the enum Unit (-enum)",
+		"Mode: an enum type (-enum)",
+		"ModeA: a value of the enum Mode (-enum)",
+		"ModeB: a value of the enum Mode (-enum)",
+		"Level: an enum type (-enum)",
+		"LevelLow: a value of the enum Level (-enum)",
+		"LevelHigh: a value of the enum Level (-enum)",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("(-want +got):\n%s\nfull output:\n%s", diff, stdout.String())
+	}
+}
+
 // TestNoNested shows what -nested=false gives up: a reference from a
 // nested module no longer keeps the symbol.
 func TestNoNested(t *testing.T) {
