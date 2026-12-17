@@ -1,6 +1,6 @@
 # 調査: 公開 API と internal パッケージ境界
 
-調査時点: main `21580667`（2026-12-17）。実装は行わず、現状の package 配置、公開面、依存関係、実際の利用例を整理する。
+調査時点: main `21580667`（2026-12-17）。実装は行わず、現状の package 配置、公開面、依存関係、実際の利用例を整理する。package dependency graph は [package-dependency-graph.md](./package-dependency-graph.md) に分けて記録する。
 
 ## 結論
 
