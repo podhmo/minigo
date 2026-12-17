@@ -1,0 +1,51 @@
+api/api.go:7:5: keep var example.com/app/api.VendorUsed: used by vendor/github.com/other/ext (vendor/github.com/other/ext/ext.go:8:13)
+api/api.go:10:5: keep var example.com/app/api.NestedUsed: used by tools (tools/tools.go:6:13)
+api/api.go:13:5: var example.com/app/api.NotUsed -> notUsed (0 refs)
+api/api.go:16:6: keep func example.com/app/api.Linked: named by //go:linkname (api/api.go:15:1)
+api/api.go:21:6: keep func example.com/app/api.Public: marked //unexport:ignore
+api/api.go:25:2: keep const example.com/app/api.PublicA: marked //unexport:ignore
+api/api.go:26:2: keep const example.com/app/api.PublicB: marked //unexport:ignore
+api/api.go:29:5: keep var example.com/app/api.PublicVar: marked //unexport:ignore
+cmd/app/main.go:10:6: func example.com/app/cmd/app.Helper -> helper (1 refs)
+ignore/ignore.go:6:6: keep func example.com/app/ignore.All: marked //unexport:ignore
+lib/enum.go:4:6: type example.com/app/lib.AdAccountType -> adAccountType (2 refs)
+lib/enum.go:7:2: const example.com/app/lib.AdAccountTypeGoogle -> adAccountTypeGoogle (1 refs)
+lib/enum.go:8:2: const example.com/app/lib.AdAccountTypeFacebook -> adAccountTypeFacebook (1 refs)
+lib/enum.go:12:6: type example.com/app/lib.Weekday -> weekday (1 refs)
+lib/enum.go:15:2: const example.com/app/lib.Sunday -> sunday (1 refs)
+lib/enum.go:16:2: const example.com/app/lib.Monday -> monday (1 refs)
+lib/enum.go:17:2: const example.com/app/lib.Tuesday -> tuesday (1 refs)
+lib/enum.go:21:6: type example.com/app/lib.Unit -> unit (1 refs)
+lib/enum.go:23:7: const example.com/app/lib.Nano -> nano (1 refs)
+lib/enum.go:26:2: const example.com/app/lib.Micro -> micro (1 refs)
+lib/enum.go:27:2: const example.com/app/lib.Milli -> milli (1 refs)
+lib/enum.go:31:6: type example.com/app/lib.Plain -> plain (1 refs)
+lib/enum.go:34:7: const example.com/app/lib.NotMember -> notMember (1 refs)
+lib/lib.go:11:6: keep func example.com/app/lib.Used: used by example.com/app/cmd/app (cmd/app/main.go:13:18)
+lib/lib.go:14:6: func example.com/app/lib.Unused -> unused (3 refs)
+lib/lib.go:17:6: type example.com/app/lib.HTTPClient -> httpClient (2 refs)
+lib/lib.go:20:6: func example.com/app/lib.NewClient -> newClient (0 refs)
+lib/lib.go:23:6: keep type example.com/app/lib.Config: appears in the exported API of Load (lib/lib.go:29:13)
+lib/lib.go:26:6: keep type example.com/app/lib.Duration: appears in the exported API of Config (lib/lib.go:23:29)
+lib/lib.go:29:6: keep func example.com/app/lib.Load: used by example.com/app/cmd/app (cmd/app/main.go:13:30)
+lib/lib.go:32:6: type example.com/app/lib.Mode -> mode (2 refs)
+lib/lib.go:35:2: const example.com/app/lib.ModeA -> modeA (1 refs)
+lib/lib.go:36:2: const example.com/app/lib.ModeB -> modeB (1 refs)
+lib/lib.go:40:6: keep type example.com/app/lib.Level: appears in the exported API of Leveled (lib/lib.go:48:16)
+lib/lib.go:43:2: keep const example.com/app/lib.LevelLow: a value of Level, which keeps its name
+lib/lib.go:44:2: keep const example.com/app/lib.LevelHigh: a value of Level, which keeps its name
+lib/lib.go:48:6: keep func example.com/app/lib.Leveled: used by example.com/app/cmd/app (cmd/app/main.go:13:42)
+lib/lib.go:53:6: keep func example.com/app/lib.Value: value is already declared in the package
+lib/lib.go:56:6: keep func example.com/app/lib.New: new would shadow a predeclared identifier
+lib/lib.go:59:6: keep func example.com/app/lib.Type: type is a keyword
+lib/lib.go:62:5: keep var example.com/app/lib.Counter: a local counter would capture a reference (lib/lib.go:66:19)
+lib/lib.go:64:6: keep func example.com/app/lib.Capture: used by example.com/app/cmd/app (cmd/app/alias.go:5:31)
+lib/lib.go:69:6: type example.com/app/lib.Opts -> opts (3 refs)
+lib/lib.go:72:7: const example.com/app/lib.Size -> size (2 refs)
+lib/lib.go:75:5: var example.com/app/lib.Key -> key (1 refs)
+lib/lib.go:85:7: keep const example.com/app/lib.Ambig: appears as a composite literal key of unknown type (lib/lib.go:87:18)
+lib/lib.go:89:6: keep type example.com/app/lib.Base: embedded as a struct field (its field name would change) (lib/lib.go:92:20)
+lib/lib.go:92:6: type example.com/app/lib.Outer -> outer (1 refs)
+lib/lib.go:95:6: keep type example.com/app/lib.Color: mentioned by //go:generate (lib/lib.go:94:1)
+lib/zz_generated.go:5:6: keep func example.com/app/lib.Gen: declared in a generated file
+lib/lib_test.go:12:5: keep var example.com/app/lib.ExportedForTest: used by example.com/app/lib (lib_test) (lib/ext_test.go:10:10)
