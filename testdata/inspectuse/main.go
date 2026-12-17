@@ -1353,6 +1353,14 @@ func EnumWalk() string {
 	if names != "Low,High,PA,PB," {
 		return "bad Priority members: " + names
 	}
+
+	names = ""
+	for _, m := range inspect.EnumMembers(inspect.Symbol(p, "Mode")) {
+		names += m.Name + ","
+	}
+	if names != "ModeA,ModeB,ModeC," {
+		return "bad Mode members: " + names
+	}
 	// a named type with no matching constants is not an enum
 	if len(inspect.EnumMembers(inspect.Symbol(p, "MyInt"))) != 0 {
 		return "MyInt should not be an enum"
