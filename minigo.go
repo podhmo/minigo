@@ -79,9 +79,10 @@ type Engine struct {
 // parent's — while the pointer and map members (fset, caches, specials,
 // pkgModes) still point at the shared underlying state.
 type sharedAssets struct {
-	resolver resolve.Resolver
-	cfg      resolve.BuildConfig
-	fset     *token.FileSet
+	resolver        resolve.Resolver
+	resolverInitErr error
+	cfg             resolve.BuildConfig
+	fset            *token.FileSet
 	// pcache shares parsed files across sessions forked from one base
 	// engine; entries revalidate against disk by content hash so an
 	// edited file is never served stale (see source.ParseCache.Files).
@@ -381,11 +382,12 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 	e.initTypedefResolver()
 	res, err := resolve.NewGoScanResolver(startDir, e.cfg)
 	if err != nil {
-		// fall back to GOPATH-less dir resolution only; Locate() will still
-		// work for relative/GOROOT paths.
-		res = nil
+		// Keep the construction error instead of storing a typed nil in the
+		// resolver interface: the first use can then fail with its cause.
+		e.resolverInitErr = err
+	} else {
+		e.resolver = res
 	}
-	e.resolver = res
 	e.fieldPaths = fieldPathService(e)
 	e.registerStdlib()
 	return e
@@ -900,7 +902,15 @@ func (e *Engine) RegisterSpecial(id runtime.SymbolID, h runtime.SpecialFunc) {
 // WithResolver replaces the resolver in place and returns e.
 func (e *Engine) WithResolver(r resolve.Resolver) *Engine {
 	e.resolver = r
+	e.resolverInitErr = nil
 	return e
+}
+
+func (e *Engine) resolverUnavailableError() error {
+	if e.resolverInitErr != nil {
+		return fmt.Errorf("resolver initialization failed: %w", e.resolverInitErr)
+	}
+	return errors.New("no resolver configured")
 }
 
 // Package loads ref, an import path, directory or .go file, without
@@ -1098,7 +1108,7 @@ func (e *Engine) loadPathModeImpl(ctx context.Context, fromDir, path string, len
 	e.mu.Unlock()
 
 	if e.resolver == nil {
-		return nil, fmt.Errorf("minigo: no resolver configured; cannot import %q", path)
+		return nil, fmt.Errorf("minigo: %w; cannot import %q", e.resolverUnavailableError(), path)
 	}
 	meta, err := e.resolver.Locate(ctx, fromDir, path)
 	if err != nil {
@@ -1123,7 +1133,7 @@ func (e *Engine) packageNameFrom(ctx context.Context, fromDir, path string) (str
 		return p.Name, nil
 	}
 	if e.resolver == nil {
-		return "", fmt.Errorf("minigo: no resolver configured; cannot locate %q", path)
+		return "", fmt.Errorf("minigo: %w; cannot locate %q", e.resolverUnavailableError(), path)
 	}
 	meta, err := e.resolver.Locate(ctx, fromDir, path)
 	if err != nil {
@@ -1155,6 +1165,9 @@ func (e *Engine) loadDirMode(ctx context.Context, dir string, lenient bool) (*ru
 	}
 	e.mu.Unlock()
 
+	if e.resolver == nil {
+		return nil, fmt.Errorf("minigo: %w; cannot locate directory %q", e.resolverUnavailableError(), dir)
+	}
 	meta, err := e.resolver.LocateDir(ctx, dir)
 	if err != nil {
 		return nil, fmt.Errorf("resolve dir %q: %w", dir, err)
@@ -1188,7 +1201,7 @@ func (e *Engine) SourceOf(ctx context.Context, path string) (*runtime.Package, e
 	}
 	e.mu.Unlock()
 	if e.resolver == nil {
-		return nil, fmt.Errorf("minigo: no resolver configured; cannot load source of %q", path)
+		return nil, fmt.Errorf("minigo: %w; cannot load source of %q", e.resolverUnavailableError(), path)
 	}
 	meta, err := e.resolver.Locate(ctx, "", path)
 	if err != nil {
@@ -1532,6 +1545,9 @@ func (e *Engine) callMain(ctx context.Context, pkg *runtime.Package, fnName stri
 func (e *Engine) packageFiles(ctx context.Context, files []string) (*runtime.Package, error) {
 	if len(files) == 1 {
 		return e.Package(ctx, files[0])
+	}
+	if e.resolver == nil {
+		return nil, fmt.Errorf("minigo: %w; cannot load a file list", e.resolverUnavailableError())
 	}
 	fr, ok := e.resolver.(resolve.FileListResolver)
 	if !ok {
