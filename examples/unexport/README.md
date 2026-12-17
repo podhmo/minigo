@@ -40,6 +40,18 @@ This is the shape `go/packages` cannot take: it type-checks, so it loads
 every dependency first. The whole minigo repository (about 1,300 exported
 symbols) is analysed in about 0.4 s.
 
+## Test files
+
+Every `_test.go` file is read, in the module, vendor/ and nested modules:
+
+- an external test package (`package foo_test`) is another package, so
+  its `foo.X` keeps X exported; the `export_test.go` idiom is covered
+  this way, and so is a symbol only another package's tests use;
+- an in-package test file (`package foo`) is part of foo: its references
+  do not keep a symbol, and they are rewritten along with it;
+- exported declarations of test files are candidates too, except
+  functions starting with `Test`, `Benchmark`, `Example` or `Fuzz`.
+
 ## vendor/
 
 vendor/ is never rewritten and never treated as part of the module, but a
