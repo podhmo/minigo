@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -697,6 +698,27 @@ require (
 				}
 			}
 		})
+	}
+}
+
+func TestGoEnvRetriesOutsideModuleMode(t *testing.T) {
+	if _, err := exec.LookPath("go"); err != nil {
+		t.Skip("go command not available")
+	}
+	dir := t.TempDir()
+	gomod := "module example.com/r\n\ngo 1.999.0\n"
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	t.Setenv("GOPROXY", "off")
+
+	got, err := goEnv("GOROOT")
+	if err != nil {
+		t.Fatalf("goEnv(GOROOT) with an unavailable module toolchain: %v", err)
+	}
+	if got == "" {
+		t.Fatal("goEnv(GOROOT) returned an empty path")
 	}
 }
 

@@ -7,10 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 
 	"golang.org/x/mod/module"
 )
@@ -456,56 +454,6 @@ func getReplaceDirectivesFromBytes(content []byte) ([]ReplaceDirective, error) {
 	}
 
 	return directives, nil
-}
-
-// getGoRoot finds the GOROOT of the local toolchain by calling `go env GOROOT`.
-func getGoRoot() (string, error) {
-	return goEnv("GOROOT")
-}
-
-// getGoModCache finds the path to the module cache directory by calling `go env GOMODCACHE`.
-func getGoModCache() (string, error) {
-	return goEnv("GOMODCACHE")
-}
-
-// goEnv runs `go env <key>` and returns the trimmed value.
-func goEnv(key string) (string, error) {
-	cmd := exec.Command("go", "env", key)
-	output, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("failed to run 'go env %s': %w", key, err)
-	}
-	return strings.TrimSpace(string(output)), nil
-}
-
-// getGoRootOnce / getGoModCacheOnce memoize the `go env` lookups per
-// process: they spawn a subprocess each and the values cannot change
-// during a run. Failures are not cached, so a transient subprocess
-// error does not poison every later lookup.
-var (
-	getGoRootOnce     = memoized(getGoRoot)
-	getGoModCacheOnce = memoized(getGoModCache)
-)
-
-// memoized caches fn's first successful result; a failed call is
-// retried on the next call instead of sticking like sync.OnceValues.
-func memoized(fn func() (string, error)) func() (string, error) {
-	var mu sync.Mutex
-	var value string
-	var ok bool
-	return func() (string, error) {
-		mu.Lock()
-		defer mu.Unlock()
-		if ok {
-			return value, nil
-		}
-		v, err := fn()
-		if err != nil {
-			return "", err
-		}
-		value, ok = v, true
-		return v, nil
-	}
 }
 
 // getRequireDirectivesFromBytes reads require directives from go.mod content.

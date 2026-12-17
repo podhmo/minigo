@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -153,5 +154,50 @@ func TestRunFileList(t *testing.T) {
 	files := []string{filepath.Join(dir, "a.go"), filepath.Join(dir, "b.go")}
 	if err := run(context.Background(), append([]string{}, files...)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A directory-only program does not need the go command. Run it in a
+// helper process because the locator memoizes successful `go env` lookups
+// per process.
+func TestRunWithoutGoOnPath(t *testing.T) {
+	const marker = "MINIGO_TEST_RUN_WITHOUT_GO"
+	if os.Getenv(marker) == "1" {
+		if err := os.Chdir(os.Getenv(marker + "_DIR")); err != nil {
+			t.Fatal(err)
+		}
+		if err := run(context.Background(), []string{"main.go"}); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":  "module example.com/r\n\ngo 1.26.0\n",
+		"main.go": "package main\n\nfunc main() { println(\"hi\") }\n",
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	emptyBin := filepath.Join(dir, "bin")
+	if err := os.Mkdir(emptyBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRunWithoutGoOnPath$")
+	cmd.Env = append(os.Environ(),
+		marker+"=1",
+		marker+"_DIR="+dir,
+		"PATH="+emptyBin,
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("helper process: %v\n%s", err, output)
+	}
+	if got := string(output); !strings.Contains(got, "hi") {
+		t.Errorf("helper output missing hi:\n%s", got)
 	}
 }
