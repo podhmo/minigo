@@ -25,6 +25,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **Audit release-facing documentation and open contract questions before tagging v0.1.0**: align README, CLI help, Go package docs, `docs/ja/open-questions.md`, and release-facing guides with current behavior. Resolve or explicitly defer the panic/trap exit-code contract and `NewSession` custom-`Bind` inheritance, and remove resolved open questions.
 
+- [x] **`inspect.EnumMembers` misses consts inheriting conversion initializers** ([#1540](https://github.com/podhmo/minigo/issues/1540)): empty const specs now consider inherited initializer values when membership is inferred from the materialized constant, covering `ModeA = Mode(iota); ModeB`; pinned by host-side and script-side inspect coverage.
+
 - [x] **nested `json.RawMessage` values stay boxed after map/slice decode** ([docs/sketch/ja/exploration-gom-sandbox.md](./docs/sketch/ja/exploration-gom-sandbox.md)): map/slice element decode now captures each element's literal as a host `json.RawMessage` value at the JSON injection boundary, so `len` and nested `json.Unmarshal` work; pinned by difffuzz `json_rawmessage_nested` and the gomsandbox `jqp` repro.
 
 - [x] **source-interpreted `net/http` server initialization traps on `http2server`** ([docs/sketch/ja/exploration-gom-sandbox.md](./docs/sketch/ja/exploration-gom-sandbox.md)): `net/http/httptest` and a script `http.HandlerFunc` server both trap `cannot take address of http2server` in `Server.protocols()` while the simpler `srv` case passes. Repro: `go run ./tools/gomsandbox -case '^(hs|probe-handler)$'`; separate the `internal/godebug` package-var/method binding problem from HandlerFunc adaptation and pin the fixed entry points.
