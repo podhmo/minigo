@@ -1161,10 +1161,10 @@ func EnumMembersOf(s *Decl) ([]*Decl, error) {
 				sid.PackagePath == s.Package.Path && sid.Name == s.Name {
 				member = true
 			}
-		} else if vs, ok := cd.Spec.(*ast.ValueSpec); ok && len(vs.Values) > 0 {
-			// a spec without a type but with values — `Microsecond =
-			// 1000 * Nanosecond` — carries its type only on the value,
-			// so membership asks the materialized constant.
+		} else if vs, ok := cd.Spec.(*ast.ValueSpec); ok && (len(vs.Values) > 0 || len(cd.Inherited) > 0) {
+			// a spec without a type but with explicit or inherited values
+			// (`Microsecond = 1000 * Nanosecond`) carries its type only on
+			// the value, so membership asks the materialized constant.
 			elem, evaluated = constElemOf(s.Package, cd)
 			if n, ok := elem.(*runtime.Named); ok && typedefMatches(n.Typ, s) {
 				member = true

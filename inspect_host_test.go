@@ -33,6 +33,28 @@ func lookupType(t *testing.T, p *runtime.Package, name string) *xinspect.Decl {
 	return xinspect.NewDecl(p, td.Decl)
 }
 
+// TestEnumMembersInheritedConversion: an empty const spec inherits the
+// conversion initializer too, so the materialized value carries the enum
+// type even though the spec has no type annotation.
+func TestEnumMembersInheritedConversion(t *testing.T) {
+	e := newEngine(t)
+	p, err := e.Package(context.Background(), "./testdata/inspectpkg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	members, err := xinspect.EnumMembersOf(lookupType(t, p, "Mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, m := range members {
+		got = append(got, m.Name)
+	}
+	if diff := cmp.Diff([]string{"ModeA", "ModeB", "ModeC"}, got); diff != "" {
+		t.Errorf("members mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // fieldTypes maps a struct decl's fields by their written type spelling.
 func fieldTypes(t *testing.T, d *xinspect.Decl) map[string]*xinspect.TypeExpr {
 	t.Helper()

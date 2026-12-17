@@ -134,6 +134,15 @@ const (
 	PA, PB Priority = "pa", "pb"
 )
 
+// Mode exercises an enum member inheriting a conversion initializer.
+type Mode int
+
+const (
+	ModeA = Mode(iota)
+	ModeB
+	ModeC = ModeB + 1
+)
+
 // Span exercises enum members whose type is only inferred from the
 // initializer, plus an unexported member.
 type Span int64
