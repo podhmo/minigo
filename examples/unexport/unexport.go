@@ -407,8 +407,8 @@ func (m *Module) candidates(p *pkg) []*Candidate {
 		switch {
 		case f.Generated:
 			c.Keep = &Reason{Why: "declared in a generated file"}
-		case fileKeep(f) || hasKeep(doc) || hasKeep(groupDoc) || hasKeep(lineComment):
-			c.Keep = &Reason{Why: "marked " + keepDirective}
+		case fileIgnored(f) || hasIgnore(doc) || hasIgnore(groupDoc) || hasIgnore(lineComment):
+			c.Keep = &Reason{Why: "marked " + ignoreDirective}
 		}
 		c.edits = append(c.edits, m.identEdit(f, id, c.NewName))
 		if e, ok := m.docEdit(f, doc, id.Name, c.NewName); ok {
@@ -1214,30 +1214,31 @@ func isStructField(root ast.Node, fld *ast.Field) bool {
 	return found
 }
 
-// keepDirective in a declaration's doc or line comment (or in the doc
-// of its var/const/type group) keeps the declaration's name; above the
-// package clause it keeps every declaration of the file. Use it for API
+// ignoreDirective in a declaration's doc or line comment (or in the doc
+// of its var/const/type group) makes the tool ignore the declaration, so
+// it stays exported; above the package clause it ignores every
+// declaration of the file. Use it for API
 // meant for importers outside the module, which the tool cannot see.
-const keepDirective = "//unexport:keep"
+const ignoreDirective = "//unexport:ignore"
 
-func hasKeep(cg *ast.CommentGroup) bool {
+func hasIgnore(cg *ast.CommentGroup) bool {
 	if cg == nil {
 		return false
 	}
 	for _, c := range cg.List {
-		if strings.HasPrefix(c.Text, keepDirective) {
+		if strings.HasPrefix(c.Text, ignoreDirective) {
 			return true
 		}
 	}
 	return false
 }
 
-func fileKeep(f *file) bool {
+func fileIgnored(f *file) bool {
 	for _, cg := range f.ast().Comments {
 		if cg.Pos() > f.ast().Package {
 			break
 		}
-		if hasKeep(cg) {
+		if hasIgnore(cg) {
 			return true
 		}
 	}

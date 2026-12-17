@@ -53,7 +53,7 @@ Run with `-v` to see the reason for each symbol:
 | embedded as a struct field | the field name would change, and a selector on it from another package needs type information to see |
 | declared in / referenced from a generated file | regeneration would undo the edit |
 | named by `//go:linkname`, cgo `//export`, `//go:generate` | the name is spelled in a directive |
-| marked `//unexport:keep` | on a declaration, its group, its line comment, or above the package clause for the whole file — for API meant for importers outside the module |
+| marked `//unexport:ignore` | on a declaration, its group, its line comment, or above the package clause for the whole file — for API meant for importers outside the module |
 | already declared / an import name / a keyword / shadows a predeclared identifier / a local would capture a reference / two names lower to the same spelling | the rename would not compile or would change meaning |
 | appears as a composite literal key of unknown type | `T{Foo: 1}` is a field when `T` is a struct and a reference when it is a map; names declared in the module are followed to tell them apart, but a type from another module is not read |
 
@@ -61,7 +61,7 @@ Run with `-v` to see the reason for each symbol:
 
 - Only the main module is rewritten. References from outside the
   repository (other modules importing a library) are invisible: mark such
-  API `//unexport:keep`, or limit the run with package patterns.
+  API `//unexport:ignore`, or limit the run with package patterns.
   Rewriting several modules at once is future work.
 - Methods and struct fields are not considered. Telling `x.Foo` apart
   needs the type of `x`, i.e. type information.

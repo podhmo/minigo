@@ -2,12 +2,12 @@ api/api.go:7:5: keep var example.com/app/api.VendorUsed: used by vendor/github.c
 api/api.go:10:5: keep var example.com/app/api.NestedUsed: used by tools (tools/tools.go:6:13)
 api/api.go:13:5: var example.com/app/api.NotUsed -> notUsed (0 refs)
 api/api.go:16:6: keep func example.com/app/api.Linked: named by //go:linkname (api/api.go:15:1)
-api/api.go:21:6: keep func example.com/app/api.Public: marked //unexport:keep
-api/api.go:25:2: keep const example.com/app/api.PublicA: marked //unexport:keep
-api/api.go:26:2: keep const example.com/app/api.PublicB: marked //unexport:keep
-api/api.go:29:5: keep var example.com/app/api.PublicVar: marked //unexport:keep
+api/api.go:21:6: keep func example.com/app/api.Public: marked //unexport:ignore
+api/api.go:25:2: keep const example.com/app/api.PublicA: marked //unexport:ignore
+api/api.go:26:2: keep const example.com/app/api.PublicB: marked //unexport:ignore
+api/api.go:29:5: keep var example.com/app/api.PublicVar: marked //unexport:ignore
 cmd/app/main.go:10:6: func example.com/app/cmd/app.Helper -> helper (1 refs)
-keep/keep.go:6:6: keep func example.com/app/keep.All: marked //unexport:keep
+ignore/ignore.go:6:6: keep func example.com/app/ignore.All: marked //unexport:ignore
 lib/lib.go:11:6: keep func example.com/app/lib.Used: used by example.com/app/cmd/app (cmd/app/main.go:13:18)
 lib/lib.go:14:6: func example.com/app/lib.Unused -> unused (3 refs)
 lib/lib.go:17:6: type example.com/app/lib.HTTPClient -> httpClient (2 refs)

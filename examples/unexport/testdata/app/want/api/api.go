@@ -17,13 +17,13 @@ func Linked() {}
 
 // Public is API for importers outside the module.
 //
-//unexport:keep
+//unexport:ignore
 func Public() {}
 
-//unexport:keep
+//unexport:ignore
 const (
 	PublicA = 1
 	PublicB = 2
 )
 
-var PublicVar = 1 //unexport:keep
+var PublicVar = 1 //unexport:ignore
