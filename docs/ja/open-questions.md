@@ -80,12 +80,12 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 ## package-boundary: v0.1.0 の公開 package/support API の範囲をどこにするか？
 
-調査では top-level package に product API、support API、script-visible API、implementation API が混在していた。機械的に internal へ移せそうな `builtin` / `bytecode` / `compile` / `vm` / `minireflect` / `pkg/{astwalk,gentest,locator,modulewalk}` は比較的明確だが、`repl` / `syntax` / `resolve` / `runtime` は product 判断が残る。詳細は [`docs/sketch/ja/exploration-public-package-boundary.md`](../sketch/ja/exploration-public-package-boundary.md)。
+調査では top-level package に product API、support API、script-visible API、implementation API が混在していた。ほぼ機械的に internal へ移せそうなのは `builtin` / `compile` / `minireflect` だが、`bytecode` / `vm` / `index` は runtime や profiler の seam 整理が先である。`pkg/gentest` / `pkg/modulewalk` は tooling layer として公開する根拠があり、`pkg/locator` / `pkg/astwalk` は public support にするか internal に寄せるかの判断が残る。`repl` / `syntax` / `resolve` / `runtime` の stable 範囲も product 判断である。詳細は [`docs/sketch/ja/exploration-public-package-boundary.md`](../sketch/ja/exploration-public-package-boundary.md)。
 
 選択肢:
 
-- 現行の examples と rearchitecture I7 を尊重し、`repl` / `syntax` / `resolve` は公開 support API として残しつつ exported surface を縮小する（文書の推奨案）
-- 公開 API を最小化し、`repl` / `syntax` / `resolve` も internal 寄せにする。examples は maintainer-only tool にするか `go/parser` 直利用へ戻す
+- 現行の examples と rearchitecture I7 を尊重し、`repl` / `syntax` / `resolve` と tooling 用の `pkg/gentest` / `pkg/modulewalk` は公開 support API として残しつつ exported surface を縮小する（文書の推奨案）
+- 公開 API を最小化し、`repl` / `syntax` / `resolve` / `pkg/gentest` / `pkg/modulewalk` も internal 寄せにする。examples は maintainer-only tool にするか `go/parser` 直利用へ戻す
 - v0.1.0 では package 位置を変えず、stable contract だけ文書化する。移動は v0.2 以降に送る
 
 同時に、`Engine.ReplHooks` の internal type 露出、`VetResult = internal/vet.Result`、`ScriptProfiler = vm.Profiler`、`runtime` の mutable lifecycle/internal helper の公開を stable contract に含めるかを決める必要がある。

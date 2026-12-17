@@ -7,10 +7,11 @@
 1. 現在の top-level package は「利用者に見せたい API」と「interpreter の内部実装」が混在している。特に `runtime` は host 埋め込みに必要な値の契約だけでなく、compiler/VM/型推論/lifecycle 管理の内部 API まで exported になっている。
 2. 外部契約として少なくとも残す必要があるのは、root `github.com/podhmo/minigo`、`runtime`、script から real module path で import する `host` / `inspect` / `pkg/importmanager` / `x/storybook/fixture`、利用者向け補助 API の `x/testkit` / `x/storybook` である。
 3. `resolve` と `syntax` は内部実装にも使われているが、examples の tooling 側から直接使われている。interpreter 内部だけの部品ではなく、minigo 周辺の source tooling API として公開を認めるのが自然である。ただし現在の exported 面は広いので、公開する意味を持つ型・関数に絞りたい。
-4. 機械的に `internal/` へ移せる可能性が高いのは `builtin`、`bytecode`、`compile`、`vm`、`minireflect`、`pkg/astwalk`、`pkg/gentest`、`pkg/locator`、`pkg/modulewalk` である。これらは interpreter または開発用 tooling の内部実装であり、外部利用者向けの公開契約として説明されていない。
-5. `index` も概念的には内部実装だが、`inspect` の host 側 API が `*index.Decl` を露出している。先に inspect の low-level escape hatch をどうするか決めないと、internal 化後に「外部から構築できない internal 型を取る公開関数」が残る。
-6. package の移動以前に、root API から internal 実装が漏れている箇所がある。代表は `Engine.ReplHooks() *internal/replhooks.Hooks`、`type VetResult = internal/vet.Result`、`type ScriptProfiler = vm.Profiler` である。`vm` を internal 化するなら profiler の型の置き場所も一緒に決める。
-7. v0.1.0 の tag はまだない。公開境界を変えるなら、tag 付け前が最もコストが低い。TODO.md の v0.1.0 release blocker にある public-contract 監査と同じ対象として扱うべきである。
+4. ほぼ機械的に `internal/` へ移せる可能性が高いのは `builtin`、`compile`、`minireflect` である。`bytecode` / `vm` / `index` も概念的には内部実装だが、public signature や public type の field に型が露出しているため、移動前に seam を決める必要がある。
+5. `pkg/` は一律に internal 化しない。`pkg/gentest` と `pkg/modulewalk` は go-scan reuse 調査で promoted された tooling layer であり、examples や表層走査ツールの共有部品として公開を前提にした痕跡がある。`pkg/locator` / `pkg/astwalk` は public support にするか internal implementation にするかが残る判断である。
+6. `index` を internal 化する場合、`inspect` だけでなく `runtime.PackageImage.Index`、`Package.MatCache`、`Package.Member` など runtime 側の露出も問題になる。先に low-level escape hatch をどうするか決めないと、「外部から構築できない internal 型を取る公開関数」が残る。
+7. package の移動以前に、root API から internal 実装が漏れている箇所がある。代表は `Engine.ReplHooks() *internal/replhooks.Hooks`、`type VetResult = internal/vet.Result`、`type ScriptProfiler = vm.Profiler` である。`vm` を internal 化するなら profiler の型の置き場所も一緒に決める。
+8. v0.1.0 の tag はまだない。公開境界を変えるなら、tag 付け前が最もコストが低い。TODO.md の v0.1.0 release blocker にある public-contract 監査と同じ対象として扱うべきである。
 
 ## 調査方法
 
@@ -51,11 +52,11 @@
 | `index` | 389 | 20 | compiler/runtime/inspect 内部 |
 | `inspect` | 3,379 | 126 | script + host introspection API |
 | `minireflect` | 7,304 | 141 | reflect intrinsic 実装 |
-| `pkg/astwalk` | 42 | 1 | index/inspect/vet 内部 |
-| `pkg/gentest` | 297 | 14 | generator test helper |
+| `pkg/astwalk` | 42 | 1 | index/inspect/vet の共有 helper / tooling 候補 |
+| `pkg/gentest` | 297 | 14 | generator test harness + FileWriter |
 | `pkg/importmanager` | 262 | 5 | generator + script-visible intrinsic |
-| `pkg/locator` | 869 | 21 | resolve/repl の内部実装 |
-| `pkg/modulewalk` | 540 | 13 | repl の imports/importers 実装 |
+| `pkg/locator` | 869 | 21 | module/import path locator、resolve/repl の下位実装 |
+| `pkg/modulewalk` | 540 | 13 | imports-only repo enumeration tooling / repl |
 | `repl` | 4,317 | 42 | REPL frontend |
 | `resolve` | 1,023 | 31 | module/package resolution |
 | `runtime` | 10,024 | 367 | script 値・host FFI・内部実行表現 |
@@ -91,6 +92,17 @@
 
 `resolve` と `syntax` については、「minigo は source tooling の土台も公開するか」という product 判断が残る。現状の examples は公開している前提に見える。公開しないなら examples は maintainer-only tool として扱うか、`go/parser` 直利用へ戻す必要がある。
 
+### tooling support API
+
+| package | 判断 | 根拠 |
+|---|---|---|
+| `pkg/gentest` | 公開 support 候補 | package doc と README が generator example 向け test harness + `FileWriter` seam を明示している。`examples/convert-define` の production path も `gentest.WriteFile` を使う。go-scan reuse 調査では promoted だった |
+| `pkg/modulewalk` | 公開 support 候補 | package doc が「interpreter ではなく tooling layer」と明示し、go-scan reuse 調査でも採用方向が確定している。現在の主 consumer は `repl` だが、表層走査ツール用の公開部品として扱う根拠がある |
+| `pkg/locator` | 要判断 | `resolve` の下位実装だが、module/import path locator として一般用途がある。`resolve` は `locator.ErrBrokenConfig` / `ErrNestedModule` を `errors.Is` 経路で観測可能にしているため、internal 化には error contract の移設または再 export が必要 |
+| `pkg/astwalk` | 要判断 | 現状は `index` / `inspect` / `internal/vet` の共有 helper。一方 go-scan reuse 調査では host 側 tooling package の候補だった。consumer-first の方針なら、現状の小さな helper は internal に寄せてもよい |
+
+`pkg/gentest` と `pkg/modulewalk` を internal に移すと、repo 内 examples は import path 上は見えても、external user が examples を写した形では使えない。examples を canonical implementation-shape catalog とする方針とは衝突する。したがってこの調査では両方を公開 tooling support 側に置く。根拠は [`exploration-goscan-reuse--pre-todo.md`](./exploration-goscan-reuse--pre-todo.md) の promoted メモ、`pkg/gentest/README.md`、`pkg/modulewalk` の package doc（"a tooling layer, not part of the interpreter"）である。
+
 ### script-visible API
 
 | package | 判断 | 根拠 |
@@ -109,29 +121,25 @@
 | package | 判断 | 調査結果 |
 |---|---|---|
 | `builtin` | internal 化候補 | root と `internal/stdlib` だけが使う。外部利用の形がない |
-| `bytecode` | internal 化候補 | compiler/VM/runtime の内部表現。`Disasm` は debugging 用で、外部 contract として案内されていない |
-| `compile` | internal 化候補 | root/builtin/repl から使う compiler。外部 embedder は直接構築しない |
-| `vm` | internal 化候補 | root/builtin/stdlib/replhooks から使う VM。外部 embedder は `Engine` 経由。ただし `ScriptProfiler = vm.Profiler` の扱いを先に決める |
+| `compile` | internal 化候補 | root/builtin/repl から使う compiler。外部 embedder は直接構築しない。`compile.DeferFacts` のような test/debug knob は公開契約に見えない |
 | `minireflect` | internal 化候補 | script の `reflect` facade の実装。script からは `reflect` を import するので、この Go package path は public contract ではない |
-| `pkg/astwalk` | internal 化候補 | `index` / `inspect` / `internal/vet` の共有 helper。小さいが minigo API ではない |
-| `pkg/gentest` | internal/testutil 候補 | generator の test helper。examples の test から使うだけで、product API ではない |
-| `pkg/locator` | internal 化候補 | `resolve` の内部実装。`resolve` の公開 API は `Locator` を直接露出していない |
-| `pkg/modulewalk` | internal 化候補 | production code では `repl` だけが使う。`resolve`/`syntax` に依存する内部 tooling である |
 
-これらの移動は import path の機械的な書き換えで済む可能性が高い。ただし次の点は別途確認する。
+これらは import path の機械的な書き換えに近い。ただし root の public signature に直接出ていないことを再確認しながら進める必要がある。
 
-- `vm` を internal にすると、`minigo.ScriptProfiler` の alias 元が external godoc から辿れない。source 互換は保てても、public contract の説明としては root 側に型を持たせる方がよい。
-- `pkg/gentest` を `internal/` に移しても、`github.com/podhmo/minigo/examples/...` は internal visibility 上は parent tree に入る。ただし external user が example を写したときに使えない。example を external user 向けの写し元と考えるなら、test helper の利用は example 側で持たない方がよい。
-- `pkg/locator` / `pkg/modulewalk` は `pkg/SOURCE.md` に go-scan からの port とある。再利用可能な一般 library として育てるなら public のままでもよいが、minigo の public API として説明する意思がないなら internal がよい。
+`pkg/gentest` と `pkg/modulewalk` はここに含めない。どちらも現在の主 consumer は少ないが、go-scan reuse 調査で tooling layer として採用され、examples から使う形が意図されている。`pkg/locator` / `pkg/astwalk` は internal に寄せられる可能性があるが、public tooling API にするかどうかの判断が先である。
 
 ### 条件つきの internal 化候補
 
 | package | 判断 | 問題 |
 |---|---|---|
-| `index` | internal 化したいが API 変更が必要 | `inspect.NewDecl(pkg, *index.Decl)`、`Decl.DeclOf()`、`Package.MatCache` などが露出している。internal へ移すと外部から値を構築できない internal 型が公開 signature に残る |
+| `bytecode` | internal 化したいが runtime の seam 整理が必要 | compiler/VM の内部表現。ただし `runtime.Function.Chunk *bytecode.Chunk`、`Package.InstChunk` / `SetInstChunk`、`WrapOp.Op bytecode.BinOp` が public type に露出している。internal 化自体はコンパイルできる場合でも、外部 API として不透明な internal 型が残る |
+| `vm` | internal 化したいが profiler の seam 整理が必要 | root/builtin/stdlib/replhooks から使う VM。外部 embedder は `Engine` 経由。ただし `ScriptProfiler = vm.Profiler` が public API なので、profiler 型の置き場所を先に決める |
+| `index` | internal 化したいが API 変更が必要 | `inspect.NewDecl(pkg, *index.Decl)`、`Decl.DeclOf()`、`runtime.PackageImage.Index`、`Package.MatCache`、`Package.Member` などが露出している。internal へ移すと外部から値を構築できない internal 型が公開 signature に残る |
+| `pkg/locator` | internal 寄せは可能だが error contract の整理が必要 | `resolve` は `locator.ErrBrokenConfig` / `ErrNestedModule` を `errors.Is` で判別できる挙動として扱っている。internal 化するなら `resolve` 側に error を移すか再 export する |
+| `pkg/astwalk` | 現状なら internal 寄せ可能だが tooling API 方針が必要 | 現状は `index` / `inspect` / `internal/vet` の共有 helper。将来 tooling API として育てるなら public に残し、そうでなければ internal でよい |
 | `repl` | embedding REPL を support しないなら internal 化候補 | CLI 専用なら public にする必要はない。ただし I7 は `repl` を公開埋め込み API に含めているので、方針変更が必要 |
 
-`index` は package 自体は小さく、責務も明確だが、compiler/runtime/inspect の内部表現である。external tooling が必要とするのは `index` そのものではなく、inspect の view だと考えられる。したがって最終的には internal へ寄せたい。
+`index` は package 自体は小さく、責務も明確だが、compiler/runtime/inspect の内部表現である。external tooling が必要とするのは `index` そのものではなく、inspect の view だと考えられる。したがって最終的には internal へ寄せたい。`bytecode` も同様で、runtime が必要とするのは compiled chunk の opaque handle であり、opcode surface そのものではない。
 
 ## 現状の internal/ の評価
 
@@ -204,6 +212,16 @@ profiler を public contract にするなら、profile format/write API だけ�
 
 `runtime` は internal に移せない。`Engine.Bind`、`Engine.Call`、`RegisterSpecial`、examples の special form、advanced builtin が直接必要とする。問題は package の存否ではなく、exported surface の混在である。
 
+現状でも public type が内部実装 package の型を持っている。
+
+- `runtime.PackageImage.Index` は `*index.Index`
+- `runtime.Function.Chunk` は `*bytecode.Chunk`
+- `runtime.Package.InstChunk` / `SetInstChunk` は `*bytecode.Chunk` を返し/受け取る
+- `runtime.WrapOp.Op` は `bytecode.BinOp`
+- `runtime.PackageInstance.Specials` は `*internal/execution.Registry[...]`
+
+したがって `bytecode` や `index` の internal 化は、単なる directory 移動ではなく runtime の public data model をどう見せるかの問題でもある。`Specials` のように既に internal type を抱えている field は、public contract から外すか public な registry interface/value に置き換える対象である。
+
 外部 contract として残す意味が強いもの:
 
 - 値と container: `Value`、`Nil`/`TypedNil`/`IfaceNil`、`Named`、`Cell` と reference 型、`Struct`、`Slice`、`Map`、`Chan`、`Tuple`、`Iterator`
@@ -241,27 +259,28 @@ minigo/
 ├── syntax/                    # support: source parsing wrapper（公開するなら縮小）
 ├── repl/                      # embedding REPL を support するなら public、しなければ internal
 ├── pkg/importmanager/         # script-visible codegen utility
+├── pkg/gentest/               # tooling support: generator test harness / FileWriter
+├── pkg/modulewalk/            # tooling support: imports-only repo enumeration
+├── pkg/locator/               # public support とするなら残す。internal なら error seam を移す
 ├── x/testkit/                 # experimental public test runner embedding
 ├── x/storybook/               # experimental public storybook API
 ├── x/storybook/fixture/       # script/native fixture API
 └── internal/
     ├── builtin/
-    ├── bytecode/
     ├── compile/
-    ├── index/                 # inspect の escape hatch 整理後
     ├── minireflect/
-    ├── vm/
-    ├── astwalk/               # 旧 pkg/astwalk
-    ├── gentest or testutil/   # 旧 pkg/gentest
-    ├── locator/               # 旧 pkg/locator
-    ├── modulewalk/            # 旧 pkg/modulewalk
+    ├── bytecode/              # runtime の chunk seam 整理後
+    ├── index/                 # inspect/runtime の escape hatch 整理後
+    ├── vm/                    # profiler seam 整理後
+    ├── astwalk/               # public tooling API にしないなら旧 pkg/astwalk
+    ├── locator/               # public support にしないなら旧 pkg/locator
     ├── source/ execution/ semantics/ typedef/ hostbridge/ process/ bind/
     ├── stdlib/...
     ├── testrun/ vet/ archcheck/ assetaudit/ replhooks/ spike/
     └── cmd/...
 ```
 
-`pkg/` に残るのは `importmanager` だけになる。`pkg/` を「何でも公開する場所」とせず、script-visible support package という意味を明記するか、将来的には `importmanager/` に移して path 互換をどうするか決める必要がある。ただし real module path 方針があるので、path 変更は script 側の breaking change である。
+`pkg/` は「何でも公開する場所」ではなく、script-visible utility と source/tooling support API の置き場所として意味づけする。`pkg/importmanager` は script-visible なので path 変更は script 側の breaking change である。`pkg/gentest` / `pkg/modulewalk` は examples や host tooling から使う public support として残す方向が既存ドキュメントと整合する。`pkg/locator` / `pkg/astwalk` だけは public support にするか internal implementation にするかを個別に決める。
 
 ## 移行順の提案
 
@@ -271,23 +290,18 @@ minigo/
 
 - `repl` は external embedding API か、CLI の内部実装か
 - `syntax` / `resolve` は source tooling support API として公開するか
+- `pkg/locator` / `pkg/astwalk` は public tooling support にするか、internal implementation にするか
 - `runtime` は v0.1.0 で「高度な利用も含む public support」とするか、stable contract を小さく宣言して残りを unstable とするか
 
-この文書の推奨は、現状の examples と I7 を尊重して、`repl` / `syntax` / `resolve` は公開 support として残し、exported surface を縮小する方向である。
+この文書の推奨は、現状の examples と I7 を尊重して、`repl` / `syntax` / `resolve` は公開 support として残し、exported surface を縮小する方向である。`pkg/gentest` / `pkg/modulewalk` も public tooling support として残し、`pkg/locator` は `resolve` の下位実装として internal 寄せ、`pkg/astwalk` は利用者が増えるまで internal 寄せでよいと考える。
 
 ### Phase 2: 機械的な internal 化
 
 影響の少ないものから移す。
 
 1. `builtin` → `internal/builtin`
-2. `bytecode` → `internal/bytecode`
-3. `compile` → `internal/compile`
-4. `minireflect` → `internal/minireflect`
-5. `pkg/astwalk` → `internal/astwalk`
-6. `pkg/locator` → `internal/locator`
-7. `pkg/modulewalk` → `internal/modulewalk`
-8. `pkg/gentest` → `internal/testutil/gentest` または `internal/gentest`
-9. `vm` → `internal/vm`（profiler の型の扱いを決めてから）
+2. `compile` → `internal/compile`
+3. `minireflect` → `internal/minireflect`
 
 移動時は import rewrite だけでなく、`internal/archcheck` の `Rules`、file size budget、docs/ja/minigo-architecture.md の package tree、関連する godoc link を更新する。
 
@@ -296,9 +310,21 @@ minigo/
 - `VetResult` を public contract 側へ移す
 - `ScriptProfiler` の public contract を決める
 - `Engine.ReplHooks` の公開を止めるか、`repl` embedding contract を正式化する
-- `inspect` の `index` / `syntax` escape hatch を整理してから `index` を internal 化する
+- `runtime` の `bytecode` / `index` / `internal/execution` を含む public field/method を縮小する方針を決める
+- `inspect` の `index` / `syntax` escape hatch を整理する
+- `pkg/locator` を internal にするなら、`ErrBrokenConfig` / `ErrNestedModule` の判別 contract を `resolve` 側へ移す
 
-### Phase 4: `runtime` の分割
+### Phase 4: seam 解決後の internal 化
+
+1. `vm` → `internal/vm`（profiler seam 後）
+2. `bytecode` → `internal/bytecode`（runtime seam 後）
+3. `index` → `internal/index`（inspect/runtime seam 後）
+4. `pkg/astwalk` → `internal/astwalk`（public tooling API にしない場合）
+5. `pkg/locator` → `internal/locator`（public support にしない場合）
+
+`pkg/gentest` / `pkg/modulewalk` は移さない。`pkg/importmanager` も script-visible contract なので移さない。
+
+### Phase 5: `runtime` の分割
 
 `runtime` を移動するのではなく、internal implementation API を外へ出さない形にする。
 
@@ -318,6 +344,10 @@ minigo/
 
 却下。`compile` / `vm` / `bytecode` / `minireflect` は外部利用者が直接組み立てる形ではなく、godoc の noise が大きい。exported であることと公開 contract は別である。
 
+### `pkg/` をまとめて internal にする
+
+却下。`pkg/importmanager` は script-visible contract であり、`pkg/gentest` / `pkg/modulewalk` は tooling support として公開する根拠がある。`pkg/locator` / `pkg/astwalk` は internal 寄せの余地があるが、個別判断である。
+
 ### `runtime` を今すぐ複数の public package に分割する
 
 却下。`runtime` は import cycle と型 identity の中心であり、分割は大きな breaking change になる。まず internal implementation API を移し、public contract を絞ってから検討すべきである。
@@ -330,6 +360,7 @@ minigo/
 
 - `repl` を v0.1.0 の public embedding API に含めるか。含めるなら `ReplHooks` の露出をどう処理するか。
 - `syntax` / `resolve` を source tooling support API として明示するか。明示するなら、どの symbol を supported contract とするか。
+- `pkg/locator` / `pkg/astwalk` を public tooling support にするか。internal にするなら、locator error contract をどこへ移すか。
 - `runtime` の public support contract をどこまでにするか。特に `VMCaller`、mutable `Package`、advanced `BuiltinFunc` flags を stable に含めるか。
-- `index` の internal 化の前に、`inspect` の low-level constructor/accessor をどの形で残すか。
+- `index` の internal 化の前に、`inspect` と `runtime` の low-level constructor/accessor/field をどの形で残すか。
 - `x/` の stability policy をどう書くか。`x` が experimental public であることを README または docs/ja に明記しないと、internal と誤解されやすい。
