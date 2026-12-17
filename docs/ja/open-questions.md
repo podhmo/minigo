@@ -78,6 +78,20 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
+## package-boundary: v0.1.0 の公開 package/support API の範囲をどこにするか？
+
+調査では top-level package に product API、support API、script-visible API、implementation API が混在していた。機械的に internal へ移せそうな `builtin` / `bytecode` / `compile` / `vm` / `minireflect` / `pkg/{astwalk,gentest,locator,modulewalk}` は比較的明確だが、`repl` / `syntax` / `resolve` / `runtime` は product 判断が残る。詳細は [`docs/sketch/ja/exploration-public-package-boundary.md`](../sketch/ja/exploration-public-package-boundary.md)。
+
+選択肢:
+
+- 現行の examples と rearchitecture I7 を尊重し、`repl` / `syntax` / `resolve` は公開 support API として残しつつ exported surface を縮小する（文書の推奨案）
+- 公開 API を最小化し、`repl` / `syntax` / `resolve` も internal 寄せにする。examples は maintainer-only tool にするか `go/parser` 直利用へ戻す
+- v0.1.0 では package 位置を変えず、stable contract だけ文書化する。移動は v0.2 以降に送る
+
+同時に、`Engine.ReplHooks` の internal type 露出、`VetResult = internal/vet.Result`、`ScriptProfiler = vm.Profiler`、`runtime` の mutable lifecycle/internal helper の公開を stable contract に含めるかを決める必要がある。
+
+判断: podhmo に確認が必要。TODO.md の v0.1.0 blocker「Reconcile the public/internal package boundary before tagging v0.1.0」がこの判断待ち。
+
 ## 解決済み（参照用）
 
 ### inspect-query: pure script author は exact signature をどこで引くか？
