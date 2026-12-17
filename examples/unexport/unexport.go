@@ -344,9 +344,10 @@ type Plan struct {
 }
 
 // Analyze builds the plan. match selects the packages whose symbols are
-// considered (nil: all); references are always collected from the whole
-// module.
-func (m *Module) Analyze(match func(dir string) bool) *Plan {
+// considered (nil: all); ignore marks packages whose symbols are treated
+// as if each carried //unexport:ignore (nil: none). References are always
+// collected from the whole module, ignored packages included.
+func (m *Module) Analyze(match, ignore func(dir string) bool) *Plan {
 	uses := m.collectUses()
 	embedded := m.collectEmbedded()
 	pinned := m.collectDirectives()
@@ -357,6 +358,13 @@ func (m *Module) Analyze(match func(dir string) bool) *Plan {
 			continue
 		}
 		cands := m.candidates(p)
+		if ignore != nil && ignore(p.Dir) {
+			for _, c := range cands {
+				if c.Keep == nil {
+					c.Keep = &Reason{Why: "in a package excluded by -ignore"}
+				}
+			}
+		}
 		taken := map[string]*Candidate{}
 		for _, c := range cands {
 			switch {

@@ -87,6 +87,36 @@ func TestPattern(t *testing.T) {
 	}
 }
 
+// TestIgnore excludes a package tree from rewriting while its references
+// keep counting: lib's symbols stay, and api.NotUsed (outside the tree)
+// is still proposed.
+func TestIgnore(t *testing.T) {
+	dir := t.TempDir()
+	copyTree(t, "testdata/app/in", dir)
+	t.Chdir(dir)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-v", "-ignore", "./lib/...", "-ignore", "./cmd/..."}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	var proposed []string
+	for _, line := range strings.Split(strings.TrimSpace(stdout.String()), "\n") {
+		if !strings.Contains(line, ": keep ") {
+			proposed = append(proposed, line)
+		}
+	}
+	want := []string{"api/api.go:13:5: var example.com/app/api.NotUsed -> notUsed (0 refs)"}
+	if diff := cmp.Diff(want, proposed); diff != "" {
+		t.Errorf("(-want +got):\n%s", diff)
+	}
+	if !strings.Contains(stdout.String(), "keep func example.com/app/lib.Unused: in a package excluded by -ignore") {
+		t.Errorf("lib.Unused should be reported as ignored:\n%s", stdout.String())
+	}
+	// references from an ignored package still keep what they use
+	if !strings.Contains(stdout.String(), "keep func example.com/app/lib.Used: used by") {
+		t.Errorf("lib.Used should keep its use reason:\n%s", stdout.String())
+	}
+}
+
 // TestNoNested shows what -nested=false gives up: a reference from a
 // nested module no longer keeps the symbol.
 func TestNoNested(t *testing.T) {

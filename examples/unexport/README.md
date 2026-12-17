@@ -10,7 +10,13 @@ package and the leading word of their doc comment.
 go run ./ -C path/to/module -v        # report, with the reason for every kept symbol
 go run ./ -C path/to/module -w        # rewrite
 go run ./ -C path/to/module ./pkg/... # consider only some packages (paths relative to the cwd)
+go run ./ -ignore ./api/... -w        # never rewrite api/..., but still count its references
 ```
+
+`-ignore pattern` (repeatable) treats every symbol of the matching
+packages as if it carried `//unexport:ignore`: they are neither reported
+nor rewritten, while their references to other packages still count and
+their exported API still keeps the types it mentions.
 
 ## Why the dependencies are never read
 
@@ -53,7 +59,7 @@ Run with `-v` to see the reason for each symbol:
 | embedded as a struct field | the field name would change, and a selector on it from another package needs type information to see |
 | declared in / referenced from a generated file | regeneration would undo the edit |
 | named by `//go:linkname`, cgo `//export`, `//go:generate` | the name is spelled in a directive |
-| marked `//unexport:ignore` | on a declaration, its group, its line comment, or above the package clause for the whole file — for API meant for importers outside the module |
+| marked `//unexport:ignore` / in a package excluded by `-ignore` | on a declaration, its group, its line comment, or above the package clause for the whole file — for API meant for importers outside the module |
 | already declared / an import name / a keyword / shadows a predeclared identifier / a local would capture a reference / two names lower to the same spelling | the rename would not compile or would change meaning |
 | appears as a composite literal key of unknown type | `T{Foo: 1}` is a field when `T` is a struct and a reference when it is a map; names declared in the module are followed to tell them apart, but a type from another module is not read |
 

@@ -1,12 +1,16 @@
 // Command unexport finds exported package-level symbols of a Go module
 // that no other package of the module refers to, and unexports them.
 //
-//	unexport [-w] [-v] [-C dir] [-nested=false] [-api=false] [pattern ...]
+//	unexport [-w] [-v] [-C dir] [-ignore pattern]... [-nested=false] [-api=false] [pattern ...]
 //
 //	-w        rewrite the files (default: only report)
 //	-v        also list the symbols that keep their names, with the reason
 //	-C dir    a directory inside the module (default .)
 //	-nested   also count references from nested modules under the root
+//	-ignore pattern
+//	          never rewrite (or report) the symbols of these packages, as
+//	          if each carried //unexport:ignore; their references still
+//	          count. Repeatable, same pattern syntax as below.
 //	-api      keep types that the remaining exported API mentions, so no
 //	          exported func returns a type its callers cannot name
 //	          (packages under internal/ and package main are exempt)
@@ -42,6 +46,8 @@ func run(argv []string, stdout, stderr io.Writer) int {
 	dir := fs.String("C", ".", "a directory inside the module to analyse")
 	nested := fs.Bool("nested", true, "also count references from nested modules under the module root")
 	api := fs.Bool("api", true, "keep types the remaining exported API mentions (internal/ and main packages are exempt)")
+	var ignores patternList
+	fs.Var(&ignores, "ignore", "package pattern whose symbols are never rewritten (repeatable); its references still count")
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
@@ -55,7 +61,12 @@ func run(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "unexport:", err)
 		return 2
 	}
-	plan := m.Analyze(match)
+	ignore, err := matcher(ignores)
+	if err != nil {
+		fmt.Fprintln(stderr, "unexport:", err)
+		return 2
+	}
+	plan := m.Analyze(match, ignore)
 
 	n := 0
 	for _, c := range plan.Candidates {
@@ -123,4 +134,14 @@ func matcher(patterns []string) (func(string) bool, error) {
 		}
 		return false
 	}, nil
+}
+
+// patternList is a repeatable flag.
+type patternList []string
+
+func (l *patternList) String() string { return strings.Join(*l, ",") }
+
+func (l *patternList) Set(v string) error {
+	*l = append(*l, v)
+	return nil
 }
