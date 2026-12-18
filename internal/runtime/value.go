@@ -1724,15 +1724,15 @@ func typeTagOfInner(td *TypeDef) string {
 		}
 		return name
 	}
-	x := TypeExpr(td)
-	if x != nil {
+	if x := TypeExpr(td); x != nil {
+		if td.Kind == KindPointer {
+			// Preserve the pointee's package identity in the restore key.
+			return TypSpelling(x, td)
+		}
 		return anonTag(td.Pkg, x)
 	}
 	if td.Kind == KindPointer && td.Elem != nil && td.Elem.HostIdent != nil {
-		// the *T of a nil host pointer (vm.HostNilPtrTypedef) carries
-		// no AST: spell it like the script's `*pkg.T` so a nil
-		// *os.File from os.Open keys like a script (*os.File)(nil).
-		return "*" + td.Elem.HostIdent.String()
+		return "*" + hostTypeTag(td.Elem.HostIdent)
 	}
 	return fmt.Sprintf("%p", td)
 }

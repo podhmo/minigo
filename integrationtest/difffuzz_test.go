@@ -221,6 +221,9 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 			t.Errorf("trap code differs from %s/want.trapcode (-want +got):\n%s", dir, cmp.Diff(strings.TrimSpace(string(wantTrapCode)), gotTrapCode))
 		case diff != "":
 			t.Errorf("output differs from go (-go +minigo):\n%s", diff)
+			if !expectErr && res.runErr != nil {
+				t.Errorf("run: %v", res.runErr)
+			}
 		case matched:
 			// the pinned outcome holds — nothing to report
 		case res.runErr != nil:
