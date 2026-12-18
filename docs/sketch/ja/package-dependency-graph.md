@@ -234,7 +234,7 @@ flowchart TB
 
 ## module-internal dependency を持たない package
 
-次の package は今回の対象範囲では root module 内 import を持たず、他 package からも import されていない。
+次の package は今回の対象範囲では root module 内 import を持たず、他 package からも import されていない。ただし `minigo/host` は未使用ではなく、gopls 用 public stub に対して `internal/stdlib/host` が同じ import path 文字列へ intrinsic を bind する構造なので、static import graph では孤立して見える点に注意。
 
 - `minigo/host`
 - `minigo/internal/cmd/genifaces`

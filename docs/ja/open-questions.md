@@ -82,6 +82,8 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 調査では top-level package に product API、support API、script-visible API、implementation API が混在していた。ほぼ機械的に internal へ移せそうなのは `builtin` / `compile` / `minireflect` だが、`bytecode` / `vm` / `index` は runtime や profiler の seam 整理が先である。`pkg/gentest` / `pkg/modulewalk` は tooling layer として公開する根拠があり、`pkg/locator` / `pkg/astwalk` は public support にするか internal に寄せるかの判断が残る。`repl` / `syntax` / `resolve` / `runtime` の stable 範囲も product 判断である。詳細は [`docs/sketch/ja/exploration-public-package-boundary.md`](../sketch/ja/exploration-public-package-boundary.md)。
 
+追加調査では、`runtime` が host exchange contract と interpreter implementation contract の 2 面を持つこと、基本 embedding は root `minigo` に寄せられる可能性がある一方で advanced embedding は `VMCaller` / `BuiltinFunc` / `Task` / special form context を必要とすることを確認した。`minireflect` は Go 実装と minigo 実行系の両方で使われるが、script は `github.com/podhmo/minigo/minireflect` ではなく標準の `reflect` を import し、実行時に facade が bind されるため public path としては不要そうである。`host` は static graph 上では孤立するが、gopls 用 stub + runtime intrinsic binding の組なので公開を維持したい。
+
 選択肢:
 
 - 現行の examples と rearchitecture I7 を尊重し、`repl` / `syntax` / `resolve` と tooling 用の `pkg/gentest` / `pkg/modulewalk` は公開 support API として残しつつ exported surface を縮小する（文書の推奨案）

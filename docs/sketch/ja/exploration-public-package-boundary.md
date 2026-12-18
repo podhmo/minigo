@@ -107,7 +107,7 @@
 
 | package | 判断 | 根拠 |
 |---|---|---|
-| `host` | 公開 | script が real module path で import する stub。internal 化すると script contract が壊れる |
+| `host` | 公開 | script が real module path で import する stub。static import graph 上は孤立するが、engine が同じ path に intrinsic を bind する設計なので「孤立 = 未使用」ではない。internal 化すると script contract が壊れる |
 | `inspect` | 公開 | 同上。script と host の両方から使う |
 | `pkg/importmanager` | 公開 | `internal/stdlib/importmanager` が `github.com/podhmo/minigo/pkg/importmanager` を script に bind している。host generator も同じ実装を使う。小さいので公開コストは低い |
 | `x/storybook/fixture` | 公開 | story は native build と minigo 実行で同じ import path を使う。`ImportPath` が contract として固定されている |
@@ -122,7 +122,7 @@
 |---|---|---|
 | `builtin` | internal 化候補 | root と `internal/stdlib` だけが使う。外部利用の形がない |
 | `compile` | internal 化候補 | root/builtin/repl から使う compiler。外部 embedder は直接構築しない。`compile.DeferFacts` のような test/debug knob は公開契約に見えない |
-| `minireflect` | internal 化候補 | script の `reflect` facade の実装。script からは `reflect` を import するので、この Go package path は public contract ではない |
+| `minireflect` | internal 化候補 | script の `reflect` facade の実装。Go 実装側からは direct import されるが、script が直接 import する path ではない。script source は標準の `reflect` を import し、minigo 実行時だけ同じ import path へ facade が bind される |
 
 これらは import path の機械的な書き換えに近い。ただし root の public signature に直接出ていないことを再確認しながら進める必要がある。
 
@@ -140,6 +140,67 @@
 | `repl` | embedding REPL を support しないなら internal 化候補 | CLI 専用なら public にする必要はない。ただし I7 は `repl` を公開埋め込み API に含めているので、方針変更が必要 |
 
 `index` は package 自体は小さく、責務も明確だが、compiler/runtime/inspect の内部表現である。external tooling が必要とするのは `index` そのものではなく、inspect の view だと考えられる。したがって最終的には internal へ寄せたい。`bytecode` も同様で、runtime が必要とするのは compiled chunk の opaque handle であり、opcode surface そのものではない。
+
+## 追加調査: `runtime` / `minireflect` / `host` の利用経路
+
+dependency graph だけでは見えない動的 bind を 2026-12-18 に追確認した。結論として、`runtime` の 2 面性は確認できる。`minireflect` は Go 実装と minigo 実行の両方で使われるが、script 側の利用は import path としてではなく `reflect` への動的 bind 経由である。`host` は static graph 上の孤児だが、設計上の孤児ではない。
+
+### `runtime`: public exchange contract と interpreter implementation が同居している
+
+数量の目安（`go/parser` による exported top-level declaration 数。method は除く）では、`runtime` には 247 個の exported declaration がある。一方、実際の利用はかなり狭い。
+
+- 確認できた外部 consumer `go-classic-mpa-sample/cmd/storybook` は `runtime.Value` だけを使い、それも `Engine.Bind` の `map[string]runtime.Value` のためである。
+- examples の production code は 21 symbol / 171 reference だった（単純な selector 数）。使われているのは `Value`、`NIL`/`Nil`、`Tuple`、`GoValue`、`Named`、`UConst`、`DeepUnwrap`、`ErrorOf`、`Trap`、advanced builtin の `VMCaller`/`BuiltinFunc`/`Task`、special form の `SymbolID`/`QuotedCall`/`SpecialContext`/`Package` などである。
+- 同じ数え方でも `repl` は 38 symbol / 266 reference、`x` は 17 symbol / 54 reference、`inspect` は 12 symbol / 105 reference を使う。`repl` は表示や session 操作のために `PackageImage`、reference 型、spelling helper、typ equality まで踏み込んでおり、host embedder の最小契約より内部寄りである。
+
+したがって `runtime` には少なくとも 2 つの側面がある。
+
+1. **host exchange contract**: script 値、bind シンボル、special form、error/trap、host callback との境界。examples と外部 consumer が使うのは主にこちら。
+2. **interpreter implementation contract**: package lifecycle、type identity/inference、compiler/VM の chunk/cache、memory representation、method set/cache 制御。`compile` / `vm` / `builtin` / `internal/hostbridge` / `repl` が使うのは主にこちら。
+
+現状では root `minigo` だけで公開面を済ませることはできない。`Engine.Bind`、`Engine.Call`、`Engine.Package`、`RegisterSpecial`、`WithTracebackMode` などの signature に `runtime` の型が直接出ているからである。ただし設計方向としては、基本的な embedding は root package に寄せられる可能性が高い。`ValueOf` / `WrapFunc` / `HostTypeOf` / `Result.As` は既に root にあり、`Value`・`Package`・`BuiltinFunc`・`TypeDef` など少量の alias または root-owned type があれば、`go-classic-mpa-sample` のような通常の `Bind` 利用は `runtime` を直接 import せずに書ける。
+
+一方で、examples の advanced embedding は `VMCaller`、`BuiltinFunc`、goroutine handle の `Task`、special form context、mutable `Package` に到達している。したがって「`runtime` を完全に隠して root だけにする」という結論は現在の利用実態に合わない。現実的なのは、root が基本利用を覆い、`runtime` は高度な embedding support として小さく残し、implementation contract を internal へ移す三分割である。
+
+この分割は既存設計とも一致する。`special` の package doc は、value を持たない `SymbolID` / `QuotedCall` だけを `special` に置き、`SpecialFunc` / `SpecialContext` は runtime value に依存するため `runtime` に残っていると明示している。つまり現状でも public contract を小さく切りたい一方、import cycle のために runtime 側へ残らざるを得ない部分がある。
+
+### `minireflect`: 使われるのは両経路だが、script-visible path としては使われない
+
+`minireflect` の direct Go import は production で次の 8 package に限られる。
+
+- root `.`（`minigo_reflect.go` の hook 配線）
+- `builtin`
+- `internal/hostbridge`
+- `internal/stdlib/fmt`
+- `internal/stdlib/reflect`
+- `internal/stdlib/reflectlite`
+- `internal/stdlib/slices`
+- `internal/stdlib/unsafe`
+
+一方、testdata/examples で `github.com/podhmo/minigo/minireflect` を直接 import する Go source は 0 件だった。script 側は標準の `reflect` を import する。`reflect` の import は testdata/examples に 249 ファイルあり、代表的な script-visible use は十分にある。
+
+実行時経路は次のとおり。
+
+- `stdlibreg.go` が `reflect` に `stdreflect.Install(e.bindBound, e.reflectHooks())` を登録する
+- `internal/stdlib/reflect` が `minireflect.Symbols(hooks)` を `reflect` import path に bind する
+- `internal/stdlib/reflectlite` と `internal/stdlib/unsafe` の installer も同じ hooks/facade を使う
+- script の `reflect.Value` / `reflect.Type` の concrete value として `RValue` / `RType` が動く
+
+つまり、minigo 実行系でも使われているのは確かだが、それは `github.com/podhmo/minigo/minireflect` という public module path の利用ではない。gopls/go doc 側は標準 library の `reflect` を見て、minigo 実行時だけ facade に差し替わる。これは `host` スタブと同じく「静的には正しい Go、実行時は別実装」のパターンであり、`minireflect` 自身を public にしておく必要はない。
+
+残る caveat は、script の `reflect.Value` が host 側へ出たときに concrete type が `*minireflect.RValue` であるため、external embedder が implementation detail に type assert できることである。ただし確認した external consumer にはその利用がなく、package doc も embedder 向けの一般 API としてではなく minigo の reflect facade 実装として書かれている。v0.1.0 前に stable API と宣言しない限り、`internal/minireflect` 化でよいという結論は変わらない。
+
+### `host`: static graph では孤児だが、設計上は孤児ではない
+
+`host` は package dependency graph 上では inbound/outbound の module-internal edge を持たない。これは事実である。ただし未使用を意味しない。次の 3 点で、静的 import graph に現れない script-visible contract になっている。
+
+- `host/host.go` は `panic("minigo intrinsic")` の stub だけを持ち、gopls/gofmt/goimports のために real module path として存在すると明記している
+- `selfbindreg.go` が `github.com/podhmo/minigo/host` を登録し、`internal/stdlib/host` が同じ path に intrinsic table を bind する
+- `testdata/hostpkg/main.go` が実際に `github.com/podhmo/minigo/host` を import し、`TestHostStubPackage` が stub body ではなく intrinsic が呼ばれることを確認している
+
+実装側の `internal/stdlib/host` も stub package を Go import せず、path 文字列だけで bind する。したがって static graph では常に孤立して見える。`host` は「孤児なのではないか」ではなく、「動的 bind でしか接続されない public stub」として扱うべきである。少なくとも script から import される stub package は public に残す、という判断は `host`・`inspect`・`pkg/importmanager`・`x/storybook/fixture` で一貫させたい。
+
+この種の edge は dependency graph に現れない。graph を設計判断に使うときは、static import edge と runtime registration edge を区別する必要がある。
 
 ## 現状の internal/ の評価
 
@@ -329,6 +390,7 @@ minigo/
 `runtime` を移動するのではなく、internal implementation API を外へ出さない形にする。
 
 - lifecycle/state mutation を public type の exported method から分離する方向を設計する
+- root `minigo` が基本 embedding を覆う公開面を決める。少なくとも `Value`、`Package`、bind 用の値型、結果 decoding、エラー判別を alias/root-owned type/helper のどこに置くかを決める
 - compiler/VM/type inference helper を `internal/typedef`、`internal/execution`、`internal/hostbridge`、または新しい internal support package へ移す
 - 外部 embedder が必要とする read/write 操作を `docs/ja/minigo-engine.md` と godoc の正本として揃える
 
