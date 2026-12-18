@@ -250,7 +250,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			}
 		}
 		if isIfaceSlot {
-			if it := target.(*runtime.Cell).Typ; domVal(node) != nil && jsonIfaceHasMethods(it) {
+			if it := target.(*runtime.Cell).DeclaredTyp(); domVal(node) != nil && jsonIfaceHasMethods(it) {
 				// a method-ful interface holding a non-pointer value:
 				// gc refuses the literal outright (NumMethod>0 never
 				// reaches value()) — a fmt.Stringer cell does not
@@ -268,7 +268,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 		// content by the literal's shape.
 		decTyp := derefTyp(v.TypeOf(target))
 		if isIfaceSlot {
-			decTyp = target.(*runtime.Cell).Typ
+			decTyp = target.(*runtime.Cell).DeclaredTyp()
 		}
 		if std := decTyp; std != nil && std.Kind == runtime.KindStruct && std.Name != "" {
 			ectx.strct = jsonBareName(std)
@@ -662,7 +662,7 @@ type jsonCallErr struct {
 // itself rather than consulting the held value's UnmarshalJSON.
 func jsonCellIsIface(target runtime.Value) bool {
 	c, ok := target.(*runtime.Cell)
-	return ok && c.Typ != nil && c.Typ.Kind == runtime.KindInterface
+	return ok && c.DeclaredTyp() != nil && c.DeclaredTyp().Kind == runtime.KindInterface
 }
 
 // jsonIfaceHasMethods approximates gc's NumMethod>0 on an interface
@@ -1510,7 +1510,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		var ep runtime.Value
 		var pc *runtime.Cell
 		if c2, ok := prior.(*runtime.Cell); ok {
-			pc, ep = c2, c2.Elem
+			pc, ep = c2, c2.Value()
 		}
 		// *T implementing json.Unmarshaler decodes itself — gc
 		// allocates a nil pointer first, then calls the method on it.

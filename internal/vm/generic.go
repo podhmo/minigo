@@ -1228,7 +1228,7 @@ const maxTyperefDepth = 256
 func refDeclTyp(x runtime.Value) *runtime.TypeDef {
 	switch r := x.(type) {
 	case *runtime.Cell:
-		return r.Typ
+		return r.DeclaredTyp()
 	case *runtime.FieldRef:
 		return r.Def
 	}

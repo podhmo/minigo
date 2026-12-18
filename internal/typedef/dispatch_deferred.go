@@ -659,10 +659,10 @@ func memberTyp(m runtime.Value) (*runtime.TypeDef, bool) {
 		case *runtime.Named:
 			return v.Typ, false
 		case *runtime.Cell:
-			if v.Typ != nil {
-				return v.Typ, false
+			if typ := v.DeclaredTyp(); typ != nil {
+				return typ, false
 			}
-			m = v.Elem
+			m = v.Value()
 		case *runtime.UConst:
 			return uconstTypedef(v), true
 		default:

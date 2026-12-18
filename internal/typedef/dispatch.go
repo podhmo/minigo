@@ -255,7 +255,7 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 // value carries an interface tag.
 func (r *Resolver) refOpaque(ref, dv runtime.Value) bool {
 	if c, ok := ref.(*runtime.Cell); ok {
-		if td := c.Typ; td != nil {
+		if td := c.DeclaredTyp(); td != nil {
 			if td.Kind == runtime.KindAlias {
 				// `type W = io.Writer` declares an interface slot —
 				// `&w` is a *iface the same as a direct iface decl.

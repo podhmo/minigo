@@ -261,3 +261,26 @@ func makeInt14() int {
 func FPreinitLazyPointerZero() string {
 	return fmt.Sprintf("%s|%d %d", order14, first14, later14)
 }
+
+// A type-consuming operation on the published address resolves the type
+// without running later15's initializer early.
+type iface15 interface{ read() string }
+type impl15 struct{}
+
+func (impl15) read() string {
+	order15 += "read;"
+	return fmt.Sprintf("%T", &later15)
+}
+func get15(r iface15) string { return r.read() }
+
+var order15 = ""
+var first15 = get15(impl15{})
+var later15 = makeInt15()
+
+func makeInt15() int {
+	order15 += "init;"
+	return 42
+}
+func FPreinitLazyTypeOp() string {
+	return fmt.Sprintf("%s|%s %d", order15, first15, later15)
+}

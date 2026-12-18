@@ -1797,7 +1797,7 @@ func fieldRefIndirect(r *runtime.FieldRef) bool {
 		case *runtime.Named:
 			v = x.V
 		case *runtime.Cell:
-			v = x.Elem
+			v = x.Value()
 		case *runtime.Struct:
 			s = x
 		default:

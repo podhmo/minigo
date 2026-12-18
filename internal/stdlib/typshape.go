@@ -214,7 +214,7 @@ func PointeeDeclTyp(v runtime.Value) *runtime.TypeDef {
 		return td
 	}
 	if c := AsCell(v); c != nil {
-		return c.Typ
+		return c.DeclaredTyp()
 	}
 	return nil
 }
