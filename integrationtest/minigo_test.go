@@ -2288,6 +2288,7 @@ func TestInitOrderIssue1535(t *testing.T) {
 		{"FPromotedDirect", int64(7)},
 		{"FPromotedInit", true},
 		{"FPreinitAddress", "true 1 1"},
+		{"FPreinitValue", "0 1"},
 		{"FGenericFalseDep", "1 2"},
 		{"FGenericMissingDep", true},
 		{"FGenericMissingDepOrder", int64(1)},

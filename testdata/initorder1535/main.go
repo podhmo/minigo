@@ -50,6 +50,19 @@ func FPreinitAddress() string {
 	return fmt.Sprint(first2 != nil, *(first2.(*int)), later2)
 }
 
+// A dynamically reached ordinary read observes the variable's typed zero
+// as well; only the variable's own initializer can overwrite it.
+type impl2v struct{}
+
+func (impl2v) read() any { return later2v }
+
+var first2v = f2(impl2v{})
+var later2v = 1
+
+func FPreinitValue() string {
+	return fmt.Sprint(first2v, later2v)
+}
+
 // Generic substitution must not turn the field read into a dependency on
 // the unrelated method other3.read.
 var seq3 int

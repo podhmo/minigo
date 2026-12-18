@@ -28,12 +28,12 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 		}
 	}
 	// A method value or host callback can enter package code before the
-	// ordinary member touch that would have initialized it. Taking a
-	// package var's address is itself a value touch, so complete
-	// initialization here instead of treating the missing cell as
-	// unaddressable. EnsureReadyRun waits for another goroutine's
-	// in-progress initialization; on the initializer's own goroutine it
-	// returns without re-entering, and the storage is preinitialized below.
+	// ordinary member touch that would have initialized it. Reading or
+	// taking a package var's address is itself a value touch, so complete
+	// initialization here instead of treating the missing cell as absent.
+	// EnsureReadyRun waits for another goroutine's in-progress
+	// initialization; on the initializer's own goroutine it returns
+	// without re-entering, and the storage is preinitialized below.
 	if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
 		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
 			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
@@ -52,12 +52,12 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 	return nil, false
 }
 
-// preinitGlobal materializes the storage of a package-level variable whose
-// address is taken while its package is still initializing. Go allocates
+// preinitGlobal materializes the storage of a package-level variable first
+// observed while its package is still initializing. Go allocates
 // package-variable storage before initialization order runs; minigo keeps
 // initialization lazy, so the cell appears here at the first operation that
-// can observe the storage identity. The variable's initializer reuses the
-// cell (see OpNewGlobal), preserving the published address.
+// can observe the storage or its identity. The variable's initializer reuses
+// the cell (see OpNewGlobal), preserving any published address.
 func (v *VM) preinitGlobal(f *frame, p *runtime.Package, d *index.Decl) *runtime.Cell {
 	cell := &runtime.Cell{Elem: runtime.NIL, Preinit: true}
 	if td := v.packageVarTypedef(p, d); td != nil {
