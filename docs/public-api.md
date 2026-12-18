@@ -1,8 +1,8 @@
 # Public API boundary
 
 This document records the intended public contract for v0.1.0. Package
-location alone does not define stability: a few implementation packages remain
-importable while their ownership seams are being moved behind public APIs.
+location alone does not define stability: the support API below is public,
+while interpreter implementation packages live under `internal/`.
 
 Until v0.1.0 is tagged every API may still change. After the tag, only the
 surfaces listed as stable or experimental public below are compatibility
@@ -38,10 +38,12 @@ minigo:
   `github.com/podhmo/minigo/pkg/locator`, and
   `github.com/podhmo/minigo/pkg/modulewalk` — source tooling support.
 
-`runtime` is broader than the stable subset above. Exported lifecycle mutation,
-compiler/VM type-inference helpers, generic-instantiation caches, spelling
-helpers, and array-length folding are interpreter implementation details even
-where they remain exported for internal sharing.
+`runtime` is a facade over `internal/runtime`. Type aliases preserve script
+value identity, but the facade exports only the stable subset above plus the
+opaque `CompiledChunk`, `PackageIndex`, and `IndexedDecl` handles needed where
+a read model or wiring seam mentions implementation state. Lifecycle mutation,
+compiler/VM type inference, caches, spelling, array-length folding, and the
+concrete bytecode/index representations stay in `internal/`.
 
 ## Script-visible API
 
@@ -71,11 +73,9 @@ weaker than the product and support APIs.
 
 Everything under `github.com/podhmo/minigo/internal/` is implementation.
 
-`bytecode`, `vm`, and `index` are also implementation APIs even though they are
-still importable today. They remain outside `internal/` only because low-level
-types still appear in runtime and inspect seams. Do not treat direct use of
-those packages as stable; they are expected to move after those seams are
-redesigned.
+`bytecode`, `vm`, and `index` are implementation packages under
+`github.com/podhmo/minigo/internal/`. Public runtime and inspect signatures
+use runtime-owned opaque handles instead of exposing those concrete types.
 
 Names explicitly marked internal, such as `Engine.InternalReplHooks`, are not
 part of the public contract even when Go visibility rules require them to be

@@ -67,7 +67,7 @@ package 境界と seam を混ぜないため、コミットは次の単位に分
 
 - public contract に残すもの: `Value` と各 container (`Cell` / `Slice` / `Map` / `Struct` / `Chan` / `Tuple` / iterator 関連)、`Named` / `TypedNil` / `IfaceNil` / `GoValue`、copy/reference/unwrapping/keying (`Copy` / `Deref` / `SetRef` / `Unwrap` / `DeepUnwrap` / key helpers)、`Panic` / `Trap` / error 型、special form の `SymbolID` / `QuotedCall` / `SpecialFunc` / `SpecialContext`、advanced embedding の `VMCaller` / `ScriptCaller` / `BuiltinFunc` / `Task`、およびこれらの signature に必要な `Package` / `PackageImage` / `TypeDef` / `Function` の read model。
 - internal へ移すもの: package lifecycle mutation (`CompleteIndexing` / `FailLoad` / `MarkHostReady` / init/const bootstrap 制御)、member materialization と lifecycle を繋ぐ `Member` / `MemberV` / `MatCache`、generic instantiation cache (`InstKey` / `AppendTypeKey` / `InstChunk` / `Inferred` / `Specialized` 系)、type inference (`Inferer` / core-type helpers)、type identity/spelling/assignability/conversion judgment (`TypIdentical` / `SigTypEq` / `TypSpelling` / `TypGoSpelling` / `DisplayName` / `ConvertibleTo` 系)、array-length folding (`EllipsisLen` / `FoldArrayLen` / `ArrayLenExpr` 系)、synthesized import registry、method/interface cache invalidation、typedef cache mutation。いずれも compiler、VM、hostbridge、minireflect、REPL completion が使う implementation detail であり、host embedding の安定 contract ではない。
-- 廃止するもの: low-level implementation package をそのまま公開する escape hatch。具体的には `PackageImage.Index` の `*index.Index`、`Function.Chunk` の `*bytecode.Chunk`、materialization/inspect/REPL hook signature の `*index.Decl`、VM hook signature の `*bytecode.Chunk` を、runtime が所有する opaque handle へ置き換える。opaque handle の実体は internal implementation だけが復元できる。公開 API から低級型を消すための仕組みであり、利用者向けの新しい操作 API は増やさない。
+- 廃止するもの: low-level implementation package をそのまま公開する escape hatch。具体的には `PackageImage.Index` の `*index.Index`、`Function.Chunk` の `*bytecode.Chunk`、materialization/inspect/REPL hook signature の `*index.Decl`、VM hook signature の `*bytecode.Chunk` を、runtime が所有する opaque handle へ置き換える。opaque handle の実体は internal implementation だけが復元できる。公開 API から低級型を消すための仕組みであり、mutation API は増やさない。package read model に必要な enumerate/lookup だけは runtime 所有の read-only helper (`IndexFuncNames` / `LookupIndexedDecl` / `IndexedDeclFunc`) として公開する。
 
 ### 実装方針
 
@@ -76,6 +76,13 @@ package 境界と seam を混ぜないため、コミットは次の単位に分
 3. `bytecode` / `vm` / `index` を internal へ移す前に、runtime/inspect/REPL/profiler/VM wiring の public signature から低級型を外す。implementation package 同士は internal で concrete type を使ってよい。
 4. `inspect` は script-facing API を維持し、`NewDecl` / `NewFile` のような低級 constructor は public contract ではなく internal wiring として扱う。必要なら signature を opaque handle へ寄せる。
 5. 各段階で `make format` / `make lint` / `make test` / `go run ./internal/cmd/archcheck` / `make simcheck` を通し、意味単位でコミットを分ける。
+
+
+### 実装結果
+
+- runtime implementation は `internal/runtime` に移し、public `runtime` は alias + forwarding function の facade にした。mutable lifecycle、member materialization、generic instantiation cache、type inference/spelling、array folding、typedef/UConst cache は facade から外した。alias で隠せない method は `internal/runtime` の package function へ移した。
+- `PackageImage.Index`、`Function.Chunk`、inspect/materialize hook の declaration は opaque handle (`PackageIndex` / `CompiledChunk` / `IndexedDecl`) になった。internal implementation だけが `ConcreteIndex` / `ConcreteChunk` / `ConcreteDecl` で実体へ戻る。external consumer は read-only helper または inspect API を使う。
+- `bytecode` / `vm` / `index` は `internal/bytecode` / `internal/vm` / `internal/index` に移した。REPL hooks と VM wiring は internal seam のまま残し、`Engine.InternalReplHooks` の narrow backend 化は post-v0.1.0 の残件とする。
 
 ### 却下した案（続編）
 
