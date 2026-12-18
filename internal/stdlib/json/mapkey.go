@@ -6,8 +6,8 @@ import (
 	"strconv"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // jsonMapKey parses one JSON object key text into the map's key type.
@@ -21,7 +21,7 @@ func jsonMapKey(c runtime.VMCaller, k string, kt *runtime.TypeDef, ectx *jsonErr
 		return runtime.Value(k), true
 	}
 	// a pointer key decodes as the pointee, then addresses
-	if pt, ok := kt.TypeExpr().(*ast.StarExpr); ok {
+	if pt, ok := runtime.TypeExpr(kt).(*ast.StarExpr); ok {
 		et := stdlib.BindTyp(kt, stdlib.ElemTyp(pt.X, kt.Pkg))
 		if rt, err := c.ResolveType(kt, pt.X); err == nil && rt != nil {
 			et = rt
@@ -96,7 +96,7 @@ func jsonMapKey(c runtime.VMCaller, k string, kt *runtime.TypeDef, ectx *jsonErr
 // synthetic approximation in mapElemTyps carries no method set, and
 // the key's UnmarshalText probe needs the real typedef).
 func jsonMapKeyTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef {
-	mt, ok := td.TypeExpr().(*ast.MapType)
+	mt, ok := runtime.TypeExpr(td).(*ast.MapType)
 	if !ok {
 		return nil
 	}

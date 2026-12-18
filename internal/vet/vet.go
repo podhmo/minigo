@@ -81,7 +81,7 @@ func Scan(ctx context.Context, p *runtime.Package, deps Deps) ([]Result, error) 
 				// which may differ from the path tail (gopkg.in/yaml.v3
 				// declares yaml).
 				if ref := refs[i]; ref != nil {
-					if n := ref.PackageName(); n != "" {
+					if n := runtime.ImportPackageName(ref); n != "" {
 						name = n
 					}
 				}

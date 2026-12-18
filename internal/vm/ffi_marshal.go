@@ -102,7 +102,7 @@ func hostTypOf(td *runtime.TypeDef) hostbridge.Type {
 		return hostbridge.TypeOf(td.HostScalar)
 	}
 	if td.HostNew != nil {
-		return td.HostType()
+		return runtime.HostType(td)
 	}
 	return nil
 }

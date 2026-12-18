@@ -18,7 +18,7 @@ func ByteSliceTyp(td *runtime.TypeDef) bool {
 	if td.Elem != nil {
 		return TypedefSpelling(td.Elem) == "uint8"
 	}
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := runtime.TypeExpr(td).(*ast.ArrayType)
 	if !ok {
 		return false
 	}
@@ -59,7 +59,7 @@ func SliceElemTyp(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.Elem != nil {
 		return td.Elem
 	}
-	if at, ok := td.TypeExpr().(*ast.ArrayType); ok {
+	if at, ok := runtime.TypeExpr(td).(*ast.ArrayType); ok {
 		return BindTyp(td, ElemTyp(at.Elt, td.Pkg))
 	}
 	return nil
@@ -67,7 +67,7 @@ func SliceElemTyp(td *runtime.TypeDef) *runtime.TypeDef {
 
 // mapElemTyps resolves a map typedef's key and value typedefs.
 func MapElemTyps(td *runtime.TypeDef) (key, val *runtime.TypeDef) {
-	if mt, ok := td.TypeExpr().(*ast.MapType); ok && td != nil {
+	if mt, ok := runtime.TypeExpr(td).(*ast.MapType); ok && td != nil {
 		return BindTyp(td, ElemTyp(mt.Key, td.Pkg)), BindTyp(td, ElemTyp(mt.Value, td.Pkg))
 	}
 	return nil, nil
@@ -76,7 +76,7 @@ func MapElemTyps(td *runtime.TypeDef) (key, val *runtime.TypeDef) {
 // fieldTypOf resolves the i'th field's typedef from a struct typedef's
 // declaration — embedded fields count once and multi-name decls expand.
 func FieldTypOf(td *runtime.TypeDef, i int) *runtime.TypeDef {
-	st, ok := td.TypeExpr().(*ast.StructType)
+	st, ok := runtime.TypeExpr(td).(*ast.StructType)
 	if !ok {
 		return nil
 	}

@@ -864,7 +864,7 @@ func TestLitKeySymbolIDs(t *testing.T) {
 	for _, refs := range p.Imports {
 		for _, ref := range refs {
 			if ref.Path == "net/url" {
-				if _, err := ref.Materialize(); err != nil {
+				if _, err := runtime.MaterializeImport(ref); err != nil {
 					t.Fatalf("materialize net/url: %v", err)
 				}
 			}

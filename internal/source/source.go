@@ -37,13 +37,13 @@ func PackageAtIndexed(ref *runtime.ImportRef, pol semantics.Policy) semantics.Re
 	if ref == nil {
 		return semantics.Result[*runtime.Package]{Kind: semantics.Deferred}
 	}
-	p, ok := ref.Peek()
+	p, ok := runtime.PeekImport(ref)
 	if !ok {
 		if pol == semantics.IndexedOnly {
 			return semantics.Result[*runtime.Package]{Kind: semantics.Deferred}
 		}
 		var err error
-		p, err = ref.Materialize()
+		p, err = runtime.MaterializeImport(ref)
 		if err != nil {
 			return semantics.Result[*runtime.Package]{Kind: semantics.Failed, Err: err}
 		}
@@ -54,11 +54,11 @@ func PackageAtIndexed(ref *runtime.ImportRef, pol semantics.Policy) semantics.Re
 	// A package answered mid-indexing (import cycle) is not yet
 	// "indexed": under IndexedOnly that is Deferred, while AllowIndex
 	// waits for FinishIndexing since it asked for the finished answer.
-	if !p.IndexReady() {
+	if !runtime.IndexReady(p) {
 		if pol == semantics.IndexedOnly {
 			return semantics.Result[*runtime.Package]{Kind: semantics.Deferred}
 		}
-		p.WaitIndexed()
+		runtime.WaitIndexed(p)
 	}
 	return semantics.Result[*runtime.Package]{Kind: semantics.Found, Val: p}
 }
@@ -70,7 +70,7 @@ func (v *View) Indexed(path string) *index.Index {
 	if !ok {
 		return nil
 	}
-	p, ok := ref.Peek()
+	p, ok := runtime.PeekImport(ref)
 	if !ok {
 		return nil
 	}
@@ -78,7 +78,7 @@ func (v *View) Indexed(path string) *index.Index {
 	// answered mid-indexing (import cycle) is still being built, so it
 	// is not "already indexed": report it absent rather than wait, so
 	// callers under IndexedOnly correctly see Deferred.
-	if !p.IndexReady() {
+	if !runtime.IndexReady(p) {
 		return nil
 	}
 	return runtime.ConcreteIndex(p.Index)
@@ -92,13 +92,13 @@ func (v *View) Load(path string) (*index.Index, error) {
 	if !ok {
 		return nil, nil
 	}
-	p, err := ref.Materialize()
+	p, err := runtime.MaterializeImport(ref)
 	if err != nil {
 		return nil, err
 	}
 	if p == nil {
 		return nil, nil
 	}
-	p.WaitIndexed()
+	runtime.WaitIndexed(p)
 	return runtime.ConcreteIndex(p.Index), nil
 }

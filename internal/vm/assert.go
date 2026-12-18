@@ -540,9 +540,9 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 				// API type it spells — the scriptFile/EngineStdout
 				// wrappers are *os.File as far as the script sees.
 				if at, ok := gv.V.(interface{ APIType() hostbridge.Type }); ok {
-					return at.APIType() == et.HostType()
+					return at.APIType() == runtime.HostType(et)
 				}
-				return hostbridge.TypeOf(gv.V) == et.HostType()
+				return hostbridge.TypeOf(gv.V) == runtime.HostType(et)
 			}
 			if rt := hostbridge.TypeOf(gv.V); rt.Kind() == hostbridge.KindPointer && v.hostTypedefIs(rt.Elem(), et) {
 				return true
@@ -557,7 +557,7 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 			// pointeeTag synthesizes the pointee's typedef for them.
 			return true
 		}
-		if et.HostNew != nil && hostbridge.TypeOf(x) == et.HostType() {
+		if et.HostNew != nil && hostbridge.TypeOf(x) == runtime.HostType(et) {
 			// an unboxed host native still matches its typedef's box —
 			// the backstop for handles pointeeTag does not tag.
 			return true
@@ -615,7 +615,7 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 		// hostbridge.Value is the minireflect facade, boxed as its pointer
 		// (the typedef's HostNew) though it spells reflect.Value.
 		if td.Name == "reflect.Value" && td.HostNew != nil {
-			return rt == td.HostType()
+			return rt == runtime.HostType(td)
 		}
 		// a boxed host func compares signatures like a script func
 		// value — func(int) int never asserts to func(string).
@@ -1512,7 +1512,7 @@ func (v *VM) nilableTypedef(td *runtime.TypeDef) bool {
 			// its zero's own kind tells a named slice or map (net.IP,
 			// net.HardwareAddr) that answers `== nil`. A struct
 			// binds a pointer zero, which is no evidence of nilability.
-			switch u.HostType().Kind() {
+			switch runtime.HostType(u).Kind() {
 			case hostbridge.KindSlice, hostbridge.KindMap, hostbridge.KindChan, hostbridge.KindFunc:
 				return true
 			}

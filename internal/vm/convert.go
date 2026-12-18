@@ -840,7 +840,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 				mismatch := pe == nil || pp == nil || pe.Kind != pp.Kind
 				if !mismatch && (pe.HostNew != nil || pp.HostNew != nil) {
 					mismatch = pe.HostNew == nil || pp.HostNew == nil ||
-						(pe.HostType() != pp.HostType() && !runtime.HostUnderlyingEq(pe.HostType(), pp.HostType()))
+						(runtime.HostType(pe) != runtime.HostType(pp) && !runtime.HostUnderlyingEq(runtime.HostType(pe), runtime.HostType(pp)))
 				} else if !mismatch && pe.Kind == runtime.KindStruct {
 					mismatch = !runtime.StructFieldsEq(pe, pp)
 				} else if !mismatch {
@@ -1207,7 +1207,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 				}
 			}
 		} else if et, err := v.H.ElemOf(utd); err == nil && et != nil &&
-			et.HostNew != nil && x != nil && hostbridge.TypeOf(x) == et.HostType() {
+			et.HostNew != nil && x != nil && hostbridge.TypeOf(x) == runtime.HostType(et) {
 			// a bound typedef's pointer slot takes the raw native value
 			// the intrinsics return — *runtime.Package rides no Cell or
 			// GoValue tag for pointeeTag to read, so identity compares on

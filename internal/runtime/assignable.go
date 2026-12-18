@@ -45,7 +45,7 @@ func (c ShapeEq) Same(a, b *TypeDef) bool {
 	// declaring spec's for a named type — `map[string]int` spelled
 	// anonymously and as `type M map[string]int` is one shape.
 	src := func(t *TypeDef) ast.Expr {
-		return t.TypeExpr()
+		return TypeExpr(t)
 	}
 	sa, sb := src(pa), src(pb)
 	if sa != nil && sb != nil {
@@ -122,7 +122,7 @@ func (c ShapeEq) synthShape(td *TypeDef) string {
 	}
 	// an anonymous element still spells its own AST — *struct{a int}
 	// and *struct{b string} must not collapse to the same "*".
-	src := td.TypeExpr()
+	src := TypeExpr(td)
 	if src != nil {
 		return TypSpelling(src, td)
 	}

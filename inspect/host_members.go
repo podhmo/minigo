@@ -20,7 +20,7 @@ func hostMethodSpecs(d *Decl, ptr bool) []*Method {
 	var rt reflect.Type
 	if d.htd != nil {
 		if d.htd.HostNew != nil {
-			rt = d.htd.HostType()
+			rt = runtime.HostType(d.htd)
 		}
 		// a TypeDef-bound decl's htype is the TypeDef's own reflect
 		// type — reading its methods would enumerate

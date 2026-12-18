@@ -74,7 +74,7 @@ func TypIdentical(a, b *TypeDef) bool {
 			// from reflect.TypeOf (engine-internal handles, generic
 			// inference on unregistered host values) does not — they
 			// name the same Go type when their boxes' natives match.
-			return a.HostNew != nil && b.HostNew != nil && a.HostType() == b.HostType()
+			return a.HostNew != nil && b.HostNew != nil && HostType(a) == HostType(b)
 		}
 		return a.Name != "" && canonBasicName(a.Name) == canonBasicName(b.Name) && pkgPathEq(a.Pkg, b.Pkg) && bindsEq(a.Binds, b.Binds)
 	}
@@ -544,7 +544,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				if ref.Alias != "." {
 					continue
 				}
-				ip, err := ref.Materialize()
+				ip, err := MaterializeImport(ref)
 				if err != nil || ip == nil {
 					continue
 				}
@@ -1011,7 +1011,7 @@ func SetInterfaceShape(td *TypeDef, t *ast.InterfaceType) {
 
 // TypeExpr returns the type expression a typedef spells — its Anon,
 // or the declared underlying type for a Spec-carrying typedef.
-func (td *TypeDef) TypeExpr() ast.Expr {
+func TypeExpr(td *TypeDef) ast.Expr {
 	if td == nil {
 		return nil
 	}
@@ -1025,7 +1025,7 @@ func (td *TypeDef) TypeExpr() ast.Expr {
 }
 
 // sigAnonOf is [TypeDef.TypeExpr] kept for internal callers.
-func sigAnonOf(td *TypeDef) ast.Expr { return td.TypeExpr() }
+func sigAnonOf(td *TypeDef) ast.Expr { return TypeExpr(td) }
 
 // ifaceTypEq compares two interface typedefs as method SETS: member
 // order never decides identity, embedded requirements flatten through
@@ -1285,14 +1285,14 @@ func importClauseName(pkg *Package, file *syntax.File, alias string) string {
 		// qualifier already is the clause name.
 		for _, ref := range pkg.Imports[file] {
 			if ref.Alias == "" {
-				if p, err := ref.Materialize(); err == nil && p != nil && p.Name == alias {
+				if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
 					return alias
 				}
 			}
 		}
 		return ""
 	}
-	p, err := im.Materialize()
+	p, err := MaterializeImport(im)
 	if err != nil || p == nil {
 		return ""
 	}
@@ -1312,7 +1312,7 @@ func instArgsSpelling(td *TypeDef) string {
 	if len(td.Binds) == 0 || (len(td.TParams) == 0 && len(td.OuterArgs) == 0) {
 		return ""
 	}
-	outer, own := td.InstArgs()
+	outer, own := InstArgs(td)
 	var b strings.Builder
 	b.WriteByte('[')
 	for i, a := range outer {
@@ -1370,7 +1370,7 @@ type InstArg struct {
 // those of the enclosing generic function, for a type declared inside
 // one (always bound), and own holds one entry per type parameter of td.
 // Go prints them as `T[outer;own]`.
-func (td *TypeDef) InstArgs() (outer, own []InstArg) {
+func InstArgs(td *TypeDef) (outer, own []InstArg) {
 	for _, ov := range td.OuterArgs {
 		outer = append(outer, InstArg{Value: ov, Bound: true})
 	}
@@ -1523,7 +1523,7 @@ func DisplayName(td *TypeDef) string {
 			}
 		}
 	}
-	anon := td.TypeExpr()
+	anon := TypeExpr(td)
 	if anon != nil {
 		// synthesized composites keep an identity-path qualifier in
 		// their Anon selector (*<dir>/x.T); Go's Type.String requalifies
@@ -1683,7 +1683,7 @@ func TypUnderlyingSpelling(td *TypeDef) string {
 	if td == nil {
 		return ""
 	}
-	src := td.TypeExpr()
+	src := TypeExpr(td)
 	if src != nil {
 		return typSpelling(src, td, true)
 	}
@@ -1714,7 +1714,7 @@ func typBoundSpellingU(td *TypeDef, under bool) string {
 		}
 		return canonBasicName(td.Name)
 	}
-	src := td.TypeExpr()
+	src := TypeExpr(td)
 	if src != nil {
 		return TypSpelling(src, td)
 	}
@@ -1795,7 +1795,7 @@ func typImportPath(pkg *Package, file *syntax.File, alias string) string {
 			if ref.Alias != "" {
 				continue
 			}
-			if p, err := ref.Materialize(); err == nil && p != nil && p.Name == alias {
+			if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
 				return ref.Path
 			}
 		}
@@ -1952,7 +1952,7 @@ func TypedefIdentOf(td *TypeDef, match func(string) bool) string {
 	if match(td.Name) {
 		return td.Name
 	}
-	x := td.TypeExpr()
+	x := TypeExpr(td)
 	if id, ok := x.(*ast.Ident); ok && match(id.Name) {
 		return id.Name
 	}

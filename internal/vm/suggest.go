@@ -81,7 +81,7 @@ func (v *VM) undefinedGlobalCandidates(f *frame, name string) []string {
 			// The failed resolution already probed unnamed and dot imports.
 			// Peek keeps candidate collection observational: it must not
 			// load a package the ordinary lookup did not load.
-			imported, materialized := ref.Peek()
+			imported, materialized := runtime.PeekImport(ref)
 			if ref.Alias == "." {
 				if materialized {
 					addPackageMemberNames(&c, imported, ref.AllNames)

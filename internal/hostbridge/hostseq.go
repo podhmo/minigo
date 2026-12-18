@@ -154,7 +154,7 @@ func (m *Marshal) hostShapeOf(vc runtime.VMCaller, td *runtime.TypeDef, depth in
 	if rt := HostBasicTypes[runtime.BasicNameOf(td)]; rt != nil {
 		return rt
 	}
-	x := td.TypeExpr()
+	x := runtime.TypeExpr(td)
 	switch t := x.(type) {
 	case *ast.InterfaceType:
 		if t.Methods == nil || len(t.Methods.List) == 0 {

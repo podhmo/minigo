@@ -243,7 +243,7 @@ func (r *REPL) applyInput(ctx context.Context, il, dl, sl int) error {
 		if ref.Alias != "_" {
 			continue
 		}
-		p, err := ref.Materialize()
+		p, err := runtime.MaterializeImport(ref)
 		if err != nil {
 			r.rollbackSource(il, dl, sl)
 			return err

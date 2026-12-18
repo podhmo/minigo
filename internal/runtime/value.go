@@ -348,7 +348,7 @@ func Zero(td *TypeDef) Value {
 		return NIL
 	}
 	if td.HostNew != nil {
-		if k := td.HostType().Kind(); k == reflect.Slice || k == reflect.Map {
+		if k := HostType(td).Kind(); k == reflect.Slice || k == reflect.Map {
 			// a bound named slice or map (net.IP) zeros to nil like
 			// in Go — HostNew's empty box would compare != nil. The
 			// typed nil still dispatches the host methods.
@@ -1544,7 +1544,7 @@ func PtrArrayType(td *TypeDef) *ast.ArrayType {
 	if td == nil {
 		return nil
 	}
-	x := td.TypeExpr()
+	x := TypeExpr(td)
 	st, ok := x.(*ast.StarExpr)
 	if !ok {
 		return nil
@@ -1596,7 +1596,7 @@ func arrayASTInfoOf(td *TypeDef, depth int) *ArrayTypeInfo {
 	if td == nil || depth <= 0 {
 		return nil
 	}
-	return arrayASTInfoExpr(td, td.TypeExpr(), depth)
+	return arrayASTInfoExpr(td, TypeExpr(td), depth)
 }
 
 func arrayASTInfoExpr(td *TypeDef, x ast.Expr, depth int) *ArrayTypeInfo {
@@ -1669,7 +1669,7 @@ func materializeImportRef(ref *ImportRef) (pkg *Package) {
 			pkg = nil
 		}
 	}()
-	p, err := ref.Materialize()
+	p, err := MaterializeImport(ref)
 	if err != nil {
 		return nil
 	}
@@ -1739,7 +1739,7 @@ func typeTagOfInner(td *TypeDef) string {
 		}
 		return name
 	}
-	x := td.TypeExpr()
+	x := TypeExpr(td)
 	if x != nil {
 		return anonTag(td.Pkg, x)
 	}
@@ -1918,7 +1918,7 @@ func IsZeroSizeValue(v Value) bool {
 		if td == nil {
 			return false
 		}
-		a := td.TypeExpr()
+		a := TypeExpr(td)
 		at, ok := a.(*ast.ArrayType)
 		return ok && at.Len != nil
 	}
@@ -1958,7 +1958,7 @@ func zbTagOf(td *TypeDef) string {
 	// local type names, folds array lengths (`[0][N]int` keyed by a
 	// const N evaluates N per scope) and qualifies selectors, where
 	// anonTag would collapse them all.
-	if e := td.TypeExpr(); e != nil {
+	if e := TypeExpr(td); e != nil {
 		return TypSpelling(e, td)
 	}
 	return typeTagOf(td)
@@ -2622,7 +2622,7 @@ func hostTwinOf(rt reflect.Type, td *TypeDef) bool {
 
 // HostType returns reflect.TypeOf(td.HostNew()) without allocating a new
 // zero value on every call. td.HostNew must be set.
-func (td *TypeDef) HostType() reflect.Type {
+func HostType(td *TypeDef) reflect.Type {
 	if rt, ok := td.hostType.Load().(reflect.Type); ok {
 		return rt
 	}
@@ -3130,7 +3130,7 @@ func WithBinds(f *Function, binds map[string]Value) *Function {
 
 // OuterParamNames lists the type-parameter names visible inside f: those
 // of the enclosing generic function (OuterTParams) first, then f's own.
-func (f *Function) OuterParamNames() []string {
+func OuterParamNames(f *Function) []string {
 	if len(f.OuterTParams) == 0 {
 		return f.TParams
 	}
@@ -3242,7 +3242,7 @@ type constMemo struct {
 // Memo returns the value [UConst.SetMemo] stored under key. Callers key
 // by what determines the conversion (the operand's typedef, or its scalar
 // kind) and must only store immutable values: hits share one value.
-func (u *UConst) Memo(key any) (Value, bool) {
+func UConstMemo(u *UConst, key any) (Value, bool) {
 	if m := u.memo.Load(); m != nil && m.key == key {
 		return m.v, true
 	}
@@ -3251,7 +3251,7 @@ func (u *UConst) Memo(key any) (Value, bool) {
 
 // SetMemo caches v under key, replacing any previous entry: only the
 // most recent key is remembered.
-func (u *UConst) SetMemo(key any, v Value) { u.memo.Store(&constMemo{key: key, v: v}) }
+func SetUConstMemo(u *UConst, key any, v Value) { u.memo.Store(&constMemo{key: key, v: v}) }
 
 // DefaultName returns the name of the constant's default type: "bool",
 // "string", "int", "int32" (for a rune), "float64" or "complex128".

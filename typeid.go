@@ -105,7 +105,7 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 	if td.HostScalar != nil {
 		rt0 = reflect.TypeOf(td.HostScalar)
 	} else if td.HostNew != nil {
-		rt0 = td.HostType()
+		rt0 = runtime.HostType(td)
 	}
 	if rt0 != nil {
 		if rt0.Name() != "" {
@@ -133,7 +133,7 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 	// element level, which would wrap the pointer twice (**time.Timer)
 	// and collide with a real **time.Timer typedef.
 	if td.Kind == runtime.KindPointer && td.Elem != nil && td.Elem.HostNew != nil {
-		if ert := td.Elem.HostType(); ert != nil {
+		if ert := runtime.HostType(td.Elem); ert != nil {
 			if rt := proxyHostType(ert); rt != ert {
 				return hostTypeID(rt, args)
 			}
@@ -283,7 +283,7 @@ func (e *Engine) canonicalTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.HostScalar != nil {
 		rt0 = reflect.TypeOf(td.HostScalar)
 	} else if td.HostNew != nil {
-		rt0 = td.HostType()
+		rt0 = runtime.HostType(td)
 	}
 	if rt0 != nil {
 		// carrier-backed: the typedef represents the host type its box

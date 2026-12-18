@@ -108,7 +108,7 @@ func EnsureReady(p *Package) error {
 // interpreter initializes the package on that same interpreter. A nil run
 // falls back to RunInit.
 func EnsureReadyRun(p *Package, run func(*Function) error) error {
-	p.WaitIndexed()
+	WaitIndexed(p)
 	// Re-entering from the initializer's own goroutine is not a fresh
 	// initialization request: package-init code must be able to call back
 	// into itself without deadlocking initOnce. Other goroutines still

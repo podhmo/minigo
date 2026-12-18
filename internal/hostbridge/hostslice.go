@@ -168,7 +168,7 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 	if td.HostNew == nil {
 		return nil, false, nil
 	}
-	rt := td.HostType()
+	rt := runtime.HostType(td)
 	if rt == nil {
 		return nil, false, nil
 	}

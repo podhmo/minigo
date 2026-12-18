@@ -155,7 +155,7 @@ func (r *REPL) Load(ctx context.Context, ref string) ([]string, error) {
 		// imports resolve eagerly, like the prompt's
 		_, refs := r.importRefs(sf, filepath.Dir(path))
 		for _, ref := range refs {
-			if _, err := ref.Materialize(); err != nil {
+			if _, err := runtime.MaterializeImport(ref); err != nil {
 				return nil, fmt.Errorf("load: %s: import %q: %w", path, ref.Path, err)
 			}
 		}

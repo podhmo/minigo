@@ -101,7 +101,7 @@ func convIsSlice(td *TypeDef) bool {
 	if td == nil || td.Kind != KindSlice {
 		return false
 	}
-	if at, ok := td.TypeExpr().(*ast.ArrayType); ok {
+	if at, ok := TypeExpr(td).(*ast.ArrayType); ok {
 		return at.Len == nil
 	}
 	return true
@@ -112,7 +112,7 @@ func convIsArray(td *TypeDef) bool {
 	if td == nil {
 		return false
 	}
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := TypeExpr(td).(*ast.ArrayType)
 	return ok && at.Len != nil
 }
 
@@ -121,7 +121,7 @@ func convIsArray(td *TypeDef) bool {
 // keep their own spelling (TypLenName's %T fallback would equate
 // `1+1` and `2+1`, both *ast.BinaryExpr).
 func convArrayLen(td *TypeDef) string {
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := TypeExpr(td).(*ast.ArrayType)
 	if !ok {
 		return ""
 	}
@@ -182,7 +182,7 @@ func convElemOf(td *TypeDef, r TypeResolver) *TypeDef {
 	if td.Elem != nil {
 		return td.Elem
 	}
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := TypeExpr(td).(*ast.ArrayType)
 	if !ok || at.Elt == nil {
 		return nil
 	}
@@ -285,7 +285,7 @@ func convTagBlind(a, b *TypeDef, r TypeResolver) bool {
 // unknown (no AST carried) and compares unequal — direction is part of
 // identity.
 func convChanDir(td *TypeDef) ast.ChanDir {
-	if ct, ok := td.TypeExpr().(*ast.ChanType); ok {
+	if ct, ok := TypeExpr(td).(*ast.ChanType); ok {
 		return ct.Dir
 	}
 	return 0
@@ -306,7 +306,7 @@ func anonShell(td *TypeDef) *TypeDef {
 	if td == nil || anonShapedTd(td) {
 		return td
 	}
-	return &TypeDef{Kind: td.Kind, Anon: td.TypeExpr(), Pkg: td.Pkg, File: td.File, Binds: td.Binds,
+	return &TypeDef{Kind: td.Kind, Anon: TypeExpr(td), Pkg: td.Pkg, File: td.File, Binds: td.Binds,
 		LocalTypes: td.LocalTypes, Fields: td.Fields, FTags: td.FTags, EmbedIdx: td.EmbedIdx}
 }
 
@@ -318,8 +318,8 @@ func convStructTagBlind(ua, ub *TypeDef, r TypeResolver) bool {
 	if !StructFieldsEq(ua, ub) {
 		return false
 	}
-	sa, sok := ua.TypeExpr().(*ast.StructType)
-	sb, sok2 := ub.TypeExpr().(*ast.StructType)
+	sa, sok := TypeExpr(ua).(*ast.StructType)
+	sb, sok2 := TypeExpr(ub).(*ast.StructType)
 	if !sok || !sok2 {
 		return true // no field AST to compare — names-only approximation
 	}
@@ -343,7 +343,7 @@ func convStructTagBlind(ua, ub *TypeDef, r TypeResolver) bool {
 // convElemOfKey resolves a map typedef's key typedef the same way
 // convElemOf resolves its element.
 func convElemOfKey(td *TypeDef, r TypeResolver) *TypeDef {
-	mt, ok := td.TypeExpr().(*ast.MapType)
+	mt, ok := TypeExpr(td).(*ast.MapType)
 	if !ok || mt.Key == nil {
 		return nil
 	}

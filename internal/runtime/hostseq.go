@@ -118,7 +118,7 @@ func HostReflectType(td *TypeDef) reflect.Type {
 		// HostType is the allocator's type, *T when td spells T
 		// (HostNew is reflect.New(rt)); the typedef's own host
 		// type is the element.
-		rt := td.HostType()
+		rt := HostType(td)
 		if rt != nil && rt.Kind() == reflect.Pointer {
 			return rt.Elem()
 		}

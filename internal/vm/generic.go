@@ -476,7 +476,7 @@ func (v *VM) outerTypeArgs(f *frame) (names []string, args []runtime.Value) {
 	if f == nil || f.fn == nil {
 		return nil, nil
 	}
-	for _, tp := range f.fn.OuterParamNames() {
+	for _, tp := range runtime.OuterParamNames(f.fn) {
 		bv, ok := f.fn.Binds[tp]
 		if !ok {
 			continue

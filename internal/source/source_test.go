@@ -50,7 +50,7 @@ func TestView(t *testing.T) {
 			return p, nil
 		}}
 		v := New(func(string) (*runtime.ImportRef, bool) { return ref, true })
-		if _, err := ref.Materialize(); err != nil {
+		if _, err := runtime.MaterializeImport(ref); err != nil {
 			t.Fatal(err)
 		}
 		if diff := cmp.Diff(ix, v.Indexed("foo")); diff != "" {

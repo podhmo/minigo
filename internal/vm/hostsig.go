@@ -159,7 +159,7 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 	}
 	td = v.peelAlias(td)
 	if td.HostNew != nil {
-		ht := td.HostType()
+		ht := runtime.HostType(td)
 		if rt == ht || rt.AssignableTo(ht) {
 			return true
 		}

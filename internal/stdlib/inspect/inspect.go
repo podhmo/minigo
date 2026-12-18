@@ -344,7 +344,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			case *runtime.Package:
 				return x.Name, nil
 			case *runtime.ImportRef:
-				p, err := x.Materialize()
+				p, err := runtime.MaterializeImport(x)
 				if err != nil {
 					return nil, err
 				}
@@ -865,7 +865,7 @@ func (h Hooks) pkgOf(v runtime.Value) (*runtime.Package, error) {
 	case *runtime.Package:
 		return x, nil
 	case *runtime.ImportRef:
-		return x.Materialize()
+		return runtime.MaterializeImport(x)
 	}
 	return nil, fmt.Errorf("inspect: expected a package, got %T", v)
 }
@@ -1111,7 +1111,7 @@ func (h Hooks) ownerOf(v runtime.Value) (*runtime.Package, error) {
 	case *runtime.Package:
 		return x, nil
 	case *runtime.ImportRef:
-		return x.Materialize()
+		return runtime.MaterializeImport(x)
 	case *runtime.Function:
 		return x.Pkg, nil
 	case *runtime.Closure:

@@ -561,7 +561,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		// (`exprNode` on go/ast's node types), and a typedef interned
 		// first as a name-only tag gains its HostNew from a later
 		// minted descriptor without losing them.
-		rt := td.HostType()
+		rt := runtime.HostType(td)
 		if rt == nil {
 			return &runtime.MethodSet{Unsure: true}
 		}
@@ -691,7 +691,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			}
 		} else if u != td && u.Kind == runtime.KindStruct {
 			if u.HostNew != nil {
-				for m, fd := range hostFieldDepths(u.HostType()) {
+				for m, fd := range hostFieldDepths(runtime.HostType(u)) {
 					if promoted(m) {
 						contest(m, fd, nil, nil, "host", false)
 					}
@@ -700,7 +700,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 				// fields carry to the defined type too (gc: Wrap.M on
 				// `type Wrap Base` for Base = struct{ Inner }) — at
 				// the depth they hold inside the shared field layout.
-				for m, md := range hostDepthsIn(u.HostType(), map[reflect.Type]bool{}) {
+				for m, md := range hostDepthsIn(runtime.HostType(u), map[reflect.Type]bool{}) {
 					if md > 0 && promoted(m) {
 						contest(m, md, nil, nil, "host", true)
 					}
@@ -1218,7 +1218,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 				if !token.IsExported(t.Name) && !ref.AllNames {
 					continue
 				}
-				pkg, err := ref.Materialize()
+				pkg, err := runtime.MaterializeImport(ref)
 				if err != nil || pkg == nil {
 					continue
 				}
@@ -1338,7 +1338,7 @@ func (r *Resolver) elemOfFuel(td *runtime.TypeDef, fuel int, p respath) (*runtim
 	if td.Elem != nil {
 		return td.Elem, nil
 	}
-	x := td.TypeExpr()
+	x := runtime.TypeExpr(td)
 	for {
 		switch t := x.(type) {
 		case *ast.ParenExpr:

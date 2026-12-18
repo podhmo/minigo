@@ -586,7 +586,7 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 		// result is memoized on the left one: `s += lk * k` re-folds
 		// the same pair on every iteration.
 		key := typedFoldKey{op: op, other: cb, tag: tag}
-		if r, hit := ca.Memo(key); hit {
+		if r, hit := runtime.UConstMemo(ca, key); hit {
 			return r
 		}
 		tn := basicNameOf(v.peelNamed(tag))
@@ -599,7 +599,7 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 				// the tag keeps the constant domain at that precision.
 				r = runtime.Tag(tag, roundConstInKind(ru, tn))
 			}
-			ca.SetMemo(key, r) // comparisons fold to an untyped bool
+			runtime.SetUConstMemo(ca, key, r) // comparisons fold to an untyped bool
 			return r
 		}
 		// a divisor that reads zero in the tag's domain — literal or

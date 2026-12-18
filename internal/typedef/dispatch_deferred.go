@@ -32,7 +32,7 @@ func (r *Resolver) ImportPackageAt(from *runtime.TypeDef, name string) (*runtime
 			if r.Alias != "" {
 				continue
 			}
-			if p, err := r.Materialize(); err == nil && p != nil && p.Name == name {
+			if p, err := runtime.MaterializeImport(r); err == nil && p != nil && p.Name == name {
 				ref, ok = r, true
 				break
 			}
@@ -58,7 +58,7 @@ func (r *Resolver) ImportPackageAt(from *runtime.TypeDef, name string) (*runtime
 			return r.loadPath(context.Background(), path)
 		}}
 	}
-	return ref.Materialize()
+	return runtime.MaterializeImport(ref)
 }
 
 // constExprOf implements the Hooks.DeferredConst hook (M4-7c): whether

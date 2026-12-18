@@ -147,11 +147,11 @@ func Unused() int { return -1 }
 	if diff := cmp.Diff(len(ma.Files) > 0 && len(mb.Files) > 0, true); diff != "" {
 		t.Fatalf("main package files (-want +got):\n%s", diff)
 	}
-	depA, err := ma.Scopes[ma.Files[0]]["dep"].Materialize()
+	depA, err := runtime.MaterializeImport(ma.Scopes[ma.Files[0]]["dep"])
 	if err != nil {
 		t.Fatalf("session A import ref: %v", err)
 	}
-	depB, err := mb.Scopes[mb.Files[0]]["dep"].Materialize()
+	depB, err := runtime.MaterializeImport(mb.Scopes[mb.Files[0]]["dep"])
 	if err != nil {
 		t.Fatalf("session B import ref: %v", err)
 	}

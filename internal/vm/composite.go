@@ -49,7 +49,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 		if !token.IsExported(name) && !b.AllNames {
 			f.trap("cannot refer to unexported name %s.%s", b.Path, name)
 		}
-		p, err := b.Materialize()
+		p, err := runtime.MaterializeImport(b)
 		if err != nil {
 			f.trap("import %s: %s", b.Path, err)
 		}
@@ -1190,7 +1190,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		// package-level assignment: `runtime.MemProfileRate = 1`
 		// writes into the bound cell (or the global slot) so later
 		// reads of the member see it.
-		p, err := b.Materialize()
+		p, err := runtime.MaterializeImport(b)
 		if err != nil {
 			f.trap("import %s: %s", b.Path, err)
 		}
@@ -2019,7 +2019,7 @@ func (v *VM) elemTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 // element name, then find that typedef among the frame's locals/upvals.
 func (v *VM) localElemTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 	u := v.peelNamed(td)
-	x := u.TypeExpr()
+	x := runtime.TypeExpr(u)
 	for x != nil {
 		switch t := x.(type) {
 		case *ast.ParenExpr:
@@ -2074,7 +2074,7 @@ func (v *VM) mapKeyTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 	if u == nil || u.Kind != runtime.KindMap {
 		return nil
 	}
-	x := u.TypeExpr()
+	x := runtime.TypeExpr(u)
 	mt, ok := x.(*ast.MapType)
 	if !ok {
 		return nil
@@ -3218,7 +3218,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 		// bound, mixing initializer output into a type-only fixture.
 		if id, ok := l.X.(*ast.Ident); ok && pkg != nil && file != nil {
 			if ref := pkg.Scopes[file][id.Name]; ref != nil {
-				if ip, err := ref.Materialize(); err == nil && ip != nil {
+				if ip, err := runtime.MaterializeImport(ref); err == nil && ip != nil {
 					_ = runtime.EnsureConstsRun(ip, v.runInit)
 					if gv, ok := ip.Globals.Get(l.Sel.Name); ok {
 						if d, ok2 := runtime.Deref(gv); ok2 {
@@ -3286,7 +3286,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 				return true
 			}
 			if ref := pkg.Scopes[file][id.Name]; ref != nil {
-				if ip, err := ref.Materialize(); err == nil && ip != nil {
+				if ip, err := runtime.MaterializeImport(ref); err == nil && ip != nil {
 					_ = runtime.EnsureConstsRun(ip, v.runInit)
 				}
 			}

@@ -418,7 +418,7 @@ func jsonFieldIsIface(c runtime.FieldTyper, def *runtime.TypeDef, i int) bool {
 	if ft.Kind == runtime.KindInterface {
 		return true
 	}
-	_, ok := ft.TypeExpr().(*ast.InterfaceType)
+	_, ok := runtime.TypeExpr(ft).(*ast.InterfaceType)
 	return ok
 }
 
@@ -898,14 +898,14 @@ func jsonStructFields(c runtime.SeqTyper, td *runtime.TypeDef) []jsonFieldEntry 
 				if et == nil {
 					continue
 				}
-				if _, ok := et.TypeExpr().(*ast.StructType); !ok {
+				if _, ok := runtime.TypeExpr(et).(*ast.StructType); !ok {
 					continue
 				}
 			}
 			p := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
 			if jsonEmbedded(st, i) && !named {
 				if et := jsonPeelPtr(c, jsonEmbedTyp(c, st, i)); et != nil {
-					if _, ok := et.TypeExpr().(*ast.StructType); ok {
+					if _, ok := runtime.TypeExpr(et).(*ast.StructType); ok {
 						walk(et, p, depth+1)
 						continue
 					}
@@ -998,7 +998,7 @@ func jsonResolveTypName(c runtime.ExprResolver, st *runtime.TypeDef, e ast.Expr)
 func jsonPeelPtr(c runtime.ElemTyper, td *runtime.TypeDef) *runtime.TypeDef {
 	for td != nil {
 		if td.Kind != runtime.KindPointer {
-			if _, ok := td.TypeExpr().(*ast.StarExpr); !ok {
+			if _, ok := runtime.TypeExpr(td).(*ast.StarExpr); !ok {
 				return td
 			}
 		}
@@ -1011,7 +1011,7 @@ func jsonPeelPtr(c runtime.ElemTyper, td *runtime.TypeDef) *runtime.TypeDef {
 		if et == nil || et == td {
 			if td.Elem != nil {
 				et = td.Elem
-			} else if st, ok := td.TypeExpr().(*ast.StarExpr); ok {
+			} else if st, ok := runtime.TypeExpr(td).(*ast.StarExpr); ok {
 				et = stdlib.ElemTyp(st.X, td.Pkg)
 			} else {
 				return td
@@ -1232,7 +1232,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 			cp := *ut
 			cp.Name = td.Name
 			cp.Pkg = td.Pkg
-			if cp.TypeExpr() == nil {
+			if runtime.TypeExpr(&cp) == nil {
 				if bn := runtime.BasicNameOf(ut); bn != "" {
 					// keep the chased basic name resolvable: the
 					// renamed copy's TypeExpr is empty, so a
@@ -1722,7 +1722,7 @@ func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeD
 		}
 		var rt *runtime.TypeDef
 		var err error
-		switch e := td.TypeExpr().(type) {
+		switch e := runtime.TypeExpr(td).(type) {
 		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
 			rt, err = c.ResolveType(td, e)
 		case nil:

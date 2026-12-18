@@ -143,7 +143,7 @@ type ImportRef struct {
 // LocateName once and caches the answer; it never materializes the
 // package. When the package cannot be located it falls back to the
 // path-tail guess of [syntax.Import.LocalName]. The alias is ignored.
-func (r *ImportRef) PackageName() string {
+func ImportPackageName(r *ImportRef) string {
 	r.nameOnce.Do(func() {
 		if r.LocateName != nil {
 			if n, err := r.LocateName(r.Path); err == nil && n != "" {
@@ -159,7 +159,7 @@ func (r *ImportRef) PackageName() string {
 // Materialize loads the imported package up to [Indexed] (parsed and
 // indexed, not initialized) through Load. Only the first call loads; later
 // calls return the same result.
-func (r *ImportRef) Materialize() (*Package, error) {
+func MaterializeImport(r *ImportRef) (*Package, error) {
 	r.once.Do(func() {
 		defer func() {
 			// a panic inside Load still consumes the once — record it as an
@@ -182,7 +182,7 @@ func (r *ImportRef) Materialize() (*Package, error) {
 // Peek returns the package only when [ImportRef.Materialize] has
 // already run and succeeded — it never triggers a load. (false, _) just
 // means "not materialized yet", not "the package does not exist".
-func (r *ImportRef) Peek() (*Package, bool) {
+func PeekImport(r *ImportRef) (*Package, bool) {
 	if !r.done.Load() {
 		return nil, false
 	}
@@ -318,21 +318,21 @@ type PackageInstance struct {
 // MarkIndexed declares that the package is still being indexed: until
 // [Package.FinishIndexing], member lookups from other goroutines wait.
 // Loaders call it when they create the package.
-func (p *Package) MarkIndexed() { p.indexed.Mark() }
+func MarkIndexed(p *Package) { p.indexed.Mark() }
 
 // FinishIndexing releases the lookups held since [Package.MarkIndexed],
 // whether indexing succeeded or failed.
-func (p *Package) FinishIndexing() { p.indexed.Finish() }
+func FinishIndexing(p *Package) { p.indexed.Finish() }
 
 // WaitIndexed blocks until the package has finished indexing (see
 // [Package.MarkIndexed]); afterwards Index and the import scopes are
 // safe to read from any goroutine.
-func (p *Package) WaitIndexed() { p.indexed.Wait() }
+func WaitIndexed(p *Package) { p.indexed.Wait() }
 
 // IndexReady reports whether indexing finished — the non-blocking form
 // of [Package.WaitIndexed]. A package never marked is ready (bound
 // packages index at construction).
-func (p *Package) IndexReady() bool { return p.indexed.Ready() }
+func IndexReady(p *Package) bool { return p.indexed.Ready() }
 
 // MatCache returns the value built for decl d, calling build when there
 // is none yet, so every caller gets the same *TypeDef or *Function for a
@@ -377,7 +377,7 @@ func Member(p *Package, name string, materialize func(*Package, IndexedDecl) (Va
 // [Package.EnsureReadyRun]). With a non-nil run, using a var or const
 // member initializes the package fully first, as Go guarantees.
 func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), run func(*Function) error) (Value, error) {
-	p.WaitIndexed()
+	WaitIndexed(p)
 	ix := ConcreteIndex(p.Index)
 	// A failed initialization must not go unnoticed: globals registered
 	// before the failure are partial state, so surface the error instead.

@@ -273,7 +273,7 @@ func (i *Inferer) UnifyIndices(ctx *TypeDef, tset map[string]bool, binds map[str
 	if bound || len(idxs) != len(bt.TParams) || i.expanding || conc.Name != "" {
 		return
 	}
-	if ue := bt.TypeExpr(); ue != nil {
+	if ue := TypeExpr(bt); ue != nil {
 		subs := map[string]ast.Expr{}
 		for j, name := range bt.TParams {
 			subs[name] = idxs[j]

@@ -838,7 +838,7 @@ func (v *VM) loop(f *frame) {
 				// The literal's own TParams stay empty (or its own), so
 				// record which enclosing params the merged binds belong
 				// to — OpLocalType/specializeType order outer args by it.
-				proto.OuterTParams = f.fn.OuterParamNames()
+				proto.OuterTParams = runtime.OuterParamNames(f.fn)
 			}
 			if pch := runtime.ConcreteChunk(proto.Chunk); len(pch.Upvals) == 0 {
 				// a capture-free literal evaluates to the proto itself —

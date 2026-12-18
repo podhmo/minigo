@@ -155,7 +155,7 @@ func (s *specialCtx) Resolve(e ast.Expr) (runtime.Value, error) {
 		if !ok {
 			return nil, s.Errorf(x, "%s is not an import alias in this file", id.Name)
 		}
-		p, err := ref.Materialize()
+		p, err := runtime.MaterializeImport(ref)
 		if err != nil {
 			return nil, err
 		}

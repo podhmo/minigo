@@ -276,7 +276,7 @@ func NewImport(fset *token.FileSet, imp *syntax.Import, ref *runtime.ImportRef) 
 	if imp.Alias == "" && ref != nil {
 		// an unaliased import binds the declared package name, which may
 		// differ from the path tail (gopkg.in/yaml.v3 declares yaml).
-		if n := ref.PackageName(); n != "" {
+		if n := runtime.ImportPackageName(ref); n != "" {
 			i.Name = n
 		}
 	}
@@ -1760,7 +1760,7 @@ func importByPackageName(pkg *runtime.Package, sf *syntax.File, name string) (*s
 		if imp.Alias != "" || imp.LocalName() == name || i >= len(refs) || refs[i].Path != imp.Path {
 			continue
 		}
-		if refs[i].PackageName() == name {
+		if runtime.ImportPackageName(refs[i]) == name {
 			return imp, true
 		}
 	}
@@ -2571,13 +2571,13 @@ func (n *Node) foreignTypeSpec(impName, sel string) *ast.TypeSpec {
 		}
 		name := imp.LocalName()
 		if imp.Alias == "" {
-			name = refs[i].PackageName()
+			name = runtime.ImportPackageName(refs[i])
 		}
 		if name != impName {
 			continue
 		}
 
-		pk, ok := refs[i].Peek()
+		pk, ok := runtime.PeekImport(refs[i])
 		if !ok || pk.Index == nil {
 			return nil
 		}

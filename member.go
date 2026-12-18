@@ -16,7 +16,7 @@ func (e *Engine) Member(ctx context.Context, ref, name string) (runtime.Value, e
 	if err != nil {
 		return nil, err
 	}
-	pkg.WaitIndexed()
+	runtime.WaitIndexed(pkg)
 	// Package.Member treats a missing function as a value touch under the
 	// default init mode. Engine.Member is an inspection API, so materialize
 	// a missing source function directly before falling back to value

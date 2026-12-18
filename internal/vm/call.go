@@ -61,7 +61,7 @@ func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
 	direct := et.Kind != runtime.KindInterface && et.Kind != runtime.KindAlias && et.HostNew == nil
 	for i, e := range pack.Elems[first:] {
 		if u, ok := e.(*runtime.UConst); ok && direct {
-			if r, hit := u.Memo(et); hit {
+			if r, hit := runtime.UConstMemo(u, et); hit {
 				pack.Elems[first+i] = r
 				continue
 			}

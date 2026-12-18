@@ -38,7 +38,7 @@ func jsonTypIsIface(td *runtime.TypeDef) bool {
 	if td.IfaceBase {
 		return true
 	}
-	_, ok := td.TypeExpr().(*ast.InterfaceType)
+	_, ok := runtime.TypeExpr(td).(*ast.InterfaceType)
 	return ok
 }
 

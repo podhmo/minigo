@@ -479,7 +479,7 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 		IndexedFunc: func(path string) *index.Index {
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			if p := e.pkgs[path]; p != nil && p.IndexReady() {
+			if p := e.pkgs[path]; p != nil && runtime.IndexReady(p) {
 				return runtime.ConcreteIndex(p.Index)
 			}
 			return nil
@@ -489,7 +489,7 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 			if err != nil || p == nil {
 				return nil, err
 			}
-			p.WaitIndexed()
+			runtime.WaitIndexed(p)
 			return runtime.ConcreteIndex(p.Index), nil
 		},
 	})
@@ -509,7 +509,7 @@ func (e *Engine) fieldPath(td *runtime.TypeDef, name string) ([]int, bool, bool)
 	// func-local — invisible to the index anyway — and "?" keys would
 	// collide across unidentifiable typedefs.
 	var key string
-	if td != nil && len(td.LocalTypes) == 0 && td.TypeExpr() != nil {
+	if td != nil && len(td.LocalTypes) == 0 && runtime.TypeExpr(td) != nil {
 		if tid := e.typeIDOf(td); tid != "" && tid != "?" {
 			key = string(tid)
 		}
@@ -536,7 +536,7 @@ func (e *Engine) hostTwin(rt reflect.Type) *runtime.TypeDef {
 	if p := e.hostPackageOf(rt.PkgPath()); p != nil {
 		// published before it is parsed (import cycles): another
 		// goroutine may still be filling Index and the scopes
-		p.WaitIndexed()
+		runtime.WaitIndexed(p)
 		if p.Index != nil {
 			td, err := e.td.ResolveTypeRef(&runtime.TypeDef{Pkg: p}, ast.NewIdent(rt.Name()))
 			if err != nil || !hostbridge.HostNamedIs(rt, td) {
@@ -561,7 +561,7 @@ func (e *Engine) hostTwin(rt reflect.Type) *runtime.TypeDef {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, bp := range e.pkgs {
-		if !bp.IndexReady() {
+		if !runtime.IndexReady(bp) {
 			// a package still being indexed publishes Index and scopes
 			// unsynchronized — skip it; bound packages are born ready.
 			continue
@@ -600,7 +600,7 @@ func hostTwinBox(rt reflect.Type, v runtime.Value) *runtime.TypeDef {
 	if td.HostNew == nil {
 		return nil
 	}
-	if ht := td.HostType(); ht == rt || (ht.Kind() == reflect.Pointer && ht.Elem() == rt) {
+	if ht := runtime.HostType(td); ht == rt || (ht.Kind() == reflect.Pointer && ht.Elem() == rt) {
 		return td
 	}
 	return nil
@@ -916,7 +916,7 @@ func (e *Engine) Call(ctx context.Context, pkg *runtime.Package, name string, ar
 		// indexFiles; wait for indexing to finish so the read cannot
 		// race the write (and so a half-built package is still audited
 		// — skipping on "" would let one slip through).
-		pkg.WaitIndexed()
+		runtime.WaitIndexed(pkg)
 	}
 	if e.assetAudit && pkg.AssetHash != "" {
 		h, err := assetaudit.HashPackage(e.fset, pkg.Files, runtime.ConcreteIndex(pkg.Index))
@@ -1245,7 +1245,7 @@ func (e *Engine) buildPackage(meta *resolve.PackageMeta, lenient bool) (*runtime
 	files, failed, err := e.pcache.Files(e.fset, meta.GoFiles, meta.Lang)
 	if err != nil {
 		runtime.FailLoad(p)
-		p.FinishIndexing()
+		runtime.FinishIndexing(p)
 		return nil, fmt.Errorf("parse %s: %w", failed, err)
 	}
 	if err := e.indexFiles(p, files, lenient); err != nil {
@@ -1277,7 +1277,7 @@ func (e *Engine) newPackage(path, name, dir string) *runtime.Package {
 			},
 		},
 	}
-	p.MarkIndexed()
+	runtime.MarkIndexed(p)
 	return p
 }
 
@@ -1291,7 +1291,7 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 		if err != nil {
 			runtime.FailLoad(p)
 		}
-		p.FinishIndexing()
+		runtime.FinishIndexing(p)
 	}()
 	p.Files = files
 	p.FileByName = map[string]*syntax.File{}
@@ -1548,7 +1548,7 @@ func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error
 			if ref.Alias != "_" {
 				continue
 			}
-			imported, err := ref.Materialize()
+			imported, err := runtime.MaterializeImport(ref)
 			if err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}

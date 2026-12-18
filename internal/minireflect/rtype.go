@@ -200,7 +200,7 @@ func (e *Env) hostRTOf(td *runtime.TypeDef) reflect.Type {
 	var rt reflect.Type
 	switch {
 	case td.HostNew != nil:
-		rt = td.HostType()
+		rt = runtime.HostType(td)
 	case td.HostScalar != nil:
 		rt = reflect.TypeOf(td.HostScalar)
 	}
@@ -309,7 +309,7 @@ func (e *Env) bindsKeyOf(td *runtime.TypeDef) string {
 	if len(td.OuterArgs) == 0 && (len(td.TParams) == 0 || len(td.Binds) == 0) {
 		return ""
 	}
-	outer, own := td.InstArgs()
+	outer, own := runtime.InstArgs(td)
 	var sb strings.Builder
 	sb.WriteString("[")
 	for i, a := range outer {

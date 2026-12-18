@@ -721,7 +721,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 			if ref.Alias != "" {
 				continue
 			}
-			p, err := ref.Materialize()
+			p, err := runtime.MaterializeImport(ref)
 			if err != nil {
 				// a denied or broken import explains the failure better
 				// than a bare "undefined" once every candidate is missed.
@@ -749,7 +749,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 			if !token.IsExported(name) && !ref.AllNames {
 				continue
 			}
-			p, err := ref.Materialize()
+			p, err := runtime.MaterializeImport(ref)
 			if err != nil {
 				return nil, nil, false, fmt.Errorf("dot import %s: %s", ref.Path, err)
 			}
@@ -808,7 +808,7 @@ func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runt
 	if !token.IsExported(name) && !b.AllNames {
 		f.trap("cannot refer to unexported name %s.%s", b.Path, name)
 	}
-	p, err := b.Materialize()
+	p, err := runtime.MaterializeImport(b)
 	if err != nil {
 		f.trap("import %s: %s", b.Path, err)
 	}

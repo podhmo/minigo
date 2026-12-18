@@ -442,7 +442,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 			case ".":
 				// dot-imported members resolve unqualified — :cd's pseudo
 				// import also admits unexported names via AllNames.
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					c.pkgMembers(p, ref.AllNames, out)
 				}
 			case "", "_":
@@ -451,7 +451,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 				}
 				// an unaliased import also binds its declared package
 				// name (differs from the path tail, e.g. gopkg.in/yaml.v3).
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					c.add(out, p.Name, CandPackage, ref.Path)
 				}
 			}
@@ -716,13 +716,13 @@ func (r *REPL) resolveIdent(name string) (runtime.Value, bool) {
 		for _, ref := range r.pkg.Imports[file] {
 			switch {
 			case ref.Alias == ".":
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					if mv, ok := r.pkgMemberValue(p, name); ok {
 						return mv, true
 					}
 				}
 			case ref.Alias == "":
-				if p, err := ref.Materialize(); err == nil && p != nil && p.Name == name {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil && p.Name == name {
 					return ref, true
 				}
 			}
@@ -745,7 +745,7 @@ func (r *REPL) memberValue(v runtime.Value, name string) (runtime.Value, bool) {
 		if !b.AllNames && !token.IsExported(name) {
 			return nil, false
 		}
-		p, err := b.Materialize()
+		p, err := runtime.MaterializeImport(b)
 		if err != nil || p == nil {
 			return nil, false
 		}
@@ -1156,7 +1156,7 @@ func (r *REPL) elemInitType(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.Elem != nil {
 		return td.Elem
 	}
-	switch t := td.TypeExpr().(type) {
+	switch t := runtime.TypeExpr(td).(type) {
 	case *ast.StarExpr:
 		return r.typeOfWithPtrs(td, t.X)
 	case *ast.ArrayType:
@@ -1234,7 +1234,7 @@ func (r *REPL) callResultType(p *runtime.Package, file *syntax.File, e *ast.Call
 		if ref == nil {
 			return nil
 		}
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil || ip.Index == nil {
 			return nil
 		}
@@ -1265,7 +1265,7 @@ func (r *REPL) selInitType(p *runtime.Package, file *syntax.File, e *ast.Selecto
 		return nil
 	}
 	if ref := fileImportRef(p, file, id.Name); ref != nil {
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil {
 			return nil
 		}
@@ -1304,7 +1304,7 @@ func dotImportDecl(p *runtime.Package, file *syntax.File, name string) (*runtime
 		if ref.Alias != "." {
 			continue
 		}
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil || ip.Index == nil {
 			continue
 		}
@@ -1407,7 +1407,7 @@ func (r *REPL) fieldDeclType(td *runtime.TypeDef, name string, seen map[*runtime
 // alias, or the imported package's own clause name.
 func fileImportRef(p *runtime.Package, file *syntax.File, name string) *runtime.ImportRef {
 	for _, ref := range p.Imports[file] {
-		if ref.Alias == name || (ref.Alias == "" && ref.PackageName() == name) {
+		if ref.Alias == name || (ref.Alias == "" && runtime.ImportPackageName(ref) == name) {
 			return ref
 		}
 	}
@@ -1454,7 +1454,7 @@ func (c *completer) members(v runtime.Value, out *[]Candidate, depth int) {
 	}
 	switch b := v.(type) {
 	case *runtime.ImportRef:
-		if p, err := b.Materialize(); err == nil && p != nil {
+		if p, err := runtime.MaterializeImport(b); err == nil && p != nil {
 			c.pkgMembers(p, b.AllNames, out)
 		}
 	case *runtime.Package:

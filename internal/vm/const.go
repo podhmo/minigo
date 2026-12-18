@@ -527,7 +527,7 @@ func materializeDefault(u *runtime.UConst) (runtime.Value, error) {
 // is one shared *UConst re-materialized on every `s += k`.
 func (v *VM) materializeConst(f *frame, u *runtime.UConst, td *runtime.TypeDef) runtime.Value {
 	if td != nil {
-		if r, hit := u.Memo(td); hit {
+		if r, hit := runtime.UConstMemo(u, td); hit {
 			return r
 		}
 	}
@@ -536,7 +536,7 @@ func (v *VM) materializeConst(f *frame, u *runtime.UConst, td *runtime.TypeDef) 
 		f.trapErr(err)
 	}
 	if td != nil && immutableScalar(r) {
-		u.SetMemo(td, r)
+		runtime.SetUConstMemo(u, td, r)
 	}
 	return r
 }
@@ -1172,12 +1172,12 @@ func scalarConst(u *runtime.UConst, b runtime.Value) (runtime.Value, bool) {
 	if key == 0 {
 		return scalarConstSlow(u, b)
 	}
-	if r, hit := u.Memo(key); hit {
+	if r, hit := runtime.UConstMemo(u, key); hit {
 		return r, true
 	}
 	r, ok := scalarConstSlow(u, b)
 	if ok {
-		u.SetMemo(key, r)
+		runtime.SetUConstMemo(u, key, r)
 	}
 	return r, ok
 }
@@ -1261,7 +1261,7 @@ func scalarConstSlow(u *runtime.UConst, b runtime.Value) (runtime.Value, bool) {
 // mismatch trap reports like Go's compile error.
 func (v *VM) adaptConst(f *frame, u *runtime.UConst, other runtime.Value) runtime.Value {
 	if nb, ok := other.(*runtime.Named); ok {
-		if r, hit := u.Memo(nb.Typ); hit {
+		if r, hit := runtime.UConstMemo(u, nb.Typ); hit {
 			return r
 		}
 		// an untyped int/rune constant is not assignable to a string
@@ -1280,7 +1280,7 @@ func (v *VM) adaptConst(f *frame, u *runtime.UConst, other runtime.Value) runtim
 		// error; non-basic underlyings (a struct type) fall through
 		// to materializeDefault the same way.
 		if r, err := v.materializeConstErr(u, nb.Typ); err == nil {
-			u.SetMemo(nb.Typ, r)
+			runtime.SetUConstMemo(u, nb.Typ, r)
 			return r
 		}
 		switch u.V.Kind() {
