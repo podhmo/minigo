@@ -38,12 +38,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/podhmo/minigo/builtin"
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/compile"
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/assetaudit"
 	"github.com/podhmo/minigo/internal/bind"
+	"github.com/podhmo/minigo/internal/builtin"
 	"github.com/podhmo/minigo/internal/execution"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/source"
