@@ -195,6 +195,13 @@ var later10 = 42
 
 func FGenericNoDoubleSubst() string { return fmt.Sprint(first10, later10) }
 
+// A promoted generic field keeps its declaration context while the member
+// walk resolves the type parameter chain needed by the method selector.
+var first11 = outer11[item11]{}.value.read()
+var later11 = 42
+
+func FGenericPromotedValueDep() string { return fmt.Sprint(first11, later11) }
+
 // Interface dispatch hides the concrete method from the static init-order
 // oracle. The first example takes only the variable's address before its
 // initializer; storage identity must survive and the initializer must run once.

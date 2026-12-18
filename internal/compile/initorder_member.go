@@ -19,63 +19,18 @@ func mergeInitMember(best, next initMember) initMember {
 	return best
 }
 
-type initTypeEnv map[string]ast.Expr
-
-func substInitFieldList(fl *ast.FieldList, env initTypeEnv, depth int) *ast.FieldList {
-	if fl == nil {
-		return nil
-	}
-	out := &ast.FieldList{Opening: fl.Opening, Closing: fl.Closing}
-	for _, f := range fl.List {
-		nf := *f
-		nf.Type = substInitType(f.Type, env, depth+1)
-		out.List = append(out.List, &nf)
-	}
-	return out
+// initTypeRef is a type expression together with the lexical context that
+// gives its identifiers meaning. Generic type arguments are kept as these
+// references instead of rewriting the declaration AST: copying a struct or
+// function type would eagerly walk fields and signatures unrelated to the
+// selector being resolved.
+type initTypeRef struct {
+	Expr ast.Expr
+	File *syntax.File
+	Env  initTypeEnv
 }
 
-// substInitType replaces type parameters in te syntactically, without
-// mutating the declaration AST. It is intentionally small — enough for
-// the initialization oracle's field/method questions, not a general
-// type checker.
-func substInitType(te ast.Expr, env initTypeEnv, depth int) ast.Expr {
-	if te == nil || len(env) == 0 || depth > 16 {
-		return te
-	}
-	switch x := ast.Unparen(te).(type) {
-	case *ast.Ident:
-		if r, ok := env[x.Name]; ok {
-			return r
-		}
-	case *ast.StarExpr:
-		return &ast.StarExpr{Star: x.Star, X: substInitType(x.X, env, depth+1)}
-	case *ast.IndexExpr:
-		return &ast.IndexExpr{X: substInitType(x.X, env, depth+1), Lbrack: x.Lbrack, Index: substInitType(x.Index, env, depth+1), Rbrack: x.Rbrack}
-	case *ast.IndexListExpr:
-		out := &ast.IndexListExpr{X: substInitType(x.X, env, depth+1), Lbrack: x.Lbrack, Rbrack: x.Rbrack}
-		for _, a := range x.Indices {
-			out.Indices = append(out.Indices, substInitType(a, env, depth+1))
-		}
-		return out
-	case *ast.ArrayType:
-		return &ast.ArrayType{Lbrack: x.Lbrack, Len: x.Len, Elt: substInitType(x.Elt, env, depth+1)}
-	case *ast.MapType:
-		return &ast.MapType{Map: x.Map, Key: substInitType(x.Key, env, depth+1), Value: substInitType(x.Value, env, depth+1)}
-	case *ast.ChanType:
-		return &ast.ChanType{Begin: x.Begin, Arrow: x.Arrow, Dir: x.Dir, Value: substInitType(x.Value, env, depth+1)}
-	case *ast.Ellipsis:
-		return &ast.Ellipsis{Ellipsis: x.Ellipsis, Elt: substInitType(x.Elt, env, depth+1)}
-	case *ast.StructType:
-		return &ast.StructType{Struct: x.Struct, Fields: substInitFieldList(x.Fields, env, depth+1), Incomplete: x.Incomplete}
-	case *ast.InterfaceType:
-		return &ast.InterfaceType{Interface: x.Interface, Methods: substInitFieldList(x.Methods, env, depth+1), Incomplete: x.Incomplete}
-	case *ast.FuncType:
-		return &ast.FuncType{Func: x.Func, TypeParams: x.TypeParams, Params: substInitFieldList(x.Params, env, depth+1), Results: substInitFieldList(x.Results, env, depth+1)}
-	case *ast.ParenExpr:
-		return &ast.ParenExpr{Lparen: x.Lparen, X: substInitType(x.X, env, depth+1), Rparen: x.Rparen}
-	}
-	return te
-}
+type initTypeEnv map[string]initTypeRef
 
 func (o *initTypeOracle) structMemberEnv(file *syntax.File, st *ast.StructType, sel string, depth int, env initTypeEnv) initMember {
 	if st == nil || st.Fields == nil {
@@ -84,7 +39,7 @@ func (o *initTypeOracle) structMemberEnv(file *syntax.File, st *ast.StructType, 
 	for _, f := range st.Fields.List {
 		for _, n := range f.Names {
 			if n.Name == sel {
-				return initMember{kind: initMemberField, typ: substInitType(f.Type, env, 0)}
+				return initMember{kind: initMemberField, typ: initTypeRef{Expr: f.Type, File: file, Env: env}}
 			}
 		}
 	}
@@ -125,39 +80,42 @@ func (o *initTypeOracle) instantiatedMember(file *syntax.File, x ast.Expr, args 
 			}
 		}
 	}
-	// The arguments are type expressions at the instantiation site, but the
-	// bindings themselves belong only to this type declaration.
+	// Keep each argument in the instantiation site's context. In particular,
+	// an argument written as the outer declaration's T remains that T until
+	// the member walk reaches it through the inner declaration's binding.
 	env2 := initTypeEnv{}
 	for i, name := range names {
-		env2[name] = substInitType(args[i], env, 0)
+		env2[name] = initTypeRef{Expr: args[i], File: file, Env: env}
 	}
 	return o.memberEnv(tsfile, ts.Type, sel, depth-1, env2, skipDefinedMethods)
 }
 
-// member resolves sel on te just far enough to distinguish a field from
+// memberEnv resolves sel on te just far enough to distinguish a field from
 // a method. Depth zero members win over promotions; equal-depth ambiguous
 // members are treated as absent because gc rejects that selector.
-func (o *initTypeOracle) member(file *syntax.File, te ast.Expr, sel string, depth int) initMember {
-	return o.memberEnv(file, te, sel, depth, nil, false)
+func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, depth int, env initTypeEnv, skipDefinedMethods bool) initMember {
+	return o.memberRef(initTypeRef{Expr: te, File: file, Env: env}, sel, depth, skipDefinedMethods)
 }
 
-func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, depth int, env initTypeEnv, skipDefinedMethods bool) initMember {
-	if depth <= 0 || te == nil {
+func (o *initTypeOracle) memberRef(ref initTypeRef, sel string, depth int, skipDefinedMethods bool) initMember {
+	if depth <= 0 || ref.Expr == nil {
 		return initMember{kind: initMemberUnknown}
 	}
-	switch x := ast.Unparen(te).(type) {
+	file := ref.File
+	env := ref.Env
+	switch x := ast.Unparen(ref.Expr).(type) {
 	case *ast.StarExpr:
-		return o.memberEnv(file, x.X, sel, depth-1, env, skipDefinedMethods)
+		return o.memberRef(initTypeRef{Expr: x.X, File: file, Env: env}, sel, depth-1, skipDefinedMethods)
 	case *ast.IndexExpr:
 		if m := o.instantiatedMember(file, x.X, []ast.Expr{x.Index}, sel, depth, env, skipDefinedMethods); m.kind != initMemberUnknown {
 			return m
 		}
-		return o.memberEnv(file, x.X, sel, depth-1, env, skipDefinedMethods)
+		return o.memberRef(initTypeRef{Expr: x.X, File: file, Env: env}, sel, depth-1, skipDefinedMethods)
 	case *ast.IndexListExpr:
 		if m := o.instantiatedMember(file, x.X, x.Indices, sel, depth, env, skipDefinedMethods); m.kind != initMemberUnknown {
 			return m
 		}
-		return o.memberEnv(file, x.X, sel, depth-1, env, skipDefinedMethods)
+		return o.memberRef(initTypeRef{Expr: x.X, File: file, Env: env}, sel, depth-1, skipDefinedMethods)
 	case *ast.StructType:
 		return o.structMemberEnv(file, x, sel, depth-1, env)
 	case *ast.InterfaceType:
@@ -172,8 +130,8 @@ func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, d
 		}
 		return initMember{kind: initMemberNone}
 	case *ast.Ident:
-		if r, ok := env[x.Name]; ok && r != x {
-			return o.memberEnv(file, r, sel, depth-1, nil, skipDefinedMethods)
+		if r, ok := env[x.Name]; ok {
+			return o.memberRef(r, sel, depth-1, skipDefinedMethods)
 		}
 		ts, tsfile := o.typeSpecOf(file, x)
 		if ts == nil {
@@ -189,19 +147,20 @@ func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, d
 		// Another type declaration starts a fresh type-parameter scope. Its
 		// own parameters are bound only when the type was explicitly
 		// instantiated (see instantiatedMember).
+		next := initTypeRef{Expr: ts.Type, File: tsfile}
 		if ts.Assign.IsValid() {
-			return o.memberEnv(tsfile, ts.Type, sel, depth-1, nil, skipDefinedMethods)
+			return o.memberRef(next, sel, depth-1, skipDefinedMethods)
 		}
 		if st, ok := ast.Unparen(ts.Type).(*ast.StructType); ok {
 			return o.structMemberEnv(tsfile, st, sel, depth-1, nil)
 		}
 		if it, ok := ast.Unparen(ts.Type).(*ast.InterfaceType); ok {
-			return o.memberEnv(tsfile, it, sel, depth-1, nil, skipDefinedMethods)
+			return o.memberRef(initTypeRef{Expr: it, File: tsfile}, sel, depth-1, skipDefinedMethods)
 		}
 		// A defined type does not inherit methods declared on the type
 		// in its underlying chain, but the underlying struct shape still
 		// promotes members of that shape's own embedded fields.
-		return o.memberEnv(tsfile, ts.Type, sel, depth-1, nil, true)
+		return o.memberRef(next, sel, depth-1, true)
 	}
 	return initMember{kind: initMemberUnknown}
 }

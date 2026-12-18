@@ -19,7 +19,7 @@ const (
 
 type initMember struct {
 	kind  initMemberKind
-	typ   ast.Expr
+	typ   initTypeRef
 	decl  *index.Decl
 	depth int
 }
@@ -62,49 +62,64 @@ func (o *initTypeOracle) inferSimpleType(e ast.Expr) ast.Expr {
 	return nil
 }
 
-func (o *initTypeOracle) staticType(e ast.Expr, file *syntax.File) ast.Expr {
-	switch x := ast.Unparen(e).(type) {
+func (o *initTypeOracle) staticType(e ast.Expr, file *syntax.File) *initTypeRef {
+	return o.staticTypeRef(initTypeRef{Expr: e, File: file})
+}
+
+func (o *initTypeOracle) staticTypeRef(ref initTypeRef) *initTypeRef {
+	withExpr := func(e ast.Expr) *initTypeRef {
+		if e == nil {
+			return nil
+		}
+		out := ref
+		out.Expr = e
+		return &out
+	}
+	switch x := ast.Unparen(ref.Expr).(type) {
 	case *ast.Ident:
-		if sc := o.scopeFor(file); sc != nil {
+		if sc := o.scopeFor(ref.File); sc != nil {
 			if b, ok := sc.BindingAt(x.Name, x.Pos()); ok {
 				if b.Type != nil {
-					return b.Type
+					return withExpr(b.Type)
 				}
 				if b.Value != nil {
-					return o.inferSimpleType(b.Value)
+					return withExpr(o.inferSimpleType(b.Value))
 				}
 				return nil
 			}
 		}
 		if o.ix.Types[x.Name] != nil {
-			return x
+			return withExpr(x)
 		}
 		if d := o.ix.Vars[x.Name]; d != nil {
 			if vs, ok := d.Spec.(*ast.ValueSpec); ok {
 				if vs.Type != nil {
-					return vs.Type
+					return &initTypeRef{Expr: vs.Type, File: d.File}
 				}
 				if len(vs.Values) == len(vs.Names) && d.NameIdx < len(vs.Values) {
-					return o.inferSimpleType(vs.Values[d.NameIdx])
+					if te := o.inferSimpleType(vs.Values[d.NameIdx]); te != nil {
+						return &initTypeRef{Expr: te, File: d.File}
+					}
 				}
 			}
 		}
 	case *ast.CompositeLit:
-		return x.Type
+		return withExpr(x.Type)
 	case *ast.UnaryExpr:
 		if x.Op == token.AND {
-			return o.staticType(x.X, file)
+			return o.staticTypeRef(initTypeRef{Expr: x.X, File: ref.File, Env: ref.Env})
 		}
 	case *ast.StarExpr:
-		return o.staticType(x.X, file)
+		return o.staticTypeRef(initTypeRef{Expr: x.X, File: ref.File, Env: ref.Env})
 	case *ast.SelectorExpr:
-		if bt := o.staticType(x.X, file); bt != nil {
-			if m := o.member(file, bt, x.Sel.Name, 8); m.kind == initMemberField {
-				return m.typ
+		if bt := o.staticTypeRef(initTypeRef{Expr: x.X, File: ref.File, Env: ref.Env}); bt != nil {
+			if m := o.memberRef(*bt, x.Sel.Name, 8, false); m.kind == initMemberField && m.typ.Expr != nil {
+				out := m.typ
+				return &out
 			}
 		}
 	case *ast.CallExpr:
-		return o.conversionType(x)
+		return withExpr(o.conversionType(x))
 	}
 	return nil
 }
@@ -131,5 +146,5 @@ func (o *initTypeOracle) selectorMember(file *syntax.File, recv ast.Expr, sel st
 	if bt == nil {
 		return initMember{kind: initMemberUnknown}
 	}
-	return o.member(file, bt, sel, 8)
+	return o.memberRef(*bt, sel, 8, false)
 }
