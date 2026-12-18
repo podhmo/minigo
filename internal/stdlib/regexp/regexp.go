@@ -3,8 +3,8 @@ package regexp
 import (
 	"regexp"
 
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Install binds the regexp intrinsics: the Regexp host type plus

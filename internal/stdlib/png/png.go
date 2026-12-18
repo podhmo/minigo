@@ -1,8 +1,8 @@
 package png
 
 import (
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Install binds image/png so encoding and decoding run in host code

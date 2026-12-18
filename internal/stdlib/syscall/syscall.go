@@ -3,8 +3,8 @@ package syscall
 import (
 	"syscall"
 
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Install binds the portable syscall surface (signals, errnos, Getpid);

@@ -25,7 +25,7 @@ var FileBudgets = map[string]int{
 	"image_format.go":                                64,
 	"inspect/host_members.go":                        68,
 	"inspect/host_shape.go":                          254,
-	"inspect/inspect.go":                             2669,
+	"inspect/inspect.go":                             2674,
 	"inspect/stub.go":                                393,
 	"installbound.go":                                120,
 	"internal/archcheck/all.go":                      57,

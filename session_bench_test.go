@@ -9,9 +9,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // writeMultiFilePkg writes a package of nFiles .go files, each holding

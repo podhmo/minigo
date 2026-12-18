@@ -16,8 +16,8 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // WrapFunc makes a Go function callable from scripts, typically as a

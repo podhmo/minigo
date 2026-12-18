@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/testrun/mtesting"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/testrun/mtesting"
 )
 
 // callAsync runs fn in a goroutine so the deadline can stop waiting.

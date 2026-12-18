@@ -5,8 +5,8 @@ import (
 	"go/token"
 	"math"
 
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Install binds the math intrinsics: untyped-literal constants (kept at

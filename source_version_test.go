@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 )
 
 func writeModule(t *testing.T, dir string, files map[string]string) {

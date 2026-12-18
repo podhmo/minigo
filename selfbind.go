@@ -3,9 +3,9 @@ package minigo
 import (
 	"go/ast"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // minigoSelfSymbols is the host table scripts receive when they import

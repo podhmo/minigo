@@ -19,12 +19,12 @@ import (
 
 	"github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdfmt "github.com/podhmo/minigo/internal/stdlib/fmt"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdlibos "github.com/podhmo/minigo/internal/stdlib/os"
 	stdtime "github.com/podhmo/minigo/internal/stdlib/time"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 var ()

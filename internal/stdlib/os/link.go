@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 
 	intbind "github.com/podhmo/minigo/internal/bind"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // bindLinkOps installs the hard/symbolic link surface — split out of

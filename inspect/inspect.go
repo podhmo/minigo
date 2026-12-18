@@ -2658,7 +2658,12 @@ func (f *File) Pkg() *runtime.Package { return f.pkg }
 
 // DeclOf returns the index entry behind the view, or nil for a host
 // decl.
-func (s *Decl) DeclOf() runtime.IndexedDecl { return s.decl }
+func (s *Decl) DeclOf() runtime.IndexedDecl {
+	if s.decl == nil {
+		return nil
+	}
+	return s.decl
+}
 
 // DeclFile returns the parsed declaring file, or nil for a host decl.
 func (s *Decl) DeclFile() *syntax.File { return s.file }

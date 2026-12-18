@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sync"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdcontext "github.com/podhmo/minigo/internal/stdlib/context"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds the sync host types (WaitGroup/Mutex/...): TypeDef.HostNew

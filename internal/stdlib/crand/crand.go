@@ -7,9 +7,9 @@ import (
 	"math/big"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds crypto/rand so interpreted callers never reach

@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/podhmo/minigo/internal/testrun/mtesting"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/testrun/mtesting"
 )
 
 // classifyCall folds an Engine.Call error into the test's verdict.

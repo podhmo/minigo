@@ -4,8 +4,8 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // scriptWriter adapts a script-side Write method to io.Writer so

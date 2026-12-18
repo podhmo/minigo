@@ -9,8 +9,8 @@ import (
 	stdutf8 "unicode/utf8"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Install registers the "unicode/utf8" bound table through the engine's
