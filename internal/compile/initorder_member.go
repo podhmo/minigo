@@ -96,7 +96,7 @@ func (o *initTypeOracle) structMemberEnv(file *syntax.File, st *ast.StructType, 
 		// Embedded types are members of the struct shape: their own
 		// declared methods promote even when this struct was reached
 		// through a defined-type chain.
-		m := o.memberEnv(file, substInitType(f.Type, env, 0), sel, depth-1, env, false)
+		m := o.memberEnv(file, f.Type, sel, depth-1, env, false)
 		if m.kind == initMemberField || m.kind == initMemberMethod {
 			m.depth++
 			best = mergeInitMember(best, m)

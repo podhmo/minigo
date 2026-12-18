@@ -179,3 +179,18 @@ var first9 = wrap9{}.read()
 var later9 = 42
 
 func FAliasDefinedChainDep() string { return fmt.Sprint(first9, later9) }
+
+// Substituting an embedded generic type must not reinterpret the resulting
+// package type as another type parameter of the outer declaration.
+type b10 struct{}
+
+func (b10) read() int { return later10 }
+
+type other10 struct{ read int }
+type box10[T any] struct{ v T }
+type outer10[A, b10 any] struct{ box10[A] }
+
+var first10 = outer10[b10, other10]{}.v.read()
+var later10 = 42
+
+func FGenericNoDoubleSubst() string { return fmt.Sprint(first10, later10) }
