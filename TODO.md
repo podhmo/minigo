@@ -71,11 +71,11 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **Reconcile the public/internal package boundary before tagging v0.1.0** ([docs/sketch/ja/exploration-public-package-boundary.md](./docs/sketch/ja/exploration-public-package-boundary.md)): the package inventory separates product/support API from implementation packages. Decide the remaining `repl`, `syntax`/`resolve`, `pkg/locator`/`pkg/astwalk`, and `runtime` stability questions; internalize low-risk candidates (`builtin`, `compile`, `minireflect`) and fix public seams such as `ReplHooks`, `VetResult`, and `ScriptProfiler`.
 
+- [ ] **split runtime implementation helpers from the public exchange contract and internalize `bytecode`/`vm`/`index`** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): `runtime` still exports lifecycle mutation, type inference, cache, spelling, and array-folding helpers; `bytecode`/`vm`/`index` remain importable because low-level types leak through runtime and inspect seams. Separate the public read/exchange model from mutable interpreter implementation, redesign the inspect escape hatches, then move the implementation packages under `internal/`. This is required before tagging v0.1.0.
+
 ### Post-v0.1.0 API boundaries
 
 - [ ] **replace `InternalReplHooks` with a narrow REPL backend contract** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): embedded REPL sessions are public through `repl.New`, but the frontend still reaches a large internal hooks object covering VM construction, compile hooks, type dispatch, package loading, and formatting. Design a grouped capability/backend interface small enough to become the supported embedding seam, then remove the internal-type handoff.
-
-- [ ] **split runtime implementation helpers from the public exchange contract and internalize `bytecode`/`vm`/`index`** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): `runtime` still exports lifecycle mutation, type inference, cache, spelling, and array-folding helpers; `bytecode`/`vm`/`index` remain importable because low-level types leak through runtime and inspect seams. Separate the public read/exchange model from mutable interpreter implementation, redesign the inspect escape hatches, then move the implementation packages under `internal/`.
 
 ### Post-v0.1.0 correctness and host integration
 
