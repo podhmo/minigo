@@ -117,6 +117,41 @@ func TestIgnore(t *testing.T) {
 	}
 }
 
+// TestIgnoreName excludes the symbols whose name matches a regexp from
+// rewriting, package by package: lib.NewClient stays exported, while
+// lib.Unused is still proposed.
+func TestIgnoreName(t *testing.T) {
+	dir := t.TempDir()
+	copyTree(t, "testdata/app/in", dir)
+	t.Chdir(dir)
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-v", "-ignore-name", `^(New|With)`}, &stdout, &stderr); code != 0 {
+		t.Fatalf("exit %d: %s", code, stderr.String())
+	}
+	if !strings.Contains(stdout.String(), `keep func example.com/app/lib.NewClient: matched -ignore-name ^(New|With)`) {
+		t.Errorf("lib.NewClient should be reported as ignored by name:\n%s", stdout.String())
+	}
+	if strings.Contains(stdout.String(), "lib.NewClient ->") {
+		t.Errorf("lib.NewClient should not be proposed:\n%s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "lib.Unused -> unused") {
+		t.Errorf("lib.Unused should still be proposed:\n%s", stdout.String())
+	}
+	// -w must not rewrite an ignored symbol's declaration or references
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"-w", "-ignore-name", `^(New|With)`}, &stdout, &stderr); code != 0 {
+		t.Fatalf("write: exit %d: %s", code, stderr.String())
+	}
+	src, err := os.ReadFile(filepath.Join(dir, "lib", "lib.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(src), "func NewClient(") {
+		t.Errorf("NewClient should keep its name after -w:\n%s", src)
+	}
+}
+
 // TestEnum keeps enum-like types and their constants with -enum, in
 // every shape enumMembers recognises, and nothing else.
 func TestEnum(t *testing.T) {

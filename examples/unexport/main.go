@@ -1,7 +1,7 @@
 // Command unexport finds exported package-level symbols of a Go module
 // that no other package of the module refers to, and unexports them.
 //
-//	unexport [-w] [-v] [-C dir] [-ignore pattern]... [-enum] [-nested=false] [-api=false] [pattern ...]
+//	unexport [-w] [-v] [-C dir] [-ignore pattern]... [-ignore-name regex]... [-enum] [-nested=false] [-api=false] [pattern ...]
 //
 //	-w        rewrite the files (default: only report)
 //	-v        also list the symbols that keep their names, with the reason
@@ -11,6 +11,11 @@
 //	          never rewrite (or report) the symbols of these packages, as
 //	          if each carried //unexport:ignore; their references still
 //	          count. Repeatable, same pattern syntax as below.
+//	-ignore-name regex
+//	          never rewrite (or report) the symbols whose name matches, as
+//	          if each carried //unexport:ignore; references to them still
+//	          count. Repeatable. "^(New|With)" keeps factory functions and
+//	          functional options exported.
 //	-enum     treat enum-like constants as public interface: a type with
 //	          constants of its own keeps its name, and so do they
 //	-api      keep types that the remaining exported API mentions, so no
@@ -33,6 +38,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -51,6 +57,8 @@ func run(argv []string, stdout, stderr io.Writer) int {
 	api := fs.Bool("api", true, "keep types the remaining exported API mentions (internal/ and main packages are exempt)")
 	var ignores patternList
 	fs.Var(&ignores, "ignore", "package pattern whose symbols are never rewritten (repeatable); its references still count")
+	var ignoreNames patternList
+	fs.Var(&ignoreNames, "ignore-name", "regexp matching names of symbols that are never rewritten (repeatable); references to them still count")
 	if err := fs.Parse(argv); err != nil {
 		return 2
 	}
@@ -69,7 +77,12 @@ func run(argv []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "unexport:", err)
 		return 2
 	}
-	plan := m.Analyze(match, ignore)
+	ignoreName, err := nameMatcher(ignoreNames)
+	if err != nil {
+		fmt.Fprintln(stderr, "unexport:", err)
+		return 2
+	}
+	plan := m.Analyze(match, ignore, ignoreName)
 
 	n := 0
 	for _, c := range plan.Candidates {
@@ -136,6 +149,30 @@ func matcher(patterns []string) (func(string) bool, error) {
 			}
 		}
 		return false
+	}, nil
+}
+
+// nameMatcher compiles name regexps into a filter returning the pattern
+// that matched a symbol name, or "". No pattern selects nothing.
+func nameMatcher(patterns []string) (func(string) string, error) {
+	if len(patterns) == 0 {
+		return nil, nil
+	}
+	var res []*regexp.Regexp
+	for _, p := range patterns {
+		re, err := regexp.Compile(p)
+		if err != nil {
+			return nil, err
+		}
+		res = append(res, re)
+	}
+	return func(name string) string {
+		for _, re := range res {
+			if re.MatchString(name) {
+				return re.String()
+			}
+		}
+		return ""
 	}, nil
 }
 
