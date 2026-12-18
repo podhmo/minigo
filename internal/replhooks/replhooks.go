@@ -10,13 +10,13 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/execution"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/vm"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
-	"github.com/podhmo/minigo/vm"
 )
 
 // Hooks is the slice of engine state a REPL session needs. It is built

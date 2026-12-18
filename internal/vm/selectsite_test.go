@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

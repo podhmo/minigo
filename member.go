@@ -3,7 +3,7 @@ package minigo
 import (
 	"context"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

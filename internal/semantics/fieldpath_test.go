@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 )
 
 // refFor returns the TypeRef the name's declaration in pkg yields —

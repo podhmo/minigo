@@ -15,8 +15,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
 	xinspect "github.com/podhmo/minigo/inspect"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

@@ -7,7 +7,7 @@ package vm
 import (
 	"go/ast"
 
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 )

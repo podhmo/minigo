@@ -162,7 +162,7 @@ func planStructProjection(recv runtime.Value, s *runtime.Struct, vc runtime.VMCa
 		// would collide in structOrigs and fold to the newest orig — a
 		// blank field keeps each projection's pointer distinct without
 		// adding a member template field syntax can reach.
-		sfs = append(sfs, reflect.StructField{Name: "_", Type: reflect.TypeFor[int64](), PkgPath: "github.com/podhmo/minigo/vm"})
+		sfs = append(sfs, reflect.StructField{Name: "_", Type: reflect.TypeFor[int64](), PkgPath: "github.com/podhmo/minigo/internal/vm"})
 	}
 	return structProjectionPlan{
 		typ:       reflect.StructOf(sfs),

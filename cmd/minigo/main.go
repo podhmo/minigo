@@ -30,7 +30,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/testrun"
 
 	"github.com/podhmo/minigo/internal/runtime"

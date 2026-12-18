@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

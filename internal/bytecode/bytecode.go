@@ -4,7 +4,7 @@
 // A [Chunk] holds the code for one function, package initializer or
 // expression: a sequence of [Instruction] values plus constants, slot counts
 // and [UpvalDesc] entries. [github.com/podhmo/minigo/internal/compile] produces
-// chunks and [github.com/podhmo/minigo/vm] runs them.
+// chunks and [github.com/podhmo/minigo/internal/vm] runs them.
 package bytecode
 
 import (

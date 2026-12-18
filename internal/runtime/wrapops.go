@@ -4,7 +4,7 @@ import (
 	"go/constant"
 	"reflect"
 
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 )
 
 // WrapOp is one integer operation deferred on a Wrap constant (see

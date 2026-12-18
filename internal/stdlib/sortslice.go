@@ -15,7 +15,7 @@ import (
 	"github.com/podhmo/minigo/internal/builtin"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 func NativeSeq(v runtime.Value) *runtime.SeqSource {

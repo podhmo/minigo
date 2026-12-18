@@ -37,22 +37,22 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/assetaudit"
 	"github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/builtin"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/execution"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/internal/spike"
 	stdlib "github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
+	"github.com/podhmo/minigo/internal/vm"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
-	"github.com/podhmo/minigo/vm"
 )
 
 // Engine is a long-lived interpreter instance. It caches loaded packages,

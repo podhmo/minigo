@@ -20,7 +20,7 @@ import (
 	"go/token"
 	"strings"
 
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
 )

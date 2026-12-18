@@ -2,7 +2,7 @@
 // optimization.
 
 // Package runtime defines the values minigo scripts compute with, and the
-// types the interpreter ([github.com/podhmo/minigo/vm]) and host code use
+// types the interpreter ([github.com/podhmo/minigo/internal/vm]) and host code use
 // to exchange them. Embedders meet these values through
 // [github.com/podhmo/minigo.Engine.Call].
 //

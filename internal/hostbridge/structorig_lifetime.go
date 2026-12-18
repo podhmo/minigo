@@ -14,7 +14,7 @@ import (
 func newStructProjection(typ reflect.Type, orig runtime.Value) reflect.Value {
 	boxTyp := reflect.StructOf([]reflect.StructField{
 		{Name: "P", Type: typ},
-		{Name: "_", Type: anyType, PkgPath: "github.com/podhmo/minigo/vm"},
+		{Name: "_", Type: anyType, PkgPath: "github.com/podhmo/minigo/internal/vm"},
 	})
 	box := reflect.New(boxTyp)
 	fv := box.Elem().Field(1)

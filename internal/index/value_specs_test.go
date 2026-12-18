@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 )
 
 func TestValueSpecs(t *testing.T) {

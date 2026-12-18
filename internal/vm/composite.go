@@ -27,9 +27,9 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

@@ -22,7 +22,7 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 	rt "github.com/podhmo/minigo/internal/runtime"
 )
 

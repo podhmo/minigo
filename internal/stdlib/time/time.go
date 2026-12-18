@@ -13,9 +13,9 @@ import (
 	stdtime "time"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/stdlib"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 // feedPump is one pump lifecycle: done retires it, exited closes when

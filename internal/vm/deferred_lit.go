@@ -1,7 +1,7 @@
 package vm
 
 import (
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 

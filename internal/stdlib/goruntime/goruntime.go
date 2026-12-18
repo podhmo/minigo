@@ -12,10 +12,10 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdcontext "github.com/podhmo/minigo/internal/stdlib/context"
-	"github.com/podhmo/minigo/internal/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 var (

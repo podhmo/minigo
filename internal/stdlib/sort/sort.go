@@ -5,9 +5,9 @@ import (
 	gsort "sort"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/stdlib"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers) {

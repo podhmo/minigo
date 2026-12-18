@@ -4,7 +4,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 // ScriptProfiler samples script call stacks into a pprof profile of

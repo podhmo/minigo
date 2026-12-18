@@ -83,7 +83,7 @@ var _ = testCyc{next: nil}
 
 func testTwinDef(name string, fields ...string) *runtime.TypeDef {
 	return &runtime.TypeDef{
-		Pkg:    &runtime.Package{Path: "github.com/podhmo/minigo/vm"},
+		Pkg:    &runtime.Package{Path: "github.com/podhmo/minigo/internal/vm"},
 		Name:   name,
 		Kind:   runtime.KindStruct,
 		Fields: fields,
@@ -134,7 +134,7 @@ func TestHostTypedefIsAnonPtrSpelling(t *testing.T) {
 		return &runtime.TypeDef{
 			Kind: runtime.KindPointer,
 			Anon: &ast.StarExpr{X: &ast.SelectorExpr{
-				X:   ast.NewIdent("github.com/podhmo/minigo/vm"),
+				X:   ast.NewIdent("github.com/podhmo/minigo/internal/vm"),
 				Sel: ast.NewIdent(sel),
 			}},
 		}
@@ -161,7 +161,7 @@ func TestHostTypedefIsAnonPtrSpelling(t *testing.T) {
 		twin := &runtime.TypeDef{
 			Name: "vm." + ert.Name(),
 			Kind: runtime.KindStruct,
-			Pkg:  &runtime.Package{Path: "github.com/podhmo/minigo/vm"},
+			Pkg:  &runtime.Package{Path: "github.com/podhmo/minigo/internal/vm"},
 		}
 		v := &VM{H: Hooks{HostTwin: func(r hostbridge.Type) *runtime.TypeDef {
 			if r == ert {
