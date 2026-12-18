@@ -7,7 +7,7 @@ package minigo
 import (
 	"io"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // bindEnv adapts the engine to bind.Env for the intrinsic bindings:

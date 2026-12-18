@@ -41,8 +41,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -432,7 +432,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 		c.add(out, name, globalKind(gv), globalDetail(gv))
 	}
 	if r.pkg.Index != nil {
-		for _, d := range r.pkg.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(r.pkg.Index).Decls {
 			c.add(out, d.Name, declKind(d), c.declDetail(r.pkg, d))
 		}
 	}
@@ -442,7 +442,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 			case ".":
 				// dot-imported members resolve unqualified — :cd's pseudo
 				// import also admits unexported names via AllNames.
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					c.pkgMembers(p, ref.AllNames, out)
 				}
 			case "", "_":
@@ -451,7 +451,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 				}
 				// an unaliased import also binds its declared package
 				// name (differs from the path tail, e.g. gopkg.in/yaml.v3).
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					c.add(out, p.Name, CandPackage, ref.Path)
 				}
 			}
@@ -706,7 +706,7 @@ func (r *REPL) resolveIdent(name string) (runtime.Value, bool) {
 		return gv, true
 	}
 	if r.pkg.Index != nil {
-		if d, ok := r.pkg.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(r.pkg.Index).Lookup(name); ok {
 			if mv, err := r.engine.Materialize(r.pkg, d); err == nil && mv != nil {
 				return mv, true
 			}
@@ -716,13 +716,13 @@ func (r *REPL) resolveIdent(name string) (runtime.Value, bool) {
 		for _, ref := range r.pkg.Imports[file] {
 			switch {
 			case ref.Alias == ".":
-				if p, err := ref.Materialize(); err == nil && p != nil {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil {
 					if mv, ok := r.pkgMemberValue(p, name); ok {
 						return mv, true
 					}
 				}
 			case ref.Alias == "":
-				if p, err := ref.Materialize(); err == nil && p != nil && p.Name == name {
+				if p, err := runtime.MaterializeImport(ref); err == nil && p != nil && p.Name == name {
 					return ref, true
 				}
 			}
@@ -745,7 +745,7 @@ func (r *REPL) memberValue(v runtime.Value, name string) (runtime.Value, bool) {
 		if !b.AllNames && !token.IsExported(name) {
 			return nil, false
 		}
-		p, err := b.Materialize()
+		p, err := runtime.MaterializeImport(b)
 		if err != nil || p == nil {
 			return nil, false
 		}
@@ -975,7 +975,7 @@ func (r *REPL) enumMembersOf(td *runtime.TypeDef) []*index.Decl {
 		return nil
 	}
 	var out []*index.Decl
-	for _, cd := range td.Pkg.Index.Decls {
+	for _, cd := range runtime.ConcreteIndex(td.Pkg.Index).Decls {
 		if cd.Kind != index.ConstDecl {
 			continue
 		}
@@ -1004,7 +1004,7 @@ func (r *REPL) pkgMemberValue(p *runtime.Package, name string) (runtime.Value, b
 	if p.Index == nil {
 		return nil, false
 	}
-	d, ok := p.Index.Lookup(name)
+	d, ok := runtime.ConcreteIndex(p.Index).Lookup(name)
 	if !ok {
 		return nil, false
 	}
@@ -1156,7 +1156,7 @@ func (r *REPL) elemInitType(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.Elem != nil {
 		return td.Elem
 	}
-	switch t := td.TypeExpr().(type) {
+	switch t := runtime.TypeExpr(td).(type) {
 	case *ast.StarExpr:
 		return r.typeOfWithPtrs(td, t.X)
 	case *ast.ArrayType:
@@ -1234,11 +1234,11 @@ func (r *REPL) callResultType(p *runtime.Package, file *syntax.File, e *ast.Call
 		if ref == nil {
 			return nil
 		}
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil || ip.Index == nil {
 			return nil
 		}
-		d, ok := ip.Index.Lookup(f.Sel.Name)
+		d, ok := runtime.ConcreteIndex(ip.Index).Lookup(f.Sel.Name)
 		if !ok {
 			return nil
 		}
@@ -1265,7 +1265,7 @@ func (r *REPL) selInitType(p *runtime.Package, file *syntax.File, e *ast.Selecto
 		return nil
 	}
 	if ref := fileImportRef(p, file, id.Name); ref != nil {
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil {
 			return nil
 		}
@@ -1287,7 +1287,7 @@ func (r *REPL) declTypeOf(p *runtime.Package, file *syntax.File, name string, fu
 		return nil
 	}
 	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok {
 			return r.declTypeOfDecl(p, d, fuel)
 		}
 	}
@@ -1304,11 +1304,11 @@ func dotImportDecl(p *runtime.Package, file *syntax.File, name string) (*runtime
 		if ref.Alias != "." {
 			continue
 		}
-		ip, err := ref.Materialize()
+		ip, err := runtime.MaterializeImport(ref)
 		if err != nil || ip == nil || ip.Index == nil {
 			continue
 		}
-		if d, ok := ip.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(ip.Index).Lookup(name); ok {
 			return ip, d, true
 		}
 	}
@@ -1342,7 +1342,7 @@ func (r *REPL) declTypeOfDecl(p *runtime.Package, d *index.Decl, fuel int) *runt
 // dot-imported packages (Indexed only — never initialized).
 func (r *REPL) indexFuncOf(p *runtime.Package, file *syntax.File, name string) (*runtime.Package, *index.Decl) {
 	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.FuncDecl {
+		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.FuncDecl {
 			return p, d
 		}
 	}
@@ -1407,7 +1407,7 @@ func (r *REPL) fieldDeclType(td *runtime.TypeDef, name string, seen map[*runtime
 // alias, or the imported package's own clause name.
 func fileImportRef(p *runtime.Package, file *syntax.File, name string) *runtime.ImportRef {
 	for _, ref := range p.Imports[file] {
-		if ref.Alias == name || (ref.Alias == "" && ref.PackageName() == name) {
+		if ref.Alias == name || (ref.Alias == "" && runtime.ImportPackageName(ref) == name) {
 			return ref
 		}
 	}
@@ -1454,7 +1454,7 @@ func (c *completer) members(v runtime.Value, out *[]Candidate, depth int) {
 	}
 	switch b := v.(type) {
 	case *runtime.ImportRef:
-		if p, err := b.Materialize(); err == nil && p != nil {
+		if p, err := runtime.MaterializeImport(b); err == nil && p != nil {
 			c.pkgMembers(p, b.AllNames, out)
 		}
 	case *runtime.Package:
@@ -1731,7 +1731,7 @@ func (c *completer) pkgMembers(p *runtime.Package, allNames bool, out *[]Candida
 		c.add(out, name, globalKind(gv), globalDetail(gv))
 	}
 	if p.Index != nil {
-		for _, d := range p.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 			if !allNames && !token.IsExported(d.Name) {
 				continue
 			}

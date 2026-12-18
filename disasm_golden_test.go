@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // TestDisasmGolden pins bytecode.Disasm output for a representative
@@ -30,7 +30,7 @@ func TestDisasmGolden(t *testing.T) {
 
 	chunkOf := func(t *testing.T, name string) *bytecode.Chunk {
 		t.Helper()
-		v, err := pkg.MemberV(name, e.materialize, nil)
+		v, err := runtime.MemberV(pkg, name, e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(%s): %v", name, err)
 		}
@@ -38,18 +38,18 @@ func TestDisasmGolden(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is %T, want *runtime.Function", name, v)
 		}
-		if err := fn.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(%s): %v", name, err)
 		}
-		return fn.Chunk
+		return runtime.ConcreteChunk(fn.Chunk)
 	}
 
 	nested := func(cst any) *bytecode.Chunk {
 		if f, ok := cst.(*runtime.Function); ok {
-			if err := f.EnsureCompiled(); err != nil {
+			if err := runtime.EnsureCompiled(f); err != nil {
 				t.Fatalf("EnsureCompiled(nested %s): %v", f.Name, err)
 			}
-			return f.Chunk
+			return runtime.ConcreteChunk(f.Chunk)
 		}
 		return nil
 	}
@@ -67,7 +67,7 @@ func TestDisasmGolden(t *testing.T) {
 	}
 
 	t.Run("Counter.Bump", func(t *testing.T) {
-		v, err := pkg.MemberV("Counter", e.materialize, nil)
+		v, err := runtime.MemberV(pkg, "Counter", e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(Counter): %v", err)
 		}
@@ -79,10 +79,10 @@ func TestDisasmGolden(t *testing.T) {
 		if fn == nil {
 			t.Fatal("Counter.Bump not found")
 		}
-		if err := fn.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(Bump): %v", err)
 		}
-		checkDisasmGolden(t, "Counter.Bump", bytecode.DisasmNested(fn.Chunk, nested))
+		checkDisasmGolden(t, "Counter.Bump", bytecode.DisasmNested(runtime.ConcreteChunk(fn.Chunk), nested))
 	})
 }
 

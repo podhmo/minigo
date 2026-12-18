@@ -119,7 +119,7 @@ func TestBannedCallsRealRepo(t *testing.T) {
 func TestCheckBannedCallsSourceInit(t *testing.T) {
 	dir := gentest.WriteFiles(t, map[string]string{
 		"go.mod":   "module example.com/m\n\ngo 1.26\n",
-		"src/s.go": "package src\n\ntype P struct{}\nfunc (P) EnsureReady() {}\nfunc (P) Load() {}\n\nvar p P\nvar _ = p.EnsureReady()\nvar _ = p.Load()\n",
+		"src/s.go": "package src\n\ntype P struct{}\nfunc (P) EnsureReady() {}\nfunc (P) Load() {}\n\nvar p P\nvar _ = runtime.EnsureReady(p)\nvar _ = p.Load()\n",
 	})
 	vs, err := archcheck.CheckBannedCalls(dir, map[string][]string{"src": {"EnsureReady", "EnsureReadyRun"}})
 	if err != nil {

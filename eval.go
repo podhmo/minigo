@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"go/ast"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -23,7 +23,7 @@ func (e *Engine) EvalExpr(ctx context.Context, pkg *runtime.Package, file *synta
 	vmm := e.newVM()
 	vmm.EnsureProc()
 	defer vmm.ReleaseProc()
-	if err := pkg.EnsureReadyRun(func(fn *runtime.Function) error {
+	if err := runtime.EnsureReadyRun(pkg, func(fn *runtime.Function) error {
 		_, err := vmm.Call(fn, nil)
 		return err
 	}); err != nil {

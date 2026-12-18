@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // importPackageAt resolves the package an unqualified qualifier names:
@@ -32,7 +32,7 @@ func (r *Resolver) ImportPackageAt(from *runtime.TypeDef, name string) (*runtime
 			if r.Alias != "" {
 				continue
 			}
-			if p, err := r.Materialize(); err == nil && p != nil && p.Name == name {
+			if p, err := runtime.MaterializeImport(r); err == nil && p != nil && p.Name == name {
 				ref, ok = r, true
 				break
 			}
@@ -58,7 +58,7 @@ func (r *Resolver) ImportPackageAt(from *runtime.TypeDef, name string) (*runtime
 			return r.loadPath(context.Background(), path)
 		}}
 	}
-	return ref.Materialize()
+	return runtime.MaterializeImport(ref)
 }
 
 // constExprOf implements the Hooks.DeferredConst hook (M4-7c): whether
@@ -91,7 +91,7 @@ func (r *Resolver) constExpr(ctx *runtime.TypeDef, consts map[string]bool, x ast
 			return false, nil
 		}
 		if ctx.Pkg.Index != nil {
-			if _, ok := ctx.Pkg.Index.Consts[t.Name]; ok {
+			if _, ok := runtime.ConcreteIndex(ctx.Pkg.Index).Consts[t.Name]; ok {
 				return true, nil
 			}
 		}
@@ -113,7 +113,7 @@ func (r *Resolver) constExpr(ctx *runtime.TypeDef, consts map[string]bool, x ast
 			return false, nil
 		}
 		if p.Index != nil {
-			if _, ok := p.Index.Consts[t.Sel.Name]; ok {
+			if _, ok := runtime.ConcreteIndex(p.Index).Consts[t.Sel.Name]; ok {
 				return true, nil
 			}
 		}
@@ -142,7 +142,7 @@ func (r *Resolver) constExpr(ctx *runtime.TypeDef, consts map[string]bool, x ast
 		case *ast.Ident:
 			// a same-package decl shadows the builtin name.
 			if ctx != nil && ctx.Pkg != nil && ctx.Pkg.Index != nil {
-				if _, shadow := ctx.Pkg.Index.Lookup(f.Name); shadow {
+				if _, shadow := runtime.ConcreteIndex(ctx.Pkg.Index).Lookup(f.Name); shadow {
 					return false, nil
 				}
 			}
@@ -276,7 +276,7 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 		if p == nil {
 			return nil, false, nil
 		}
-		m, err = p.Member(t.Sel.Name, r.materialize)
+		m, err = runtime.Member(p, t.Sel.Name, r.materialize)
 		if err != nil {
 			return nil, false, nil
 		}
@@ -285,7 +285,7 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 			return nil, false, nil
 		}
 		var err error
-		m, err = ctx.Pkg.Member(t.Name, r.materialize)
+		m, err = runtime.Member(ctx.Pkg, t.Name, r.materialize)
 		if err != nil {
 			return nil, false, nil
 		}
@@ -432,7 +432,7 @@ func (r *Resolver) constValueOf(from *runtime.TypeDef, name string) (int64, bool
 		}
 	}
 	if from.Pkg.Index != nil {
-		if d := from.Pkg.Index.Consts[name]; d != nil {
+		if d := runtime.ConcreteIndex(from.Pkg.Index).Consts[name]; d != nil {
 			if mv, err := r.materialize(from.Pkg, d); err == nil {
 				if u, ok := mv.(*runtime.UConst); ok {
 					if iv, ok := constant.Int64Val(constant.ToInt(u.V)); ok {

@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // fillMethodSlot evaluates one method slot. Refresh first clears the

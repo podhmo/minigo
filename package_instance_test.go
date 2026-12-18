@@ -12,8 +12,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func TestPackageInstanceSessionsIndependent(t *testing.T) {
@@ -147,11 +147,11 @@ func Unused() int { return -1 }
 	if diff := cmp.Diff(len(ma.Files) > 0 && len(mb.Files) > 0, true); diff != "" {
 		t.Fatalf("main package files (-want +got):\n%s", diff)
 	}
-	depA, err := ma.Scopes[ma.Files[0]]["dep"].Materialize()
+	depA, err := runtime.MaterializeImport(ma.Scopes[ma.Files[0]]["dep"])
 	if err != nil {
 		t.Fatalf("session A import ref: %v", err)
 	}
-	depB, err := mb.Scopes[mb.Files[0]]["dep"].Materialize()
+	depB, err := runtime.MaterializeImport(mb.Scopes[mb.Files[0]]["dep"])
 	if err != nil {
 		t.Fatalf("session B import ref: %v", err)
 	}
@@ -171,7 +171,7 @@ func Unused() int { return -1 }
 	// concurrent first references land in one cache slot: every caller
 	// gets the same materialized value
 	var d *index.Decl
-	for _, decl := range pa.Index.Decls {
+	for _, decl := range runtime.ConcreteIndex(pa.Index).Decls {
 		if decl.Name == "Unused" {
 			d = decl
 		}
@@ -183,7 +183,7 @@ func Unused() int { return -1 }
 	got := make(chan runtime.Value, 8)
 	for i := 0; i < 8; i++ {
 		go func() {
-			v, err := pa.MatCache(d, func(*runtime.Package, *index.Decl) (runtime.Value, error) {
+			v, err := runtime.MatCache(pa, d, func(*runtime.Package, runtime.IndexedDecl) (runtime.Value, error) {
 				return sentinel, nil
 			})
 			if err != nil {

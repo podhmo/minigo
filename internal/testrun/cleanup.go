@@ -5,8 +5,8 @@ import (
 	"errors"
 
 	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/testrun/mtesting"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // runTopCleanups drains top-level cleanups one Engine.Call each. A

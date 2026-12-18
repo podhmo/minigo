@@ -6,8 +6,8 @@ import (
 	"go/ast"
 	"reflect"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // goJSON marshals a script value into the shape encoding/json expects:

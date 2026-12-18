@@ -12,9 +12,9 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/pkg/astwalk"
-	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -81,7 +81,7 @@ func Scan(ctx context.Context, p *runtime.Package, deps Deps) ([]Result, error) 
 				// which may differ from the path tail (gopkg.in/yaml.v3
 				// declares yaml).
 				if ref := refs[i]; ref != nil {
-					if n := ref.PackageName(); n != "" {
+					if n := runtime.ImportPackageName(ref); n != "" {
 						name = n
 					}
 				}
@@ -145,7 +145,7 @@ func stubMember(ctx context.Context, path, name string, deps Deps) bool {
 	if err != nil || p.Index == nil {
 		return false
 	}
-	d, ok := p.Index.Funcs[name]
+	d, ok := runtime.ConcreteIndex(p.Index).Funcs[name]
 	if !ok || d.Kind != index.FuncDecl || d.Func == nil || d.Func.Body == nil {
 		return false
 	}

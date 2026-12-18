@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -50,7 +50,7 @@ func TestView(t *testing.T) {
 			return p, nil
 		}}
 		v := New(func(string) (*runtime.ImportRef, bool) { return ref, true })
-		if _, err := ref.Materialize(); err != nil {
+		if _, err := runtime.MaterializeImport(ref); err != nil {
 			t.Fatal(err)
 		}
 		if diff := cmp.Diff(ix, v.Indexed("foo")); diff != "" {

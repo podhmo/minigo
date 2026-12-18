@@ -3,8 +3,8 @@ package compile
 import (
 	"go/ast"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // trapMissingHostTypeMember handles the one host-type lookup that must

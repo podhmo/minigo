@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // A boxed host named slice (a net.IP handed in by the embedder or returned
@@ -168,7 +168,7 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 	if td.HostNew == nil {
 		return nil, false, nil
 	}
-	rt := td.HostType()
+	rt := runtime.HostType(td)
 	if rt == nil {
 		return nil, false, nil
 	}

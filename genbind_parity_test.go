@@ -15,9 +15,9 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // genbindPackages lists every package with a generated bind half (the
@@ -116,7 +116,7 @@ func TestGeneratedBindCoversSourceExports(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: source load: %v", path, err)
 		}
-		want := exportedOf(sp.Index)
+		want := exportedOf(runtime.ConcreteIndex(sp.Index))
 
 		be := NewEngine(".")
 		names, ok := be.BoundSymbols(path)

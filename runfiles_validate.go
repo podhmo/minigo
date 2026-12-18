@@ -7,8 +7,8 @@ import (
 	"go/ast"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // callValidatedMain applies the command-line-arguments compile checks that

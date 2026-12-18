@@ -9,7 +9,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // strconvGenEntries is the generated half of "strconv"'s bound table:

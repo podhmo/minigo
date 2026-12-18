@@ -12,8 +12,8 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/pkg/gentest"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // setupModule copies the example's go.mod, the app fixture, and the

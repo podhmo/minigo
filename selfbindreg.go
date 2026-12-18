@@ -1,10 +1,10 @@
 package minigo
 
 import (
+	"github.com/podhmo/minigo/internal/runtime"
 	stdlibhost "github.com/podhmo/minigo/internal/stdlib/host"
 	stdlibimportmanager "github.com/podhmo/minigo/internal/stdlib/importmanager"
 	stdinspect "github.com/podhmo/minigo/internal/stdlib/inspect"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // registerMinigoBindings registers the embedding-facing packages whose

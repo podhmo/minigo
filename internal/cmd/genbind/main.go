@@ -22,7 +22,8 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
+	rt "github.com/podhmo/minigo/internal/runtime"
 )
 
 func main() {
@@ -48,7 +49,7 @@ func main() {
 			fmt.Fprintf(os.Stderr, "genbind %s: no source index\n", sp.Path)
 			os.Exit(1)
 		}
-		if err := emit(sp, p.Name, p.Index); err != nil {
+		if err := emit(sp, p.Name, rt.ConcreteIndex(p.Index)); err != nil {
 			fmt.Fprintf(os.Stderr, "genbind %s: %v\n", sp.Path, err)
 			os.Exit(1)
 		}

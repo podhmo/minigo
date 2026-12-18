@@ -11,7 +11,7 @@ import (
 	"io/fs"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ffn is the fmt-package variant of fn: script values reach host fmt as

@@ -10,13 +10,13 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/execution"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/vm"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
-	"github.com/podhmo/minigo/vm"
 )
 
 // Hooks is the slice of engine state a REPL session needs. It is built
@@ -49,7 +49,7 @@ type Hooks struct {
 	PackageNameFrom func(ctx context.Context, fromDir, path string) (string, error)
 	BoundPackages   func() []string
 	LookupDeclIn    func(p *runtime.Package, name string) (*index.Decl, error)
-	Materialize     func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	Materialize     func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 
 	// Type machinery — the same helpers member dispatch uses.
 	MethodFunc     func(pkg *runtime.Package, recv string, md *index.Decl) *runtime.Function

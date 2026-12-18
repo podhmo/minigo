@@ -3,7 +3,7 @@ package minigo
 import (
 	"fmt"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func (e *Engine) seedSourceReplacement(p *runtime.Package, name string, value runtime.Value) error {

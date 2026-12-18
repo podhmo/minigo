@@ -5,7 +5,7 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // gc's params are *bufio.Reader/*bufio.Writer, not the io interfaces —

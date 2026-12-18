@@ -3,8 +3,8 @@ package stdjson
 import (
 	"reflect"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // jsonUnmarshalHostVal tries the UnmarshalJSON pointer method on a

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {

@@ -14,8 +14,8 @@ import (
 
 	"github.com/podhmo/minigo/internal/builtin"
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 func NativeSeq(v runtime.Value) *runtime.SeqSource {
@@ -1520,7 +1520,7 @@ func HostSliceCall(fn func(runtime.VMCaller, []runtime.Value) (runtime.Value, er
 // records nothing).
 
 func IsArrayTyp(td *runtime.TypeDef) bool {
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := runtime.TypeExpr(td).(*ast.ArrayType)
 	return ok && at.Len != nil
 }
 
@@ -1715,7 +1715,7 @@ func MapTypeExpr(td *runtime.TypeDef) *ast.MapType {
 	if td == nil {
 		return nil
 	}
-	mt, _ := td.TypeExpr().(*ast.MapType)
+	mt, _ := runtime.TypeExpr(td).(*ast.MapType)
 	return mt
 }
 

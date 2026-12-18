@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"strconv"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostSeqFunc adapts a script iter.Seq / iter.Seq2 value to the host
@@ -154,7 +154,7 @@ func (m *Marshal) hostShapeOf(vc runtime.VMCaller, td *runtime.TypeDef, depth in
 	if rt := HostBasicTypes[runtime.BasicNameOf(td)]; rt != nil {
 		return rt
 	}
-	x := td.TypeExpr()
+	x := runtime.TypeExpr(td)
 	switch t := x.(type) {
 	case *ast.InterfaceType:
 		if t.Methods == nil || len(t.Methods.List) == 0 {

@@ -21,12 +21,12 @@ import (
 	goruntime "runtime"
 	"strings"
 
-	"github.com/podhmo/minigo/index"
 	xinspect "github.com/podhmo/minigo/inspect"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
 )
 
 func Install(bind stdlib.Bind, h Hooks) {
@@ -344,7 +344,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			case *runtime.Package:
 				return x.Name, nil
 			case *runtime.ImportRef:
-				p, err := x.Materialize()
+				p, err := runtime.MaterializeImport(x)
 				if err != nil {
 					return nil, err
 				}
@@ -720,7 +720,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			if err != nil {
 				return nil, err
 			}
-			m, err := p.Member(stdlib.Str(runtime.Unwrap(args[1])), h.Materialize)
+			m, err := runtime.Member(p, stdlib.Str(runtime.Unwrap(args[1])), h.Materialize)
 			if err != nil {
 				return nil, err
 			}
@@ -744,7 +744,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			if d == nil || s.Package == nil {
 				return nil, fmt.Errorf("inspect.TypeOf: %s is not a decl", s.Name)
 			}
-			if d.Kind != index.TypeDecl {
+			if runtime.ConcreteDecl(d).Kind != index.TypeDecl {
 				return nil, fmt.Errorf("inspect.TypeOf: %s is a %s, not a type", s.Name, s.Kind)
 			}
 			return h.Materialize(s.Package, d)
@@ -865,7 +865,7 @@ func (h Hooks) pkgOf(v runtime.Value) (*runtime.Package, error) {
 	case *runtime.Package:
 		return x, nil
 	case *runtime.ImportRef:
-		return x.Materialize()
+		return runtime.MaterializeImport(x)
 	}
 	return nil, fmt.Errorf("inspect: expected a package, got %T", v)
 }
@@ -934,7 +934,7 @@ func LookupDeclIn(p *runtime.Package, name string) (*index.Decl, error) {
 	if p == nil {
 		return nil, nil
 	}
-	d, _ := p.Index.Lookup(name)
+	d, _ := runtime.ConcreteIndex(p.Index).Lookup(name)
 	return d, nil
 }
 
@@ -1072,7 +1072,7 @@ func (h Hooks) declsOf(v runtime.Value) (runtime.Value, error) {
 		p := f.Pkg()
 		var xs []runtime.Value
 		if p != nil && p.Index != nil {
-			for _, d := range p.Index.Decls {
+			for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 				if d.File != f.SyntaxFile() {
 					continue
 				}
@@ -1087,7 +1087,7 @@ func (h Hooks) declsOf(v runtime.Value) (runtime.Value, error) {
 	}
 	var xs []runtime.Value
 	if p.Index != nil {
-		for _, d := range p.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 			xs = append(xs, &runtime.GoValue{V: xinspect.NewDecl(p, d)})
 		}
 	} else {
@@ -1111,7 +1111,7 @@ func (h Hooks) ownerOf(v runtime.Value) (*runtime.Package, error) {
 	case *runtime.Package:
 		return x, nil
 	case *runtime.ImportRef:
-		return x.Materialize()
+		return runtime.MaterializeImport(x)
 	case *runtime.Function:
 		return x.Pkg, nil
 	case *runtime.Closure:
@@ -1163,7 +1163,7 @@ func (h Hooks) symbolOf(v runtime.Value) (*xinspect.Decl, error) {
 		return h.symbolOfFunc(x.Fn)
 	case *runtime.TypeDef:
 		if x.Pkg != nil && x.Pkg.Index != nil {
-			if td, ok := x.Pkg.Index.Types[x.Name]; ok && td.Decl != nil {
+			if td, ok := runtime.ConcreteIndex(x.Pkg.Index).Types[x.Name]; ok && td.Decl != nil {
 				return xinspect.NewDecl(x.Pkg, td.Decl), nil
 			}
 		}
@@ -1193,14 +1193,14 @@ func (h Hooks) symbolOfFunc(fn *runtime.Function) (*xinspect.Decl, error) {
 		// fn.Name is qualified ("User.Greet"); the method dict keys are
 		// the short names from the index
 		name := strings.TrimPrefix(fn.Name, fn.Recv+".")
-		if td, ok := fn.Pkg.Index.Types[fn.Recv]; ok {
+		if td, ok := runtime.ConcreteIndex(fn.Pkg.Index).Types[fn.Recv]; ok {
 			if d, ok := td.Methods[name]; ok {
 				return xinspect.NewDecl(fn.Pkg, d), nil
 			}
 		}
 		return nil, nil
 	}
-	if d, ok := fn.Pkg.Index.Funcs[fn.Name]; ok {
+	if d, ok := runtime.ConcreteIndex(fn.Pkg.Index).Funcs[fn.Name]; ok {
 		return xinspect.NewDecl(fn.Pkg, d), nil
 	}
 	return nil, nil

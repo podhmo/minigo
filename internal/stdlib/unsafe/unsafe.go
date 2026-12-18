@@ -12,8 +12,8 @@ import (
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/minireflect"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
@@ -151,7 +151,7 @@ func unsafeStaticTyp(hooks minireflect.Hooks, args []runtime.Value) *runtime.Typ
 			container := ctd.Kind == runtime.KindSlice ||
 				ctd.Kind == runtime.KindMap || ctd.Kind == runtime.KindChan
 			if !container {
-				switch ctd.TypeExpr().(type) {
+				switch runtime.TypeExpr(ctd).(type) {
 				case *ast.ArrayType, *ast.MapType, *ast.ChanType:
 					container = true
 				}
@@ -177,7 +177,7 @@ func unsafeSizeOf(hooks minireflect.Hooks, v runtime.Value, declared *runtime.Ty
 			// a host-bound type's layout lives in reflect — its typedef
 			// has no script field list. HostNew allocates a pointer —
 			// peel it to the value type.
-			rt := declared.HostType()
+			rt := runtime.HostType(declared)
 			for rt.Kind() == reflect.Pointer {
 				rt = rt.Elem()
 			}
@@ -223,7 +223,7 @@ func unsafeSizeOf(hooks minireflect.Hooks, v runtime.Value, declared *runtime.Ty
 func unsafeAlignOf(hooks minireflect.Hooks, v runtime.Value, declared *runtime.TypeDef) int64 {
 	if declared != nil {
 		if declared.HostNew != nil {
-			rt := declared.HostType()
+			rt := runtime.HostType(declared)
 			for rt.Kind() == reflect.Pointer {
 				rt = rt.Elem()
 			}
@@ -286,7 +286,7 @@ func unsafeFieldOffset(hooks minireflect.Hooks, base runtime.Value, name string)
 		if td.HostNew != nil {
 			// a host-bound struct's layout lives in reflect — its
 			// typedef has no script field list.
-			rt := td.HostType()
+			rt := runtime.HostType(td)
 			for rt.Kind() == reflect.Pointer {
 				rt = rt.Elem()
 			}
@@ -363,7 +363,7 @@ func sliceTypFromPtr(td *runtime.TypeDef) *runtime.TypeDef {
 	if td == nil {
 		return nil
 	}
-	switch x := td.TypeExpr().(type) {
+	switch x := runtime.TypeExpr(td).(type) {
 	case *ast.StarExpr:
 		return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: x.X}, Elem: td.Elem, Pkg: td.Pkg, File: td.File}
 	case *ast.ArrayType:

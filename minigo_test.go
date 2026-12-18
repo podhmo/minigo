@@ -32,11 +32,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/compile"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/repl"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // constScalar unwraps a global cell / UConst / Named wrap down to a
@@ -1245,10 +1244,10 @@ func TestLazyInitMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
-	if _, err := pkg.Member("Get", stub); err != nil {
+	if _, err := runtime.Member(pkg, "Get", stub); err != nil {
 		t.Fatalf("Member(Get): %v", err)
 	}
 	if pkg.State() == runtime.Ready {
@@ -1260,7 +1259,7 @@ func TestLazyInitMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := pkg2.Member("Get", stub); err == nil || !strings.Contains(err.Error(), "BOOM") {
+	if _, err := runtime.Member(pkg2, "Get", stub); err == nil || !strings.Contains(err.Error(), "BOOM") {
 		t.Fatalf("eager mode should surface init panic, got %v", err)
 	}
 }
@@ -1288,7 +1287,7 @@ func TestConstMemberSkipsInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	for name, want := range map[string]any{
@@ -1297,7 +1296,7 @@ func TestConstMemberSkipsInit(t *testing.T) {
 		"Iota1":   int64(1),
 		"Typed":   int64(7),
 	} {
-		v, err := pkg.Member(name, stub)
+		v, err := runtime.Member(pkg, name, stub)
 		if err != nil {
 			t.Fatalf("Member(%s): %v", name, err)
 		}
@@ -1318,10 +1317,10 @@ func TestConstMemberVarFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
-	v, err := pkg.Member("N", stub)
+	v, err := runtime.Member(pkg, "N", stub)
 	if err != nil {
 		t.Fatalf("Member(N): %v", err)
 	}
@@ -1343,10 +1342,10 @@ func TestConstMemberThenVMReadInits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
-	v, err := pkg.Member("C", stub)
+	v, err := runtime.Member(pkg, "C", stub)
 	if err != nil {
 		t.Fatalf("Member(C): %v", err)
 	}
@@ -1358,7 +1357,7 @@ func TestConstMemberThenVMReadInits(t *testing.T) {
 	}
 	// in-VM member access passes the calling VM's runner — the
 	// non-nil run is what distinguishes it from a host lookup.
-	v, err = pkg.MemberV("C", stub, pkg.RunInit)
+	v, err = runtime.MemberV(pkg, "C", stub, pkg.RunInit)
 	if err != nil {
 		t.Fatalf("MemberV(C): %v", err)
 	}
@@ -1381,10 +1380,10 @@ func TestInitFailureSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
-	if _, err := pkg.Member("Good", stub); err == nil ||
+	if _, err := runtime.Member(pkg, "Good", stub); err == nil ||
 		!strings.Contains(err.Error(), "init went wrong") {
 		t.Fatalf("partial init state must surface the failure, got %v", err)
 	}
@@ -3626,7 +3625,7 @@ func TestDirWalkSkipsCgo(t *testing.T) {
 	if len(p.Files) != 1 {
 		t.Fatalf("the cgo file must be skipped: got %d files", len(p.Files))
 	}
-	if p.Index.Funcs["FromC"] != nil {
+	if runtime.ConcreteIndex(p.Index).Funcs["FromC"] != nil {
 		t.Error("FromC must not index — its file imports \"C\"")
 	}
 	v, err := e.Call(ctx, p, "OK")

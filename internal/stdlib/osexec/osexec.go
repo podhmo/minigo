@@ -7,9 +7,9 @@ import (
 	"strings"
 
 	intbind "github.com/podhmo/minigo/internal/bind"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdcontext "github.com/podhmo/minigo/internal/stdlib/context"
-	"github.com/podhmo/minigo/runtime"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {

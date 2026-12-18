@@ -6,7 +6,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // run implements t.Run: a subtest f(t *testing.T) invoked through the

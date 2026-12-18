@@ -4,7 +4,7 @@ import (
 	"io"
 	"io/fs"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostVars pins package-level vars of source-interpreted stdlib packages

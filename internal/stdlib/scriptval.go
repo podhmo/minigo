@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ScriptVal converts a Go-native result back to a runtime value. Concrete

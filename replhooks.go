@@ -4,9 +4,9 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/replhooks"
+	"github.com/podhmo/minigo/internal/runtime"
 	stdfmt "github.com/podhmo/minigo/internal/stdlib/fmt"
 	stdinspect "github.com/podhmo/minigo/internal/stdlib/inspect"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // InternalReplHooks returns the session's internals in the shape the REPL

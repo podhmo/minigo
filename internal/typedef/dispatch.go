@@ -13,11 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/podhmo/minigo/index"
-
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -26,7 +24,7 @@ import (
 // type-of query — extracted from the root Engine (P2-14). The root wires
 // its few engine-level deps through New.
 type Resolver struct {
-	materialize   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	materialize   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	internTypedef func(td *runtime.TypeDef) *runtime.TypeDef
 	hostTwin      func(rt reflect.Type) *runtime.TypeDef
 	builtins      *runtime.Env
@@ -45,7 +43,7 @@ type Resolver struct {
 
 // Deps are the engine operations the resolver reaches back for.
 type Deps struct {
-	Materialize   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	Materialize   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	InternTypedef func(td *runtime.TypeDef) *runtime.TypeDef
 	HostTwin      func(rt reflect.Type) *runtime.TypeDef
 	Builtins      *runtime.Env
@@ -563,7 +561,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		// (`exprNode` on go/ast's node types), and a typedef interned
 		// first as a name-only tag gains its HostNew from a later
 		// minted descriptor without losing them.
-		rt := td.HostType()
+		rt := runtime.HostType(td)
 		if rt == nil {
 			return &runtime.MethodSet{Unsure: true}
 		}
@@ -693,7 +691,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			}
 		} else if u != td && u.Kind == runtime.KindStruct {
 			if u.HostNew != nil {
-				for m, fd := range hostFieldDepths(u.HostType()) {
+				for m, fd := range hostFieldDepths(runtime.HostType(u)) {
 					if promoted(m) {
 						contest(m, fd, nil, nil, "host", false)
 					}
@@ -702,7 +700,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 				// fields carry to the defined type too (gc: Wrap.M on
 				// `type Wrap Base` for Base = struct{ Inner }) — at
 				// the depth they hold inside the shared field layout.
-				for m, md := range hostDepthsIn(u.HostType(), map[reflect.Type]bool{}) {
+				for m, md := range hostDepthsIn(runtime.HostType(u), map[reflect.Type]bool{}) {
 					if md > 0 && promoted(m) {
 						contest(m, md, nil, nil, "host", true)
 					}
@@ -1032,11 +1030,11 @@ func (r *Resolver) MethodFuncsOfValue(v runtime.Value) (map[string]*runtime.Func
 // resolving each field's type from AST again dominated allocation in
 // field-heavy scripts (go/parser over a large package).
 func (r *Resolver) FieldTypes(td *runtime.TypeDef) ([]*runtime.TypeDef, error) {
-	if fts, ok := td.CachedFieldTypes(); ok {
+	if fts, ok := runtime.CachedFieldTypes(td); ok {
 		return fts, nil
 	}
 	fts := r.ResolveFieldTypes(td)
-	td.SetFieldTypes(fts)
+	runtime.SetFieldTypes(td, fts)
 	return fts, nil
 }
 
@@ -1178,7 +1176,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 			return td, nil
 		}
 		if from.Pkg != nil && from.Pkg.Index != nil {
-			if info, ok := from.Pkg.Index.Types[t.Name]; ok && info.Decl != nil {
+			if info, ok := runtime.ConcreteIndex(from.Pkg.Index).Types[t.Name]; ok && info.Decl != nil {
 				vv, err := r.materialize(from.Pkg, info.Decl)
 				if err != nil {
 					return nil, p.errf("%s", err)
@@ -1220,19 +1218,19 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 				if !token.IsExported(t.Name) && !ref.AllNames {
 					continue
 				}
-				pkg, err := ref.Materialize()
+				pkg, err := runtime.MaterializeImport(ref)
 				if err != nil || pkg == nil {
 					continue
 				}
 				_, inGlobals := pkg.Globals.Get(t.Name)
 				inIndex := false
 				if pkg.Index != nil {
-					_, inIndex = pkg.Index.Lookup(t.Name)
+					_, inIndex = runtime.ConcreteIndex(pkg.Index).Lookup(t.Name)
 				}
 				if !inGlobals && !inIndex {
 					continue
 				}
-				m, err := pkg.Member(t.Name, r.materialize)
+				m, err := runtime.Member(pkg, t.Name, r.materialize)
 				if err != nil {
 					return nil, p.errf("dot import %s: %s", ref.Path, err)
 				}
@@ -1267,7 +1265,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 		if pkg == from.Pkg {
 			return r.resolveTypeRef(from, ast.NewIdent(t.Sel.Name), p)
 		}
-		m, err := pkg.Member(t.Sel.Name, r.materialize)
+		m, err := runtime.Member(pkg, t.Sel.Name, r.materialize)
 		if err != nil {
 			return nil, p.errf("%s", err)
 		}
@@ -1340,7 +1338,7 @@ func (r *Resolver) elemOfFuel(td *runtime.TypeDef, fuel int, p respath) (*runtim
 	if td.Elem != nil {
 		return td.Elem, nil
 	}
-	x := td.TypeExpr()
+	x := runtime.TypeExpr(td)
 	for {
 		switch t := x.(type) {
 		case *ast.ParenExpr:

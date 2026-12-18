@@ -3,8 +3,8 @@ package typedef
 import (
 	"go/ast"
 
-	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // memberTypOf resolves the typedef carried by package member name: the
@@ -16,7 +16,7 @@ func (r *Resolver) MemberTypOf(p *runtime.Package, name string, depth int) (*run
 	if depth > 8 {
 		return nil, false, nil
 	}
-	m, err := p.Member(name, r.materialize)
+	m, err := runtime.Member(p, name, r.materialize)
 	if err != nil {
 		return nil, false, nil
 	}
@@ -31,9 +31,9 @@ func (r *Resolver) MemberTypOf(p *runtime.Package, name string, depth int) (*run
 	if p.Index == nil {
 		return nil, false, nil
 	}
-	d := p.Index.Consts[name]
+	d := runtime.ConcreteIndex(p.Index).Consts[name]
 	if d == nil {
-		d = p.Index.Vars[name]
+		d = runtime.ConcreteIndex(p.Index).Vars[name]
 	}
 	if d == nil {
 		return nil, false, nil
@@ -54,7 +54,7 @@ func (r *Resolver) MemberTypOf(p *runtime.Package, name string, depth int) (*run
 		val = vs.Values[d.NameIdx]
 	}
 	if effType == nil && d.Kind == index.VarDecl {
-		effType = p.Index.BuiltinMakeType(val)
+		effType = runtime.ConcreteIndex(p.Index).BuiltinMakeType(val)
 	}
 	if effType != nil {
 		td, err := r.ResolveTypeRef(mctx, effType)

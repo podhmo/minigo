@@ -3,7 +3,7 @@ package compile
 import (
 	"go/ast"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
 )
 
 // sortInitSpecs returns dependency-gated priority order, matching go's types2 initOrder:

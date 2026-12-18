@@ -18,9 +18,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func (c *compiler) getRef(name string, pos token.Pos) {
@@ -279,7 +279,7 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 	// the decl's `·gen` index was assigned at index time — functions
 	// compile lazily in call order, which is not source order.
 	if !ts.Assign.IsValid() && c.pkg != nil && c.pkg.Index != nil {
-		td.Gen = c.pkg.Index.LocalGen(ts)
+		td.Gen = runtime.ConcreteIndex(c.pkg.Index).LocalGen(ts)
 	}
 	if ts.TypeParams != nil {
 		for _, tp := range ts.TypeParams.List {
@@ -296,9 +296,9 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 	td.IfaceBase = isIface
 	switch t := ts.Type.(type) {
 	case *ast.StructType:
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 	case *ast.InterfaceType:
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 	case *ast.ArrayType:
 		td.Kind = runtime.KindSlice
 	case *ast.MapType:
@@ -611,7 +611,7 @@ func (c *compiler) ifaceIdentTypExpr(id *ast.Ident, fuel int) ast.Expr {
 		return b.declTyp
 	}
 	if c.pkg != nil && c.pkg.Index != nil {
-		if vd := c.pkg.Index.Vars[id.Name]; vd != nil {
+		if vd := runtime.ConcreteIndex(c.pkg.Index).Vars[id.Name]; vd != nil {
 			if vs, ok := vd.Spec.(*ast.ValueSpec); ok {
 				if vs.Type != nil {
 					return vs.Type

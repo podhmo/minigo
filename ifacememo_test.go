@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // TestIfaceMemoMethodSetEpoch pins that a VM's interface-satisfaction
@@ -25,7 +25,7 @@ func TestIfaceMemoMethodSetEpoch(t *testing.T) {
 	defer vmm.ReleaseProc()
 	member := func(name string) runtime.Value {
 		t.Helper()
-		v, err := p.MemberV(name, e.materialize, func(fn *runtime.Function) error {
+		v, err := runtime.MemberV(p, name, e.materialize, func(fn *runtime.Function) error {
 			_, err := vmm.Call(fn, nil)
 			return err
 		})

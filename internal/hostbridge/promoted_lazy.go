@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // lazyMethod binds a projected method as a niladic host func — the

@@ -1,6 +1,6 @@
 package hostbridge
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // projectionInterfaceKey converts a script key to the host value it has
 // inside an interface-keyed projection. Scalars keep their Go type:

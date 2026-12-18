@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // sourceReplacement is the session-registry form of one replacement. A
@@ -46,7 +46,7 @@ func packageFuncProvenance(fn *runtime.Function) (*sourceReplacementProvenance, 
 	if fn == nil || fn.Pkg == nil || fn.Pkg.Index == nil || fn.Name == "" || fn.Recv != "" || len(fn.Binds) != 0 || len(fn.OuterTParams) != 0 {
 		return nil, fmt.Errorf("script replacement must be a package-level source function")
 	}
-	d, ok := fn.Pkg.Index.Funcs[fn.Name]
+	d, ok := runtime.ConcreteIndex(fn.Pkg.Index).Funcs[fn.Name]
 	if !ok || d.Kind != index.FuncDecl || d.Func != fn.Decl {
 		return nil, fmt.Errorf("script replacement must be a package-level source function")
 	}
@@ -83,7 +83,7 @@ func (e *Engine) reloadSourceReplacement(r sourceReplacementReload) {
 	rep := sourceReplacement{provenance: r.provenance}
 	pkg, err := e.loadPath(context.Background(), r.provenance.pkgPath)
 	if err == nil {
-		d, ok := pkg.Index.Funcs[r.provenance.name]
+		d, ok := runtime.ConcreteIndex(pkg.Index).Funcs[r.provenance.name]
 		if !ok {
 			err = fmt.Errorf("no source function %s", r.provenance.name)
 		} else {

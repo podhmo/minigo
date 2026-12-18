@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // projectionMapKey converts a script key with the same form the initial

@@ -8,7 +8,7 @@ import (
 	"go/constant"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostFloat reads a value as float64 for float conversions: plain

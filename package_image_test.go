@@ -12,12 +12,12 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func imageDeclNames(p *runtime.Package) []string {
 	var names []string
-	for _, d := range p.Index.Decls {
+	for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 		names = append(names, d.Name)
 	}
 	sort.Strings(names)

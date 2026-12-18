@@ -3,7 +3,7 @@ package typedef
 import (
 	"context"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 type iterSeqKey struct{ a, b *runtime.TypeDef }
@@ -77,7 +77,7 @@ func (r *Resolver) IterSeqBase(n int) *runtime.TypeDef {
 	if err != nil {
 		return nil
 	}
-	m, err := p.Member(name, r.materialize)
+	m, err := runtime.Member(p, name, r.materialize)
 	if err != nil {
 		return nil
 	}

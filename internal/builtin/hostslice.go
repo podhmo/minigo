@@ -6,8 +6,8 @@ import (
 	"slices"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 // hostSliceBase is the host slice an append starts from: a boxed one, or

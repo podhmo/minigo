@@ -5,7 +5,7 @@ import (
 	"go/token"
 
 	"github.com/podhmo/minigo/internal/namesuggest"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // trapUndefinedTypeMember emits the missing package-qualified type trap
@@ -26,7 +26,7 @@ func typeMemberNameCandidates(p *runtime.Package, missing string) []string {
 		return nil
 	}
 	if p.Index != nil {
-		namesuggest.AddKeysWhere(&c, p.Index.Types, token.IsExported)
+		namesuggest.AddKeysWhere(&c, runtime.ConcreteIndex(p.Index).Types, token.IsExported)
 	}
 	if p.Globals != nil {
 		for _, name := range p.Globals.Names() {

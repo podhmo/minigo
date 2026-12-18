@@ -6,7 +6,7 @@ import (
 	"go/ast"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // byteSliceTyp reports whether td's element type is byte/uint8 — the one
@@ -18,7 +18,7 @@ func ByteSliceTyp(td *runtime.TypeDef) bool {
 	if td.Elem != nil {
 		return TypedefSpelling(td.Elem) == "uint8"
 	}
-	at, ok := td.TypeExpr().(*ast.ArrayType)
+	at, ok := runtime.TypeExpr(td).(*ast.ArrayType)
 	if !ok {
 		return false
 	}
@@ -37,7 +37,7 @@ func ElemTyp(e ast.Expr, pkg *runtime.Package) *runtime.TypeDef {
 	if id, ok := e.(*ast.Ident); ok {
 		td := &runtime.TypeDef{Name: id.Name, Kind: runtime.KindNamedBasic}
 		if pkg != nil && pkg.Index != nil {
-			if itd, ok := pkg.Index.Types[id.Name]; ok && itd.Decl != nil {
+			if itd, ok := runtime.ConcreteIndex(pkg.Index).Types[id.Name]; ok && itd.Decl != nil {
 				// an alias name never spells — the declared slot's
 				// type is the target's (`type A = B` IS B).
 				if ts, ok := itd.Decl.Spec.(*ast.TypeSpec); ok && ts.Assign.IsValid() {
@@ -59,7 +59,7 @@ func SliceElemTyp(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.Elem != nil {
 		return td.Elem
 	}
-	if at, ok := td.TypeExpr().(*ast.ArrayType); ok {
+	if at, ok := runtime.TypeExpr(td).(*ast.ArrayType); ok {
 		return BindTyp(td, ElemTyp(at.Elt, td.Pkg))
 	}
 	return nil
@@ -67,7 +67,7 @@ func SliceElemTyp(td *runtime.TypeDef) *runtime.TypeDef {
 
 // mapElemTyps resolves a map typedef's key and value typedefs.
 func MapElemTyps(td *runtime.TypeDef) (key, val *runtime.TypeDef) {
-	if mt, ok := td.TypeExpr().(*ast.MapType); ok && td != nil {
+	if mt, ok := runtime.TypeExpr(td).(*ast.MapType); ok && td != nil {
 		return BindTyp(td, ElemTyp(mt.Key, td.Pkg)), BindTyp(td, ElemTyp(mt.Value, td.Pkg))
 	}
 	return nil, nil
@@ -76,7 +76,7 @@ func MapElemTyps(td *runtime.TypeDef) (key, val *runtime.TypeDef) {
 // fieldTypOf resolves the i'th field's typedef from a struct typedef's
 // declaration — embedded fields count once and multi-name decls expand.
 func FieldTypOf(td *runtime.TypeDef, i int) *runtime.TypeDef {
-	st, ok := td.TypeExpr().(*ast.StructType)
+	st, ok := runtime.TypeExpr(td).(*ast.StructType)
 	if !ok {
 		return nil
 	}
@@ -112,7 +112,7 @@ func BindTyp(td *runtime.TypeDef, et *runtime.TypeDef) *runtime.TypeDef {
 		}
 	}
 	if len(et.Binds) == 0 {
-		cp := et.CloneUncached()
+		cp := runtime.CloneUncached(et)
 		cp.Binds = td.Binds
 		return cp
 	}

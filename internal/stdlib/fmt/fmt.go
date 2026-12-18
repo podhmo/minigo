@@ -17,12 +17,12 @@ import (
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/minireflect"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdruntime "github.com/podhmo/minigo/internal/stdlib/goruntime"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
 	stdtime "github.com/podhmo/minigo/internal/stdlib/time"
-	"github.com/podhmo/minigo/runtime"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() io.Writer) {
@@ -1498,7 +1498,7 @@ func unsignedIntTyp(td *runtime.TypeDef) bool {
 	case "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte":
 		return true
 	}
-	x := td.TypeExpr()
+	x := runtime.TypeExpr(td)
 	if id, ok := x.(*ast.Ident); ok {
 		switch id.Name {
 		case "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "byte":
@@ -2857,7 +2857,7 @@ func (s *fmtValue) leaf(x runtime.Value, verb rune, f fmt.State) string {
 		// an interface-typed element (incl. any) names the value's
 		// dynamic type, not the interface — []any{1} gives %!v(int=1)
 		if s.et != nil && s.et.Name != "any" {
-			if _, isIface := s.et.TypeExpr().(*ast.InterfaceType); !isIface {
+			if _, isIface := runtime.TypeExpr(s.et).(*ast.InterfaceType); !isIface {
 				name = stdlib.TypedefSpelling(s.et)
 			}
 		}

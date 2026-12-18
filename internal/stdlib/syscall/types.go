@@ -4,8 +4,8 @@ import (
 	"go/ast"
 	"syscall"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // errnoTyp binds like time.Weekday — a named basic typedef whose

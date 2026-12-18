@@ -3,7 +3,7 @@ package minigo
 import (
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Bind registers a host package: scripts importing importPath get symbols
@@ -63,7 +63,7 @@ func (e *Engine) bindTable(importPath string, symbols map[string]runtime.Value, 
 		// bound paths without a dot in the first element stand in for GOROOT.
 		Standard: !strings.Contains(strings.SplitN(importPath, "/", 2)[0], "."),
 	}
-	p.MarkHostReady()
+	runtime.MarkHostReady(p)
 	for k, v := range symbols {
 		if e.hostPolicy != nil && !e.hostPolicy(importPath, k) {
 			continue

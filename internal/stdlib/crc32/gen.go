@@ -9,7 +9,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hashCrc32GenEntries is the generated half of "hash/crc32"'s bound table:

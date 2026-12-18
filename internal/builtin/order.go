@@ -3,7 +3,7 @@ package builtin
 import (
 	"time"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // OrderScalar is the scalar the ordering helpers compare for v: tags

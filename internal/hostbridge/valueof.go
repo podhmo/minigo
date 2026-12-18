@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/internal/minireflect"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // sizedIntTyp names the builtin typedef for a sized int kind — the
@@ -313,7 +313,7 @@ func HostNilType(td *runtime.TypeDef) reflect.Type {
 		return td.HostIdent
 	}
 	if td.HostNew != nil {
-		if rt := td.HostType(); rt != nil && (rt.Kind() == reflect.Slice || rt.Kind() == reflect.Map) && rt.Name() != "" {
+		if rt := runtime.HostType(td); rt != nil && (rt.Kind() == reflect.Slice || rt.Kind() == reflect.Map) && rt.Name() != "" {
 			return rt
 		}
 	}

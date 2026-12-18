@@ -1,6 +1,6 @@
 package hostbridge
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // mergeEntries marks the caller's stack as merging and collects the
 // entries the pass will merge (usedOnly picks only consumed ones).

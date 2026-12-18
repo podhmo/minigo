@@ -90,8 +90,8 @@ func (r *Runner) lookupDecl(gctx context.Context, sid runtime.SymbolID) (*xinspe
 		return nil, err
 	}
 	if p.Index != nil {
-		if td, ok := p.Index.Types[sid.Name]; ok && td.Decl != nil {
-			return xinspect.NewDecl(p, td.Decl), nil
+		if td, ok := runtime.LookupIndexedDecl(p.Index, sid.Name); ok {
+			return xinspect.NewDecl(p, td), nil
 		}
 		return nil, nil
 	}
@@ -279,8 +279,8 @@ func (r *Runner) resolveTypeExpr(ctx runtime.SpecialContext, te *xinspect.TypeEx
 	// the generated file joins).
 	if r.dirPkg != nil && r.pkg != nil && sid.PackagePath == r.pkg.Path {
 		if r.dirPkg.Index != nil {
-			if td, ok := r.dirPkg.Index.Types[sid.Name]; ok && td.Decl != nil {
-				return xinspect.NewDecl(r.dirPkg, td.Decl), nil
+			if td, ok := runtime.LookupIndexedDecl(r.dirPkg.Index, sid.Name); ok {
+				return xinspect.NewDecl(r.dirPkg, td), nil
 			}
 		}
 		return nil, fmt.Errorf("type %q not found in package %q", sid.Name, r.dirPkg.Path)
@@ -322,7 +322,7 @@ func (r *Runner) handleRule(ctx runtime.SpecialContext, call *runtime.QuotedCall
 	}
 	var fnDecl *xinspect.Decl
 	if p.Index != nil {
-		if fd := p.Index.Funcs[funcName]; fd != nil {
+		if fd, ok := runtime.LookupIndexedDecl(p.Index, funcName); ok {
 			fnDecl = xinspect.NewDecl(p, fd)
 		}
 	}
@@ -514,8 +514,8 @@ func (w *mappingWalker) checkConverterSig(expr ast.Expr, sym runtime.SymbolID) e
 	if err != nil || p == nil || p.Index == nil {
 		return nil // unresolvable (host/stdlib) — leave to the compiler
 	}
-	fd := p.Index.Funcs[sym.Name]
-	if fd == nil {
+	fd, ok := runtime.LookupIndexedDecl(p.Index, sym.Name)
+	if !ok {
 		return nil
 	}
 	sig, err := xinspect.SignatureOf(xinspect.NewDecl(p, fd))
@@ -648,8 +648,8 @@ func (w *mappingWalker) exprType(e ast.Expr) *xinspect.TypeExpr {
 		if err != nil || p.Index == nil {
 			return nil
 		}
-		fd := p.Index.Funcs[sym.Name]
-		if fd == nil || fd.Func == nil || fd.Func.Type.TypeParams != nil {
+		fd, ok := runtime.LookupIndexedDecl(p.Index, sym.Name)
+		if !ok || runtime.IndexedDeclFunc(fd) == nil || runtime.IndexedDeclFunc(fd).Type.TypeParams != nil {
 			return nil // unknown, or a generic result that depends on inference
 		}
 		sig, err := xinspect.SignatureOf(xinspect.NewDecl(p, fd))

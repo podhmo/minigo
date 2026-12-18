@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // universeTypeName is the set of predeclared type names — universe-block
@@ -96,7 +96,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 				// same way a function-local one does — without
 				// them the body's parameter names would resolve
 				// against the package instead.
-				if info, ok := td.Pkg.Index.Types[id.Name]; ok && info.Decl != nil {
+				if info, ok := runtime.ConcreteIndex(td.Pkg.Index).Types[id.Name]; ok && info.Decl != nil {
 					if ts, isTs := info.Decl.Spec.(*ast.TypeSpec); isTs && ts.Assign.IsValid() {
 						alt := &runtime.TypeDef{Kind: runtime.KindAlias, Anon: ts.Type, Spec: ts, Pkg: td.Pkg, File: info.Decl.File}
 						if ts.TypeParams != nil {
@@ -121,7 +121,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 		// decl site; a declared leaf bound to instantiation arguments also
 		// suffixes its own key, which spells the binds.
 		// CloneUncached drops the lazily-published atomics a struct copy would race.
-		ctx := td.CloneUncached()
+		ctx := runtime.CloneUncached(td)
 		ctx.LocalTypes = make(map[string]*runtime.TypeDef, len(td.LocalTypes))
 		for n, lt := range td.LocalTypes {
 			ctx.LocalTypes[n] = lt
@@ -158,7 +158,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 				ctx.LocalTypes[n] = lt
 				continue
 			}
-			cl := lt.CloneUncached()
+			cl := runtime.CloneUncached(lt)
 			if lt.Spec != nil {
 				cl.Name = n + "@" + strconv.FormatInt(int64(lt.Spec.Pos()), 10)
 			}
@@ -196,7 +196,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 			continue
 		}
 		if td.Pkg.Index != nil {
-			if info, ok := td.Pkg.Index.Types[n]; ok && info.Decl != nil {
+			if info, ok := runtime.ConcreteIndex(td.Pkg.Index).Types[n]; ok && info.Decl != nil {
 				// the package declares the name itself: a
 				// package alias spells its target like a
 				// function-local one (name+pkg+target), a

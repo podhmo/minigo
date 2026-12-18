@@ -3,7 +3,7 @@ package minigo
 import (
 	"path/filepath"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // WithTracebackMode sets how tracebacks render interpreted standard-library

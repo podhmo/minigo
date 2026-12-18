@@ -4,7 +4,8 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
 )
 
@@ -248,7 +249,7 @@ func (c *compiler) typSelectNeedsCellDepth(te ast.Expr, sel string, depth int) (
 			// bounded; a non-yes verdict stays unproven, since the
 			// referents can disagree.
 			if c.pkg != nil && c.pkg.Index != nil {
-				if tdi := c.pkg.Index.Types[t.Name]; tdi != nil {
+				if tdi := runtime.ConcreteIndex(c.pkg.Index).Types[t.Name]; tdi != nil {
 					if v, why := c.indexSelectNeedsCell(tdi, sel, depth-1); v == cellYes {
 						return v, why
 					}
@@ -273,7 +274,7 @@ func (c *compiler) typSelectNeedsCellDepth(te ast.Expr, sel string, depth int) (
 			if ref, isPkg := c.importRef(id.Name); isPkg {
 				if res := c.askIndexed(ref); res.Kind == semantics.Found {
 					if p := res.Val; p.Index != nil {
-						if tdi := p.Index.Types[t.Sel.Name]; tdi != nil {
+						if tdi := runtime.ConcreteIndex(p.Index).Types[t.Sel.Name]; tdi != nil {
 							return c.indexSelectNeedsCell(tdi, sel, depth)
 						}
 					}

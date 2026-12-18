@@ -4,9 +4,9 @@ import (
 	"go/ast"
 	"sync"
 
-	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // IndexSource is a semantics.Source over engine-level index access:
@@ -123,7 +123,7 @@ func (fp *FieldPaths) of(td *runtime.TypeDef, name string) FieldPathAnswer {
 	if td == nil || fp == nil || fp.svc == nil {
 		return FieldPathAnswer{Kind: FieldPathDeferred}
 	}
-	expr := td.TypeExpr()
+	expr := runtime.TypeExpr(td)
 	if expr == nil || len(td.LocalTypes) > 0 {
 		return FieldPathAnswer{Kind: FieldPathDeferred}
 	}

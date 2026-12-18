@@ -3,7 +3,7 @@ package minigo
 import (
 	"image"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // pngAwareImageFunc delays the mirror of image/png's init registration
@@ -49,7 +49,7 @@ func (e *Engine) registerPNGFormat(vc runtime.VMCaller) error {
 	if !okDecode || !okConfig {
 		return nil
 	}
-	register, err := img.MemberV("RegisterFormat", e.materialize, nil)
+	register, err := runtime.MemberV(img, "RegisterFormat", e.materialize, nil)
 	if err != nil {
 		return err
 	}

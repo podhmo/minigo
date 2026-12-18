@@ -12,6 +12,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/internal/compile"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // TestDeferFacts runs the COMPILE_TIME_FACT-pinned difffuzz cases with
@@ -257,7 +258,7 @@ func TestStrictLazyCompilePreparedIndex(t *testing.T) {
 			}
 			for _, refs := range entry.Imports {
 				for _, ref := range refs {
-					if _, err := ref.Materialize(); err != nil {
+					if _, err := runtime.MaterializeImport(ref); err != nil {
 						t.Fatalf("materialize import %q: %v", ref.Path, err)
 					}
 				}

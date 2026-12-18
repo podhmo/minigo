@@ -4,9 +4,9 @@ import (
 	"go/ast"
 	"go/token"
 
-	"github.com/podhmo/minigo/bytecode"
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -356,7 +356,7 @@ func (c *compiler) selPkgMemberOpTyp(x *ast.SelectorExpr, ref *runtime.ImportRef
 					ot.dte = constKindDte(uc)
 				}
 			} else if p.Index != nil {
-				if d := p.Index.Consts[x.Sel.Name]; d != nil {
+				if d := runtime.ConcreteIndex(p.Index).Consts[x.Sel.Name]; d != nil {
 					// valueSpecMemberOpTyp checks the initializer too —
 					// `const C = T(1)` is typed T, not untyped.
 					if mt := c.valueSpecMemberOpTyp(p, d, true); mt.untyped {
@@ -413,13 +413,13 @@ func (c *compiler) selPkgMemberOpTyp(x *ast.SelectorExpr, ref *runtime.ImportRef
 // the value expression's static shape once its names are re-scoped.
 // Functions answer their signature, types used as values stay opaque.
 func (c *compiler) srcMemberOpTyp(p *runtime.Package, name string) opTyp {
-	if d := p.Index.Consts[name]; d != nil {
+	if d := runtime.ConcreteIndex(p.Index).Consts[name]; d != nil {
 		return c.valueSpecMemberOpTyp(p, d, true)
 	}
-	if d := p.Index.Vars[name]; d != nil {
+	if d := runtime.ConcreteIndex(p.Index).Vars[name]; d != nil {
 		return c.valueSpecMemberOpTyp(p, d, false)
 	}
-	if d := p.Index.Funcs[name]; d != nil && d.Func != nil && d.Func.Type != nil {
+	if d := runtime.ConcreteIndex(p.Index).Funcs[name]; d != nil && d.Func != nil && d.Func.Type != nil {
 		if te := c.scopeSpecType(p, d.File, d.Func.Type); te != nil {
 			return opTyp{te: te}
 		}

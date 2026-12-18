@@ -4,7 +4,7 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ConstNative materializes a builtin-argument UConst at its default
@@ -47,7 +47,7 @@ func MakeHostType(td *runtime.TypeDef, args []runtime.Value) (runtime.Value, boo
 	if td.HostNew == nil {
 		return nil, false
 	}
-	rt := td.HostType()
+	rt := runtime.HostType(td)
 	if rt == nil {
 		return nil, false
 	}

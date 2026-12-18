@@ -7,9 +7,9 @@ import (
 	"reflect"
 	stdtemplate "text/template"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
-	"github.com/podhmo/minigo/vm"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // jsonDecoder backs the bound encoding/json.Decoder: the host decoder

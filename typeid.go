@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // typeIDOf computes the intern key for a typedef (M4-3a): the identity
@@ -105,7 +105,7 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 	if td.HostScalar != nil {
 		rt0 = reflect.TypeOf(td.HostScalar)
 	} else if td.HostNew != nil {
-		rt0 = td.HostType()
+		rt0 = runtime.HostType(td)
 	}
 	if rt0 != nil {
 		if rt0.Name() != "" {
@@ -133,7 +133,7 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 	// element level, which would wrap the pointer twice (**time.Timer)
 	// and collide with a real **time.Timer typedef.
 	if td.Kind == runtime.KindPointer && td.Elem != nil && td.Elem.HostNew != nil {
-		if ert := td.Elem.HostType(); ert != nil {
+		if ert := runtime.HostType(td.Elem); ert != nil {
 			if rt := proxyHostType(ert); rt != ert {
 				return hostTypeID(rt, args)
 			}
@@ -240,7 +240,7 @@ func carrierUpgrade(twin, td *runtime.TypeDef) *runtime.TypeDef {
 	if td.HostNew == nil && td.HostScalar == nil {
 		return twin
 	}
-	cp := twin.CloneUncached()
+	cp := runtime.CloneUncached(twin)
 	cp.HostNew = td.HostNew
 	cp.HostScalar = td.HostScalar
 	return cp
@@ -283,7 +283,7 @@ func (e *Engine) canonicalTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 	if td.HostScalar != nil {
 		rt0 = reflect.TypeOf(td.HostScalar)
 	} else if td.HostNew != nil {
-		rt0 = td.HostType()
+		rt0 = runtime.HostType(td)
 	}
 	if rt0 != nil {
 		// carrier-backed: the typedef represents the host type its box
@@ -306,7 +306,7 @@ func (e *Engine) canonicalTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 			if td.Kind == runtime.KindPointer && et.Pkg != nil {
 				return runtime.AnonPtrTypedefOf(et)
 			}
-			nt := td.CloneUncached()
+			nt := runtime.CloneUncached(td)
 			nt.Elem = et
 			return nt
 		}

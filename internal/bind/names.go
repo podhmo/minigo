@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Names is the read-side view of an engine's host-bound package

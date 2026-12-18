@@ -23,7 +23,7 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func main() {

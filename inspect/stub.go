@@ -1,6 +1,6 @@
 package inspect
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // Script-facing API: the engine binds this package's module path to
 // intrinsics (installInspect in the root package), so these bodies never

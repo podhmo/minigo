@@ -37,22 +37,22 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/assetaudit"
 	"github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/builtin"
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/execution"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/internal/spike"
 	stdlib "github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
+	"github.com/podhmo/minigo/internal/vm"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
-	"github.com/podhmo/minigo/vm"
 )
 
 // Engine is a long-lived interpreter instance. It caches loaded packages,
@@ -380,7 +380,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 // get a resolver bound to their own caches, not the parent's.
 func (e *Engine) initTypedefResolver() {
 	e.td = typedef.New(typedef.Deps{
-		Materialize:   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) { return e.materialize(pkg, d) },
+		Materialize:   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) { return e.materialize(pkg, d) },
 		InternTypedef: e.internTypedef,
 		HostTwin:      e.hostTwin,
 		Builtins:      e.builtins,
@@ -422,7 +422,7 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 	if len(fn.Binds) > 0 && fn.Pkg != nil {
 		key = e.instKey(fn)
 		if key != "" {
-			if ch, hit := fn.Pkg.InstChunk(key); hit {
+			if ch, hit := runtime.InstChunk(fn.Pkg, key); hit {
 				fn.Chunk = ch
 				return nil
 			}
@@ -438,14 +438,14 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 		return err
 	}
 	if e.verifyChunks && fn.Chunk != nil {
-		if verr := e.verifyChunk(fn.Chunk); verr != nil {
+		if verr := e.verifyChunk(runtime.ConcreteChunk(fn.Chunk)); verr != nil {
 			return fmt.Errorf("%s: %w", fn.Name, verr)
 		}
 	}
 	// store only after the chunk passed verification — a rejected chunk
 	// must not satisfy a later instantiation's lookup.
 	if key != "" {
-		fn.Pkg.SetInstChunk(key, fn.Decl, fn.Binds, fn.Chunk)
+		runtime.SetInstChunk(fn.Pkg, key, fn.Decl, fn.Binds, fn.Chunk)
 	}
 	return nil
 }
@@ -462,8 +462,8 @@ func (e *Engine) verifyChunk(ch *bytecode.Chunk) error {
 		return err
 	}
 	for _, cv := range ch.Consts {
-		if fn, ok := cv.(*runtime.Function); ok && fn.Chunk != nil && fn.Chunk != ch {
-			if err := e.verifyChunk(fn.Chunk); err != nil {
+		if fn, ok := cv.(*runtime.Function); ok && fn.Chunk != nil && runtime.ConcreteChunk(fn.Chunk) != ch {
+			if err := e.verifyChunk(runtime.ConcreteChunk(fn.Chunk)); err != nil {
 				return fmt.Errorf("%s: %w", fn.Name, err)
 			}
 		}
@@ -479,8 +479,8 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 		IndexedFunc: func(path string) *index.Index {
 			e.mu.Lock()
 			defer e.mu.Unlock()
-			if p := e.pkgs[path]; p != nil && p.IndexReady() {
-				return p.Index
+			if p := e.pkgs[path]; p != nil && runtime.IndexReady(p) {
+				return runtime.ConcreteIndex(p.Index)
 			}
 			return nil
 		},
@@ -489,8 +489,8 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 			if err != nil || p == nil {
 				return nil, err
 			}
-			p.WaitIndexed()
-			return p.Index, nil
+			runtime.WaitIndexed(p)
+			return runtime.ConcreteIndex(p.Index), nil
 		},
 	})
 }
@@ -509,7 +509,7 @@ func (e *Engine) fieldPath(td *runtime.TypeDef, name string) ([]int, bool, bool)
 	// func-local — invisible to the index anyway — and "?" keys would
 	// collide across unidentifiable typedefs.
 	var key string
-	if td != nil && len(td.LocalTypes) == 0 && td.TypeExpr() != nil {
+	if td != nil && len(td.LocalTypes) == 0 && runtime.TypeExpr(td) != nil {
 		if tid := e.typeIDOf(td); tid != "" && tid != "?" {
 			key = string(tid)
 		}
@@ -536,7 +536,7 @@ func (e *Engine) hostTwin(rt reflect.Type) *runtime.TypeDef {
 	if p := e.hostPackageOf(rt.PkgPath()); p != nil {
 		// published before it is parsed (import cycles): another
 		// goroutine may still be filling Index and the scopes
-		p.WaitIndexed()
+		runtime.WaitIndexed(p)
 		if p.Index != nil {
 			td, err := e.td.ResolveTypeRef(&runtime.TypeDef{Pkg: p}, ast.NewIdent(rt.Name()))
 			if err != nil || !hostbridge.HostNamedIs(rt, td) {
@@ -561,7 +561,7 @@ func (e *Engine) hostTwin(rt reflect.Type) *runtime.TypeDef {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for _, bp := range e.pkgs {
-		if !bp.IndexReady() {
+		if !runtime.IndexReady(bp) {
 			// a package still being indexed publishes Index and scopes
 			// unsynchronized — skip it; bound packages are born ready.
 			continue
@@ -600,7 +600,7 @@ func hostTwinBox(rt reflect.Type, v runtime.Value) *runtime.TypeDef {
 	if td.HostNew == nil {
 		return nil
 	}
-	if ht := td.HostType(); ht == rt || (ht.Kind() == reflect.Pointer && ht.Elem() == rt) {
+	if ht := runtime.HostType(td); ht == rt || (ht.Kind() == reflect.Pointer && ht.Elem() == rt) {
 		return td
 	}
 	return nil
@@ -653,7 +653,7 @@ func (e *Engine) linknameTarget(vc runtime.ScriptCaller, fn *runtime.Function) (
 		if err != nil {
 			lerr = err
 		} else {
-			v, lerr = p.MemberV(spec[i+1:], e.materialize, func(f *runtime.Function) error {
+			v, lerr = runtime.MemberV(p, spec[i+1:], e.materialize, func(f *runtime.Function) error {
 				_, rerr := vc.Call(f, nil)
 				return rerr
 			})
@@ -916,10 +916,10 @@ func (e *Engine) Call(ctx context.Context, pkg *runtime.Package, name string, ar
 		// indexFiles; wait for indexing to finish so the read cannot
 		// race the write (and so a half-built package is still audited
 		// — skipping on "" would let one slip through).
-		pkg.WaitIndexed()
+		runtime.WaitIndexed(pkg)
 	}
 	if e.assetAudit && pkg.AssetHash != "" {
-		h, err := assetaudit.HashPackage(e.fset, pkg.Files, pkg.Index)
+		h, err := assetaudit.HashPackage(e.fset, pkg.Files, runtime.ConcreteIndex(pkg.Index))
 		if err != nil {
 			return nil, err
 		}
@@ -934,7 +934,7 @@ func (e *Engine) Call(ctx context.Context, pkg *runtime.Package, name string, ar
 	vmm.EnsureProc()
 	defer vmm.ReleaseProc()
 	defer vmm.StopProcOnContext(ctx)()
-	member, err := pkg.MemberV(name, e.materialize, func(fn *runtime.Function) error {
+	member, err := runtime.MemberV(pkg, name, e.materialize, func(fn *runtime.Function) error {
 		_, err := vmm.Call(fn, nil)
 		return err
 	})
@@ -1182,7 +1182,7 @@ func (e *Engine) SourceOf(ctx context.Context, path string) (*runtime.Package, e
 	p.GoFiles = meta.GoFiles
 	files, failed, err := e.pcache.Files(e.fset, meta.GoFiles, meta.Lang)
 	if err != nil {
-		p.FailLoad()
+		runtime.FailLoad(p)
 		return nil, fmt.Errorf("parse %s: %w", failed, err)
 	}
 	if err := e.indexFiles(p, files, true); err != nil {
@@ -1244,8 +1244,8 @@ func (e *Engine) buildPackage(meta *resolve.PackageMeta, lenient bool) (*runtime
 
 	files, failed, err := e.pcache.Files(e.fset, meta.GoFiles, meta.Lang)
 	if err != nil {
-		p.FailLoad()
-		p.FinishIndexing()
+		runtime.FailLoad(p)
+		runtime.FinishIndexing(p)
 		return nil, fmt.Errorf("parse %s: %w", failed, err)
 	}
 	if err := e.indexFiles(p, files, lenient); err != nil {
@@ -1277,7 +1277,7 @@ func (e *Engine) newPackage(path, name, dir string) *runtime.Package {
 			},
 		},
 	}
-	p.MarkIndexed()
+	runtime.MarkIndexed(p)
 	return p
 }
 
@@ -1289,9 +1289,9 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 	// first so a released waiter cannot initialize a still-Parsed shell
 	defer func() {
 		if err != nil {
-			p.FailLoad()
+			runtime.FailLoad(p)
 		}
-		p.FinishIndexing()
+		runtime.FinishIndexing(p)
 	}()
 	p.Files = files
 	p.FileByName = map[string]*syntax.File{}
@@ -1361,7 +1361,7 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 	p.Bootstrap = e.bootstrap
 	p.ConstBootstrap = e.bootstrapConsts
 	e.installSourceReplacements(p)
-	p.CompleteIndexing()
+	runtime.CompleteIndexing(p)
 	return nil
 }
 
@@ -1548,11 +1548,11 @@ func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error
 			if ref.Alias != "_" {
 				continue
 			}
-			imported, err := ref.Materialize()
+			imported, err := runtime.MaterializeImport(ref)
 			if err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
-			if err := imported.EnsureReadyRun(run); err != nil {
+			if err := runtime.EnsureReadyRun(imported, run); err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
 		}
@@ -1609,11 +1609,12 @@ func (e *Engine) bindCompiles(p *runtime.Package, ch *bytecode.Chunk) {
 	}
 }
 
-func (e *Engine) materialize(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
-	return pkg.MatCache(d, e.materializeOne)
+func (e *Engine) materialize(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
+	return runtime.MatCache(pkg, d, e.materializeOne)
 }
 
-func (e *Engine) materializeOne(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
+func (e *Engine) materializeOne(pkg *runtime.Package, od runtime.IndexedDecl) (runtime.Value, error) {
+	d := runtime.ConcreteDecl(od)
 	switch d.Kind {
 	case index.FuncDecl:
 		// a bodiless declaration (//go:noescape assembly stub) with a
@@ -1719,9 +1720,9 @@ func (e *Engine) typeDefOf(pkg *runtime.Package, d *index.Decl) (runtime.Value, 
 		Anon:         ts.Type}
 	switch t := ts.Type.(type) {
 	case *ast.StructType:
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 	case *ast.InterfaceType:
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 	case *ast.ArrayType:
 		td.Kind = runtime.KindSlice
 	case *ast.MapType:
@@ -1745,7 +1746,7 @@ func (e *Engine) typeDefOf(pkg *runtime.Package, d *index.Decl) (runtime.Value, 
 		td.Kind = runtime.KindAlias
 	}
 	// methods
-	if info, ok := pkg.Index.Types[d.Name]; ok && len(info.Methods) > 0 {
+	if info, ok := runtime.ConcreteIndex(pkg.Index).Types[d.Name]; ok && len(info.Methods) > 0 {
 		td.Methods = map[string]*runtime.Function{}
 		for name, md := range info.Methods {
 			td.Methods[name] = e.methodFunc(pkg, d.Name, md)
@@ -1764,7 +1765,7 @@ func identSpecIface(pkg *runtime.Package, id *ast.Ident, depth int) bool {
 		return false
 	}
 	if pkg != nil && pkg.Index != nil {
-		if tdi := pkg.Index.Types[id.Name]; tdi != nil && tdi.Decl != nil {
+		if tdi := runtime.ConcreteIndex(pkg.Index).Types[id.Name]; tdi != nil && tdi.Decl != nil {
 			if ts, ok := tdi.Decl.Spec.(*ast.TypeSpec); ok {
 				switch u := ts.Type.(type) {
 				case *ast.InterfaceType:

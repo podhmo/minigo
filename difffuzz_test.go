@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	miniruntime "github.com/podhmo/minigo/runtime"
+	miniruntime "github.com/podhmo/minigo/internal/runtime"
 )
 
 // runCaseTimeout bounds one regression run: a case that regresses into a

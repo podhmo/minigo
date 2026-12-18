@@ -8,7 +8,7 @@ import (
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/minireflect"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds internal/reflectlite over the minireflect facades: its

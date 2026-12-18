@@ -3,8 +3,8 @@ package mtesting
 import (
 	"fmt"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
 )
 
 // B, F, M are placeholder host types: `*testing.B` / `*testing.F` /

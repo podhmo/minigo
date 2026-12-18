@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"go/ast"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // refreshableMethod is a pure method whose result cannot drag another
