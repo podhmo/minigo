@@ -69,6 +69,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **pointer conversion between named slice types traps before the write**: `type A []int; type B []int; xs := make([]A, 1); *(*B)(&xs[0]) = B{2}` is valid Go but minigo rejected `*main.A` to `*B` because the nil slice zero value did not contribute its declared pointee type. Recover the `TypedNil` tag for the existing structural comparison without weakening the identical-underlying-pointee rule.
 
+- [ ] **Reconcile the public/internal package boundary before tagging v0.1.0** ([docs/sketch/ja/exploration-public-package-boundary.md](./docs/sketch/ja/exploration-public-package-boundary.md)): the package inventory separates product/support API from implementation packages. Decide the remaining `repl`, `syntax`/`resolve`, `pkg/locator`/`pkg/astwalk`, and `runtime` stability questions; internalize low-risk candidates (`builtin`, `compile`, `minireflect`) and fix public seams such as `ReplHooks`, `VetResult`, and `ScriptProfiler`.
+
 ### Post-v0.1.0 correctness and host integration
 
 - [-] **general source-twin → host conversion at the host boundary**: `toReflectValue` + `fillHostStruct` now convert a script struct to a fresh host struct when `runtime.HostNamedIs` matches — concrete `T`/`*T` parameters and host field writes (net/http's `r.pat` in #1082). Still open: `any`/`error`-typed boundaries keep `*struct{...}` projections, so type-switching host helpers (the `os.Is*` case, today covered only by `hostErrTwins` for `*fs.PathError`) still see adapters; the conversion is also a snapshot, not an alias.
