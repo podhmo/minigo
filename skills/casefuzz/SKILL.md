@@ -55,8 +55,8 @@ starts passing, so a fix is never left unpinned.
    `/difffuzz fix`. TRAP → decide: boundary (unsafe, GC, cgo — usually
    not worth pinning) or implementation backlog (pin with PENDING and
    a TODO note saying which unbound surface it needs).
-5. `go test -run TestDiffRegressions .` — PENDING cases skip, pinned
-   PASS cases become required tests.
+5. `go test -run TestDiffRegressions ./integrationtest` — PENDING cases
+   skip, pinned PASS cases become required tests.
 
 ## Notes
 

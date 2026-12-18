@@ -50,8 +50,8 @@ code and commits, Japanese replies to the user, TODO.md upkeep).
    fix the generator, not minigo).
 4. Curate: copy one case per root cause from `/tmp/difffuzz-emit` into
    `testdata/difffuzz/` (keep the emitted `PENDING`). Skip duplicates of
-   cases already there. `go test -run TestDiffRegressions .` must pass
-   (pending cases skip).
+   cases already there. `go test -run TestDiffRegressions ./integrationtest`
+   must pass (pending cases skip).
 5. Add a TODO.md entry per root cause under the difffuzz section and report
    to the user: seed, counts per verdict, new root causes with one-line
    repros, and which traps dominate (by count) as implementation backlog.
@@ -71,9 +71,9 @@ code and commits, Japanese replies to the user, TODO.md upkeep).
 3. Find the root cause in minigo (vm/, runtime/, compile/, intrinsics.go,
    dispatch.go …). Fix the cause, not the symptom: if the bug is "nil slice
    prints `<nil>`", fix the formatting path for every verb, not only `%v`.
-4. `go test -run TestDiffRegressions .` now fails with "now matches go:
-   delete …/PENDING". Delete the PENDING file. Check whether other PENDING
-   cases were fixed by the same change (the test tells you) and unpin them
+4. `go test -run TestDiffRegressions ./integrationtest` now fails
+   with "now matches go: delete …/PENDING". Delete the PENDING file.
+   Check whether other PENDING cases were fixed by the same change (the test tells you) and unpin them
    too.
 5. Guard against regressions with the harness, same seed before/after:
    ```
