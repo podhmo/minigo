@@ -253,6 +253,7 @@ func (v *VM) loop(f *frame) {
 				if s, _ := site.Cache.Load().(*globalSlot); s != nil &&
 					s.env == f.fn.Pkg.Globals && s.gen == s.env.Gen() {
 					if s.cell != nil {
+						s.cell.Prepare()
 						f.push(s.cell.Elem)
 					} else {
 						f.push(s.val)
@@ -265,9 +266,12 @@ func (v *VM) loop(f *frame) {
 			f.push(v.resolveGlobal(f, consts[ins.A].(string)))
 		case bytecode.OpGlobalTyp:
 			if old, ok := f.fn.Pkg.Globals.Get(consts[ins.A].(string)); ok {
-				if c, isCell := old.(*runtime.Cell); isCell && c.Typ != nil {
-					f.push(c.Typ)
-					break
+				if c, isCell := old.(*runtime.Cell); isCell {
+					c.Prepare()
+					if c.Typ != nil {
+						f.push(c.Typ)
+						break
+					}
 				}
 			}
 			f.push(runtime.NIL)
@@ -597,6 +601,7 @@ func (v *VM) loop(f *frame) {
 			name := consts[ins.A].(string)
 			if gv, ok := f.fn.Pkg.Globals.Get(name); ok {
 				if c, isCell := gv.(*runtime.Cell); isCell {
+					c.Prepare()
 					c.Elem = v.coerce(f, c.Elem, td)
 					c.Typ = td
 				}
@@ -729,6 +734,7 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpJumpIfTypedef:
 			x := f.pop()
 			if c, ok := x.(*runtime.Cell); ok {
+				c.Prepare()
 				x = c.Elem
 			}
 			if _, ok := x.(*runtime.TypeDef); ok {

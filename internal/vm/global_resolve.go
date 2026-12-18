@@ -81,7 +81,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 	// 2. package globals / lazy members
 	if gv, ok := pkg.Globals.Get(name); ok {
 		if c, isCell := gv.(*runtime.Cell); isCell {
-			return c.Elem, c, true, nil
+			return c.Value(), c, true, nil
 		}
 		return gv, nil, true, nil
 	}
@@ -89,7 +89,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 		if d, ok := runtime.ConcreteIndex(pkg.Index).Lookup(name); ok {
 			if d.Kind == index.VarDecl {
 				if c, ok := v.globalRef(f, name); ok {
-					return c.Elem, c, true, nil
+					return c.Value(), c, true, nil
 				}
 			}
 			mv, err := v.H.Materialize(pkg, d)
@@ -162,7 +162,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 				return nil, nil, false, fmt.Errorf("dot import %s: %w", imported.Path, err)
 			}
 			if c, isCell := mv.(*runtime.Cell); isCell {
-				return c.Elem, nil, false, nil
+				return c.Value(), nil, false, nil
 			}
 			if _, cached := imported.Globals.Get(name); !cached {
 				imported.Globals.Set(name, mv) // see selectMember's ImportRef case

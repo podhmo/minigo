@@ -58,6 +58,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 			f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
 		}
 		if c, isCell := mv.(*runtime.Cell); isCell {
+			c.Prepare()
 			mv = c.Elem
 		} else if _, cached := p.Globals.Get(name); !cached {
 			// cache a fresh materialization only: rebinding the value
@@ -89,6 +90,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 			f.trapErr(filterUndefinedCandidates(err, true))
 		}
 		if c, isCell := mv.(*runtime.Cell); isCell {
+			c.Prepare()
 			mv = c.Elem
 		}
 		return mv
@@ -97,6 +99,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 	case *runtime.Named:
 		return v.namedMember(f, b, name, b, site)
 	case *runtime.Cell:
+		b.Prepare()
 		// a cell can hold another ref (`p := &s` stores a ref value) —
 		// select on the stored ref so a pointer receiver writes through
 		// to the pointee, not into p's cell.
@@ -682,6 +685,7 @@ func (v *VM) refTypedef(f *frame, base runtime.Value) *runtime.TypeDef {
 	case *runtime.DerefRef:
 		return v.elemTypedef(f, v.refTypedef(f, b.Ptr))
 	case *runtime.Cell:
+		b.Prepare()
 		// an inferred slot (`a := []S{...}`) stamps no declared type
 		// on the cell — the stored value carries it instead.
 		if b.Typ != nil {
@@ -1195,7 +1199,9 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		}
 		if existing, ok := p.Globals.Get(name); ok {
 			if c, isCell := existing.(*runtime.Cell); isCell {
+				c.Prepare()
 				c.Elem = val
+				c.MarkStore()
 				return
 			}
 		}

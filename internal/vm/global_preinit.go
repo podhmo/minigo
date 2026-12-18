@@ -2,7 +2,6 @@ package vm
 
 import (
 	"go/ast"
-	"go/token"
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/index"
@@ -14,7 +13,14 @@ func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
 	if old, ok := f.fn.Pkg.Globals.Get(name); ok {
 		if c, isCell := old.(*runtime.Cell); isCell && c.Preinit {
 			if flags&bytecode.NewGlobalNoInit == 0 {
+				// The explicit initializer is the variable's one initialization:
+				// it overwrites even a value published through the early cell.
+				c.Lazy = nil
 				c.Elem = valueCopy(x)
+			} else {
+				// A declaration without an initializer materializes the typed
+				// zero now, unless an earlier read or write already did so.
+				c.Prepare()
 			}
 			c.ReadOnly = readonly
 			c.Preinit = false
@@ -48,7 +54,7 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 				}
 			}
 			if p.State() == runtime.Initializing {
-				return v.preinitGlobal(f, p, d), true
+				return v.preinitGlobal(p, d), true
 			}
 		}
 	}
@@ -61,12 +67,19 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 // initialization lazy, so the cell appears here at the first operation that
 // can observe the storage or its identity. The variable's initializer reuses
 // the cell (see OpNewGlobal), preserving any published address.
-func (v *VM) preinitGlobal(f *frame, p *runtime.Package, d *index.Decl) *runtime.Cell {
+func (v *VM) preinitGlobal(p *runtime.Package, d *index.Decl) *runtime.Cell {
 	cell := &runtime.Cell{Elem: runtime.NIL, Preinit: true}
-	if td := v.packageVarTypedef(p, d); td != nil {
-		cell.Elem = v.zeroValue(f, td)
-		cell.Typ = td
+	state := &runtime.CellLazyState{}
+	state.PrepareHook = func(c *runtime.Cell) {
+		if td := v.packageVarTypedef(p, d); td != nil {
+			c.Typ = td
+			if !state.Written {
+				c.Elem = v.zeroValue(v.topFrame(), td)
+			}
+		}
+		state.Written = true
 	}
+	cell.Lazy = state
 	p.Globals.Set(d.Name, cell)
 	return cell
 }
@@ -80,57 +93,23 @@ func (v *VM) packageVarTypedef(p *runtime.Package, d *index.Decl) *runtime.TypeD
 		return nil
 	}
 	te := vs.Type
+	typeFile := d.File
 	if te == nil && len(vs.Values) == len(vs.Names) && d.NameIdx < len(vs.Values) {
-		te = inferredPackageValueType(vs.Values[d.NameIdx])
+		value := vs.Values[d.NameIdx]
+		te = inferredPackageValueType(value)
+		if te == nil {
+			te, typeFile = inferredPackageCallType(p, value)
+		}
 	}
 	if te == nil {
 		return nil
 	}
-	ctx := &runtime.TypeDef{Pkg: p, File: d.File}
+	ctx := &runtime.TypeDef{Pkg: p, File: typeFile}
 	// DeferredType preserves leading pointer levels, unlike the
 	// member-oriented ResolveType hook.
-	td, err := v.H.DeferredType(&bytecode.CallSite{Expr: te, File: d.File}, ctx)
+	td, err := v.H.DeferredType(&bytecode.CallSite{Expr: te, File: typeFile}, ctx)
 	if err != nil {
 		return nil
 	}
 	return td
-}
-
-// inferredPackageValueType is the small syntactic inference needed to give
-// preinitialized storage the right zero in common declarations. Unknown
-// shapes stay untyped rather than guessing.
-func inferredPackageValueType(e ast.Expr) ast.Expr {
-	switch x := ast.Unparen(e).(type) {
-	case *ast.BasicLit:
-		switch x.Kind {
-		case token.INT:
-			return ast.NewIdent("int")
-		case token.CHAR:
-			return ast.NewIdent("rune")
-		case token.FLOAT:
-			return ast.NewIdent("float64")
-		case token.IMAG:
-			return ast.NewIdent("complex128")
-		case token.STRING:
-			return ast.NewIdent("string")
-		}
-	case *ast.Ident:
-		if x.Name == "true" || x.Name == "false" {
-			return ast.NewIdent("bool")
-		}
-	case *ast.CompositeLit:
-		return x.Type
-	case *ast.TypeAssertExpr:
-		return x.Type
-	case *ast.UnaryExpr:
-		if x.Op == token.AND {
-			if lit, ok := ast.Unparen(x.X).(*ast.CompositeLit); ok && lit.Type != nil {
-				return &ast.StarExpr{Star: x.OpPos, X: lit.Type}
-			}
-		}
-		if x.Op == token.ADD || x.Op == token.SUB || x.Op == token.XOR {
-			return inferredPackageValueType(x.X)
-		}
-	}
-	return nil
 }

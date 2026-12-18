@@ -164,7 +164,7 @@ func (s *specialCtx) Resolve(e ast.Expr) (runtime.Value, error) {
 			return nil, filterUndefinedCandidates(err, !ref.AllNames)
 		}
 		if c, isCell := mv.(*runtime.Cell); isCell {
-			return c.Elem, nil
+			return c.Value(), nil
 		}
 		return mv, nil
 	default:

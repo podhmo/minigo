@@ -805,6 +805,7 @@ func (r *IndexRef) Set(v Value) bool {
 func Deref(v Value) (Value, bool) {
 	switch r := v.(type) {
 	case *Cell:
+		r.Prepare()
 		return r.Elem, true
 	case *FieldRef:
 		return r.Get()
@@ -903,6 +904,7 @@ func SetRef(v, val Value) bool {
 	switch r := v.(type) {
 	case *Cell:
 		r.Elem = val
+		r.MarkStore()
 		return true
 	case *FieldRef:
 		return r.Set(val)
@@ -1013,6 +1015,7 @@ func CanonicalKey(v Value) Value {
 		}
 		return mapKey{typ: typeTagOf(x.Typ), repr: "nil"}
 	case *Cell:
+		x.Prepare()
 		// Go allocates a zero-size pointee at the shared zerobase, so
 		// pointers to it may compare equal — the choice the spec
 		// allows, and the same one binop's `==` already takes. Key by

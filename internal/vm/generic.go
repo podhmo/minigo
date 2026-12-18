@@ -952,7 +952,7 @@ func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
 		// declared type over the stored value's: `var l0 L0` inside a
 		// generic instantiation holds the outer-args clone, so `&l0`
 		// spells `*main.L0[int]` like gc.
-		pt := xv.Typ
+		pt := xv.DeclaredTyp()
 		if pt == nil {
 			pt = v.argTypedef(xv.Elem)
 		}

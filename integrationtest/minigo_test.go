@@ -2298,6 +2298,9 @@ func TestInitOrderIssue1535(t *testing.T) {
 		{"FPreinitWriteExplicitZero", "7 0"},
 		{"FAliasDefinedChainDep", "42 42"},
 		{"FGenericNoDoubleSubst", "42 42"},
+		{"FPreinitLazyCell", "init;|true 42 42"},
+		{"FPreinitLazyZero", "read;init;|1 42"},
+		{"FPreinitLazyPointerZero", "read;init;|1 42"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			if diff := cmp.Diff(tc.want, run(t, e, "../testdata/initorder1535", tc.fn)); diff != "" {

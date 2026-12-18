@@ -194,3 +194,70 @@ var first10 = outer10[b10, other10]{}.v.read()
 var later10 = 42
 
 func FGenericNoDoubleSubst() string { return fmt.Sprint(first10, later10) }
+
+// Interface dispatch hides the concrete method from the static init-order
+// oracle. The first example takes only the variable's address before its
+// initializer; storage identity must survive and the initializer must run once.
+type iface12 interface{ read() *int }
+type impl12 struct{}
+
+func (impl12) read() *int  { return &later12 }
+func get12(r iface12) *int { return r.read() }
+
+var order12 = ""
+var first12 = get12(impl12{})
+var later12 = makeInt12()
+
+func makeInt12() int {
+	order12 += "init;"
+	return 42
+}
+func FPreinitLazyCell() string {
+	return fmt.Sprintf("%s|%v %d %d", order12, first12 == &later12, *first12, later12)
+}
+
+// The dynamically reached read observes the typed zero before later13's
+// initializer; the initializer itself still runs exactly once, in order.
+type iface13 interface{ read() int }
+type impl13 struct{}
+
+func (impl13) read() int {
+	order13 += "read;"
+	return later13 + 1
+}
+func get13(r iface13) int { return r.read() }
+
+var order13 = ""
+var first13 = get13(impl13{})
+var later13 = makeInt13()
+
+func makeInt13() int {
+	order13 += "init;"
+	return 42
+}
+func FPreinitLazyZero() string {
+	return fmt.Sprintf("%s|%d %d", order13, first13, later13)
+}
+
+// The same zero is visible when the dynamic read goes through the published
+// pointer instead of naming the global directly.
+type impl14 struct{}
+
+func (impl14) read() int {
+	order14 += "read;"
+	p := &later14
+	return *p + 1
+}
+func get14(r iface13) int { return r.read() }
+
+var order14 = ""
+var first14 = get14(impl14{})
+var later14 = makeInt14()
+
+func makeInt14() int {
+	order14 += "init;"
+	return 42
+}
+func FPreinitLazyPointerZero() string {
+	return fmt.Sprintf("%s|%d %d", order14, first14, later14)
+}
