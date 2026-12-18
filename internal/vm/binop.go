@@ -1721,10 +1721,10 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 		if cb, ok := b.(*runtime.Cell); ok {
 			// Go allocates zero-size pointees at runtime.zerobase — two
 			// distinct cells still compare equal, like `new([0]int)`.
-			if zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value()) {
+			if av == cb {
 				return true
 			}
-			return av == cb
+			return zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value())
 		}
 		return false
 	case *runtime.IndexRef:
