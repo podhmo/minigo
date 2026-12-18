@@ -20,8 +20,8 @@ import (
 )
 
 // Hooks is the slice of engine state a REPL session needs. It is built
-// by (*minigo.Engine).ReplHooks and consumed by repl.New; fields are set
-// once at session creation and treated read-only afterwards.
+// by (*minigo.Engine).InternalReplHooks and consumed by repl.New; fields
+// are set once at session creation and treated read-only afterwards.
 type Hooks struct {
 	// Session state.
 	Fset     *token.FileSet

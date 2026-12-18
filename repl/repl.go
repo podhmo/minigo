@@ -120,7 +120,7 @@ type methodPatch struct {
 // New starts a [REPL] session on a new engine with e's configuration
 // (see [minigo.Engine.NewSession]).
 func New(e *minigo.Engine) *REPL {
-	return newREPL(e.NewSession().ReplHooks())
+	return newREPL(e.NewSession().InternalReplHooks())
 }
 
 func newREPL(h *replhooks.Hooks) *REPL {

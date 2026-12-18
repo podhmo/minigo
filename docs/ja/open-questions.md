@@ -82,7 +82,7 @@ repository には benchmark があるが、継続的な performance gate はな�
 
 ### package-boundary: v0.1.0 の公開 package/support API の範囲をどこにするか？
 
-**解決済み: `repl` / `syntax` / `resolve` / `pkg/locator` / `pkg/astwalk` / `pkg/gentest` / `pkg/modulewalk` は public support API として残し、`builtin` / `compile` / `minireflect` は internal 化する。** `runtime` は public support API として残しつつ、stable contract は host exchange、値/container、error/trap、special form、advanced embedding に限定する。`VetResult` と `ScriptProfiler` は root `minigo` が所有する public contract に寄せ、`Engine.ReplHooks` は unstable implementation seam として stable contract から外す。決定と移行順は [`docs/sketch/ja/plan-public-package-boundary.md`](../sketch/ja/plan-public-package-boundary.md)。
+**解決済み: `repl` / `syntax` / `resolve` / `pkg/locator` / `pkg/astwalk` / `pkg/gentest` / `pkg/modulewalk` は public support API として残し、`builtin` / `compile` / `minireflect` は internal 化する。** `runtime` は public support API として残しつつ、stable contract は host exchange、値/container、error/trap、special form、advanced embedding に限定する。`VetResult` と `ScriptProfiler` は root `minigo` が所有する public contract に寄せ、`Engine.InternalReplHooks` は unstable implementation seam として stable contract から外す。決定と移行順は [`docs/sketch/ja/plan-public-package-boundary.md`](../sketch/ja/plan-public-package-boundary.md)。
 
 ### inspect-query: pure script author は exact signature をどこで引くか？
 

@@ -28,7 +28,7 @@
 
 - `VetResult` は root `minigo` package が所有する public contract にする。`internal/vet` は scanner 実装へ寄せる。
 - `ScriptProfiler` は root `minigo` package が所有する public type にする。VM 内の profiler 実装は wrapper の内部実装として隠す。
-- `repl` embedding は public に残すが、`Engine.ReplHooks` は REPL frontend 専用の unstable implementation seam とし、v0.1.0 の stable contract から外す。小さな backend interface への置き換えは別途設計する。今回少なくとも名称と文書で内部用であることを明示する。
+- `repl` embedding は public に残すが、`Engine.InternalReplHooks` は REPL frontend 専用の unstable implementation seam とし、v0.1.0 の stable contract から外す。小さな backend interface への置き換えは別途設計する。今回少なくとも名称と文書で内部用であることを明示する。
 
 ## 実装順
 
