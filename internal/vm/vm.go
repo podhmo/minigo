@@ -157,10 +157,10 @@ func (v *VM) assignCell(f *frame, c *runtime.Cell, val runtime.Value) {
 		f.trap("cannot assign to constant")
 	}
 	val = v.retypeStore(f, c.Elem, c.Typ, val)
+	c.MarkStore()
 	if !overwriteArray(c, val) {
 		c.Elem = valueCopy(val)
 	}
-	c.MarkStore()
 }
 
 // assignLocal stores into local slot i: a boxed slot goes through

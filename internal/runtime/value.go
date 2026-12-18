@@ -903,8 +903,8 @@ func SetRef(v, val Value) bool {
 	val = Copy(val)
 	switch r := v.(type) {
 	case *Cell:
-		r.Elem = val
 		r.MarkStore()
+		r.Elem = val
 		return true
 	case *FieldRef:
 		return r.Set(val)

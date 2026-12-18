@@ -15,7 +15,7 @@ func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
 			if flags&bytecode.NewGlobalNoInit == 0 {
 				// The explicit initializer is the variable's one initialization:
 				// it overwrites even a value published through the early cell.
-				c.Lazy = nil
+				c.CancelLazy()
 				c.Elem = valueCopy(x)
 			} else {
 				// A declaration without an initializer materializes the typed
@@ -69,15 +69,15 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 // the cell (see OpNewGlobal), preserving any published address.
 func (v *VM) preinitGlobal(p *runtime.Package, d *index.Decl) *runtime.Cell {
 	cell := &runtime.Cell{Elem: runtime.NIL, Preinit: true}
-	state := &runtime.CellLazyState{}
+	state := &runtime.CellLazyState{CurrentGoroutine: goroutineID}
 	state.PrepareHook = func(c *runtime.Cell) {
 		if td := v.packageVarTypedef(p, d); td != nil {
-			c.Typ = td
-			if !state.Written {
-				c.Elem = v.zeroValue(v.topFrame(), td)
+			var zero runtime.Value
+			if !state.Written() {
+				zero = v.zeroValue(v.topFrame(), td)
 			}
+			state.Publish(c, td, zero)
 		}
-		state.Written = true
 	}
 	cell.Lazy = state
 	p.Globals.Set(d.Name, cell)

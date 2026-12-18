@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"testing"
+	"time"
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/index"
@@ -94,7 +95,7 @@ func TestPreinitGlobalDeclarationPreparesUnreadZero(t *testing.T) {
 	if got != int64(0) {
 		t.Fatalf("*p after var declaration = %#v, want int64(0)", got)
 	}
-	if cell.Lazy != nil {
+	if cell.Lazy.Pending() {
 		t.Fatal("lazy type information survived declaration execution")
 	}
 }
@@ -175,4 +176,67 @@ func TestPreinitGlobalInferredCallTypeUsesCalleeFile(t *testing.T) {
 	}
 	cell := v.preinitGlobal(p, ix.Vars["later"])
 	runtime.Deref(cell)
+}
+
+func TestLazyCellPrepareReentryDoesNotDeadlock(t *testing.T) {
+	state := &runtime.CellLazyState{CurrentGoroutine: goroutineID}
+	cell := &runtime.Cell{Elem: runtime.NIL, Lazy: state}
+	var inner runtime.Value
+	state.PrepareHook = func(c *runtime.Cell) {
+		inner = c.Value()
+		state.Publish(c, runtime.BasicTypedef("int"), int64(0))
+	}
+	done := make(chan struct{})
+	go func() {
+		cell.Value()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("reentrant lazy preparation deadlocked")
+	}
+	if inner != runtime.NIL {
+		t.Fatalf("reentrant read = %#v, want the unpublished placeholder", inner)
+	}
+	if got := cell.Value(); got != int64(0) {
+		t.Fatalf("prepared value = %#v, want int64(0)", got)
+	}
+}
+
+func TestLazyCellPrepareBlocksForeignReader(t *testing.T) {
+	idCalls := make(chan struct{}, 4)
+	state := &runtime.CellLazyState{CurrentGoroutine: func() int64 {
+		idCalls <- struct{}{}
+		return goroutineID()
+	}}
+	cell := &runtime.Cell{Elem: runtime.NIL, Lazy: state}
+	started := make(chan struct{})
+	release := make(chan struct{})
+	state.PrepareHook = func(c *runtime.Cell) {
+		close(started)
+		<-release
+		state.Publish(c, runtime.BasicTypedef("int"), int64(0))
+	}
+	go func() { cell.Value() }()
+	<-idCalls
+	<-started
+
+	second := make(chan runtime.Value, 1)
+	go func() { second <- cell.Value() }()
+	<-idCalls
+	select {
+	case got := <-second:
+		t.Fatalf("foreign reader completed before preparation with %#v", got)
+	default:
+	}
+	close(release)
+	select {
+	case got := <-second:
+		if got != int64(0) {
+			t.Fatalf("foreign reader = %#v, want int64(0)", got)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("foreign reader stayed blocked after preparation")
+	}
 }

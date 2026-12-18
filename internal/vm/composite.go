@@ -1200,8 +1200,8 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		if existing, ok := p.Globals.Get(name); ok {
 			if c, isCell := existing.(*runtime.Cell); isCell {
 				c.Prepare()
-				c.Elem = val
 				c.MarkStore()
+				c.Elem = val
 				return
 			}
 		}

@@ -1,33 +1,72 @@
 package runtime
 
+import (
+	"sync"
+	"sync/atomic"
+)
+
 // CellLazyState is the pending type and zero-value resolution of a
-// preinitialized package variable. Written distinguishes a value stored
-// through the early cell from the placeholder Elem carries before then.
+// preinitialized package variable. Its mutex orders the first preparation
+// against writes through the early cell; PrepareHook and the declaration
+// data it captures are released when preparation finishes or is cancelled.
 type CellLazyState struct {
-	Written     bool
-	PrepareHook func(*Cell)
+	PrepareHook      func(*Cell)
+	CurrentGoroutine func() int64
+
+	mu        sync.Mutex
+	written   bool
+	owner     int64
+	preparing bool
+	done      chan struct{}
+	ready     atomic.Bool
 }
 
-// Prepare resolves a lazy cell value once. Ordinary cells have no lazy
-// state and are already prepared. The state is detached before the hook
-// runs, so recursive reference-shaped walks cannot prepare the same cell
-// twice and declaration data is released after the first resolution.
-func (c *Cell) Prepare() {
-	state := c.Lazy
-	if state == nil {
-		return
+// Pending reports whether lazy resolution has not completed or been cancelled.
+func (s *CellLazyState) Pending() bool { return s != nil && !s.ready.Load() }
+
+// Written reports whether a value reached the cell before resolution.
+func (s *CellLazyState) Written() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.written
+}
+
+// Publish stores the resolved type and zero value unless an earlier write
+// already supplied the value. The same mutex orders this choice against
+// MarkStore, so the zero never overwrites or overlaps an early store.
+func (s *CellLazyState) Publish(c *Cell, typ *TypeDef, zero Value) {
+	s.mu.Lock()
+	c.Typ = typ
+	if !s.written && zero != nil {
+		c.Elem = zero
 	}
-	hook := state.PrepareHook
-	c.Lazy = nil
-	if hook != nil {
-		hook(c)
+	s.written = true
+	s.mu.Unlock()
+}
+
+// Prepare resolves a lazy cell value once. A foreign goroutine waits for
+// an in-progress preparation; a reentrant call on the owner goroutine
+// returns rather than deadlocking on the cyclic read.
+func (c *Cell) Prepare() {
+	if state := c.Lazy; state != nil && state.Pending() {
+		state.prepare(c)
+	}
+}
+
+// CancelLazy discards pending lazy resolution without computing the zero
+// value, waiting for a preparation already in progress. An explicit variable
+// initializer uses it before overwriting the cell with its own value.
+func (c *Cell) CancelLazy() {
+	if state := c.Lazy; state != nil && state.Pending() {
+		state.discard()
 	}
 }
 
 // MarkStore records a write that reached a lazy cell before resolution.
+// Callers invoke it before mutating Elem so Publish cannot race the store.
 func (c *Cell) MarkStore() {
-	if c.Lazy != nil {
-		c.Lazy.Written = true
+	if state := c.Lazy; state != nil && state.Pending() {
+		state.markStore()
 	}
 }
 

@@ -284,3 +284,26 @@ func makeInt15() int {
 func FPreinitLazyTypeOp() string {
 	return fmt.Sprintf("%s|%s %d", order15, first15, later15)
 }
+
+// Concurrent reads through the same early pointer wait for the lazy zero
+// instead of observing its internal placeholder.
+type iface16 interface{ read() int }
+type impl16 struct{}
+
+func (impl16) read() int {
+	p := &later16
+	start := make(chan struct{})
+	done := make(chan int, 2)
+	go func() { <-start; done <- (*p)[0] }()
+	go func() { <-start; done <- (*p)[0] }()
+	close(start)
+	return <-done + <-done
+}
+func get16(r iface16) int { return r.read() }
+
+var first16 = get16(impl16{})
+var later16 = [1000000]int{3}
+
+func FPreinitLazyConcurrentRead() string {
+	return fmt.Sprintf("%d %d", first16, later16[0])
+}
