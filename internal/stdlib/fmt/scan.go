@@ -7,7 +7,7 @@ import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // scanFn adapts fmt's Scan family: the out-params arrive as script refs,

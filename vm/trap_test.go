@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 

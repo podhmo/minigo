@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"go/ast"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // pureMethod reports whether a script method is a simple receiver-value

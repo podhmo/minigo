@@ -6,7 +6,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds the errors intrinsics: New plus the chain-walking

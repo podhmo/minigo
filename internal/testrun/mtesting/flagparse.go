@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func parseStringFlag(s string) (runtime.Value, error) { return s, nil }

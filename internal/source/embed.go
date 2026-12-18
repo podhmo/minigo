@@ -8,7 +8,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // EmbedEnv is the engine surface the //go:embed builtin needs — the

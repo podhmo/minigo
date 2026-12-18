@@ -5,7 +5,7 @@ import (
 	"go/ast"
 	"math"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ImportPath is the package path stories import. It is a real Go package

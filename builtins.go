@@ -2,7 +2,7 @@ package minigo
 
 import (
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Format returns a form of v to print with %v, such as an [Engine.Run]

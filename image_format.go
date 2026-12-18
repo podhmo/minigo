@@ -3,7 +3,7 @@ package minigo
 import (
 	"image"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // pngAwareImageFunc delays the mirror of image/png's init registration

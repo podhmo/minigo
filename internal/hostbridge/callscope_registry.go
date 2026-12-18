@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // registerProjected records v for the duration of the running host

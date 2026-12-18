@@ -4,7 +4,7 @@ import (
 	"regexp"
 
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds the regexp intrinsics: the Regexp host type plus

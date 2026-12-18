@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // verifyFn compiles a function and verifies its chunk plus every

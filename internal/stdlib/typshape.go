@@ -6,7 +6,7 @@ import (
 	"go/ast"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // byteSliceTyp reports whether td's element type is byte/uint8 — the one

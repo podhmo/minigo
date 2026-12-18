@@ -5,7 +5,7 @@ import (
 	"go/ast"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // deferredConst answers an OpConstExpr site: is the site's expression a

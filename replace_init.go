@@ -1,6 +1,6 @@
 package minigo
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // sourceReplacementInitWrapper restores the initialization guarantee around
 // a pre-seeded replacement. The replacement sits in Globals before the

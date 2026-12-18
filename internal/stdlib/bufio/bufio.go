@@ -9,7 +9,7 @@ import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds bufio: Scanner/Reader/Writer box the host types and the

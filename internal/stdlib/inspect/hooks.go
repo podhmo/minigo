@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Hooks carries the engine services the inspect views call back into:

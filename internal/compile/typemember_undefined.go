@@ -5,7 +5,7 @@ import (
 	"go/token"
 
 	"github.com/podhmo/minigo/internal/namesuggest"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // trapUndefinedTypeMember emits the missing package-qualified type trap

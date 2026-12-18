@@ -35,7 +35,7 @@ import (
 
 	"github.com/podhmo/minigo/repl"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 	"golang.org/x/term"
 )
 
@@ -827,7 +827,7 @@ package {{ .PackageName }}
 import (
 	"{{ .PackagePath }}"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Bind registers the exported members of "{{ .PackagePath }}" on the engine.

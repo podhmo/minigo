@@ -26,7 +26,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/process"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func (v *VM) newIterator(f *frame, coll runtime.Value) *runtime.Iterator {

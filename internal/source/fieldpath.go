@@ -6,7 +6,7 @@ import (
 
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // IndexSource is a semantics.Source over engine-level index access:

@@ -13,7 +13,7 @@ import (
 
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/pkg/gentest"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // setupModule copies the example's go.mod, the app fixture, and the

@@ -5,7 +5,7 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // deferredBox caches one CallSite resolution outcome: the typedef or

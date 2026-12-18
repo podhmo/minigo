@@ -24,7 +24,7 @@ import (
 	"unsafe"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // marshalHost is the process-wide hostbridge.Marshal wired to this

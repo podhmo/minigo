@@ -7,7 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // named composites for hostTypedefOf's kind mapping.

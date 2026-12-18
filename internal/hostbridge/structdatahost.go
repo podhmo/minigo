@@ -5,7 +5,7 @@ import (
 	"reflect"
 	"sort"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // structProjectionKey separates a struct value's projection from a

@@ -4,7 +4,7 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ConstNative materializes a builtin-argument UConst at its default

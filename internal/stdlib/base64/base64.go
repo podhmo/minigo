@@ -6,7 +6,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds encoding/base64: the table is generated; the encoder/

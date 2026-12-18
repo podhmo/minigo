@@ -24,7 +24,7 @@ import (
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdlibos "github.com/podhmo/minigo/internal/stdlib/os"
 	stdtime "github.com/podhmo/minigo/internal/stdlib/time"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 var ()

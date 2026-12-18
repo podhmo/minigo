@@ -9,7 +9,7 @@ import (
 	"go/ast"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostPackageOf is the typedef lookup's install entry: a registered

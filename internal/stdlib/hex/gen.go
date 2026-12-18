@@ -8,7 +8,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // encodingHexGenEntries is the generated half of "encoding/hex"'s bound table:

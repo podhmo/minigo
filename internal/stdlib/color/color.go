@@ -4,7 +4,7 @@ import (
 	"image/color"
 
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Install binds image/color so model singletons keep host identity when

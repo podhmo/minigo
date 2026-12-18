@@ -4,7 +4,7 @@ import (
 	"context"
 
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Member returns one package member without running it. Reading a function

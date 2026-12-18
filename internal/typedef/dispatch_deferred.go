@@ -10,7 +10,7 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // importPackageAt resolves the package an unqualified qualifier names:

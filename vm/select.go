@@ -5,7 +5,7 @@ package vm
 
 import (
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // chanHooks bundles the VM operations the hostbridge channel ops need:

@@ -5,7 +5,7 @@ import (
 	"go/token"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func (c *compiler) trap(pos token.Pos, format string, args ...any) int {

@@ -10,7 +10,7 @@ import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ReplaceSourceFunc replaces a package-level source function before the

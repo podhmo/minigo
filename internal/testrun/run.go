@@ -12,7 +12,7 @@ import (
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/internal/testrun/mtesting"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ErrFailed is Run's result when the suite ran but did not pass:

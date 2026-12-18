@@ -4,7 +4,7 @@ import (
 	"go/ast"
 
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // memberTypOf resolves the typedef carried by package member name: the

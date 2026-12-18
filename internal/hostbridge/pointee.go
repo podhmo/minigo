@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // HostPointeeEql compares two host pointee boxes' contents like gc's

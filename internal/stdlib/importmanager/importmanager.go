@@ -6,7 +6,7 @@ package importmanager
 import (
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/pkg/importmanager"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers) {

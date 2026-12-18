@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // WrapError is fmt.Errorf's %w product: message plus one cause.

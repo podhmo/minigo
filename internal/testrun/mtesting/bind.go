@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // B, F, M are placeholder host types: `*testing.B` / `*testing.F` /

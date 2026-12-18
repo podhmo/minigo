@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // convertStruct implements `S(x)` on struct typedefs: legal when the

@@ -3,7 +3,7 @@ package inspect
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostMethodSpecs enumerates the reflect method set of a host-bound

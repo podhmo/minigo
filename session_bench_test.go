@@ -11,7 +11,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // writeMultiFilePkg writes a package of nFiles .go files, each holding

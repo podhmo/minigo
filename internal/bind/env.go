@@ -10,7 +10,7 @@ package bind
 import (
 	"io"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Env is the host environment an intrinsic binding may see: the

@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // convertHostFunc converts a boxed host function when its reflected

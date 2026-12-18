@@ -5,7 +5,7 @@ package vm
 
 import (
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // HostSliceOf reports whether x — a bare box, a variable cell holding

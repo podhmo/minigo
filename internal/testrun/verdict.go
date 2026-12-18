@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo/internal/testrun/mtesting"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // classifyCall folds an Engine.Call error into the test's verdict.

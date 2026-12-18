@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // jsonUnsupported stands in for a script func value (an iter.Seq from

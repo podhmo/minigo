@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/vm"
 )
 

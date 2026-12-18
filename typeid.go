@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // typeIDOf computes the intern key for a typedef (M4-3a): the identity

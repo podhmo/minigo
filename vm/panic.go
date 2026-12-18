@@ -23,7 +23,7 @@ import (
 	"runtime/debug"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Recover implements [runtime.VMCaller]: it returns the in-flight panic

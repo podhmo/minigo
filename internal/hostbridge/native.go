@@ -3,7 +3,7 @@ package hostbridge
 import (
 	"fmt"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Float32Tag reports whether a Named tag's underlying type is float32 —

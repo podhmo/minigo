@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // sourceSnippet renders one source line in the traceback's trimmed form and,

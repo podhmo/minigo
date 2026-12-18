@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Profiler samples script call stacks: a clock goroutine advances a tick

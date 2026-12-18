@@ -9,7 +9,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // cryptoSha256GenEntries is the generated half of "crypto/sha256"'s bound table:

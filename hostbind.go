@@ -3,7 +3,7 @@ package minigo
 import (
 	"strings"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Bind registers a host package: scripts importing importPath get symbols

@@ -6,7 +6,7 @@ import (
 	"go/token"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func trapFromConst(pos token.Pos, v any) *runtime.Trap {

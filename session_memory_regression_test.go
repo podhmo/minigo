@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	miniruntime "github.com/podhmo/minigo/runtime"
+	miniruntime "github.com/podhmo/minigo/internal/runtime"
 )
 
 const sessionMemoryRegressionScript = `package main

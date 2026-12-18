@@ -5,7 +5,7 @@ import (
 	"go/token"
 
 	"github.com/podhmo/minigo/internal/namesuggest"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // addPackageMemberNames records the member spellings visible in a

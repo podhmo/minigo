@@ -17,7 +17,7 @@ import (
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/index"
 	xinspect "github.com/podhmo/minigo/inspect"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // lookupType builds a decl view for a named type in an indexed package.

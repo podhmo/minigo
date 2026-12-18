@@ -6,7 +6,7 @@ package minigo
 import (
 	"slices"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // BoundPackages returns the sorted import paths of every host-bound

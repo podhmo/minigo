@@ -1,7 +1,7 @@
 package stdlib
 
 import (
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // BorrowBytes marshals a script value to []byte for a host call that

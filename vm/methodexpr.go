@@ -3,7 +3,7 @@ package vm
 import (
 	"fmt"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // methodExprMayExist reports whether td's static method set can confirm

@@ -10,7 +10,7 @@ package source
 import (
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // View is a semantics.Source over the engine's import refs. RefsFor

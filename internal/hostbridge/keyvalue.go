@@ -4,7 +4,7 @@ import (
 	"math"
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // goSlotKeyValueOf is GoSlotValueOf for a host map key. Interface-keyed

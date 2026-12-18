@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // M4-7a: OpDeferredTyp answers a deferred fact on first execution under

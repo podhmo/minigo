@@ -1,6 +1,6 @@
 package vm
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // holdDeferredTrap records the first drain-defers control trap raised
 // while this frame's defers are running. inflight snapshots the panic

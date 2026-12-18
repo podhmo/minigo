@@ -2,7 +2,7 @@ package vm
 
 import (
 	"github.com/podhmo/minigo/internal/process"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // processCaller is the caller a host builtin may retain. Its execution methods

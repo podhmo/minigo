@@ -1,6 +1,6 @@
 package hostbridge
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // noteScriptCallback marks a mutation barrier: a script callback may have
 // written through captured state even when no projected container was an

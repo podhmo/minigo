@@ -27,7 +27,7 @@ import (
 	"weak"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // refBase unwraps a ref's base to the identity object pointer

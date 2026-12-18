@@ -3,7 +3,7 @@ package vm
 import (
 	"time"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ParkedSleep sleeps like time.Sleep while participating in process

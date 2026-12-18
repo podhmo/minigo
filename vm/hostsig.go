@@ -4,7 +4,7 @@ import (
 	"go/ast"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostMethodSigMatch compares a signature-bearing requirement against

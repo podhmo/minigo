@@ -1,6 +1,6 @@
 package vm
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 func (v *VM) strictMember(base runtime.Value, name string) (runtime.Value, bool) {
 	fr := &frame{fn: &runtime.Function{Name: "<member>"}, v: v, base: len(v.vals)}

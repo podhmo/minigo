@@ -9,7 +9,7 @@ import (
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Bind registers one lazily built stdlib table — the shape

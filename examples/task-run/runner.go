@@ -16,7 +16,7 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Import paths a Taskfile may spell to reach the bound `task` package:

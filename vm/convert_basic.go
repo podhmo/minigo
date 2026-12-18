@@ -3,7 +3,7 @@ package vm
 import (
 	"unicode/utf8"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func toFloat(v runtime.Value) float64 {

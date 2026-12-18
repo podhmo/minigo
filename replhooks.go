@@ -6,7 +6,7 @@ import (
 	"github.com/podhmo/minigo/internal/replhooks"
 	stdfmt "github.com/podhmo/minigo/internal/stdlib/fmt"
 	stdinspect "github.com/podhmo/minigo/internal/stdlib/inspect"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // InternalReplHooks returns the session's internals in the shape the REPL

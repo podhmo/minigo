@@ -4,7 +4,7 @@ import (
 	"go/token"
 	"os"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // initialTracebackMode captures the display setting when a process VM's

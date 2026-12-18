@@ -5,7 +5,7 @@ import (
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/semantics"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // memberFact is what the compiler can know about a package member: the

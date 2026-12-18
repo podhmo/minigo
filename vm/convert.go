@@ -25,7 +25,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func isFloat(v runtime.Value) bool {

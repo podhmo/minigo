@@ -1,6 +1,6 @@
 package hostbridge
 
-import "github.com/podhmo/minigo/runtime"
+import "github.com/podhmo/minigo/internal/runtime"
 
 // scriptSource is the narrow host proxy for math/rand's Source family.
 // Unlike scriptIface it exposes only the methods being adapted, so host

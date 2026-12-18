@@ -36,7 +36,7 @@ import (
 	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/repl"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // constScalar unwraps a global cell / UConst / Named wrap down to a

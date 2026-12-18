@@ -3,7 +3,7 @@ package vm
 import (
 	"go/token"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // CallerPosition implements [runtime.CallerPositioner]: the innermost

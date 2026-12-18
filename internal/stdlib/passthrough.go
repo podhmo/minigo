@@ -3,7 +3,7 @@ package stdlib
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/runtime"
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // passThroughReflect boxes a script value for a replacement's `any`
