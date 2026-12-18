@@ -70,11 +70,19 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 func (v *VM) preinitGlobal(p *runtime.Package, d *index.Decl) *runtime.Cell {
 	cell := &runtime.Cell{Elem: runtime.NIL, Preinit: true}
 	state := &runtime.CellLazyState{CurrentGoroutine: goroutineID}
+	// Preparation can run on a goroutine other than the VM that created
+	// the cell, while a VM's frame and operand stacks are confined to their
+	// own goroutine. Resolve on a fresh VM carrying only the same hooks.
+	// The nil frame is deliberate: package-variable types use declaration
+	// context, never the caller's function-local type bindings.
+	hooks := v.H
+	tracebackMode := v.tracebackMode
 	state.PrepareHook = func(c *runtime.Cell) {
-		if td := v.packageVarTypedef(p, d); td != nil {
+		zv := &VM{H: hooks, tracebackMode: tracebackMode}
+		if td := zv.packageVarTypedef(p, d); td != nil {
 			var zero runtime.Value
 			if !state.Written() {
-				zero = v.zeroValue(v.topFrame(), td)
+				zero = zv.zeroValue(nil, td)
 			}
 			state.Publish(c, td, zero)
 		}

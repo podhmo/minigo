@@ -307,3 +307,31 @@ var later16 = [1000000]int{3}
 func FPreinitLazyConcurrentRead() string {
 	return fmt.Sprintf("%d %d", first16, later16[0])
 }
+
+// Lazy preparation triggered by a child goroutine must not inspect the
+// parent VM's live call stack while that parent keeps calling functions.
+type iface17 interface{ read() int }
+type impl17 struct{}
+
+func tick17(x int) int { return x + 1 }
+
+func (impl17) read() int {
+	p := &later17
+	start := make(chan struct{})
+	done := make(chan int, 1)
+	go func() { <-start; done <- (*p)[0] }()
+	close(start)
+	n := 0
+	for i := 0; i < 10000; i++ {
+		n = tick17(n)
+	}
+	return <-done + n
+}
+func get17(r iface17) int { return r.read() }
+
+var first17 = get17(impl17{})
+var later17 = [100000]int{3}
+
+func FPreinitLazyConcurrentPrepareFrame() string {
+	return fmt.Sprintf("%d %d", first17, later17[0])
+}
