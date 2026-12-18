@@ -116,19 +116,6 @@ func (o *initTypeOracle) structMemberEnv(file *syntax.File, st *ast.StructType, 
 	return best
 }
 
-func typeParamsOf(fl *ast.FieldList) []string {
-	if fl == nil {
-		return nil
-	}
-	var out []string
-	for _, f := range fl.List {
-		for _, n := range f.Names {
-			out = append(out, n.Name)
-		}
-	}
-	return out
-}
-
 func (o *initTypeOracle) instantiatedMember(file *syntax.File, x ast.Expr, args []ast.Expr, sel string, depth int, env initTypeEnv, skipDefinedMethods bool) initMember {
 	id, ok := ast.Unparen(x).(*ast.Ident)
 	if !ok {
@@ -138,7 +125,7 @@ func (o *initTypeOracle) instantiatedMember(file *syntax.File, x ast.Expr, args 
 	if ts == nil || ts.TypeParams == nil {
 		return initMember{kind: initMemberUnknown}
 	}
-	names := typeParamsOf(ts.TypeParams)
+	names := syntax.TypeParamNames(ts.TypeParams)
 	if len(names) == 0 || len(names) != len(args) {
 		return initMember{kind: initMemberUnknown}
 	}

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 
+	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -68,7 +69,7 @@ func (v *VM) preinitGlobal(f *frame, p *runtime.Package, d *index.Decl) *runtime
 }
 
 func (v *VM) packageVarTypedef(p *runtime.Package, d *index.Decl) *runtime.TypeDef {
-	if v.H.ResolveType == nil || d == nil {
+	if v.H.DeferredType == nil || d == nil {
 		return nil
 	}
 	vs, ok := d.Spec.(*ast.ValueSpec)
@@ -83,31 +84,11 @@ func (v *VM) packageVarTypedef(p *runtime.Package, d *index.Decl) *runtime.TypeD
 		return nil
 	}
 	ctx := &runtime.TypeDef{Pkg: p, File: d.File}
-	td, err := v.H.ResolveType(ctx, te)
-	if err != nil || td == nil {
+	// DeferredType preserves leading pointer levels, unlike the
+	// member-oriented ResolveType hook.
+	td, err := v.H.DeferredType(&bytecode.CallSite{Expr: te, File: d.File}, ctx)
+	if err != nil {
 		return nil
-	}
-	// ResolveTypeRef answers the embedded/base type for member lookup and
-	// strips stars. Storage type needs the pointer chain put back.
-	x := te
-	n := 0
-	for {
-		for {
-			par, ok := x.(*ast.ParenExpr)
-			if !ok {
-				break
-			}
-			x = par.X
-		}
-		st, ok := x.(*ast.StarExpr)
-		if !ok {
-			break
-		}
-		n++
-		x = st.X
-	}
-	for ; n > 0; n-- {
-		td = &runtime.TypeDef{Kind: runtime.KindPointer, Elem: td, Anon: te, Pkg: p, File: d.File}
 	}
 	return td
 }
