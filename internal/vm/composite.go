@@ -983,39 +983,29 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 			}
 		}
 		// the declaration answers the field side when it can —
-		// non-field members compete at a shallower-or-equal depth,
-		// though a defined type inherits none of them.
+		// non-field members promoted through the underlying struct's
+		// anonymous fields compete at a shallower-or-equal depth.
 		if v.H.FieldPath != nil && len(s.Def.LocalTypes) == 0 {
 			if idx, found, decided := v.H.FieldPath(s.Def, name); decided {
 				if found {
 					if pr, ok := v.promotedMemberEx(f, s, name, true, false, len(idx)-1); ok {
-						if pr.host != nil {
-							return v.selectMember(f, pr.host, name), nil
-						}
-						// methods and interface members do not
-						// inherit — the trap below reports.
-						f.trapCode(runtime.TrapCodeUndefined, "%s has no field or method %s", tdName(n.Typ), name)
+						return v.promotedValue(f, name, pr), nil
 					}
 					return v.fieldAtPath(f, s, idx, name), &selRes{kind: selPath, path: idx}
 				}
 				if pr, ok := v.promotedMemberEx(f, s, name, true, false, -1); ok {
-					if pr.host != nil {
-						return v.selectMember(f, pr.host, name), nil
-					}
+					return v.promotedValue(f, name, pr), nil
 				}
 				f.trapCode(runtime.TrapCodeUndefined, "%s has no field or method %s", tdName(n.Typ), name)
 				return nil, nil
 			}
 		}
 		if pr, ok := v.promotedMember(f, s, name, true); ok {
-			if pr.host != nil {
-				return v.selectMember(f, pr.host, name), nil
-			}
-			if pr.st != nil {
-				return pr.st.Fields[pr.idx], nil
-			}
-			// a defined type does not inherit promoted methods or
-			// interface specs — fall through to the no-member trap.
+			// The storage shape is the underlying struct. Members reached
+			// through its anonymous fields promote onto the defined type
+			// too; methods declared on the underlying named type never
+			// enter this walk.
+			return v.promotedValue(f, name, pr), nil
 		}
 	}
 	f.trapCode(runtime.TrapCodeUndefined, "%s has no field or method %s", tdName(n.Typ), name)

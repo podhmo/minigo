@@ -24,7 +24,6 @@ import (
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
@@ -274,11 +273,10 @@ func (v *VM) loop(f *frame) {
 			f.push(runtime.NIL)
 		case bytecode.OpNewGlobal:
 			x := f.pop()
-			if ins.B == 0 {
+			if ins.B&bytecode.NewGlobalReadOnly == 0 {
 				x = v.materialize(f, x)
 			}
-			c := &runtime.Cell{Elem: valueCopy(x), ReadOnly: ins.B != 0}
-			f.fn.Pkg.Globals.Set(consts[ins.A].(string), c)
+			v.bindGlobal(f, consts[ins.A].(string), x, ins.B)
 		case bytecode.OpSetGlobal:
 			name := consts[ins.A].(string)
 			val := f.pop()
@@ -294,34 +292,11 @@ func (v *VM) loop(f *frame) {
 			f.fn.Pkg.Globals.Set(name, valueCopy(val))
 		case bytecode.OpGlobalRef:
 			name := consts[ins.A].(string)
-			if old, ok := f.fn.Pkg.Globals.Get(name); ok {
-				if c, isCell := old.(*runtime.Cell); isCell {
-					f.push(c)
-					break
-				}
+			if c, ok := v.globalRef(f, name); ok {
+				f.push(c)
+			} else {
+				f.trap("cannot take address of %s", name)
 			}
-			// A method value or host callback can enter package code before
-			// the ordinary member touch that would have initialized it.
-			// Taking a package var's address is itself a value touch, so
-			// complete initialization here instead of treating the missing
-			// cell as unaddressable. EnsureReadyRun waits for another
-			// goroutine's in-progress initialization; on the initializer's
-			// own goroutine it returns without re-entering, preserving the
-			// missing-cell behavior for a cyclic initializer.
-			if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
-				if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
-					if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
-						f.trapErr(err)
-					}
-					if old, ok := p.Globals.Get(name); ok {
-						if c, isCell := old.(*runtime.Cell); isCell {
-							f.push(c)
-							break
-						}
-					}
-				}
-			}
-			f.trap("cannot take address of %s", name)
 		case bytecode.OpSelect:
 			base := f.pop()
 			f.push(v.selectMember(f, base, consts[ins.A].(string), v.selSite(f, ins)))

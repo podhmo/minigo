@@ -88,15 +88,12 @@ func (c *compiler) refRef(name string, pos token.Pos) {
 
 // valueSpec emits a whole var/const spec: all of its names are bound.
 // Vars become package cells (OpNewGlobal); consts read-only cells
-// (OpNewGlobal with B=1) so a later `k = v` store traps like Go.
+// (NewGlobalReadOnly) so a later `k = v` store traps like Go.
 func (c *compiler) valueSpec(vs *ast.ValueSpec, d *index.Decl) {
 	isConst := d.Kind == index.ConstDecl
+	flags := newGlobalFlags(isConst, vs, d)
 	bind := func(name *ast.Ident) {
-		readonly := int32(0)
-		if isConst {
-			readonly = 1
-		}
-		c.emit(bytecode.OpNewGlobal, c.nameIdx(name.Name), int(readonly), name.Pos())
+		c.emit(bytecode.OpNewGlobal, c.nameIdx(name.Name), flags, name.Pos())
 	}
 	vals := vs.Values
 	effType := vs.Type

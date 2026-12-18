@@ -2279,6 +2279,38 @@ func TestPromotedMethodResolution(t *testing.T) {
 	}
 }
 
+func TestInitOrderIssue1535(t *testing.T) {
+	e := newEngine(t)
+	for _, tc := range []struct {
+		fn   string
+		want any
+	}{
+		{"FPromotedDirect", int64(7)},
+		{"FPromotedInit", true},
+		{"FPreinitAddress", "true 1 1"},
+		{"FPreinitValue", "0 1"},
+		{"FGenericFalseDep", "1 2"},
+		{"FGenericMissingDep", true},
+		{"FGenericMissingDepOrder", int64(1)},
+		{"FGenericOwnMethodDep", "42 42"},
+		{"FGenericEnvScope", "42 42"},
+		{"FPreinitWriteNoInit", "7 7"},
+		{"FPreinitWriteExplicitZero", "7 0"},
+		{"FAliasDefinedChainDep", "42 42"},
+		{"FGenericNoDoubleSubst", "42 42"},
+	} {
+		t.Run(tc.fn, func(t *testing.T) {
+			if diff := cmp.Diff(tc.want, run(t, e, "../testdata/initorder1535", tc.fn)); diff != "" {
+				t.Fatalf("%s() mismatch (-want +got):\n%s", tc.fn, diff)
+			}
+		})
+	}
+	if _, err := e.Run(context.Background(), "../testdata/initorder1535", "FDefinedChainNoBaseMethod"); err == nil ||
+		!strings.Contains(err.Error(), "wrap0 has no field or method own") {
+		t.Fatalf("FDefinedChainNoBaseMethod: expected base-method rejection, got %v", err)
+	}
+}
+
 func TestMethodSetDepthContests(t *testing.T) {
 	e := newEngine(t)
 	// The shared method set must answer the same depth contests the
