@@ -199,7 +199,8 @@ minigo run ./app --entry F
 
 ## テストと開発
 
-- `newEngine(t)` = `minigo.NewEngine("..")`、`run(t, e, "./testdata/<dir>", "Fn", args...)` が共通ハーネス。
+- blackbox test は `integrationtest` package、whitebox test は root の `minigo` package に置く。
+- `newEngine(t)` = `minigo.NewEngine("..")`、`run(t, e, "../testdata/<dir>", "Fn", args...)` が共通ハーネス。
 - 機能テストは `testdata/features/main.go` に関数を追加して `TestFeatures` の表に載せる。
 - 特殊フォームは `testdata/special` + `e.Bind("example.com/dsl", ...)` + `e.RegisterSpecial(...)` で検証。
 - 変更後は `make format`（goimports）、`make lint`、`make test` が必須（AGENTS.md）。差分検証には `make test-spike`、`make test-race`、`make difffuzz`、`make tmpltests` 系もある。

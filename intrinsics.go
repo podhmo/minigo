@@ -181,10 +181,6 @@ func proxyUnwrapHost(v any, t reflect.Type) (reflect.Value, bool) {
 	return stdtime.ProxyUnwrapHost(v, t)
 }
 
-func byteSlice(v any) []byte {
-	return stdlib.ByteSlice(v)
-}
-
 // asCell peels Named tags to reach the addressable cell underneath —
 // the pointee slot whose Typ is the declared (static) type. Ref kinds
 // (FieldRef/IndexRef) are not cells and report nil.

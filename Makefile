@@ -48,7 +48,7 @@ test-race:
 # normal + strict lazy, ~60% of the race CPU) and everything else.
 RACE_CORPUS_TESTS := ^(TestDiffRegressions|TestStrictLazyConformance)$$
 test-race-corpus:
-	go test -race -run '$(RACE_CORPUS_TESTS)' .
+	go test -race -run '$(RACE_CORPUS_TESTS)' ./integrationtest
 
 test-race-rest:
 	go test -race -skip '$(RACE_CORPUS_TESTS)' ./...
@@ -56,7 +56,7 @@ test-race-rest:
 # test-spike runs the C1-invariant test with the minigo_spike counters
 # compiled in (internal/spike).
 test-spike:
-	go test -tags minigo_spike -run '^TestSpike' .
+	go test -tags minigo_spike -run '^TestSpike' ./integrationtest
 
 # Internal import-graph ratchet.
 archcheck:
@@ -75,7 +75,7 @@ CONCURRENCY_STRESS_CPU ?= 1,2,4
 CONCURRENCY_STRESS_TIMEOUT ?= 2m
 CONCURRENCY_STRESS_ARGS ?=
 concurrency-stress:
-	go test -race . -run '^TestConcurrencyStress$$' -count=1 -v -cpu=$(CONCURRENCY_STRESS_CPU) -timeout=$(CONCURRENCY_STRESS_TIMEOUT) -args -concurrency-stress $(CONCURRENCY_STRESS_ARGS)
+	go test -race ./integrationtest -run '^TestConcurrencyStress$$' -count=1 -v -cpu=$(CONCURRENCY_STRESS_CPU) -timeout=$(CONCURRENCY_STRESS_TIMEOUT) -args -concurrency-stress $(CONCURRENCY_STRESS_ARGS)
 
 # move [x] entries from TODO.md to TODO-archive.md, one greppable line per
 # item (see .claude/skills/todo-md/gc.md)

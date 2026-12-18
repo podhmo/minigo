@@ -6,8 +6,8 @@ import (
 	goast "go/ast"
 	"go/format"
 	"go/token"
-	"reflect"
 	bytealg "internal/bytealg"
+	"reflect"
 	"slices"
 	"sort"
 	"strings"
@@ -27,11 +27,11 @@ func PkgAccess() string {
 	if !inspect.Standard(p) {
 		return "not standard"
 	}
-	d := inspect.DirOf("./testdata/inspectpkg")
+	d := inspect.DirOf("../testdata/inspectpkg")
 	if inspect.Name(d) != "inspectpkg" {
 		return "bad dir: " + inspect.Name(d)
 	}
-	f := inspect.FileOf("./testdata/inspectpkg/main.go")
+	f := inspect.FileOf("../testdata/inspectpkg/main.go")
 	if len(inspect.Decls(f)) == 0 {
 		return "no decls"
 	}
@@ -40,7 +40,7 @@ func PkgAccess() string {
 
 // DeclsList: package-level enumeration.
 func DeclsList() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	var kinds string
 	found := 0
 	for _, s := range inspect.Decls(p) {
@@ -61,7 +61,7 @@ func DeclsList() string {
 
 // SymbolView: Kind/Doc/Pos on a decl.
 func SymbolView() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	s := inspect.Symbol(p, "Hello")
 	if s.Kind != "func" {
 		return "bad kind: " + s.Kind
@@ -82,7 +82,7 @@ func SymbolView() string {
 // DocTrim: Doc text arrives without the trailing newline
 // CommentGroup.Text appends — decl, field, and file docs alike.
 func DocTrim() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	if doc := inspect.Symbol(p, "Hello").Doc; doc != "Hello is a plain function." {
 		return "bad decl doc: " + doc
 	}
@@ -99,7 +99,7 @@ func DocTrim() string {
 
 // FieldsWalk: struct field iteration.
 func FieldsWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	u := inspect.Symbol(p, "User")
 	fs := inspect.Fields(u)
 	if len(fs) != 4 {
@@ -128,7 +128,7 @@ func FieldsWalk() string {
 
 // MethodsWalk: method decl views.
 func MethodsWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	u := inspect.Symbol(p, "User")
 	n := 0
 	names := ""
@@ -148,7 +148,7 @@ func MethodsWalk() string {
 // MethodsPkg: package-wide flat method enumeration — the decls Decls
 // cannot see, doc comments included.
 func MethodsPkg() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	ms := inspect.Methods(p)
 	if len(ms) != 25 {
 		return "want 25 methods, got " + fmt.Sprint(len(ms))
@@ -179,7 +179,7 @@ func MethodsPkg() string {
 
 // MethodsFile: the file view narrows the flat enumeration.
 func MethodsFile() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Files(p)
 	if len(fs) != 1 {
 		return "want 1 file"
@@ -195,7 +195,7 @@ func MethodsFile() string {
 // list keeps every written decl, doc comments included, where the
 // per-type name map keeps only the last.
 func MethodsDup() string {
-	p := inspect.DirOf("./testdata/dupmethods")
+	p := inspect.DirOf("../testdata/dupmethods")
 	ms := inspect.Methods(p)
 	if len(ms) != 3 {
 		return "want 3 method decls, got " + fmt.Sprint(len(ms))
@@ -211,7 +211,7 @@ func MethodsDup() string {
 
 // SignatureWalk: signature views on func and method.
 func SignatureWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	s := inspect.Symbol(p, "Hello")
 	sig := inspect.Signature(s)
 	if sig.Recv != nil {
@@ -240,7 +240,7 @@ func SignatureWalk() string {
 // Params/Results count written field groups, so `a, b int` reports 1
 // element where the function takes 2 args; a variadic counts once.
 func SigArity() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	sig := inspect.Signature(inspect.Symbol(p, "TwoArgs"))
 	if len(sig.Params) != 2 || sig.NumParams() != 3 {
 		return "TwoArgs arity"
@@ -272,7 +272,7 @@ func SigArity() string {
 
 // TypeExprNav: Children/UnRef/SymbolID/Resolve/SameType.
 func TypeExprNav() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	u := inspect.Symbol(p, "User")
 	fs := inspect.Fields(u)
 	// embedded *Base -> Unref -> Ident Base -> SymbolID
@@ -314,7 +314,7 @@ func TypeExprNav() string {
 
 // OriginNav: Origin chases pointers + declared transitions.
 func OriginNav() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	pi := inspect.Symbol(p, "PInt")
 	o := inspect.Origin(inspect.Def(pi))
 	if o.Text != "int" {
@@ -395,7 +395,7 @@ func CurrentPkg() string {
 
 // ImportsList: a file's import table and the import members it uses.
 func ImportsList() string {
-	f := inspect.FileOf("./testdata/inspectpkg/main.go")
+	f := inspect.FileOf("../testdata/inspectpkg/main.go")
 	imps := inspect.Imports(f)
 	if len(imps) != 2 || imps[0].Path != "strings" || imps[1].Path != "time" {
 		return "bad imports"
@@ -432,7 +432,7 @@ func ImportsList() string {
 // CommentsWalk: a file's comments enumerate in source order — doc,
 // free, directive-shaped, and block comments alike.
 func CommentsWalk() string {
-	p := inspect.DirOf("./testdata/comments")
+	p := inspect.DirOf("../testdata/comments")
 	fs := inspect.Files(p)
 	if len(fs) != 1 {
 		return "want 1 file"
@@ -473,7 +473,7 @@ func CommentsWalk() string {
 
 // ValueLayer: Value/TypeOf materialize.
 func ValueLayer() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fn := inspect.Value(p, "Hello")
 	if fn == nil {
 		return "nil value"
@@ -492,7 +492,7 @@ func ValueLayer() string {
 
 // RecursiveOrigin: type Node *Node terminates instead of looping.
 func RecursiveOrigin() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	n := inspect.Symbol(p, "Node")
 	o := inspect.Origin(inspect.Def(n))
 	if o.Text != "Node" {
@@ -503,7 +503,7 @@ func RecursiveOrigin() string {
 
 // ShapeDetails: [2]int and [3]int are not the same type; [1+1]int is.
 func ShapeDetails() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	a2 := inspect.Symbol(p, "Arr2")
 	a3 := inspect.Symbol(p, "Arr3")
 	if inspect.SameType(inspect.Def(a2), inspect.Def(a3)) {
@@ -554,7 +554,7 @@ func HostPtrOwner() string {
 // (the trap assertion lives in inspect_test.go since scripts cannot
 // catch intrinsic errors).
 func TypeOfFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	s := inspect.Symbol(p, "Hello")
 	td := inspect.TypeOf(s)
 	if td != nil {
@@ -565,7 +565,7 @@ func TypeOfFuncTrap() string {
 
 // TypeOfType: TypeOf on a type decl yields the TypeDef.
 func TypeOfType() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	s := inspect.Symbol(p, "User")
 	if inspect.TypeOf(s) == nil {
 		return "nil typedef"
@@ -576,7 +576,7 @@ func TypeOfType() string {
 // IfaceMembers: interface decls expose member views — Fields covers
 // method specs and embedded elements; MReqs/IEmbeds split them.
 func IfaceMembers() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	t := inspect.Symbol(p, "Talker")
 	fs := inspect.Fields(t)
 	if len(fs) != 2 {
@@ -631,7 +631,7 @@ func IfaceMembers() string {
 // MReqsStructEmpty: MReqs/IEmbeds on a non-interface type decl report
 // empty, not a trap — the script asks without a Def(d).Kind pre-gate.
 func MReqsStructEmpty() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	s := inspect.Symbol(p, "User")
 	if r := inspect.MReqs(s); len(r) != 0 {
 		return "mreqs on struct"
@@ -709,7 +709,7 @@ func BoundOfMiss() string {
 	if p := inspect.BoundOf("github.com/podhmo/minigo/testdata/inspectpkg"); p != nil {
 		return "unbound path answered"
 	}
-	if p := inspect.BoundOf("./testdata/inspectpkg"); p != nil {
+	if p := inspect.BoundOf("../testdata/inspectpkg"); p != nil {
 		return "dir string answered"
 	}
 	return "ok"
@@ -734,7 +734,7 @@ func BoundDecls() string {
 // DeclMeta: File/Pos/Doc on every decl kind, including unexported
 // names that only the index sees.
 func DeclMeta() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	names := []string{"Hello", "User", "MyInt", "PInt", "AInt", "StrList",
 		"Count", "Label", "Talker", "hidden", "hiddenVar"}
 	for _, name := range names {
@@ -766,7 +766,7 @@ func DeclMeta() string {
 
 // FieldPos: per-field Pos, plus param-level names and Pos on sigs.
 func FieldPos() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	for _, f := range inspect.Fields(inspect.Symbol(p, "User")) {
 		if f.Pos == nil || !strings.HasSuffix(f.Pos.File, "main.go") {
 			return "bad field pos: " + f.Pos.String()
@@ -784,7 +784,7 @@ func FieldPos() string {
 // NOTE: must run before VarValueRead — a bare DirOf load stops at
 // "indexed"; Value triggers package init and flips it to "ready".
 func PkgMeta() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fsl := inspect.Files(p)
 	if len(fsl) != 1 {
 		return "bad files"
@@ -800,7 +800,7 @@ func PkgMeta() string {
 
 // CompositeFields: map/chan/func/interface field type expressions.
 func CompositeFields() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Fields(inspect.Symbol(p, "Rec"))
 	if len(fs) != 6 {
 		return "want 6 fields"
@@ -828,7 +828,7 @@ func CompositeFields() string {
 // NamedFieldType: a named-type field unwraps to its underlying expr;
 // UnWrap on a non-named shape is identity.
 func NamedFieldType() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Fields(inspect.Symbol(p, "Rec"))
 	u := inspect.UnWrap(fs[4].Type)
 	if u.Text != "int" {
@@ -845,7 +845,7 @@ func NamedFieldType() string {
 // origin resolves through Children, which lead with the base (Pair
 // then int); the instantiation itself names nothing (SymbolID -> nil).
 func Instantiation() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Fields(inspect.Symbol(p, "Rec"))
 	ip := fs[5].Type
 	if ip.Kind != "IndexExpr" || ip.Text != "Pair[int]" {
@@ -880,7 +880,7 @@ func Instantiation() string {
 // AnonFieldWalk: tags and names inside anonymous composite types are
 // readable through TypeFields — where no decl names the composite.
 func AnonFieldWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Fields(inspect.Symbol(p, "Anon"))
 	// F: anonymous struct — names, types, and tags inside it.
 	f := fs[0]
@@ -933,7 +933,7 @@ func AnonFieldWalk() string {
 
 // TypeFieldsIdentTrap: a named leaf is not a composite — it traps.
 func TypeFieldsIdentTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	fs := inspect.Fields(inspect.Symbol(p, "User"))
 	inspect.TypeFields(fs[0].Type)
 	return "expected trap"
@@ -944,7 +944,7 @@ func TypeFieldsIdentTrap() string {
 // nil), value method sets exclude pointer receivers, and declared
 // methods shadow promoted spellings by name.
 func PromotedWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	find := func(ms []*inspect.Method, name string) *inspect.Method {
 		for _, m := range ms {
 			if m.Name == name {
@@ -993,7 +993,7 @@ func PromotedWalk() string {
 		return "declared method did not win"
 	}
 	// a host-bound embed promotes its reflect method set.
-	ep := inspect.DirOf("./testdata/embedhost")
+	ep := inspect.DirOf("../testdata/embedhost")
 	bw := find(inspect.MethodSet(inspect.Symbol(ep, "BufWrap")), "WriteString")
 	if bw == nil || bw.Decl != nil || bw.Via == nil || bw.Via.Name != "Buffer" {
 		return "host embed lost its reflect method set"
@@ -1083,7 +1083,7 @@ func PromotedWalk() string {
 
 // MethodSetFuncTrap: the method set is a type view — funcs trap.
 func MethodSetFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.MethodSet(inspect.Symbol(p, "Reduce"))
 	return "expected trap"
 }
@@ -1091,7 +1091,7 @@ func MethodSetFuncTrap() string {
 // TypeParamsList: generic type and generic func expose their params;
 // a named constraint resolves to its interface decl.
 func TypeParamsList() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	tps := inspect.TypeParams(inspect.Symbol(p, "Pair"))
 	if len(tps) != 1 || tps[0].Names[0] != "T" || tps[0].Type.Text != "any" {
 		return "bad type tparams"
@@ -1110,7 +1110,7 @@ func TypeParamsList() string {
 
 // TypeOfNamed: TypeOf materializes typedefs for non-struct types too.
 func TypeOfNamed() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	for _, n := range []string{"MyInt", "PInt", "StrList", "Talker", "Pair"} {
 		if inspect.TypeOf(inspect.Symbol(p, n)) == nil {
 			return "nil typedef: " + n
@@ -1216,7 +1216,7 @@ func SourceOfStruct() string {
 // VarValueRead: Value materializes a package var (runs init on
 // demand). Keep after PkgMeta — this flips State to "ready".
 func VarValueRead() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	v := inspect.Value(p, "Count")
 	if *v != 3 {
 		return "bad var value"
@@ -1230,7 +1230,7 @@ func VarValueRead() string {
 // reads go through the inspect.* accessors).
 // Runs init via p.Path — keep after PkgMeta/VarValueRead.
 func PkgMetaView() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	// the var Path member shadows the Path field; the canonical
 	// accessor still reports the import path
 	if p.Path != "member-shadow" {
@@ -1275,7 +1275,7 @@ func PkgMetaView() string {
 // empty const spec, nil on a value-less var — and Value serves a
 // const without initializing the package.
 func InitializerView() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	cases := []struct {
 		name string
@@ -1316,14 +1316,14 @@ func InitializerView() string {
 
 // InitializerFuncTrap: Initializer is a value-spec view — funcs trap.
 func InitializerFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Initializer(inspect.Symbol(p, "Hello"))
 	return "swallowed"
 }
 
 // InitializerTypeTrap: a type decl has no value initializer.
 func InitializerTypeTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Initializer(inspect.Symbol(p, "Status"))
 	return "swallowed"
 }
@@ -1331,7 +1331,7 @@ func InitializerTypeTrap() string {
 // EnumWalk: enum members collect through EnumMembers, and DeclType
 // reads a value spec's annotation — explicit or iota-inherited.
 func EnumWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	st := inspect.Symbol(p, "Status")
 	var names string
@@ -1399,7 +1399,7 @@ func EnumWalk() string {
 // specs — exported first — and Value serves materialized scalars
 // rather than the const cell's raw payload.
 func EnumScalars() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	var names string
 	for _, m := range inspect.EnumMembers(inspect.Symbol(p, "Span")) {
@@ -1434,7 +1434,7 @@ func EnumScalars() string {
 // AliasWalk: IsAlias partitions type decls into alias vs defined —
 // the one axis Kind:"type" hides. Enum-ness is orthogonal.
 func AliasWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	// alias forms: plain, foreign selector, grouped, generic.
 	for _, name := range []string{"AInt", "Dur", "AFloat", "APair"} {
@@ -1470,7 +1470,7 @@ func AliasWalk() string {
 
 // DefVarTrap: Def on a var decl is not a type.
 func DefVarTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Def(inspect.Symbol(p, "Count"))
 	return "swallowed"
 }
@@ -1479,7 +1479,7 @@ func DefVarTrap() string {
 // Kind:"host" pseudo-decl Symbol gives for it, and the name chasers
 // leave the bound type as-is (#921).
 func ResolveBound() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	te := inspect.Fields(inspect.Symbol(p, "User"))[3].Type
 	d := inspect.Resolve(te)
 	if d == nil || d.Kind != "host" || d.Name != "Builder" || inspect.Path(d.Package) != "strings" {
@@ -1504,11 +1504,11 @@ func ResolveBound() string {
 // LookupResolveMiss: LookupResolve answers nil where Resolve traps — a
 // name the package lacks — and still resolves what Resolve finds (#922).
 func LookupResolveMiss() string {
-	miss := inspect.Fields(inspect.Symbol(inspect.DirOf("./testdata/boundmiss"), "T"))[0].Type
+	miss := inspect.Fields(inspect.Symbol(inspect.DirOf("../testdata/boundmiss"), "T"))[0].Type
 	if d := inspect.LookupResolve(miss); d != nil {
 		return fmt.Sprintf("LookupResolve(%s) = %s %s, want nil", miss.Text, d.Kind, d.Name)
 	}
-	fs := inspect.Fields(inspect.Symbol(inspect.DirOf("./testdata/inspectpkg"), "User"))
+	fs := inspect.Fields(inspect.Symbol(inspect.DirOf("../testdata/inspectpkg"), "User"))
 	if d := inspect.LookupResolve(fs[0].Type); d != nil {
 		return "LookupResolve(string) = " + d.Name + ", want nil"
 	}
@@ -1521,14 +1521,14 @@ func LookupResolveMiss() string {
 // ResolveBoundMissTrap: a name the bound package does not have still
 // traps, like Symbol on it.
 func ResolveBoundMissTrap() string {
-	p := inspect.DirOf("./testdata/boundmiss")
+	p := inspect.DirOf("../testdata/boundmiss")
 	inspect.Resolve(inspect.Fields(inspect.Symbol(p, "T"))[0].Type)
 	return "swallowed"
 }
 
 // MissingSymTrap: Symbol on an unknown name errors.
 func MissingSymTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Symbol(p, "Nope")
 	return "swallowed"
 }
@@ -1537,7 +1537,7 @@ func MissingSymTrap() string {
 // probe Symbol cannot make — and still finds real decls, including a
 // bound package's host pseudo-decls.
 func LookupSymbolMiss() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	if d := inspect.LookupSymbol(p, "Nope"); d != nil {
 		return "miss did not report nil"
 	}
@@ -1565,13 +1565,13 @@ func LookupSymbolArgTrap() string {
 // degradation DirOf cannot express — while a real dir still loads, and
 // an import-path-shaped string is a miss too (the "-pkg" mixup case).
 func LookupDirOfMiss() string {
-	if p := inspect.LookupDirOf("./testdata/no-such-dir"); p != nil {
+	if p := inspect.LookupDirOf("../testdata/no-such-dir"); p != nil {
 		return "miss did not report nil"
 	}
 	if p := inspect.LookupDirOf("time"); p != nil {
 		return "import path as dir did not report nil"
 	}
-	p := inspect.LookupDirOf("./testdata/inspectpkg")
+	p := inspect.LookupDirOf("../testdata/inspectpkg")
 	if p == nil || inspect.Name(p) != "inspectpkg" {
 		return "hit not found"
 	}
@@ -1602,7 +1602,7 @@ func LookupPackageOfMiss() string {
 // found-but-unusable error, not a miss — the distinction the soft
 // loaders keep loud.
 func LookupDirOfEmptyTrap() string {
-	inspect.LookupDirOf("./testdata")
+	inspect.LookupDirOf("../testdata")
 	return "swallowed"
 }
 
@@ -1642,10 +1642,10 @@ func LookupSourceOfEmptyTrap() string {
 // nil — the file loader's miss twin — while a real file still yields
 // its file view.
 func LookupFileOfMiss() string {
-	if f := inspect.LookupFileOf("./testdata/no-such-file.go"); f != nil {
+	if f := inspect.LookupFileOf("../testdata/no-such-file.go"); f != nil {
 		return "miss did not report nil"
 	}
-	f := inspect.LookupFileOf("./testdata/inspectpkg/main.go")
+	f := inspect.LookupFileOf("../testdata/inspectpkg/main.go")
 	if f == nil || len(inspect.Decls(f)) == 0 {
 		return "hit not found"
 	}
@@ -1655,7 +1655,7 @@ func LookupFileOfMiss() string {
 // LookupFileOfBrokenTrap: a path that exists but is no Go file — a
 // directory — is found-but-broken, not a miss; the error stays loud.
 func LookupFileOfBrokenTrap() string {
-	inspect.LookupFileOf("./testdata")
+	inspect.LookupFileOf("../testdata")
 	return "swallowed"
 }
 
@@ -1687,14 +1687,14 @@ func ImportRefTrap() string {
 // PkgUnknownTrap: a name that is neither member nor field still
 // traps "undefined: pkg.Nope".
 func PkgUnknownTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	return p.Nope
 }
 
 // PkgUnexportedTrap: unexported names trap (they are neither members
 // nor reachable metadata).
 func PkgUnexportedTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	return p.path
 }
 
@@ -1702,7 +1702,7 @@ func PkgUnexportedTrap() string {
 // traps "undefined: pkg.Dir (… use inspect.Dir(pkg))" — field access
 // never falls back to host semantics.
 func PkgDirTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	return p.Dir
 }
 
@@ -1714,7 +1714,7 @@ func CurPkgPathTrap() string {
 
 // EnumMembersFuncTrap: EnumMembers is a type-symbol view.
 func EnumMembersFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.EnumMembers(inspect.Symbol(p, "Hello"))
 	return "swallowed"
 }
@@ -1729,7 +1729,7 @@ func EnumMembersBoundTrap() string {
 // promoted, and alias-borrowed implementations all answer, and
 // signature mismatches (wrong result, wrong variadicity) do not.
 func ImplementersWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	want := []string{
 		"Greeter", "GreetBase", "GreetEmbed", "GreetIface",
 		"GreetAliasEmbed", "GB", "GreetShadow", "User",
@@ -1846,14 +1846,14 @@ func ImplementersWalk() string {
 // ImplementersConstraintTrap: a constraint interface has no
 // implementers — the question is loud, not empty.
 func ImplementersConstraintTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Implementers(p, inspect.Symbol(p, "Number"))
 	return "swallowed"
 }
 
 // ImplementersStructTrap: the iface argument must be an interface.
 func ImplementersStructTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.Implementers(p, inspect.Symbol(p, "User"))
 	return "swallowed"
 }
@@ -1863,14 +1863,14 @@ func ImplementersStructTrap() string {
 // there embed host-bound ones, whose requirement must never read as
 // empty.
 func ImplBound(name string) string {
-	p := inspect.DirOf("./testdata/implbound")
+	p := inspect.DirOf("../testdata/implbound")
 	return implNames(inspect.Implementers(p, inspect.Symbol(p, name)))
 }
 
 // ImplBoundHost is ImplBound for a host-bound interface queried
 // directly, such as fmt.Stringer.
 func ImplBoundHost(path, name string) string {
-	p := inspect.DirOf("./testdata/implbound")
+	p := inspect.DirOf("../testdata/implbound")
 	return implNames(inspect.Implementers(p, inspect.Symbol(inspect.PackageOf(path), name)))
 }
 
@@ -1884,21 +1884,21 @@ func implNames(ds []*inspect.Decl) string {
 
 // DeclTypeFuncTrap: DeclType is a value-spec view — funcs trap.
 func DeclTypeFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.DeclType(inspect.Symbol(p, "Hello"))
 	return "swallowed"
 }
 
 // DeclTypeTypeTrap: DeclType on a type decl traps — Def reads types.
 func DeclTypeTypeTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.DeclType(inspect.Symbol(p, "Status"))
 	return "swallowed"
 }
 
 // IsAliasFuncTrap: IsAlias is a type-symbol view.
 func IsAliasFuncTrap() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	inspect.IsAlias(inspect.Symbol(p, "Hello"))
 	return "swallowed"
 }
@@ -1915,7 +1915,7 @@ func main() {}
 // *ast.FuncDecl/*ast.TypeSpec/*ast.ValueSpec resolve through the host
 // reflect facade, no wrapper view.
 func ASTWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	fn := inspect.AST(inspect.Symbol(p, "Hello"))
 	if fn == nil || fn.Name.Name != "Hello" {
@@ -2268,7 +2268,7 @@ func ASTTypedNil() string {
 	var fla goast.Node = fl
 	add("eq:%v ifaceeq:%v", fl == fd.Recv, fla == n)
 	// back into host nodes
-	md := inspect.AST(inspect.Methods(inspect.Symbol(inspect.DirOf("./testdata/inspectpkg"), "User"))[0]).(*goast.FuncDecl)
+	md := inspect.AST(inspect.Methods(inspect.Symbol(inspect.DirOf("../testdata/inspectpkg"), "User"))[0]).(*goast.FuncDecl)
 	saved := md.Recv
 	md.Recv = fd.Recv
 	add("set:%v %d", md.Recv == nil, md.Recv.NumFields())
@@ -2407,7 +2407,7 @@ func BuiltinPathConst() string {
 	if inspect.BuiltinPackagePath != ":builtin:" {
 		return "unexpected: " + inspect.BuiltinPackagePath
 	}
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	sid := inspect.SymbolID(inspect.Symbol(p, "AInt"))
 	if sid == nil || sid.PackagePath == inspect.BuiltinPackagePath {
 		return "AInt must not look builtin"
@@ -2418,7 +2418,7 @@ func BuiltinPathConst() string {
 // FileOfDup: a file that cannot compile still answers for inspection —
 // FileOf builds leniently like DirOf instead of failing on the redeclare.
 func FileOfDup() string {
-	f := inspect.FileOf("./testdata/dupfile/main.go")
+	f := inspect.FileOf("../testdata/dupfile/main.go")
 	ds := inspect.Decls(f)
 	if len(ds) != 3 {
 		return "want 3 decls, got " + fmt.Sprint(len(ds))
@@ -2447,7 +2447,7 @@ func PackageOfDup() string {
 // Kind/Role/Detail/Text per node, children in source order, and Expr
 // anchors expressions for SymbolID.
 func BodyWalk() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	b := inspect.Body(inspect.Symbol(p, "WalkMe"))
 	if b == nil || b.Kind != "BlockStmt" || b.Role != "" {
 		return "bad root"
@@ -2536,7 +2536,7 @@ func BodyWalk() string {
 
 // BodyNil: a func decl without a body reports nil, not an empty walk.
 func BodyNil() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	if inspect.Body(inspect.Symbol(p, "NoBody")) != nil {
 		return "want nil body"
 	}
@@ -2545,7 +2545,7 @@ func BodyNil() string {
 
 // BodyTypeTrap: a type decl has no body — traps.
 func BodyTypeTrap() string {
-	inspect.Body(inspect.Symbol(inspect.DirOf("./testdata/inspectpkg"), "User"))
+	inspect.Body(inspect.Symbol(inspect.DirOf("../testdata/inspectpkg"), "User"))
 	return "swallowed"
 }
 
@@ -2561,7 +2561,7 @@ func BodyBoundTrap() string {
 // package member. WalkMe's unshadowed `strings.TrimSpace` still
 // resolves as a control.
 func BodyScope() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	b := inspect.Body(inspect.Symbol(p, "ShadowMe"))
 	ret := inspect.Nodes(b)[0]
 	if ret.Kind != "ReturnStmt" {
@@ -2600,7 +2600,7 @@ func walkNodes(n *inspect.Node, visit func(c *inspect.Node)) {
 // type User still resolves, and SameType tells local types apart by
 // name and enclosing func instead of matching their empty shape.
 func BodyLocalDecls() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	// varTypes maps each `var name T` in fn's body to its T.
 	varTypes := func(fn string) map[string]*inspect.TypeExpr {
 		out := map[string]*inspect.TypeExpr{}
@@ -2667,7 +2667,7 @@ func BodyLocalDecls() string {
 // the :builtin: SymbolID and Resolve returns nil instead of trapping
 // "no decl len"; a package member shadowing one (max) resolves to it.
 func BodyBuiltins() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	want := map[string]bool{"make": true, "append": true, "len": true, "cap": true, "nil": true, "iota": true, "true": true}
 	seen := map[string]bool{}
 	var maxTE *inspect.TypeExpr
@@ -2713,7 +2713,7 @@ func BodyBuiltins() string {
 func BodyPkgClauseImport() string {
 	const yamlPath = "github.com/podhmo/minigo/testdata/pkgclause/yaml.v3"
 	const barPath = "github.com/podhmo/minigo/testdata/pkgclause/go-bar"
-	p := inspect.DirOf("./testdata/pkgclause/user")
+	p := inspect.DirOf("../testdata/pkgclause/user")
 	want := map[string]string{"yaml.Marshal": yamlPath, "bar.Name": barPath}
 	seen := 0
 	bad := ""
@@ -2754,7 +2754,7 @@ func BodyPkgClauseImport() string {
 		return "field type yaml.Node unresolved"
 	}
 	got := map[string]bool{}
-	for _, sid := range inspect.UsedSymbols(inspect.FileOf("./testdata/pkgclause/user/user.go")) {
+	for _, sid := range inspect.UsedSymbols(inspect.FileOf("../testdata/pkgclause/user/user.go")) {
 		got[sid.PackagePath+"."+sid.Name] = true
 	}
 	for _, k := range []string{yamlPath + ".Node", yamlPath + ".Marshal", barPath + ".Name"} {
@@ -2770,7 +2770,7 @@ func BodyPkgClauseImport() string {
 // SymbolID is nil and Resolve returns nil instead of trapping; the
 // selector itself still resolves to the member.
 func BodyImportName() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	var sel *inspect.Node
 	walkNodes(inspect.Body(inspect.Symbol(p, "WalkMe")), func(c *inspect.Node) {
 		if c.Kind == "SelectorExpr" && inspect.Expr(c).Text == "strings.TrimSpace" {
@@ -2801,7 +2801,7 @@ func BodyImportName() string {
 // blank — report no SymbolID, so a walk resolving every Expr does not
 // trap on them; map-literal keys (KeyA) still resolve.
 func BodyNonRefIdents() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	nonRef := map[string]bool{"X": true, "Y": true, "Z": true, "L": true, "_": true, "Repeat": true}
 	seen := map[string]int{}
 	bad := ""
@@ -2843,7 +2843,7 @@ func TypeParamMark() string {
 	if inspect.TypeParamPackagePath != ":typeparam:" {
 		return "unexpected: " + inspect.TypeParamPackagePath
 	}
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 
 	// a generic struct's field spelled T is a type parameter.
 	fs := inspect.Fields(inspect.Symbol(p, "Pair"))
@@ -2909,7 +2909,7 @@ func TypeParamMark() string {
 // the *xinspect.* boxes the intrinsics return — plugin hooks can name
 // them instead of working through any + reflect.
 func ViewTypeAsserts() string {
-	p := inspect.DirOf("./testdata/inspectpkg")
+	p := inspect.DirOf("../testdata/inspectpkg")
 	var x any = inspect.Fields(inspect.Symbol(p, "User"))[0]
 	f, ok := x.(*inspect.Field)
 	if !ok {
@@ -2972,7 +2972,7 @@ func ViewTypeAsserts() string {
 // package handle unifies with, so the return-type conversion accepts it
 // (previously: cannot use *runtime.Package as *runtime.Package).
 func loadPkg() *runtime.Package {
-	return inspect.DirOf("./testdata/inspectpkg")
+	return inspect.DirOf("../testdata/inspectpkg")
 }
 
 // idAny is a generic identity — its T binds from the argument's tag,
@@ -3071,6 +3071,6 @@ func PackagesWalk(root string) string {
 // PackagesMissTrap: a root that does not exist is an error, not an
 // empty answer — the enumeration has no Lookup twin.
 func PackagesMissTrap() string {
-	inspect.Packages("./testdata/no-such-dir")
+	inspect.Packages("../testdata/no-such-dir")
 	return "swallowed"
 }
