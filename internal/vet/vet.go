@@ -7,7 +7,6 @@ package vet
 
 import (
 	"context"
-	"fmt"
 	"go/ast"
 	"go/token"
 	"sort"
@@ -52,13 +51,6 @@ type Result struct {
 
 // IsHint reports whether this finding is advisory-only (a KindHint).
 func (r Result) IsHint() bool { return r.Kind == KindHint }
-
-func (r Result) String() string {
-	if r.Kind == KindHint {
-		return fmt.Sprintf("%s: hint: %s", r.Pos, r.Resolved)
-	}
-	return fmt.Sprintf("%s: call %s resolves to unregistered stub member %s", r.Pos, r.Call, r.Resolved)
-}
 
 // Scan checks an already-loaded package for calls that would fail at
 // run time because nothing handles them: `pkgAlias.Sym(...)` where Sym
