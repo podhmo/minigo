@@ -1,5 +1,5 @@
 // Package vm is the minigo stack-machine interpreter: it runs the
-// [bytecode.Chunk] code produced by [github.com/podhmo/minigo/compile].
+// [bytecode.Chunk] code produced by [github.com/podhmo/minigo/internal/compile].
 //
 // The host creates a [VM] with its [Hooks] filled in — the engine services
 // the VM needs, such as builtins and lazy materialization of package

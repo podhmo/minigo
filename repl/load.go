@@ -13,8 +13,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/podhmo/minigo/compile"
 	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"

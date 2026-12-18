@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/compile"
+	"github.com/podhmo/minigo/internal/compile"
 )
 
 // TestDeferFacts runs the COMPILE_TIME_FACT-pinned difffuzz cases with

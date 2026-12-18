@@ -2,7 +2,7 @@
 //
 // [ParseFile] wraps go/parser and returns a [File]: the *ast.File plus the
 // file's [Import] table. Nothing here resolves or executes code; the
-// [github.com/podhmo/minigo/compile] package turns the AST into bytecode.
+// [github.com/podhmo/minigo/internal/compile] package turns the AST into bytecode.
 //
 // [CheckLang] applies the -lang gate, rejecting language features newer
 // than a file's effective version ([File.Lang]).

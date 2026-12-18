@@ -45,7 +45,7 @@ cd /home/ubuntu/repos/minigo
 | package | boundary（既定） | 最大 crossing |
 |---|---:|---|
 | `github.com/podhmo/minigo/vm` | 424 | `loop → frame`（41 declarations） |
-| `github.com/podhmo/minigo/compile` | 250 | `gate → typehint`（24 declarations） |
+| `github.com/podhmo/minigo/internal/compile` | 250 | `gate → typehint`（24 declarations） |
 | `github.com/podhmo/minigo/internal/hostbridge` | 125 | `callscopeRegistry → callscope`（20 declarations） |
 | `github.com/podhmo/minigo` | 109 | `replhooks → minigo`（16 declarations） |
 | `github.com/podhmo/minigo/internal/testrun/mtesting` | 73 | `flagset → flag`（23 declarations） |
