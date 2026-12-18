@@ -1,4 +1,4 @@
-package minigo
+package integrationtest
 
 // M5-3a: source-version ownership at the engine level. A changed file
 // means a new parse/index version — sessions already holding the old
@@ -13,8 +13,9 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/resolve"
+	"github.com/podhmo/minigo/runtime"
 )
 
 func writeModule(t *testing.T, dir string, files map[string]string) {
@@ -43,7 +44,7 @@ func Report() int64 { return int64(dep.V()) }
 		"dep/dep.go": "package dep\n\nfunc V() int { return 1 }\n",
 	})
 
-	e := NewEngine(dir)
+	e := minigo.NewEngine(dir)
 	ctx := context.Background()
 
 	sa := e.NewSession()
@@ -95,8 +96,8 @@ func Report() int64 { return int64(dep.V()) }
 
 	ctx := context.Background()
 
-	plain := NewEngine(dir, WithBuildConfig(resolve.BuildConfig{}))
-	feat := NewEngine(dir, WithBuildConfig(resolve.BuildConfig{Tags: []string{"feat"}}))
+	plain := minigo.NewEngine(dir, minigo.WithBuildConfig(resolve.BuildConfig{}))
+	feat := minigo.NewEngine(dir, minigo.WithBuildConfig(resolve.BuildConfig{Tags: []string{"feat"}}))
 
 	v1, err := plain.Run(ctx, dir, "Report")
 	if err != nil {
@@ -137,7 +138,7 @@ func Len() int { var a A; return len(a) }
 `,
 	})
 
-	e := NewEngine(dir)
+	e := minigo.NewEngine(dir)
 	ctx := context.Background()
 
 	sa := e.NewSession()
@@ -170,7 +171,7 @@ func Len() int { var a A; return len(a) }
 	errs := make(chan error, 4)
 	for i := 0; i < 4; i++ {
 		wg.Add(1)
-		go func(i int, s *Engine) {
+		go func(i int, s *minigo.Engine) {
 			defer wg.Done()
 			for j := 0; j < 2; j++ {
 				v, err := s.Run(ctx, dir, "Report")
@@ -180,7 +181,7 @@ func Len() int { var a A; return len(a) }
 				}
 				vals[i][j] = v
 			}
-		}(i, []*Engine{sa, sb}[i%2])
+		}(i, []*minigo.Engine{sa, sb}[i%2])
 	}
 	wg.Wait()
 	close(errs)

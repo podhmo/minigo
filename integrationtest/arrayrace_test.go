@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"strings"
@@ -24,7 +24,7 @@ func TestArrayTypedefConcurrent(t *testing.T) {
 	want := strings.Repeat(arrayRaceBlock, 10)
 	for i := 0; i < 6; i++ {
 		e := newEngine(t)
-		got := run(t, e, "./testdata/arrayrace", "Concurrent")
+		got := run(t, e, "../testdata/arrayrace", "Concurrent")
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Fatalf("iteration %d: Concurrent mismatch (-want +got):\n%s", i, diff)
 		}
@@ -44,7 +44,7 @@ func TestArrayTypedefSequential(t *testing.T) {
 		{"Identity", "true true true true [3]int [3]int [3]int [3]int [3]int"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/arrayrace", c.fn)
+		got := run(t, e, "../testdata/arrayrace", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}

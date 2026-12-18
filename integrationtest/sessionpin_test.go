@@ -1,4 +1,4 @@
-package minigo
+package integrationtest
 
 import (
 	"context"
@@ -7,7 +7,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // writePinPkg writes the session-isolation fixture and returns its dir.
@@ -27,7 +28,7 @@ func writePinSrc(t *testing.T, dir string, version int) {
 	}
 }
 
-func callPinInt(t *testing.T, e *Engine, ctx context.Context, dir, name string) int64 {
+func callPinInt(t *testing.T, e *minigo.Engine, ctx context.Context, dir, name string) int64 {
 	t.Helper()
 	p, err := e.Package(ctx, dir)
 	if err != nil {
@@ -49,7 +50,7 @@ func TestSessionIsolationPin(t *testing.T) {
 
 	t.Run("CountersAreIndependent", func(t *testing.T) {
 		dir := writePinPkg(t)
-		base := NewEngine(dir)
+		base := minigo.NewEngine(dir)
 		s1 := base.NewSession()
 		s2 := base.NewSession()
 
@@ -67,7 +68,7 @@ func TestSessionIsolationPin(t *testing.T) {
 
 	t.Run("EditKeepsOldSessionNewSessionSeesNew", func(t *testing.T) {
 		dir := writePinPkg(t)
-		base := NewEngine(dir)
+		base := minigo.NewEngine(dir)
 		s1 := base.NewSession()
 
 		if diff := cmp.Diff(int64(1), callPinInt(t, s1, ctx, dir, "Version")); diff != "" {
@@ -94,7 +95,7 @@ func TestSessionIsolationPin(t *testing.T) {
 func TestSessionOwnershipCheck(t *testing.T) {
 	ctx := context.Background()
 	dir := writePinPkg(t)
-	base := NewEngine(dir)
+	base := minigo.NewEngine(dir)
 	s1 := base.NewSession()
 	s2 := base.NewSession()
 
@@ -121,7 +122,7 @@ func TestSessionOwnershipCheck(t *testing.T) {
 // packages carry no owner and stay callable from a sibling session.
 func TestSessionOwnershipBoundShared(t *testing.T) {
 	ctx := context.Background()
-	base := NewEngine(t.TempDir())
+	base := minigo.NewEngine(t.TempDir())
 	base.Bind("myhost/lib", map[string]runtime.Value{
 		"Magic": &runtime.BuiltinFunc{
 			Name: "Magic",

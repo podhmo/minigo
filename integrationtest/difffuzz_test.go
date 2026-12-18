@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"bytes"
@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	miniruntime "github.com/podhmo/minigo/internal/runtime"
+	miniruntime "github.com/podhmo/minigo/runtime"
 )
 
 // runCaseTimeout bounds one regression run: a case that regresses into a
@@ -36,7 +36,7 @@ const runCaseTimeout = 30 * time.Second
 // diverge. Once minigo matches go, the test fails asking to delete PENDING,
 // so a fix is never left unpinned.
 func TestDiffRegressions(t *testing.T) {
-	dirs, err := filepath.Glob("testdata/difffuzz/*/main.go")
+	dirs, err := filepath.Glob("../testdata/difffuzz/*/main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestDiffRegressions(t *testing.T) {
 // mode: it must still diverge under strict, and matching asks to delete
 // the marker, same protocol as PENDING.
 func TestStrictLazyConformance(t *testing.T) {
-	dirs, err := filepath.Glob("testdata/difffuzz/*/main.go")
+	dirs, err := filepath.Glob("../testdata/difffuzz/*/main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,11 +162,11 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 				}
 				opts = append(opts, minigo.WithPackageModes(modes))
 			}
-			e := minigo.NewEngine(".", opts...)
+			e := minigo.NewEngine("..", opts...)
 
 			var runErr error
 			var gotErr string
-			_, runErr = e.Run(context.Background(), "./"+filepath.ToSlash(dir), "")
+			_, runErr = e.Run(context.Background(), filepath.ToSlash(dir), "")
 			if captureErr {
 				pipeW.Close()
 				gotErr = <-done

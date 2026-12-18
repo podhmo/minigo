@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -105,13 +105,13 @@ func TestInspect(t *testing.T) {
 		"BoundOfHit",
 		"BoundOfMiss",
 	} {
-		if got := run(t, e, "./testdata/inspectuse", fn); got != "ok" {
+		if got := run(t, e, "../testdata/inspectuse", fn); got != "ok" {
 			t.Errorf("%s: %v", fn, got)
 		}
 	}
 
 	// TypeOf on a non-type decl must trap, not return a func value
-	if _, err := e.Run(context.Background(), "./testdata/inspectuse", "TypeOfFuncTrap"); err == nil {
+	if _, err := e.Run(context.Background(), "../testdata/inspectuse", "TypeOfFuncTrap"); err == nil {
 		t.Error("TypeOfFuncTrap: expected trap for func decl, got nil")
 	}
 	// remaining documented limitations must also trap, not misreport
@@ -149,7 +149,7 @@ func TestInspect(t *testing.T) {
 		"BodyBoundTrap",              // bound symbols carry no body
 		"PackagesMissTrap",           // a missing root is an error — no Lookup twin
 	} {
-		if _, err := e.Run(context.Background(), "./testdata/inspectuse", fn); err == nil {
+		if _, err := e.Run(context.Background(), "../testdata/inspectuse", fn); err == nil {
 			t.Errorf("%s: expected trap, got nil", fn)
 		}
 	}
@@ -158,14 +158,14 @@ func TestInspect(t *testing.T) {
 		"PkgDirTrap":     "inspect.Dir(pkg)",
 		"CurPkgPathTrap": "inspect.Path(pkg)",
 	} {
-		_, err := e.Run(context.Background(), "./testdata/inspectuse", fn)
+		_, err := e.Run(context.Background(), "../testdata/inspectuse", fn)
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: expected trap mentioning %q, got %v", fn, want, err)
 		}
 	}
 	// a lazy import that fails to load must surface the load error —
 	// never the "expects a type decl" argument-shape error
-	if _, err := e.Run(context.Background(), "./testdata/badimport", "LoadErr"); err == nil {
+	if _, err := e.Run(context.Background(), "../testdata/badimport", "LoadErr"); err == nil {
 		t.Error("LoadErr: expected the import's load error")
 	} else if strings.Contains(err.Error(), "expects") {
 		t.Errorf("LoadErr: load error masked as argument error: %v", err)
@@ -196,7 +196,7 @@ func TestInspectPackages(t *testing.T) {
 		}
 	}
 	e := newEngine(t)
-	if got := run(t, e, "./testdata/inspectuse", "PackagesWalk", dir); got != "ok" {
+	if got := run(t, e, "../testdata/inspectuse", "PackagesWalk", dir); got != "ok" {
 		t.Errorf("PackagesWalk: %v", got)
 	}
 }

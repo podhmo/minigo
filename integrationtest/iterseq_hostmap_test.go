@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -8,14 +8,14 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // maps.Insert over a host-bound map converts yielded script containers
 // element-wise to the host map's declared types (review: a []string
 // element arrives through hostbridge.GoNative as []any and used to be rejected).
 func TestHostMapInsert(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets)
+	e := minigo.NewEngine("..", testAssets)
 	dst := url.Values{}
 	e.Bind("hostmaps.test/hm", map[string]runtime.Value{
 		"SrcStrs": &runtime.GoValue{V: url.Values{"a": {"1", "2"}, "b": {"3"}}},
@@ -23,7 +23,7 @@ func TestHostMapInsert(t *testing.T) {
 		"SrcAny":  &runtime.GoValue{V: map[any]any{"k": "v", "n": 1}},
 		"DstAny":  &runtime.GoValue{V: map[any]any{}},
 	})
-	v, err := e.Run(context.Background(), "./testdata/hostmapbind", "InsertRoundTrip")
+	v, err := e.Run(context.Background(), "../testdata/hostmapbind", "InsertRoundTrip")
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}
@@ -40,11 +40,11 @@ func TestHostMapInsert(t *testing.T) {
 // a NaN key is not equal to itself, so MapKeys+MapIndex re-lookup
 // fails; Collect reads via MapRange.
 func TestHostMapValuesNaN(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets)
+	e := minigo.NewEngine("..", testAssets)
 	e.Bind("hostmaps.test/hm", map[string]runtime.Value{
 		"NanMap": &runtime.GoValue{V: map[float64]int{math.NaN(): 7, 2.0: 8}},
 	})
-	v, err := e.Run(context.Background(), "./testdata/hostmapbind", "CollectValues")
+	v, err := e.Run(context.Background(), "../testdata/hostmapbind", "CollectValues")
 	if err != nil {
 		t.Fatalf("Run: %v", err)
 	}

@@ -25,7 +25,7 @@ func Setup() string {
 }
 
 func Use() string {
-	if _, err := nested.Run(context.Background(), "./testdata/intrins", "StdoutWriteString"); err != nil {
+	if _, err := nested.Run(context.Background(), "../testdata/intrins", "StdoutWriteString"); err != nil {
 		return fmt.Sprint(err)
 	}
 	return fmt.Sprint(written)
@@ -38,7 +38,7 @@ func SetupPolicy() string {
 }
 
 func UsePolicy() string {
-	_, err := nested.Run(context.Background(), "./testdata/hostenv", "Read")
+	_, err := nested.Run(context.Background(), "../testdata/hostenv", "Read")
 	if err == nil {
 		return "allowed"
 	}

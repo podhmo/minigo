@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 // Conformance harness: the same Go source is run under minigo (the stack
 // VM) and the entry-point results must match the expected values. Cases
@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // norm2 renders a minigo runtime value into the Go shape v1's Result.As
@@ -67,7 +67,7 @@ func TestConformance(t *testing.T) {
 	}
 
 	for _, c := range cases {
-		got2 := norm2(run(t, e, "./testdata/conformance", c.fn, c.args...))
+		got2 := norm2(run(t, e, "../testdata/conformance", c.fn, c.args...))
 		if diff := cmp.Diff(c.want, got2); diff != "" {
 			t.Errorf("%s: minigo vs v1-frozen mismatch (-v1 +minigo):\n%s", c.fn, diff)
 		}
@@ -82,7 +82,7 @@ func TestConformance(t *testing.T) {
 func TestConformanceV1Divergence(t *testing.T) {
 	e := newEngine(t)
 	// defer mutates the named result before return: 1 + 5 = 6
-	if got := run(t, e, "./testdata/conformance", "DeferRun"); got != int64(6) {
+	if got := run(t, e, "../testdata/conformance", "DeferRun"); got != int64(6) {
 		t.Fatalf("DeferRun: got %v, want 6", got)
 	}
 }

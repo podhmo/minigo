@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -71,7 +71,7 @@ var testAssets = minigo.WithAssetCache(minigo.NewAssetCache())
 
 func newEngine(t *testing.T) *minigo.Engine {
 	t.Helper()
-	return minigo.NewEngine(".", testAssets)
+	return minigo.NewEngine("..", testAssets)
 }
 
 func run(t *testing.T, e *minigo.Engine, ref, fn string, args ...runtime.Value) runtime.Value {
@@ -92,7 +92,7 @@ func TestPromotedNilEmbeddedWriterPanics(t *testing.T) {
 	})
 	for _, fn := range []string{"NilWriteStringProvider", "NilWriteStringIface", "NilWriteProvider", "StdlibNilWriteStringProvider", "StdlibNilWriteStringIface"} {
 		t.Run(fn, func(t *testing.T) {
-			got := run(t, e, "./testdata/iopromoted", fn)
+			got := run(t, e, "../testdata/iopromoted", fn)
 			if diff := cmp.Diff("panic", got); diff != "" {
 				t.Fatalf("%s() mismatch (-want +got):\n%s", fn, diff)
 			}
@@ -116,7 +116,7 @@ func TestEntryPoints(t *testing.T) {
 		{"Strings", "hello!!!"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/t1", c.fn)
+		got := run(t, e, "../testdata/t1", c.fn)
 		if got != c.want {
 			t.Errorf("%s: got %v (%T), want %v (%T)", c.fn, got, got, c.want, c.want)
 		}
@@ -126,7 +126,7 @@ func TestEntryPoints(t *testing.T) {
 func TestSwitchy(t *testing.T) {
 	e := newEngine(t)
 	for in, want := range map[int64]int64{1: 10, 2: 10, 3: 30, 99: -1} {
-		got, err := e.Run(context.Background(), "./testdata/t1", "Switchy", in)
+		got, err := e.Run(context.Background(), "../testdata/t1", "Switchy", in)
 		if err != nil {
 			t.Fatalf("Switchy(%d): %v", in, err)
 		}
@@ -187,7 +187,7 @@ func TestCallArgs(t *testing.T) {
 		{"AnyIfaceElem", []runtime.Value{map[string]any{"k": 7}}, int64(7)},
 		{"DeepNest", []runtime.Value{map[string]any{"m": []map[string]any{{"k": 5}}}}, int64(5)},
 	} {
-		got := run(t, e, "./testdata/callargs", c.fn, c.args...)
+		got := run(t, e, "../testdata/callargs", c.fn, c.args...)
 		if got != c.want {
 			t.Errorf("%s: got %v (%T), want %v", c.fn, got, got, c.want)
 		}
@@ -196,7 +196,7 @@ func TestCallArgs(t *testing.T) {
 	// the repeat lands as a boxed host map instead of hanging.
 	cyc := map[string]any{}
 	cyc["self"] = cyc
-	if got := run(t, e, "./testdata/callargs", "MapSelf", cyc); got != "map[string]interface {}" {
+	if got := run(t, e, "../testdata/callargs", "MapSelf", cyc); got != "map[string]interface {}" {
 		t.Errorf("MapSelf: got %v (%T)", got, got)
 	}
 	// a slice that contains itself through an `any` slot stops the same
@@ -204,36 +204,36 @@ func TestCallArgs(t *testing.T) {
 	// overflowing the stack.
 	cycs := make([]any, 1)
 	cycs[0] = cycs
-	if got := run(t, e, "./testdata/callargs", "SliceSelf", cycs); got != "[]interface {}" {
+	if got := run(t, e, "../testdata/callargs", "SliceSelf", cycs); got != "[]interface {}" {
 		t.Errorf("SliceSelf: got %v (%T)", got, got)
 	}
 	// a map<->slice cycle stops through the same guard: the outer slice
 	// and its map element unbox, the repeated slice boxes at its repeat.
 	cycm := map[string]any{}
 	cycm["s"] = []any{cycm}
-	if got := run(t, e, "./testdata/callargs", "SliceMapSelf", cycm["s"].([]any)); got != "[]interface {}" {
+	if got := run(t, e, "../testdata/callargs", "SliceMapSelf", cycm["s"].([]any)); got != "[]interface {}" {
 		t.Errorf("SliceMapSelf: got %v (%T)", got, got)
 	}
 	// a slice arg is a snapshot: callee writes through the alias must
 	// not reach the caller's backing (the Engine.Call arg contract).
 	ab := []byte("hello")
-	run(t, e, "./testdata/callargs", "MutateB", ab)
+	run(t, e, "../testdata/callargs", "MutateB", ab)
 	if diff := cmp.Diff("hello", string(ab)); diff != "" {
 		t.Errorf("MutateB: caller slice changed (-want +got):\n%s", diff)
 	}
 	as := []string{"a", "b"}
-	run(t, e, "./testdata/callargs", "MutateS", as)
+	run(t, e, "../testdata/callargs", "MutateS", as)
 	if diff := cmp.Diff("a", as[0]); diff != "" {
 		t.Errorf("MutateS: caller slice changed (-want +got):\n%s", diff)
 	}
 	// a shared (non-cyclic) sub-slice still unboxes at every reference.
 	shs := []int{1}
-	if got := run(t, e, "./testdata/callargs", "SliceShared", []any{shs, shs}); got != int64(2) {
+	if got := run(t, e, "../testdata/callargs", "SliceShared", []any{shs, shs}); got != int64(2) {
 		t.Errorf("SliceShared: got %v (%T)", got, got)
 	}
 	// a shared (non-cyclic) submap still unboxes at every reference.
 	same := map[string]int{"k": 1}
-	if got := run(t, e, "./testdata/callargs", "Shared", map[string]any{"a": same, "b": same}); got != int64(2) {
+	if got := run(t, e, "../testdata/callargs", "Shared", map[string]any{"a": same, "b": same}); got != int64(2) {
 		t.Errorf("Shared: got %v (%T)", got, got)
 	}
 	// an empty subslice shares the parent's base pointer but cannot
@@ -241,25 +241,25 @@ func TestCallArgs(t *testing.T) {
 	// slice. s[0] = s[:0] would otherwise trip the cycle guard.
 	es := make([]any, 1)
 	es[0] = es[:0]
-	if got := run(t, e, "./testdata/callargs", "Empty", es); got != int64(0) {
+	if got := run(t, e, "../testdata/callargs", "Empty", es); got != int64(0) {
 		t.Errorf("Empty: got %v (%T)", got, got)
 	}
 	// a named map keeps its box — member dispatch lives there, the same
 	// rule named host slices follow — and indexing reads through it.
 	type hostNamedMap map[string]int
-	if got := run(t, e, "./testdata/callargs", "MapGet", hostNamedMap{"k": 7}); got != int64(7) {
+	if got := run(t, e, "../testdata/callargs", "MapGet", hostNamedMap{"k": 7}); got != int64(7) {
 		t.Errorf("MapGet(named): got %v (%T)", got, got)
 	}
 	// the same boundary holds inside composite args: a named host map
 	// in an `any` slot keeps its box — only anonymous shapes unbox.
-	if _, err := e.Run(context.Background(), "./testdata/callargs", "AnyElemGet", []any{hostNamedMap{"k": 7}}); err == nil {
+	if _, err := e.Run(context.Background(), "../testdata/callargs", "AnyElemGet", []any{hostNamedMap{"k": 7}}); err == nil {
 		t.Errorf("AnyElemGet(named elem): want error, got nil")
 	}
 }
 
 func TestCallArgsArrayKeyMap(t *testing.T) {
 	e := newEngine(t)
-	got := run(t, e, "./testdata/callargs", "ArrKey", map[[1]int]string{{1}: "x"})
+	got := run(t, e, "../testdata/callargs", "ArrKey", map[[1]int]string{{1}: "x"})
 	// DeepUnwrap on a map with array keys panicked "hash of unhashable
 	// type []interface {}": the key must stay a comparable box.
 	m, ok := runtime.DeepUnwrap(got).(map[any]any)
@@ -282,11 +282,11 @@ func TestCallArgsArrayKeyMap(t *testing.T) {
 func TestLazyImport(t *testing.T) {
 	e := newEngine(t)
 	// OK never references lazyboom -> its panicking init must not run
-	if got := run(t, e, "./testdata/lazyuser", "OK"); got != int64(1) {
+	if got := run(t, e, "../testdata/lazyuser", "OK"); got != int64(1) {
 		t.Fatalf("OK: got %v", got)
 	}
 	// Bad touches lazyboom.Get -> package init runs -> panic surfaces
-	_, err := e.Run(context.Background(), "./testdata/lazyuser", "Bad")
+	_, err := e.Run(context.Background(), "../testdata/lazyuser", "Bad")
 	if err == nil || !strings.Contains(err.Error(), "BOOM") {
 		t.Fatalf("Bad: expected BOOM panic, got %v", err)
 	}
@@ -294,7 +294,7 @@ func TestLazyImport(t *testing.T) {
 
 func TestBlankImportInitializes(t *testing.T) {
 	e := newEngine(t)
-	_, err := e.Run(context.Background(), "./testdata/blankimport", "OK")
+	_, err := e.Run(context.Background(), "../testdata/blankimport", "OK")
 	if err == nil || !strings.Contains(err.Error(), "BOOM") {
 		t.Fatalf("blank import must initialize before entry: %v", err)
 	}
@@ -310,12 +310,12 @@ func TestDotImports(t *testing.T) {
 		{name: "Number", want: int64(11)},
 		{name: "CountDelta", want: int64(1)},
 	} {
-		got := run(t, e, "./testdata/dotimports", tc.name)
+		got := run(t, e, "../testdata/dotimports", tc.name)
 		if diff := cmp.Diff(tc.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", tc.name, diff)
 		}
 	}
-	_, err := e.Run(context.Background(), "./testdata/dotimports", "TouchBoom")
+	_, err := e.Run(context.Background(), "../testdata/dotimports", "TouchBoom")
 	if err == nil || !strings.Contains(err.Error(), "BOOM") {
 		t.Fatalf("dot-imported member must initialize its package: %v", err)
 	}
@@ -335,7 +335,7 @@ func TestDepOrderAndFixes(t *testing.T) {
 		{"StructCopy", int64(1)},   // b := a copies struct value
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/deporder", c.fn)
+		got := run(t, e, "../testdata/deporder", c.fn)
 		if got != c.want {
 			t.Errorf("%s: got %v (%T), want %v (%T)", c.fn, got, got, c.want, c.want)
 		}
@@ -345,23 +345,23 @@ func TestDepOrderAndFixes(t *testing.T) {
 func TestTrapOnCall(t *testing.T) {
 	e := newEngine(t)
 	// invariant: unsupported constructs compile fine, trap only when called
-	if got := run(t, e, "./testdata/traponcall", "Good"); got != int64(7) {
+	if got := run(t, e, "../testdata/traponcall", "Good"); got != int64(7) {
 		t.Fatalf("Good: got %v", got)
 	}
-	_, err := e.Run(context.Background(), "./testdata/traponcall", "Bad")
+	_, err := e.Run(context.Background(), "../testdata/traponcall", "Bad")
 	if err == nil || !strings.Contains(err.Error(), "outside type switch") {
 		t.Fatalf("Bad: expected .(type)-outside-switch trap, got %v", err)
 	}
-	_, err = e.Run(context.Background(), "./testdata/traponcall", "Channy")
+	_, err = e.Run(context.Background(), "../testdata/traponcall", "Channy")
 	if err == nil || !strings.Contains(err.Error(), "label not defined") {
 		t.Fatalf("Channy: expected undefined-label trap, got %v", err)
 	}
-	_, err = e.Run(context.Background(), "./testdata/traponcall", "EscapedYieldAfterPanic")
+	_, err = e.Run(context.Background(), "../testdata/traponcall", "EscapedYieldAfterPanic")
 	if err == nil || !strings.Contains(err.Error(), "loop exited by panic") {
 		t.Fatalf("EscapedYieldAfterPanic: expected escaped-yield trap, got %v", err)
 	}
 	// fallthrough + type assert work now: both old traps became real code
-	if got := run(t, e, "./testdata/traponcall", "FallthroughAndAssert"); got != int64(16) {
+	if got := run(t, e, "../testdata/traponcall", "FallthroughAndAssert"); got != int64(16) {
 		t.Fatalf("FallthroughAndAssert: got %v", got)
 	}
 }
@@ -382,19 +382,19 @@ func TestDeferRecover(t *testing.T) {
 		{"DeferBuiltinRecover", int64(3)}, // defer func(){ defer recover() } catches
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/deferchan", c.fn)
+		got := run(t, e, "../testdata/deferchan", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
 	}
 	// `defer recover()` itself cannot recover: zero non-wrapper frames
 	// sit between gorecover and gopanic, so the panic propagates like Go.
-	_, err := e.Run(context.Background(), "./testdata/deferchan", "DeferBuiltinRecoverPanic")
+	_, err := e.Run(context.Background(), "../testdata/deferchan", "DeferBuiltinRecoverPanic")
 	if err == nil || !strings.Contains(err.Error(), "swallowed") {
 		t.Fatalf("DeferBuiltinRecoverPanic: expected 'swallowed' panic, got %v", err)
 	}
 	// a panic raised inside a defer propagates
-	_, err = e.Run(context.Background(), "./testdata/deferchan", "ReraiseReplace")
+	_, err = e.Run(context.Background(), "../testdata/deferchan", "ReraiseReplace")
 	if err == nil || !strings.Contains(err.Error(), "second") {
 		t.Fatalf("ReraiseReplace: expected 'second' panic, got %v", err)
 	}
@@ -421,7 +421,7 @@ func TestChanSelect(t *testing.T) {
 		{"SelectSendEvalOrder", int64(7)}, // send chan+value eval too
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/deferchan", c.fn)
+		got := run(t, e, "../testdata/deferchan", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
@@ -431,7 +431,7 @@ func TestChanSelect(t *testing.T) {
 func TestInitOrderThroughFunc(t *testing.T) {
 	e := newEngine(t)
 	// var x = f() where f reads var y declared later: y must initialize first
-	if got := run(t, e, "./testdata/initorder", "Answer"); got != int64(14) {
+	if got := run(t, e, "../testdata/initorder", "Answer"); got != int64(14) {
 		t.Fatalf("Answer: got %v, want 14", got)
 	}
 }
@@ -525,7 +525,7 @@ func TestStdlibIntrinsics(t *testing.T) {
 		{"RuntimeAddCleanup", "ok"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/intrins", c.fn)
+		got := run(t, e, "../testdata/intrins", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
@@ -560,11 +560,11 @@ func TestNetHTTPRoundtripDeferred(t *testing.T) {
 // exercises this compile-time-fact dependency directly.
 func TestStrictLazyHTTPRoundtrip(t *testing.T) {
 	t.Parallel()
-	checkNetHTTPRoundtrip(t, minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile()))
+	checkNetHTTPRoundtrip(t, minigo.NewEngine("..", testAssets, minigo.WithStrictLazyCompile()))
 }
 
 func checkNetHTTPRoundtrip(t *testing.T, e *minigo.Engine) {
-	got := run(t, e, "./testdata/httpio", "Roundtrip")
+	got := run(t, e, "../testdata/httpio", "Roundtrip")
 	if diff := cmp.Diff("200 OK|hi /hello", got); diff != "" {
 		t.Errorf("Roundtrip mismatch (-want +got):\n%s", diff)
 	}
@@ -581,7 +581,7 @@ func TestHostRequestServeMux(t *testing.T) {
 	e := newEngine(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/issues/2/comments", nil)
-	got := run(t, e, "./testdata/hostreq", "Dispatch",
+	got := run(t, e, "../testdata/hostreq", "Dispatch",
 		&runtime.GoValue{V: rec}, &runtime.GoValue{V: req})
 	if diff := cmp.Diff("dispatched", got); diff != "" {
 		t.Errorf("Dispatch mismatch (-want +got):\n%s", diff)
@@ -600,7 +600,7 @@ func TestHostRequestMiddleware(t *testing.T) {
 	e := newEngine(t)
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("GET", "/v/x", nil)
-	got := run(t, e, "./testdata/hostreq", "DispatchMW",
+	got := run(t, e, "../testdata/hostreq", "DispatchMW",
 		&runtime.GoValue{V: rec}, &runtime.GoValue{V: req})
 	if diff := cmp.Diff("dispatched", got); diff != "" {
 		t.Errorf("DispatchMW mismatch (-want +got):\n%s", diff)
@@ -635,7 +635,7 @@ func TestHostRequestPostForm(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest("POST", "/issues/2/comments", strings.NewReader(c.body))
 		req.Header.Set("Content-Type", c.ct)
-		got := run(t, e, "./testdata/hostreq", "PostForm",
+		got := run(t, e, "../testdata/hostreq", "PostForm",
 			&runtime.GoValue{V: rec}, &runtime.GoValue{V: req})
 		if diff := cmp.Diff("dispatched", got); diff != "" {
 			t.Errorf("%s: PostForm mismatch (-want +got):\n%s", c.name, diff)
@@ -660,7 +660,7 @@ func TestHostRequestExplicitMultipart(t *testing.T) {
 	rec := httptest.NewRecorder()
 	req := httptest.NewRequest("POST", "/issues/2/comments", strings.NewReader(mp))
 	req.Header.Set("Content-Type", "multipart/form-data; boundary=xxxboundary")
-	got := run(t, e, "./testdata/hostreq", "ExplicitMultipart",
+	got := run(t, e, "../testdata/hostreq", "ExplicitMultipart",
 		&runtime.GoValue{V: rec}, &runtime.GoValue{V: req})
 	if diff := cmp.Diff("dispatched", got); diff != "" {
 		t.Errorf("ExplicitMultipart mismatch (-want +got):\n%s", diff)
@@ -679,7 +679,7 @@ func TestHostRequestPrivateField(t *testing.T) {
 	e := newEngine(t)
 	req := httptest.NewRequest("GET", "/x", nil)
 	for _, fn := range []string{"WritePrivateField", "ReadPrivateField"} {
-		if _, err := e.Run(context.Background(), "./testdata/hostreq", fn,
+		if _, err := e.Run(context.Background(), "../testdata/hostreq", fn,
 			&runtime.GoValue{V: req}); err == nil {
 			t.Errorf("%s: expected error", fn)
 		}
@@ -692,7 +692,7 @@ func TestHostRequestPrivateField(t *testing.T) {
 func TestHttptestBytesReaderBody(t *testing.T) {
 	t.Parallel()
 	e := newEngine(t)
-	got := run(t, e, "./testdata/hostreq", "ReaderBody")
+	got := run(t, e, "../testdata/hostreq", "ReaderBody")
 	if diff := cmp.Diff("cl=7 body=body=hi", got); diff != "" {
 		t.Errorf("ReaderBody mismatch (-want +got):\n%s", diff)
 	}
@@ -706,7 +706,7 @@ func TestPanicTraceback(t *testing.T) {
 	e := newEngine(t)
 	runErr := func(fn string) string {
 		t.Helper()
-		_, err := e.Run(context.Background(), "./testdata/traceback", fn)
+		_, err := e.Run(context.Background(), "../testdata/traceback", fn)
 		if err == nil {
 			t.Fatalf("%s: expected error", fn)
 		}
@@ -856,7 +856,7 @@ func TestPanicTraceback(t *testing.T) {
 	}
 
 	// a generic frame renders its instantiation
-	_, err := e.Run(context.Background(), "./testdata/traceback", "Id", int64(1))
+	_, err := e.Run(context.Background(), "../testdata/traceback", "Id", int64(1))
 	if err == nil {
 		t.Fatal("Id: expected error")
 	}
@@ -868,7 +868,7 @@ func TestPanicTraceback(t *testing.T) {
 	}
 
 	// missing arguments trap instead of binding nil
-	if _, err := e.Run(context.Background(), "./testdata/traceback", "Add", int64(1)); err == nil ||
+	if _, err := e.Run(context.Background(), "../testdata/traceback", "Add", int64(1)); err == nil ||
 		!strings.Contains(err.Error(), "not enough arguments") {
 		t.Errorf("Add(1): expected not-enough-arguments trap, got %v", err)
 	}
@@ -879,7 +879,7 @@ func TestPanicTraceback(t *testing.T) {
 // and carets, same as panics.
 func TestTrapTraceback(t *testing.T) {
 	e := newEngine(t)
-	_, err := e.Run(context.Background(), "./testdata/traceback", "Unsupported")
+	_, err := e.Run(context.Background(), "../testdata/traceback", "Unsupported")
 	if err == nil {
 		t.Fatal("expected error")
 	}
@@ -915,7 +915,7 @@ func main() {
 	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte(src), 0o666); err != nil {
 		t.Fatal(err)
 	}
-	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
+	e := minigo.NewEngine("..", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
 		"strings": minigo.ModeSource,
 	}))
 	runErr := func() string {
@@ -998,7 +998,7 @@ func Call() { var m matching; m.Boom() }
 
 func TestConstAssignTraps(t *testing.T) {
 	e := newEngine(t)
-	_, err := e.Run(context.Background(), "./testdata/constreassign", "AssignConst")
+	_, err := e.Run(context.Background(), "../testdata/constreassign", "AssignConst")
 	if err == nil {
 		t.Fatal("expected a cannot-assign-to-const trap")
 	}
@@ -1031,7 +1031,7 @@ func TestMismatchedOpTraps(t *testing.T) {
 		{"OrderBareNumEval", "invalid operation: mismatched types duration and int"},
 	}
 	for _, c := range traps {
-		if _, err := e.Run(context.Background(), "./testdata/mismatchedops", c.fn); err == nil {
+		if _, err := e.Run(context.Background(), "../testdata/mismatchedops", c.fn); err == nil {
 			t.Errorf("%s: expected a trap", c.fn)
 		} else if !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: expected %q, got %v", c.fn, c.want, err)
@@ -1049,7 +1049,7 @@ func TestMismatchedOpTraps(t *testing.T) {
 		{"ConstAwareBuiltins", "1.5 [1 120]"},
 	}
 	for _, c := range evals {
-		if got := run(t, e, "./testdata/mismatchedops", c.fn); got != c.want {
+		if got := run(t, e, "../testdata/mismatchedops", c.fn); got != c.want {
 			t.Errorf("%s: got %v, want %v", c.fn, got, c.want)
 		}
 	}
@@ -1073,7 +1073,7 @@ func TestMapElemLvalueTraps(t *testing.T) {
 		{"MapStructInnerField", "set field"},
 		{"MapStructMapElemField", "set field"},
 	} {
-		_, err := e.Run(context.Background(), "./testdata/maplval", tc.fn)
+		_, err := e.Run(context.Background(), "../testdata/maplval", tc.fn)
 		if err == nil {
 			t.Fatalf("%s: expected a trap", tc.fn)
 		}
@@ -1104,7 +1104,7 @@ func TestMapElemLvalueWrites(t *testing.T) {
 		{"StructArrPtrField", 9},
 		{"StructPtrArrField", 9},
 	} {
-		got, err := e.Run(context.Background(), "./testdata/maplval", tc.fn)
+		got, err := e.Run(context.Background(), "../testdata/maplval", tc.fn)
 		if err != nil {
 			t.Fatalf("%s: %v", tc.fn, err)
 		}
@@ -1116,7 +1116,7 @@ func TestMapElemLvalueWrites(t *testing.T) {
 
 func TestEvalExpr(t *testing.T) {
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/t1")
+	pkg, err := e.Package(context.Background(), "../testdata/t1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1136,12 +1136,12 @@ func TestEvalExpr(t *testing.T) {
 
 func TestAllowedRoots(t *testing.T) {
 	// Roots pinned to ./testdata: t1 lives inside and must run, /tmp refuses.
-	td, err := filepath.Abs("./testdata")
+	td, err := filepath.Abs("../testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
-	if _, err := e.Run(context.Background(), "./testdata/t1", "Answer"); err != nil {
+	if _, err := e.Run(context.Background(), "../testdata/t1", "Answer"); err != nil {
 		t.Fatalf("inside allowed root should run: %v", err)
 	}
 	outside := filepath.Dir(os.TempDir())
@@ -1240,7 +1240,7 @@ func TestLazyInitMode(t *testing.T) {
 	// LazyInit answers function/type queries without running initializers:
 	// lazyboom's panicking init must NOT run when we only ask for its Func.
 	e := minigo.NewEngine("..", testAssets, minigo.WithInitMode(minigo.LazyInit))
-	pkg, err := e.Package(context.Background(), "./testdata/lazyboom")
+	pkg, err := e.Package(context.Background(), "../testdata/lazyboom")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1255,7 +1255,7 @@ func TestLazyInitMode(t *testing.T) {
 	}
 	// GoCompatibleInit (default) surfaces the panic at member touch.
 	e2 := newEngine(t)
-	pkg2, err := e2.Package(context.Background(), "./testdata/lazyboom")
+	pkg2, err := e2.Package(context.Background(), "../testdata/lazyboom")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1283,7 +1283,7 @@ func TestConstMemberSkipsInit(t *testing.T) {
 	// constinit's Touched panics on init, so reading its consts must
 	// leave the package un-initialized.
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/constinit")
+	pkg, err := e.Package(context.Background(), "../testdata/constinit")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1313,7 +1313,7 @@ func TestConstMemberVarFallback(t *testing.T) {
 	// A const initializer referencing a package var needs the full
 	// initializer — len(Arr) evaluates the var, so init runs.
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/constinitvar")
+	pkg, err := e.Package(context.Background(), "../testdata/constinitvar")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1338,7 +1338,7 @@ func TestConstMemberThenVMReadInits(t *testing.T) {
 	// a later in-VM access (memberOf passes a non-nil run) still
 	// completes the initializer before serving the value.
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/consttheninit")
+	pkg, err := e.Package(context.Background(), "../testdata/consttheninit")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1376,7 +1376,7 @@ func TestInitFailureSurfaces(t *testing.T) {
 	// An initializer that panics after registering some globals must not
 	// leave partial state answerable: Member returns the init error.
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/initfail")
+	pkg, err := e.Package(context.Background(), "../testdata/initfail")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1387,7 +1387,7 @@ func TestInitFailureSurfaces(t *testing.T) {
 		!strings.Contains(err.Error(), "init went wrong") {
 		t.Fatalf("partial init state must surface the failure, got %v", err)
 	}
-	if _, err := e.Run(context.Background(), "./testdata/initfail", "Use"); err == nil ||
+	if _, err := e.Run(context.Background(), "../testdata/initfail", "Use"); err == nil ||
 		!strings.Contains(err.Error(), "init went wrong") {
 		t.Fatalf("Run on a failed package must surface the init error, got %v", err)
 	}
@@ -1400,7 +1400,7 @@ func TestInitFailEmbedAssert(t *testing.T) {
 	// method set (false here) instead of an "unsure" set that lets every
 	// interface assertion succeed.
 	e := newEngine(t)
-	got, err := e.Run(context.Background(), "./testdata/initembed", "Assert")
+	got, err := e.Run(context.Background(), "../testdata/initembed", "Assert")
 	if err != nil {
 		t.Fatalf("Assert: %v", err)
 	}
@@ -1411,17 +1411,17 @@ func TestInitFailEmbedAssert(t *testing.T) {
 
 func TestOsHostSurface(t *testing.T) {
 	// Restricted engines (AllowedRoots set) do not get os.Getenv/os.Args.
-	td, err := filepath.Abs("./testdata")
+	td, err := filepath.Abs("../testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
 	e := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
-	if _, err := e.Run(context.Background(), "./testdata/hostenv", "Read"); err == nil {
+	if _, err := e.Run(context.Background(), "../testdata/hostenv", "Read"); err == nil {
 		t.Fatal("os.Getenv must be unbound under AllowedRoots")
 	}
 	// os.Exit surfaces as a process exit at the Call boundary — nonzero
 	// codes report `exit status N`; the host process is never terminated.
-	if _, err := newEngine(t).Run(context.Background(), "./testdata/hostenv", "Exit"); err == nil ||
+	if _, err := newEngine(t).Run(context.Background(), "../testdata/hostenv", "Exit"); err == nil ||
 		!strings.Contains(err.Error(), "exit status") {
 		t.Fatalf("os.Exit must report an exit status, got %v", err)
 	}
@@ -1459,7 +1459,7 @@ func TestFSIntrinsics(t *testing.T) {
 		if ws, ok := want.(string); ok && strings.HasPrefix(ws, dir+string(filepath.Separator)) {
 			want = filepath.Join(dir, c.fn, filepath.Base(ws))
 		}
-		got, err := e.Run(context.Background(), "./testdata/fsops", c.fn, args...)
+		got, err := e.Run(context.Background(), "../testdata/fsops", c.fn, args...)
 		if err != nil {
 			t.Fatalf("%s: %v", c.fn, err)
 		}
@@ -1477,7 +1477,7 @@ func TestVirtualCwd(t *testing.T) {
 	}
 	// script chdirs into dir, writes relatively, then restores: the file
 	// lands inside dir and the engine cwd comes back to the repo root.
-	got := run(t, e, "./testdata/fsops", "ChdirRoundtrip", dir)
+	got := run(t, e, "../testdata/fsops", "ChdirRoundtrip", dir)
 	want := filepath.Join(dir, "rel.txt")
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("ChdirRoundtrip mismatch (-want +got):\n%s", diff)
@@ -1494,22 +1494,19 @@ func TestVirtualCwd(t *testing.T) {
 func TestExecIntrinsics(t *testing.T) {
 	e := newEngine(t)
 	dir := t.TempDir()
-	if got := run(t, e, "./testdata/fsops", "ExecEcho"); got != "hi" {
+	if got := run(t, e, "../testdata/fsops", "ExecEcho"); got != "hi" {
 		t.Fatalf("ExecEcho: got %v", got)
 	}
 	// exec.Cmd.Dir defaults to the engine's virtual cwd
-	wantCwd, err := filepath.Abs(".")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := run(t, e, "./testdata/fsops", "CmdDirField"); got != wantCwd {
+	wantCwd := e.WorkingDir()
+	if got := run(t, e, "../testdata/fsops", "CmdDirField"); got != wantCwd {
 		t.Fatalf("CmdDirField: got %v, want %v", got, wantCwd)
 	}
 	// field set on a host struct: cmd.Dir = dir, then pwd reports it.
 	// A subprocess's getcwd may keep symlink components of the path it
 	// was entered through (darwin returns /var/... for /private/var/...),
 	// so directory identity is compared after resolving both sides.
-	got := run(t, e, "./testdata/fsops", "ExecDirField", dir)
+	got := run(t, e, "../testdata/fsops", "ExecDirField", dir)
 	// Directory identity, not string equality: a subprocess's getcwd may
 	// keep symlink components (darwin /var vs /private/var) or 8.3-short
 	// vs long components (Windows ADMINI~1 vs Administrator).
@@ -1530,7 +1527,7 @@ func TestExecIntrinsics(t *testing.T) {
 	if err := os.Mkdir(sub, 0755); err != nil {
 		t.Fatal(err)
 	}
-	got = run(t, e, "./testdata/fsops", "ExecDirRelative", dir)
+	got = run(t, e, "../testdata/fsops", "ExecDirRelative", dir)
 	subInfo, err := os.Stat(sub)
 	if err != nil {
 		t.Fatal(err)
@@ -1548,7 +1545,7 @@ func TestExecIntrinsics(t *testing.T) {
 	if err := os.WriteFile(tool, []byte("#!"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if got := run(t, e, "./testdata/fsops", "LookPathLocal", dir); got != "./tool.bin" {
+	if got := run(t, e, "../testdata/fsops", "LookPathLocal", dir); got != "./tool.bin" {
 		t.Fatalf("LookPathLocal: got %v", got)
 	}
 }
@@ -1728,39 +1725,39 @@ func ReadIt() string {
 func TestHostStubPackage(t *testing.T) {
 	e := newEngine(t)
 	// the in-repo stub path resolves to intrinsics, never the stub bodies
-	if got := run(t, e, "./testdata/hostpkg", "EnvPath"); got == "" {
+	if got := run(t, e, "../testdata/hostpkg", "EnvPath"); got == "" {
 		t.Fatal("host.Getenv(PATH) should return the host PATH")
 	}
-	if got := run(t, e, "./testdata/hostpkg", "Argc"); got.(int64) < 1 {
+	if got := run(t, e, "../testdata/hostpkg", "Argc"); got.(int64) < 1 {
 		t.Fatalf("host.Args should be non-empty, got %v", got)
 	}
-	if got := run(t, e, "./testdata/hostpkg", "Host"); got == "" || got == "err" {
+	if got := run(t, e, "../testdata/hostpkg", "Host"); got == "" || got == "err" {
 		t.Fatalf("host.Hostname: got %v", got)
 	}
-	if got := run(t, e, "./testdata/hostpkg", "Cwd"); got != "ok" {
+	if got := run(t, e, "../testdata/hostpkg", "Cwd"); got != "ok" {
 		t.Fatalf("host.Getwd: got %v", got)
 	}
-	if diff := cmp.Diff("foo|foo1|baz.T", run(t, e, "./testdata/importmgr", "AliasRun")); diff != "" {
+	if diff := cmp.Diff("foo|foo1|baz.T", run(t, e, "../testdata/importmgr", "AliasRun")); diff != "" {
 		t.Fatalf("importmanager aliases (-want +got): %s", diff)
 	}
-	if diff := cmp.Diff("ok", run(t, e, "./testdata/importmgr", "ManagerRef")); diff != "" {
+	if diff := cmp.Diff("ok", run(t, e, "../testdata/importmgr", "ManagerRef")); diff != "" {
 		t.Fatalf("importmanager type reference (-want +got): %s", diff)
 	}
-	if diff := cmp.Diff("12|{\"x\":[1,2]}|json: unknown field \"zzz\"|9007199254740993|bis|1e2|json: unknown field \"bad\"|2|7|{\"u\":18446744073709551615}|json: cannot unmarshal number 1e309 into Go value of type float64|inf|s|json: cannot unmarshal number 1e300 into Go struct field .f of type main.F32|json: unknown field \"bad\"|json: unknown field \"bad\"|ok|{\"K:k\":1}", run(t, e, "./testdata/jsondec", "main")); diff != "" {
+	if diff := cmp.Diff("12|{\"x\":[1,2]}|json: unknown field \"zzz\"|9007199254740993|bis|1e2|json: unknown field \"bad\"|2|7|{\"u\":18446744073709551615}|json: cannot unmarshal number 1e309 into Go value of type float64|inf|s|json: cannot unmarshal number 1e300 into Go struct field .f of type main.F32|json: unknown field \"bad\"|json: unknown field \"bad\"|ok|{\"K:k\":1}", run(t, e, "../testdata/jsondec", "main")); diff != "" {
 		t.Fatalf("bound json decoder/rawmessage (-want +got): %s", diff)
 	}
 	// host.Exit never terminates the host, like os.Exit
-	_, err := e.Run(context.Background(), "./testdata/hostpkg", "Exit")
+	_, err := e.Run(context.Background(), "../testdata/hostpkg", "Exit")
 	if err == nil || !strings.Contains(err.Error(), "cannot terminate the host") {
 		t.Fatalf("host.Exit must trap, got %v", err)
 	}
 	// restricted engines drop the environment surface
-	td, err := filepath.Abs("./testdata")
+	td, err := filepath.Abs("../testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
 	re := minigo.NewEngine("..", testAssets, minigo.WithAllowedRoots(td))
-	if _, err := re.Run(context.Background(), "./testdata/hostpkg", "EnvPath"); err == nil {
+	if _, err := re.Run(context.Background(), "../testdata/hostpkg", "EnvPath"); err == nil {
 		t.Fatal("host.Getenv must be unbound under AllowedRoots")
 	}
 }
@@ -1824,13 +1821,13 @@ func TestFeatures(t *testing.T) {
 		{"SeqGotoLoop", int64(9)},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/features", c.fn)
+		got := run(t, e, "../testdata/features", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
 	}
 	// comma-ok assert returns a tuple
-	got := run(t, e, "./testdata/features", "AssertOK")
+	got := run(t, e, "../testdata/features", "AssertOK")
 	tp, ok := got.(*runtime.Tuple)
 	if !ok || len(tp.Elems) != 2 || tp.Elems[0] != int64(2) || tp.Elems[1] != true {
 		t.Fatalf("AssertOK: got %v", got)
@@ -1838,7 +1835,7 @@ func TestFeatures(t *testing.T) {
 }
 
 func TestSpecialForms(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets)
+	e := minigo.NewEngine("..", testAssets)
 	e.Bind("example.com/dsl", map[string]runtime.Value{})
 
 	twice := func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
@@ -1933,25 +1930,25 @@ func TestSpecialForms(t *testing.T) {
 		{"TypeParamInfer", "int"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/special", c.fn)
+		got := run(t, e, "../testdata/special", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
 	}
 	// a bare ident resolves to a member of the caller's own package
-	got := run(t, e, "./testdata/special", "SymSelf")
+	got := run(t, e, "../testdata/special", "SymSelf")
 	s, ok := got.(string)
 	if !ok || !strings.HasSuffix(s, "::TwiceIt") {
 		t.Fatalf("SymSelf: got %v", got)
 	}
 	// a local variable is not a package symbol — the handler's error
 	// surfaces through Run
-	_, err := e.Run(context.Background(), "./testdata/special", "SymLocal")
+	_, err := e.Run(context.Background(), "../testdata/special", "SymLocal")
 	if err == nil || !strings.Contains(err.Error(), "local variable") {
 		t.Fatalf("SymLocal: expected local-variable error, got %v", err)
 	}
 	// a local variable shadowing an import alias is not a package symbol
-	_, err = e.Run(context.Background(), "./testdata/special", "SymShadow")
+	_, err = e.Run(context.Background(), "../testdata/special", "SymShadow")
 	if err == nil || !strings.Contains(err.Error(), "local variable") {
 		t.Fatalf("SymShadow: expected local-variable error, got %v", err)
 	}
@@ -1962,10 +1959,10 @@ func TestHostPolicy(t *testing.T) {
 	e := minigo.NewEngine("..", testAssets, minigo.WithHostPolicy(func(path, sym string) bool {
 		return path != "os"
 	}))
-	if got := run(t, e, "./testdata/hostpolicy", "PolicyOK"); got != "OK" {
+	if got := run(t, e, "../testdata/hostpolicy", "PolicyOK"); got != "OK" {
 		t.Fatalf("PolicyOK: got %v", got)
 	}
-	_, err := e.Run(context.Background(), "./testdata/hostpolicy", "PolicyDenied")
+	_, err := e.Run(context.Background(), "../testdata/hostpolicy", "PolicyDenied")
 	if err == nil || !strings.Contains(err.Error(), "Getenv") {
 		t.Fatalf("os.Getenv must be denied by policy, got %v", err)
 	}
@@ -2056,7 +2053,7 @@ func TestDeclTypes(t *testing.T) {
 		{"ConstTyped", int64(6)},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/decltypes", c.fn)
+		got := run(t, e, "../testdata/decltypes", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
@@ -2089,7 +2086,7 @@ func TestDeclAssignability(t *testing.T) {
 		{"SliceRebindBad", "cannot use"},
 	}
 	for _, c := range bads {
-		if _, err := e.Run(context.Background(), "./testdata/decltypes", c.fn); err == nil ||
+		if _, err := e.Run(context.Background(), "../testdata/decltypes", c.fn); err == nil ||
 			!strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q trap, got %v", c.fn, c.sub, err)
 		}
@@ -2100,12 +2097,12 @@ func TestConstraintRejects(t *testing.T) {
 	e := newEngine(t)
 	// TakesNum[bool]: bool does not satisfy ~int|~string — the type
 	// instantiation itself traps, like the Go type checker.
-	_, err := e.Run(context.Background(), "./testdata/decltypes", "ConstraintBad")
+	_, err := e.Run(context.Background(), "../testdata/decltypes", "ConstraintBad")
 	if err == nil || !strings.Contains(err.Error(), "constraint") {
 		t.Fatalf("ConstraintBad: expected constraint trap, got %v", err)
 	}
 	// A bare `~T` constraint term spells itself (~[]int), not *ast.UnaryExpr.
-	_, err = e.Run(context.Background(), "./testdata/decltypes", "ConstraintTildeBad")
+	_, err = e.Run(context.Background(), "../testdata/decltypes", "ConstraintTildeBad")
 	if err == nil || !strings.Contains(err.Error(), "~[]int") ||
 		strings.Contains(err.Error(), "UnaryExpr") {
 		t.Fatalf("ConstraintTildeBad: expected ~[]int in trap, got %v", err)
@@ -2157,7 +2154,7 @@ func TestGo1267(t *testing.T) {
 		{"RecvRename", int64(5)},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/go1267", c.fn)
+		got := run(t, e, "../testdata/go1267", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
@@ -2176,7 +2173,7 @@ func TestGo1267(t *testing.T) {
 		{"PromotedPtrAddrPanic", "nil pointer"},     // &p.V through nil *E1
 	}
 	for _, c := range bads {
-		if _, err := e.Run(context.Background(), "./testdata/go1267", c.fn); err == nil ||
+		if _, err := e.Run(context.Background(), "../testdata/go1267", c.fn); err == nil ||
 			!strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q error, got %v", c.fn, c.sub, err)
 		}
@@ -2208,14 +2205,14 @@ func TestGo127(t *testing.T) {
 			"main.GA/main.GB main.GB/main.GB main.GA/main.GA int/main.GB main.GB/[]main.GA;"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/go127", c.fn)
+		got := run(t, e, "../testdata/go127", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
 	}
 	// generic methods leave the interface method set: Impl has
 	// Call[T any] but does not satisfy `interface{ Call(int) int }`.
-	if _, err := e.Run(context.Background(), "./testdata/go127", "GenMethodIfaceBad"); err == nil ||
+	if _, err := e.Run(context.Background(), "../testdata/go127", "GenMethodIfaceBad"); err == nil ||
 		!strings.Contains(err.Error(), "cannot use") {
 		t.Fatalf("GenMethodIfaceBad: expected cannot-use error, got %v", err)
 	}
@@ -2242,7 +2239,7 @@ func TestPromotedMethodResolution(t *testing.T) {
 		{"RecField", int64(3)},
 	}
 	for _, c := range goods {
-		got := run(t, e, "./testdata/methoddepth", c.fn)
+		got := run(t, e, "../testdata/methoddepth", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
@@ -2269,12 +2266,12 @@ func TestPromotedMethodResolution(t *testing.T) {
 		{"RecNoMember", "has no field or method"},
 	}
 	for _, c := range bads {
-		if _, err := e.Run(context.Background(), "./testdata/methoddepth", c.fn); err == nil ||
+		if _, err := e.Run(context.Background(), "../testdata/methoddepth", c.fn); err == nil ||
 			!strings.Contains(err.Error(), c.sub) {
 			t.Fatalf("%s: expected %q error, got %v", c.fn, c.sub, err)
 		}
 	}
-	if _, err := e.Run(context.Background(), "./testdata/methoddepth", "MissingPromotedMethodExpr"); err != nil {
+	if _, err := e.Run(context.Background(), "../testdata/methoddepth", "MissingPromotedMethodExpr"); err != nil {
 		var trap *runtime.Trap
 		if !errors.As(err, &trap) || trap.StableCode() != runtime.TrapCodeUndefined {
 			t.Fatalf("MissingPromotedMethodExpr trap code = %v, want %s (err %v)", trap, runtime.TrapCodeUndefined, err)
@@ -2289,14 +2286,14 @@ func TestMethodSetDepthContests(t *testing.T) {
 	// an interface requirement at depth 1 beats a deeper same-name
 	// promotion, and a defined type promotes through its underlying
 	// struct's anonymous fields (see fixture comments in msetchk).
-	if got := run(t, e, "./testdata/msetchk", "F2"); got != "u" {
+	if got := run(t, e, "../testdata/msetchk", "F2"); got != "u" {
 		t.Errorf("F2: want %q, got %v", "u", got)
 	}
-	if got := run(t, e, "./testdata/msetchk", "F3"); got != "inner" {
+	if got := run(t, e, "../testdata/msetchk", "F3"); got != "inner" {
 		t.Errorf("F3: want %q, got %v", "inner", got)
 	}
 	for _, fn := range []string{"F1", "F4"} {
-		if _, err := e.Run(context.Background(), "./testdata/msetchk", fn); err == nil ||
+		if _, err := e.Run(context.Background(), "../testdata/msetchk", fn); err == nil ||
 			!strings.Contains(err.Error(), "ambiguous") {
 			t.Fatalf("%s: expected \"ambiguous\" error, got %v", fn, err)
 		}
@@ -2305,15 +2302,15 @@ func TestMethodSetDepthContests(t *testing.T) {
 	// W00's M is M() int — it satisfies I0 but not an M() string
 	// requirement, and a recursive generic embed reaches the same
 	// fixpoint gc does.
-	if got := run(t, e, "./testdata/msetchk", "F5ok"); got != "ok" {
+	if got := run(t, e, "../testdata/msetchk", "F5ok"); got != "ok" {
 		t.Errorf("F5ok: want %q, got %v", "ok", got)
 	}
-	if got := run(t, e, "./testdata/msetchk", "F9"); got != "ok" {
+	if got := run(t, e, "../testdata/msetchk", "F9"); got != "ok" {
 		t.Errorf("F9: want %q, got %v", "ok", got)
 	}
 	// a promoted host FIELD wins the selector but is no method, and a
 	// defined pointer type promotes nothing its pointee carries.
-	if got := run(t, e, "./testdata/msetchk", "F6sel"); got != "0" {
+	if got := run(t, e, "../testdata/msetchk", "F6sel"); got != "0" {
 		t.Errorf("F6sel: want %q, got %v", "0", got)
 	}
 	for fn, want := range map[string]string{
@@ -2326,22 +2323,22 @@ func TestMethodSetDepthContests(t *testing.T) {
 		// not implemented.
 		"F7": "missing method Port",
 	} {
-		if got := run(t, e, "./testdata/msetchk", fn); !strings.Contains(got.(string), want) {
+		if got := run(t, e, "../testdata/msetchk", fn); !strings.Contains(got.(string), want) {
 			t.Errorf("%s: want a recover string containing %q, got %v", fn, want, got)
 		}
 	}
 	// parenthesized underlying expressions resolve, and two defined
 	// pointer types' nils are not the same nil.
-	if got := run(t, e, "./testdata/msetchk", "F10"); got != "0 <nil> <nil>" {
+	if got := run(t, e, "../testdata/msetchk", "F10"); got != "0 <nil> <nil>" {
 		t.Errorf("F10: want %q, got %v", "0 <nil> <nil>", got)
 	}
-	if got := run(t, e, "./testdata/msetchk", "F11"); got != "false" {
+	if got := run(t, e, "../testdata/msetchk", "F11"); got != "false" {
 		t.Errorf("F11: want %q, got %v", "false", got)
 	}
-	if got := run(t, e, "./testdata/msetchk", "F12"); got != "true true true false" {
+	if got := run(t, e, "../testdata/msetchk", "F12"); got != "true true true false" {
 		t.Errorf("F12: want %q, got %v", "true true true false", got)
 	}
-	if got := run(t, e, "./testdata/msetchk", "F13"); got != "7" {
+	if got := run(t, e, "../testdata/msetchk", "F13"); got != "7" {
 		t.Errorf("F13: want %q, got %v", "7", got)
 	}
 }
@@ -2364,21 +2361,21 @@ func toolchainAtLeast(major, minor int) bool {
 
 func TestGotoViolations(t *testing.T) {
 	e := newEngine(t)
-	if got := run(t, e, "./testdata/gotoviol", "Good"); got != int64(7) {
+	if got := run(t, e, "../testdata/gotoviol", "Good"); got != int64(7) {
 		t.Fatalf("Good: got %v", got)
 	}
-	if got := run(t, e, "./testdata/gotoviol", "Fine"); got != int64(3) {
+	if got := run(t, e, "../testdata/gotoviol", "Fine"); got != int64(3) {
 		t.Fatalf("Fine: got %v", got)
 	}
-	_, err := e.Run(context.Background(), "./testdata/gotoviol", "IntoBlock")
+	_, err := e.Run(context.Background(), "../testdata/gotoviol", "IntoBlock")
 	if err == nil || !strings.Contains(err.Error(), "jumps into a block") {
 		t.Fatalf("IntoBlock: expected into-block trap, got %v", err)
 	}
-	_, err = e.Run(context.Background(), "./testdata/gotoviol", "OverDecl")
+	_, err = e.Run(context.Background(), "../testdata/gotoviol", "OverDecl")
 	if err == nil || !strings.Contains(err.Error(), "jumps over declaration") {
 		t.Fatalf("OverDecl: expected over-decl trap, got %v", err)
 	}
-	_, err = e.Run(context.Background(), "./testdata/gotoviol", "Shadow")
+	_, err = e.Run(context.Background(), "../testdata/gotoviol", "Shadow")
 	if err == nil || !strings.Contains(err.Error(), "jumps over declaration of x") {
 		t.Fatalf("Shadow: expected over-decl trap, got %v", err)
 	}
@@ -2392,11 +2389,11 @@ func TestScriptProfiler(t *testing.T) {
 		t.Skip("go tool pprof needed")
 	}
 	p := minigo.NewScriptProfiler(5 * time.Millisecond)
-	e := minigo.NewEngine(".", testAssets, minigo.WithScriptProfiler(p))
-	run(t, e, "./testdata/scriptprof", "Main")
-	run(t, e, "./testdata/scriptprof", "Closure")
-	run(t, e, "./testdata/scriptprof", "MethodClosure")
-	recvMs, _ := run(t, e, "./testdata/scriptprof", "Ops").(int64)
+	e := minigo.NewEngine("..", testAssets, minigo.WithScriptProfiler(p))
+	run(t, e, "../testdata/scriptprof", "Main")
+	run(t, e, "../testdata/scriptprof", "Closure")
+	run(t, e, "../testdata/scriptprof", "MethodClosure")
+	recvMs, _ := run(t, e, "../testdata/scriptprof", "Ops").(int64)
 	p.Stop()
 	path := filepath.Join(t.TempDir(), "script.pprof")
 	f, err := os.Create(path)
@@ -2418,10 +2415,10 @@ func TestScriptProfiler(t *testing.T) {
 	// parked's post-unpark send or its return are real run time the
 	// sampler legitimately charges to the frame — only a sample on the
 	// `<-ch` line itself means parked time leaked into the profile.
-	recvLine := funcLineOf(t, "testdata/scriptprof/main.go", "func parked", "	<-ch")
+	recvLine := funcLineOf(t, "../testdata/scriptprof/main.go", "func parked", "	<-ch")
 	// spin's samples land on its loop: the condition or the body line.
-	spinCond := funcLineOf(t, "testdata/scriptprof/main.go", "func (t *T) spin", "	for time.Now().Before(end) {")
-	spinBody := funcLineOf(t, "testdata/scriptprof/main.go", "func (t *T) spin", "		t.n++")
+	spinCond := funcLineOf(t, "../testdata/scriptprof/main.go", "func (t *T) spin", "	for time.Now().Before(end) {")
+	spinBody := funcLineOf(t, "../testdata/scriptprof/main.go", "func (t *T) spin", "		t.n++")
 	got := map[string]bool{
 		"spin loop line":  profHasFuncAtLine(top, "main.(*T).spin", spinCond) || profHasFuncAtLine(top, "main.(*T).spin", spinBody),
 		"parked excluded": !profHasFuncAtLine(top, "main.parked", recvLine),
@@ -2545,8 +2542,8 @@ func profFlatMs(top, fn string) float64 {
 func TestScriptProfilerReleasesPackages(t *testing.T) {
 	p := minigo.NewScriptProfiler(time.Millisecond)
 	wp := func() weak.Pointer[runtime.Package] {
-		e := minigo.NewEngine(".", testAssets, minigo.WithScriptProfiler(p))
-		pkg, err := e.Package(context.Background(), "./testdata/scriptprof")
+		e := minigo.NewEngine("..", testAssets, minigo.WithScriptProfiler(p))
+		pkg, err := e.Package(context.Background(), "../testdata/scriptprof")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -2574,7 +2571,7 @@ func TestHostEncodeScriptValue(t *testing.T) {
 	e.Bind("example.com/hostenc", map[string]runtime.Value{
 		"Call": &runtime.GoValue{V: func(enc encoder, x any) error { return enc.Encode(x) }},
 	})
-	got := run(t, e, "./testdata/hostencode", "Encode")
+	got := run(t, e, "../testdata/hostencode", "Encode")
 	want := "{\"name\":\"hello\"}\n[{\"name\":\"a\"},{\"name\":\"b\",\"age\":2}]\n"
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("Encode mismatch (-want +got):\n%s", diff)
@@ -2589,7 +2586,7 @@ func TestHostReplacesMapElem(t *testing.T) {
 	e.Bind("example.com/hostwb", map[string]runtime.Value{
 		"Change": &runtime.GoValue{V: func(rows []map[string]int) { rows[0] = map[string]int{"new": 2} }},
 	})
-	got := run(t, e, "./testdata/hostwriteback", "Change")
+	got := run(t, e, "../testdata/hostwriteback", "Change")
 	want := "[{\"new\":2},{\"keep\":3}]\n[{\"new\":2,\"x\":5},{\"keep\":3,\"more\":4}]"
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("Change mismatch (-want +got):\n%s", diff)
@@ -2609,7 +2606,7 @@ func TestHostMapInPlaceWrites(t *testing.T) {
 			rows[0]["a"] = 11
 		}},
 	})
-	got := run(t, e, "./testdata/hostwriteback", "Touch")
+	got := run(t, e, "../testdata/hostwriteback", "Touch")
 	want := "{\"keep\":9,\"new\":7,\"old\":3} [{\"a\":11},{\"b\":2}]"
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Fatalf("Touch mismatch (-want +got):\n%s", diff)
@@ -2641,7 +2638,7 @@ func TestHostAnyRoundTripTypes(t *testing.T) {
 		}},
 		"Note": &runtime.GoValue{V: func(s string) { notes = append(notes, s) }},
 	})
-	run(t, e, "./testdata/hostanytypes", "")
+	run(t, e, "../testdata/hostanytypes", "")
 	want := []string{
 		"in-script: int8 int64 string float64 uint",
 		"uint float64 string int64 int8 ",
@@ -2666,15 +2663,15 @@ func TestHostMapCyclicAndIntKey(t *testing.T) {
 			m["a"].(map[string]any)["x"] = 1
 		}},
 	})
-	got := run(t, e, "./testdata/hostwriteback", "Cyc")
+	got := run(t, e, "../testdata/hostwriteback", "Cyc")
 	if diff := cmp.Diff("1 true", got); diff != "" {
 		t.Fatalf("Cyc mismatch (-want +got):\n%s", diff)
 	}
-	got = run(t, e, "./testdata/hostwriteback", "IntKey")
+	got = run(t, e, "../testdata/hostwriteback", "IntKey")
 	if diff := cmp.Diff("true 2", got); diff != "" {
 		t.Fatalf("IntKey mismatch (-want +got):\n%s", diff)
 	}
-	got = run(t, e, "./testdata/hostwriteback", "Alias")
+	got = run(t, e, "../testdata/hostwriteback", "Alias")
 	if diff := cmp.Diff("map[k:2 x:1] map[k:2 x:1]", got); diff != "" {
 		t.Fatalf("Alias mismatch (-want +got):\n%s", diff)
 	}
@@ -2692,7 +2689,7 @@ func TestSessionInheritsBinds(t *testing.T) {
 			},
 		},
 	})
-	got := run(t, e.NewSession(), "./testdata/sessbind", "Main")
+	got := run(t, e.NewSession(), "../testdata/sessbind", "Main")
 	if diff := cmp.Diff(int64(42), got); diff != "" {
 		t.Fatalf("Main mismatch (-want +got):\n%s", diff)
 	}
@@ -2879,13 +2876,13 @@ func TestHostTwinInstallEntry(t *testing.T) {
 // NewSession the same as on the parent engine — a denied import must fail
 // in both.
 func TestSessionInheritsPackageModes(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
+	e := minigo.NewEngine("..", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
 		"strings": minigo.ModeDeny,
 	}))
-	if _, err := e.Run(context.Background(), "./testdata/sessdeny", "Main"); err == nil || !strings.Contains(err.Error(), "denied") {
+	if _, err := e.Run(context.Background(), "../testdata/sessdeny", "Main"); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("parent: expected deny error, got %v", err)
 	}
-	if _, err := e.NewSession().Run(context.Background(), "./testdata/sessdeny", "Main"); err == nil || !strings.Contains(err.Error(), "denied") {
+	if _, err := e.NewSession().Run(context.Background(), "../testdata/sessdeny", "Main"); err == nil || !strings.Contains(err.Error(), "denied") {
 		t.Fatalf("session: expected deny error, got %v", err)
 	}
 }
@@ -2894,8 +2891,8 @@ func TestSessionInheritsPackageModes(t *testing.T) {
 // parent engine was configured with — os.Args binds at installStdlib
 // time, so a dropped e.args silently reports the host argv instead.
 func TestSessionInheritsArgs(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
-	got := run(t, e.NewSession(), "./testdata/fuzzfix", "OsArgs")
+	e := minigo.NewEngine("..", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
+	got := run(t, e.NewSession(), "../testdata/fuzzfix", "OsArgs")
 	if got != "./testdata/fuzzfix,-v,x" {
 		t.Errorf("OsArgs = %v", got)
 	}
@@ -2904,7 +2901,7 @@ func TestSessionInheritsArgs(t *testing.T) {
 func TestImportByDeclaredName(t *testing.T) {
 	e := newEngine(t)
 	// the package clause wins over the import path's last element
-	got := run(t, e, "./testdata/pkgname", "Use")
+	got := run(t, e, "../testdata/pkgname", "Use")
 	if diff := cmp.Diff(int64(7), got); diff != "" {
 		t.Fatalf("Use mismatch (-want +got):\n%s", diff)
 	}
@@ -2913,7 +2910,7 @@ func TestImportByDeclaredName(t *testing.T) {
 func TestWithOutput(t *testing.T) {
 	var buf strings.Builder
 	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(&buf))
-	run(t, e, "./testdata/intrins", "Prints")
+	run(t, e, "../testdata/intrins", "Prints")
 	if got := buf.String(); got != "hello 42\n" {
 		t.Fatalf("output: got %q", got)
 	}
@@ -2926,7 +2923,7 @@ func TestWithOutputReflectWrite(t *testing.T) {
 	// *os.File's.
 	var buf strings.Builder
 	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(&buf))
-	run(t, e, "./testdata/intrins", "StdoutReflectWrite")
+	run(t, e, "../testdata/intrins", "StdoutReflectWrite")
 	if diff := cmp.Diff("reflect 7\n", buf.String()); diff != "" {
 		t.Fatalf("output mismatch (-want +got):\n%s", diff)
 	}
@@ -2934,7 +2931,7 @@ func TestWithOutputReflectWrite(t *testing.T) {
 
 func TestResultAs(t *testing.T) {
 	e := newEngine(t)
-	r, err := e.RunResult(context.Background(), "./testdata/decltypes", "TypedNils")
+	r, err := e.RunResult(context.Background(), "../testdata/decltypes", "TypedNils")
 	if err != nil {
 		t.Fatalf("RunResult: %v", err)
 	}
@@ -2973,7 +2970,7 @@ func TestLoadFile(t *testing.T) {
 
 	// defs.go carries //go:build codegen: directory-mode loading filters it
 	// out; LoadFile takes the named file regardless.
-	pkg, err := e.LoadFile(ctx, "./testdata/dslfile/defs.go")
+	pkg, err := e.LoadFile(ctx, "../testdata/dslfile/defs.go")
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
@@ -2987,7 +2984,7 @@ func TestLoadFile(t *testing.T) {
 	if _, err := e.Call(ctx, pkg, "OtherOnly"); err == nil {
 		t.Errorf("OtherOnly must be absent: only defs.go makes the package")
 	}
-	pkg2, err := e.LoadFile(ctx, "./testdata/dslfile/defs.go")
+	pkg2, err := e.LoadFile(ctx, "../testdata/dslfile/defs.go")
 	if err != nil || pkg2 != pkg {
 		t.Errorf("LoadFile must cache by path: %v", err)
 	}
@@ -3005,7 +3002,7 @@ func TestSpecialFormsConvertDefineStyle(t *testing.T) {
 		t.Fatalf("resolver: %v", err)
 	}
 	spy := &spyResolver{inner: res}
-	e := minigo.NewEngine(".", testAssets).WithResolver(spy)
+	e := minigo.NewEngine("..", testAssets).WithResolver(spy)
 
 	importPathOf := func(ctx runtime.SpecialContext, name string) string {
 		return ctx.Package().Scopes[ctx.File()][name].Path
@@ -3053,7 +3050,7 @@ func TestSpecialFormsConvertDefineStyle(t *testing.T) {
 			return runtime.NIL, nil
 		})
 
-	pkg, err := e.LoadFile(ctx, "./testdata/dslfile/defs.go")
+	pkg, err := e.LoadFile(ctx, "../testdata/dslfile/defs.go")
 	if err != nil {
 		t.Fatalf("LoadFile: %v", err)
 	}
@@ -3092,7 +3089,7 @@ func TestVet(t *testing.T) {
 			return nil, nil
 		}},
 	})
-	got, err := e.Vet(context.Background(), "./testdata/vetmain")
+	got, err := e.Vet(context.Background(), "../testdata/vetmain")
 	if err != nil {
 		t.Fatalf("Vet: %v", err)
 	}
@@ -3115,7 +3112,7 @@ func TestVet(t *testing.T) {
 
 func TestVetReadFileHint(t *testing.T) {
 	e := newEngine(t)
-	got, err := e.Vet(context.Background(), "./testdata/vethint")
+	got, err := e.Vet(context.Background(), "../testdata/vethint")
 	if err != nil {
 		t.Fatalf("Vet: %v", err)
 	}
@@ -3180,13 +3177,13 @@ func TestNativeBindings(t *testing.T) {
 		t.Errorf("ValueOf(42) = %v, want int64", got)
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/native", c.fn)
+		got := run(t, e, "../testdata/native", c.fn)
 		if diff := cmp.Diff(c.want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 		}
 	}
 	// a WrapFunc over a non-function errors at call time, not bind time
-	_, err := e.Run(context.Background(), "./testdata/native", "NonFunc")
+	_, err := e.Run(context.Background(), "../testdata/native", "NonFunc")
 	if err == nil || !strings.Contains(err.Error(), "not a function") {
 		t.Errorf("NonFunc: want not-a-function error, got %v", err)
 	}
@@ -3211,7 +3208,7 @@ func TestBuiltinRetainsArgs(t *testing.T) {
 			},
 		},
 	})
-	run(t, e, "./testdata/keepargs", "Main")
+	run(t, e, "../testdata/keepargs", "Main")
 	if len(kept) != 2 || kept[0] != "first" || kept[1] != int64(1) {
 		t.Fatalf("retained args = %v, want [first 1]", kept)
 	}
@@ -3228,7 +3225,7 @@ func TestInitOnMemberAccess(t *testing.T) {
 		"ViaIndirect": int64(5), // same through an intermediate package
 		"ViaHook":     int64(7), // an init() writing into a not-yet-initialized import
 	} {
-		got := run(t, e, "./testdata/inituser", fn)
+		got := run(t, e, "../testdata/inituser", fn)
 		if got != want {
 			t.Errorf("%s = %v, want %v", fn, got, want)
 		}
@@ -3316,12 +3313,12 @@ func TestFuzzFixes(t *testing.T) {
 		{"ComplexMapKey", "5 0"},
 	}
 	for _, c := range cases {
-		got := run(t, e, "./testdata/fuzzfix", c.fn)
+		got := run(t, e, "../testdata/fuzzfix", c.fn)
 		if got != c.want {
 			t.Errorf("%s: got %v (%T), want %v (%T)", c.fn, got, got, c.want, c.want)
 		}
 	}
-	_, err := e.Run(context.Background(), "./testdata/fuzzfix", "ConstDivZero")
+	_, err := e.Run(context.Background(), "../testdata/fuzzfix", "ConstDivZero")
 	if err == nil || !strings.Contains(err.Error(), "division by zero") {
 		t.Fatalf("ConstDivZero: expected division-by-zero trap, got %v", err)
 	}
@@ -3336,7 +3333,7 @@ func TestFuzzFixes(t *testing.T) {
 		{"PtrConvHostBad", "cannot convert *strings.Builder to *strings.Reader"},
 	}
 	for _, c := range traps {
-		_, err := e.Run(context.Background(), "./testdata/fuzzfix", c.fn)
+		_, err := e.Run(context.Background(), "../testdata/fuzzfix", c.fn)
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Fatalf("%s: expected %q trap, got %v", c.fn, c.want, err)
 		}
@@ -3346,8 +3343,8 @@ func TestFuzzFixes(t *testing.T) {
 // WithArgs makes `minigo run dir -- args` visible to the script as
 // os.Args (the script dir is argv[0], like a compiled program).
 func TestScriptArgs(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
-	got := run(t, e, "./testdata/fuzzfix", "OsArgs")
+	e := minigo.NewEngine("..", testAssets, minigo.WithArgs([]string{"./testdata/fuzzfix", "-v", "x"}))
+	got := run(t, e, "../testdata/fuzzfix", "OsArgs")
 	if got != "./testdata/fuzzfix,-v,x" {
 		t.Errorf("OsArgs = %v", got)
 	}
@@ -3361,14 +3358,14 @@ func (e *typedSpecialErr) Error() string { return fmt.Sprintf("typed failure %d"
 // survives the VM: the trap keeps it as Err (Unwrap), so a host can
 // errors.As its typed error — and still read the trap's DSL frames.
 func TestSpecialFormErrorUnwrap(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets)
+	e := minigo.NewEngine("..", testAssets)
 	e.Bind("example.com/dsl", map[string]runtime.Value{})
 	e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/dsl", Name: "Fail"},
 		func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
 			return nil, &typedSpecialErr{code: 7}
 		})
 
-	_, err := e.Run(context.Background(), "./testdata/special", "FailTyped")
+	_, err := e.Run(context.Background(), "../testdata/special", "FailTyped")
 	var typed *typedSpecialErr
 	if !errors.As(err, &typed) || typed.code != 7 {
 		t.Fatalf("want *typedSpecialErr{7} through the trap, got %T: %v", err, err)
@@ -3417,34 +3414,34 @@ func TestLangGate(t *testing.T) {
 		dir string
 		sub string
 	}{
-		{"./testdata/langgate/g117", "type parameter requires go1.18 or later (-lang was set to go1.17; check go.mod)"},
-		{"./testdata/langgate/u117", "embedding interface element ~int | ~float64 requires go1.18 or later"},
-		{"./testdata/langgate/a117", "predeclared any requires go1.18 or later"},
-		{"./testdata/langgate/n125", "new(42) requires go1.26 or later (-lang was set to go1.25; check go.mod)"},
-		{"./testdata/langgate/r121", "cannot range over 10 (untyped int constant): requires go1.22 or later"},
-		{"./testdata/langgate/b117", "built-in min requires go1.21 or later"},
+		{"../testdata/langgate/g117", "type parameter requires go1.18 or later (-lang was set to go1.17; check go.mod)"},
+		{"../testdata/langgate/u117", "embedding interface element ~int | ~float64 requires go1.18 or later"},
+		{"../testdata/langgate/a117", "predeclared any requires go1.18 or later"},
+		{"../testdata/langgate/n125", "new(42) requires go1.26 or later (-lang was set to go1.25; check go.mod)"},
+		{"../testdata/langgate/r121", "cannot range over 10 (untyped int constant): requires go1.22 or later"},
+		{"../testdata/langgate/b117", "built-in min requires go1.21 or later"},
 		// a local is in scope only where the spec says: the RHS of :=
 		// and var, a range expression, and a signature still see the
 		// predeclared name
-		{"./testdata/langgate/ms117", "built-in min requires go1.21 or later"},    // min := min(1, 2)
-		{"./testdata/langgate/vm120", "built-in min requires go1.21 or later"},    // var min = min(1, 2)
-		{"./testdata/langgate/rm120", "built-in min requires go1.21 or later"},    // for min := range []int{min(1, 2)}
-		{"./testdata/langgate/pa117", "predeclared any requires go1.18 or later"}, // func F(any int) any
-		{"./testdata/langgate/i117", "type instantiation requires go1.18 or later"},
+		{"../testdata/langgate/ms117", "built-in min requires go1.21 or later"},    // min := min(1, 2)
+		{"../testdata/langgate/vm120", "built-in min requires go1.21 or later"},    // var min = min(1, 2)
+		{"../testdata/langgate/rm120", "built-in min requires go1.21 or later"},    // for min := range []int{min(1, 2)}
+		{"../testdata/langgate/pa117", "predeclared any requires go1.18 or later"}, // func F(any int) any
+		{"../testdata/langgate/i117", "type instantiation requires go1.18 or later"},
 		// versioned names and instantiation inside builtin-call arguments
 		// and conversions, plus instantiation through a selector
-		{"./testdata/langgate/mk117", "predeclared any requires go1.18 or later"},      // make([]any, 0)
-		{"./testdata/langgate/nw117", "predeclared any requires go1.18 or later"},      // new([]any)
-		{"./testdata/langgate/cv117", "predeclared any requires go1.18 or later"},      // []any(nil)
-		{"./testdata/langgate/sel", "function instantiation requires go1.18 or later"}, // lib.Id[[]int]
-		{"./testdata/langgate/im117", "implicit function instantiation requires go1.18 or later"},
+		{"../testdata/langgate/mk117", "predeclared any requires go1.18 or later"},      // make([]any, 0)
+		{"../testdata/langgate/nw117", "predeclared any requires go1.18 or later"},      // new([]any)
+		{"../testdata/langgate/cv117", "predeclared any requires go1.18 or later"},      // []any(nil)
+		{"../testdata/langgate/sel", "function instantiation requires go1.18 or later"}, // lib.Id[[]int]
+		{"../testdata/langgate/im117", "implicit function instantiation requires go1.18 or later"},
 		// a go.mod with no `go` directive compiles at go1.16, like the
 		// toolchain's documented default
-		{"./testdata/langgate/nd16", "type parameter requires go1.18 or later (-lang was set to go1.16; check go.mod)"},
+		{"../testdata/langgate/nd16", "type parameter requires go1.18 or later (-lang was set to go1.16; check go.mod)"},
 		// //go:build go1.19 in a go1.17 module: effective lang is
 		// max(1.19, 1.21) = 1.21 — range-over-int (1.22) still fails and
 		// the error reports the module's -lang, like gc.
-		{"./testdata/langgate/tfl", "cannot range over 10 (untyped int constant): requires go1.22 or later (-lang was set to go1.17; check go.mod)"},
+		{"../testdata/langgate/tfl", "cannot range over 10 (untyped int constant): requires go1.22 or later (-lang was set to go1.17; check go.mod)"},
 	}
 	for _, c := range rejects {
 		_, err := runLangFiles(c.dir, "main")
@@ -3461,11 +3458,11 @@ func TestLangGate(t *testing.T) {
 			dir string
 			sub string
 		}{
-			{"./testdata/langgate/m126", "generic method requires go1.27 or later (-lang was set to go1.26; check go.mod)"},
+			{"../testdata/langgate/m126", "generic method requires go1.27 or later (-lang was set to go1.26; check go.mod)"},
 			// //go:build go1.26 in a go1.25 module: effective lang is
 			// 1.26 — generic methods (1.27) fail and the error names
 			// the file's own declared version, like gc.
-			{"./testdata/langgate/tdc", "generic method requires go1.27 or later (file declares //go:build go1.26)"},
+			{"../testdata/langgate/tdc", "generic method requires go1.27 or later (file declares //go:build go1.26)"},
 		}
 		for _, c := range rejects27 {
 			_, err := runLangFiles(c.dir, "main")
@@ -3476,17 +3473,17 @@ func TestLangGate(t *testing.T) {
 	}
 
 	// a go1.18 build tag lifts a go1.17 module's file to go1.18: generics OK.
-	if got := runLang("./testdata/langgate/tok", "Answer"); got != int64(42) {
+	if got := runLang("../testdata/langgate/tok", "Answer"); got != int64(42) {
 		t.Fatalf("tok/Answer: got %v", got)
 	}
 	// x.f[k] on a field/method selection with a selector or binary index
 	// is indexing, not instantiation: a go1.16 module accepts it.
-	if got := runLang("./testdata/langgate/fx116", "F"); got != int64(17) {
+	if got := runLang("../testdata/langgate/fx116", "F"); got != int64(17) {
 		t.Fatalf("fx116/F: got %v", got)
 	}
 	// package-declared `any`/`min`/`new` shadow the predeclared names:
 	// the gate must not flag them (gc doesn't).
-	if got := runLang("./testdata/langgate/sh117", "M"); got != int64(1) {
+	if got := runLang("../testdata/langgate/sh117", "M"); got != int64(1) {
 		t.Fatalf("sh117/M: got %v", got)
 	}
 	// function-level declarations shadow them too, scoped to their
@@ -3502,7 +3499,7 @@ func TestLangGate(t *testing.T) {
 		{"Sel", int64(0)}, // local `clear` func over a map
 	}
 	for _, c := range lo {
-		if got := runLang("./testdata/langgate/lo117", c.fn); got != c.want {
+		if got := runLang("../testdata/langgate/lo117", c.fn); got != c.want {
 			t.Fatalf("lo117/%s: got %v", c.fn, got)
 		}
 	}
@@ -3557,20 +3554,20 @@ func TestLenientIndexIsolation(t *testing.T) {
 	// reports the redeclare, and DirOf still works after a strict load
 	// has failed.
 	e := newEngine(t)
-	if got := run(t, e, "./testdata/inspectuse", "MethodsDup"); got != "ok" {
+	if got := run(t, e, "../testdata/inspectuse", "MethodsDup"); got != "ok" {
 		t.Fatalf("DirOf lenient build: %v", got)
 	}
-	if _, err := e.Package(context.Background(), "./testdata/dupmethods"); err == nil {
+	if _, err := e.Package(context.Background(), "../testdata/dupmethods"); err == nil {
 		t.Fatalf("strict load after lenient build must reject the redeclare")
 	} else if !strings.Contains(err.Error(), "already declared") {
 		t.Fatalf("want a method redeclared error, got %v", err)
 	}
 
 	e2 := newEngine(t)
-	if _, err := e2.Package(context.Background(), "./testdata/dupmethods"); err == nil {
+	if _, err := e2.Package(context.Background(), "../testdata/dupmethods"); err == nil {
 		t.Fatalf("strict load must reject the redeclare")
 	}
-	if got := run(t, e2, "./testdata/inspectuse", "MethodsDup"); got != "ok" {
+	if got := run(t, e2, "../testdata/inspectuse", "MethodsDup"); got != "ok" {
 		t.Fatalf("DirOf after failed strict load: %v", got)
 	}
 }
@@ -3693,14 +3690,14 @@ func TestBoundStructLiteral(t *testing.T) {
 		"InMap":         int64(3),
 		"InSliceElided": int64(4),
 	} {
-		got := run(t, e, "./testdata/boundstruct", fn)
+		got := run(t, e, "../testdata/boundstruct", fn)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 	// a keyed field the host struct does not declare traps like gc's
 	// compile-time "unknown field" — it is not a script-level panic.
-	_, err := e.Run(context.Background(), "./testdata/boundstruct", "BadField")
+	_, err := e.Run(context.Background(), "../testdata/boundstruct", "BadField")
 	if err == nil || !strings.Contains(err.Error(), "has no field Nope") {
 		t.Fatalf("want unknown-field trap, got %v", err)
 	}
@@ -3715,7 +3712,7 @@ func TestBoundStructLiteralOpaque(t *testing.T) {
 	e.Bind("example.com/store", map[string]runtime.Value{
 		"Issue": &runtime.TypeDef{Name: "Issue", Kind: runtime.KindNamedBasic},
 	})
-	_, err := e.Run(context.Background(), "./testdata/boundstruct", "Render")
+	_, err := e.Run(context.Background(), "../testdata/boundstruct", "Render")
 	if err == nil || !strings.Contains(err.Error(), "Issue has no field ID") {
 		t.Fatalf("want no-field trap, got %v", err)
 	}
@@ -3727,12 +3724,12 @@ func TestBoundStructLiteralOpaque(t *testing.T) {
 func TestHTMLTemplateBound(t *testing.T) {
 	e := newEngine(t)
 	got := []any{
-		run(t, e, "./testdata/htmltmpl", "Render"),
-		run(t, e, "./testdata/htmltmpl", "ParseError"),
-		run(t, e, "./testdata/htmltmpl", "MissingField"),
-		run(t, e, "./testdata/htmltmpl", "MissingMethod"),
-		run(t, e, "./testdata/htmltmpl", "Escaper"),
-		run(t, e, "./testdata/htmltmpl", "HTMLSpread"),
+		run(t, e, "../testdata/htmltmpl", "Render"),
+		run(t, e, "../testdata/htmltmpl", "ParseError"),
+		run(t, e, "../testdata/htmltmpl", "MissingField"),
+		run(t, e, "../testdata/htmltmpl", "MissingMethod"),
+		run(t, e, "../testdata/htmltmpl", "Escaper"),
+		run(t, e, "../testdata/htmltmpl", "HTMLSpread"),
 	}
 	want := []any{
 		`<p title="&lt;bob&gt;">&lt; &lt;bob&gt; <b>x</b></p>|a&amp;b`,
@@ -3752,11 +3749,11 @@ func TestHTMLTemplateBound(t *testing.T) {
 func TestHostNamedMapIndex(t *testing.T) {
 	e := newEngine(t)
 	q := url.Values{"tag": {"a", "b"}, "name": {"x"}}
-	got := run(t, e, "./testdata/htmltmpl", "HostQuery", &runtime.GoValue{V: q})
+	got := run(t, e, "../testdata/htmltmpl", "HostQuery", &runtime.GoValue{V: q})
 	if diff := cmp.Diff("a,b|x|TF", got); diff != "" {
 		t.Errorf("HostQuery (-want +got):\n%s", diff)
 	}
-	got = run(t, e, "./testdata/htmltmpl", "HostSliceOOB", &runtime.GoValue{V: net.IP{1, 2, 3, 4}})
+	got = run(t, e, "../testdata/htmltmpl", "HostSliceOOB", &runtime.GoValue{V: net.IP{1, 2, 3, 4}})
 	if diff := cmp.Diff("runtime error: index out of range [18446744073709551615] with length 4", got); diff != "" {
 		t.Errorf("HostSliceOOB (-want +got):\n%s", diff)
 	}
@@ -3773,23 +3770,23 @@ func TestHostBoxedWrites(t *testing.T) {
 	ip := func() runtime.Value { return &runtime.GoValue{V: net.IP{1, 2, 3, 4}} }
 	hdr := func() runtime.Value { return &runtime.GoValue{V: http.Header{"A": {"a0", "a1"}, "B": {"b0"}}} }
 	got := []any{
-		run(t, e, "./testdata/hostboxed", "Handler",
+		run(t, e, "../testdata/hostboxed", "Handler",
 			&runtime.GoValue{V: httptest.NewRecorder()},
 			&runtime.GoValue{V: httptest.NewRequest("GET", "/?a=1&b=2&b=3", nil)}),
-		run(t, e, "./testdata/hostboxed", "Values", &runtime.GoValue{V: url.Values{"a": {"1"}, "b": {"2"}, "c": {"3"}}}),
-		run(t, e, "./testdata/hostboxed", "IP", ip()),
-		run(t, e, "./testdata/hostboxed", "SliceOOB", ip()),
-		run(t, e, "./testdata/hostboxed", "SetOOB", ip()),
-		run(t, e, "./testdata/hostboxed", "Nested", &runtime.GoValue{V: url.Values{"tag": {"a", "b"}}}),
-		run(t, e, "./testdata/hostboxed", "NestedMissing", &runtime.GoValue{V: url.Values{}}),
-		run(t, e, "./testdata/hostboxed", "ContainsFunc", &runtime.GoValue{V: url.Values{"tag": {"a", "go"}}}),
-		run(t, e, "./testdata/hostboxed", "Helpers", &runtime.GoValue{V: http.Header{"B": {"2"}, "A": {"1"}}}, ip()),
-		run(t, e, "./testdata/hostboxed", "NestedTuple", hdr(), ip()),
-		run(t, e, "./testdata/hostboxed", "NestedTupleOrder", hdr()),
-		run(t, e, "./testdata/hostboxed", "NestedTupleMissing", hdr()),
-		run(t, e, "./testdata/hostboxed", "NestedContainers", hdr()),
-		run(t, e, "./testdata/hostboxed", "NestedPtr", hdr(), ip()),
-		run(t, e, "./testdata/hostboxed", "NestedAddrMissing", hdr()),
+		run(t, e, "../testdata/hostboxed", "Values", &runtime.GoValue{V: url.Values{"a": {"1"}, "b": {"2"}, "c": {"3"}}}),
+		run(t, e, "../testdata/hostboxed", "IP", ip()),
+		run(t, e, "../testdata/hostboxed", "SliceOOB", ip()),
+		run(t, e, "../testdata/hostboxed", "SetOOB", ip()),
+		run(t, e, "../testdata/hostboxed", "Nested", &runtime.GoValue{V: url.Values{"tag": {"a", "b"}}}),
+		run(t, e, "../testdata/hostboxed", "NestedMissing", &runtime.GoValue{V: url.Values{}}),
+		run(t, e, "../testdata/hostboxed", "ContainsFunc", &runtime.GoValue{V: url.Values{"tag": {"a", "go"}}}),
+		run(t, e, "../testdata/hostboxed", "Helpers", &runtime.GoValue{V: http.Header{"B": {"2"}, "A": {"1"}}}, ip()),
+		run(t, e, "../testdata/hostboxed", "NestedTuple", hdr(), ip()),
+		run(t, e, "../testdata/hostboxed", "NestedTupleOrder", hdr()),
+		run(t, e, "../testdata/hostboxed", "NestedTupleMissing", hdr()),
+		run(t, e, "../testdata/hostboxed", "NestedContainers", hdr()),
+		run(t, e, "../testdata/hostboxed", "NestedPtr", hdr(), ip()),
+		run(t, e, "../testdata/hostboxed", "NestedAddrMissing", hdr()),
 	}
 	want := []any{
 		"a=1&b=2,3&z=9 12 2",
@@ -3858,7 +3855,7 @@ func TestHostBoxedNamed(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.fn, func(t *testing.T) {
-			got := run(t, e, "./testdata/hostnamed", c.fn, c.args...)
+			got := run(t, e, "../testdata/hostnamed", c.fn, c.args...)
 			if diff := cmp.Diff(c.want, got); diff != "" {
 				t.Errorf("%s (-want +got):\n%s", c.fn, diff)
 			}
@@ -3881,7 +3878,7 @@ func TestHostNilMap(t *testing.T) {
 	req := func() runtime.Value {
 		return &runtime.GoValue{V: httptest.NewRequest("GET", "/?a=1", nil)}
 	}
-	const ref = "./testdata/hostnil"
+	const ref = "../testdata/hostnil"
 	got := []any{
 		run(t, e, ref, "Equal", req()),
 		run(t, e, ref, "Spelling", req()),
@@ -3931,7 +3928,7 @@ func TestTemplateFuncMap(t *testing.T) {
 		"TypedParams", "WrongTypes", "NilElems", "Panics", "NotFunc", "CallbackPanics", "Goroutine", "HiddenFields", "HTMLTyped",
 		"NestedRenderFresh", "NestedRenderEmbedInit", "ChildMapWrite", "SharedAnyArgs", "NestedRenderMethod", "CallbackReturnsFresh", "CallbackNestedStructFresh", "CallbackRefreshMethodsOnce", "MethodMapStaysFresh", "NestedChildMapStaysFresh", "IntKeyMapStaysCanonical",
 	} {
-		got = append(got, run(t, e, "./testdata/funcmap", fn))
+		got = append(got, run(t, e, "../testdata/funcmap", fn))
 	}
 	want := []any{
 		"BOB BOB! a-b 3",
@@ -4161,26 +4158,26 @@ func TestScriptFSIntoHost(t *testing.T) {
 		}},
 	})
 	got := []any{
-		run(t, e, "./testdata/scriptfs", "EmbedToHostFS"),
-		run(t, e, "./testdata/scriptfs", "EmbedGlob"),
-		run(t, e, "./testdata/scriptfs", "ParseFSEmbed"),
-		run(t, e, "./testdata/scriptfs", "ParseFSEmbedHTML"),
-		run(t, e, "./testdata/scriptfs", "ScriptToHostFS"),
-		run(t, e, "./testdata/scriptfs", "ScriptToHostFSStat"),
-		run(t, e, "./testdata/scriptfs", "EmbedMissing"),
-		run(t, e, "./testdata/scriptfs", "HostFileProbes"),
-		run(t, e, "./testdata/scriptfs", "HostDirProbes"),
-		run(t, e, "./testdata/scriptfs", "HostEmbedFileProbes"),
-		run(t, e, "./testdata/scriptfs", "HostEmbedDirProbes"),
-		run(t, e, "./testdata/scriptfs", "HostReadDirChunked"),
-		run(t, e, "./testdata/scriptfs", "HostEmptyDir"),
-		run(t, e, "./testdata/scriptfs", "HostEmptyFile"),
-		run(t, e, "./testdata/scriptfs", "HostSysTag"),
-		run(t, e, "./testdata/scriptfs", "HostSeekDir"),
-		run(t, e, "./testdata/scriptfs", "HostRoundTripFile"),
-		run(t, e, "./testdata/scriptfs", "HostRoundTripDir"),
-		run(t, e, "./testdata/scriptfs", "HostRePassFile"),
-		run(t, e, "./testdata/scriptfs", "HostRePassDir"),
+		run(t, e, "../testdata/scriptfs", "EmbedToHostFS"),
+		run(t, e, "../testdata/scriptfs", "EmbedGlob"),
+		run(t, e, "../testdata/scriptfs", "ParseFSEmbed"),
+		run(t, e, "../testdata/scriptfs", "ParseFSEmbedHTML"),
+		run(t, e, "../testdata/scriptfs", "ScriptToHostFS"),
+		run(t, e, "../testdata/scriptfs", "ScriptToHostFSStat"),
+		run(t, e, "../testdata/scriptfs", "EmbedMissing"),
+		run(t, e, "../testdata/scriptfs", "HostFileProbes"),
+		run(t, e, "../testdata/scriptfs", "HostDirProbes"),
+		run(t, e, "../testdata/scriptfs", "HostEmbedFileProbes"),
+		run(t, e, "../testdata/scriptfs", "HostEmbedDirProbes"),
+		run(t, e, "../testdata/scriptfs", "HostReadDirChunked"),
+		run(t, e, "../testdata/scriptfs", "HostEmptyDir"),
+		run(t, e, "../testdata/scriptfs", "HostEmptyFile"),
+		run(t, e, "../testdata/scriptfs", "HostSysTag"),
+		run(t, e, "../testdata/scriptfs", "HostSeekDir"),
+		run(t, e, "../testdata/scriptfs", "HostRoundTripFile"),
+		run(t, e, "../testdata/scriptfs", "HostRoundTripDir"),
+		run(t, e, "../testdata/scriptfs", "HostRePassFile"),
+		run(t, e, "../testdata/scriptfs", "HostRePassDir"),
 	}
 	want := []any{
 		"in-b",
@@ -4480,7 +4477,7 @@ func TestBoundStarStarAssert(t *testing.T) {
 		"AssertStar":     false,
 		"WrongElem":      false,
 	} {
-		got := run(t, e, "./testdata/starptr", fn)
+		got := run(t, e, "../testdata/starptr", fn)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
@@ -4518,7 +4515,7 @@ func TestHostSeqRange(t *testing.T) {
 		"HostSeq2":      int64(5),
 		"HostSeqBreak":  int64(3),
 	} {
-		got := run(t, e, "./testdata/hostseqrange", fn)
+		got := run(t, e, "../testdata/hostseqrange", fn)
 		if diff := cmp.Diff(want, got); diff != "" {
 			t.Errorf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
@@ -4536,7 +4533,7 @@ func TestHostSeqElemSpelling(t *testing.T) {
 			return reflect.TypeOf(x).String()
 		}},
 	})
-	got := run(t, e, "./testdata/hostseqtype", "Spell")
+	got := run(t, e, "../testdata/hostseqtype", "Spell")
 	want := "func(func(time.Duration) bool)\niter.Seq2[int,string]\nfunc(func(interface {}) bool)"
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
@@ -4675,7 +4672,7 @@ func greet() string {
 
 func TestSeqTwoVarEmpty(t *testing.T) {
 	e := newEngine(t)
-	got := run(t, e, "./testdata/seqtwovar", "Empty")
+	got := run(t, e, "../testdata/seqtwovar", "Empty")
 	if diff := cmp.Diff(runtime.Value("done"), got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
@@ -4697,7 +4694,7 @@ func TestHostSeqStructElemValues(t *testing.T) {
 			return fmt.Sprint(total)
 		}},
 	})
-	got := run(t, e, "./testdata/hostseqstruct", "Total")
+	got := run(t, e, "../testdata/hostseqstruct", "Total")
 	if diff := cmp.Diff(runtime.Value("3"), got); diff != "" {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}

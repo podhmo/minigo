@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -67,7 +67,7 @@ func TestUnsafePointer(t *testing.T) {
 			{"UintptrAcrossGoroutines", int64(11)},
 		}
 		for _, c := range cases {
-			got := run(t, e, "./testdata/unsafeptr", c.fn)
+			got := run(t, e, "../testdata/unsafeptr", c.fn)
 			if got != c.want {
 				t.Errorf("%s: got %v (%T), want %v (%T)", c.fn, got, got, c.want, c.want)
 			}
@@ -90,7 +90,7 @@ func TestUnsafePointer(t *testing.T) {
 			{"NilDerefBack", "nil pointer dereference"},
 		}
 		for _, c := range cases {
-			_, err := e.Run(context.Background(), "./testdata/unsafeptr", c.fn)
+			_, err := e.Run(context.Background(), "../testdata/unsafeptr", c.fn)
 			if err == nil || !strings.Contains(err.Error(), c.msg) {
 				t.Errorf("%s: expected %q trap, got %v", c.fn, c.msg, err)
 			}

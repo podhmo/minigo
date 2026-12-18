@@ -1,4 +1,4 @@
-package minigo
+package integrationtest
 
 import (
 	"context"
@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/podhmo/minigo"
 )
 
 func TestResolverInitErrorDoesNotPanic(t *testing.T) {
@@ -17,7 +19,7 @@ func TestResolverInitErrorDoesNotPanic(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	e := NewEngine(dir)
+	e := minigo.NewEngine(dir)
 	_, err := e.Package(context.Background(), filepath.Join(dir, "main.go"))
 	if err == nil {
 		t.Fatal("Package: want a controlled resolver initialization error, got nil")

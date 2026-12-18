@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"os"
@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 func writeTypoModule(t *testing.T, mainSrc string) string {

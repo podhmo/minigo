@@ -1,10 +1,11 @@
-package minigo
+package integrationtest
 
 import (
 	"context"
 	"testing"
 
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // A BuiltinFunc's Target is not display metadata: funcMapElem hands it
@@ -15,7 +16,7 @@ import (
 // any builtin whose adapter consults env belongs on it.
 func TestEnvSandboxedBuiltinsHaveNoTarget(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine("testdata")
+	e := minigo.NewEngine("../testdata")
 	want := map[string][]string{
 		"os": {
 			"Stat", "Lstat", "ReadFile", "WriteFile",

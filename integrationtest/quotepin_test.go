@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // TestQuotedGoPin pins the quoted-Go (special form) behavior for M0-6,
@@ -27,7 +27,7 @@ func TestQuotedGoPin(t *testing.T) {
 
 	newEngine := func(t *testing.T, fired *[]string) *minigo.Engine {
 		t.Helper()
-		e := minigo.NewEngine(".", testAssets)
+		e := minigo.NewEngine("..", testAssets)
 		e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/define", Name: "Convert"},
 			func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
 				*fired = append(*fired, "Convert")
@@ -42,7 +42,7 @@ func TestQuotedGoPin(t *testing.T) {
 	}
 	load := func(t *testing.T, e *minigo.Engine) *runtime.Package {
 		t.Helper()
-		pkg, err := e.LoadFile(ctx, "./testdata/quotepin/quotepin.go")
+		pkg, err := e.LoadFile(ctx, "../testdata/quotepin/quotepin.go")
 		if err != nil {
 			t.Fatalf("LoadFile: %v", err)
 		}
@@ -112,7 +112,7 @@ func TestQuotedGoPin(t *testing.T) {
 		// undecidable member call inside OtherConvert's args — it must
 		// stay a quoted call, not a member-shape branch.
 		var fired []string
-		e := minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile())
+		e := minigo.NewEngine("..", testAssets, minigo.WithStrictLazyCompile())
 		e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/define", Name: "Convert"},
 			func(ctx runtime.SpecialContext, call *runtime.QuotedCall) (runtime.Value, error) {
 				fired = append(fired, "Convert")

@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // loadTemplateSession runs one template-rendering session and drops both
@@ -18,9 +18,9 @@ import (
 //go:noinline
 func loadTemplateSession(t *testing.T) weak.Pointer[runtime.Package] {
 	t.Helper()
-	base := minigo.NewEngine(".", testAssets)
+	base := minigo.NewEngine("..", testAssets)
 	s := base.NewSession()
-	pkg, err := s.Package(context.Background(), "./testdata/sessionrelease")
+	pkg, err := s.Package(context.Background(), "../testdata/sessionrelease")
 	if err != nil {
 		t.Fatal(err)
 	}

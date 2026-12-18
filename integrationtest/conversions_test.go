@@ -1,11 +1,11 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
 	"strings"
 	"testing"
 
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // TestConversions covers `T(x)` conversion calls: the special string <->
@@ -112,7 +112,7 @@ func TestConversions(t *testing.T) {
 			{"WrapAssertRuneOK", int64(1)},
 		}
 		for _, c := range cases {
-			got := run(t, e, "./testdata/conversions", c.fn)
+			got := run(t, e, "../testdata/conversions", c.fn)
 			if got != c.want {
 				t.Errorf("%s: got %v (%T), want %v (%T)", c.fn, got, got, c.want, c.want)
 			}
@@ -146,7 +146,7 @@ func TestConversions(t *testing.T) {
 			{"NilPtrValueMethod", "nil pointer dereference"},
 		}
 		for _, c := range cases {
-			_, err := e.Run(context.Background(), "./testdata/conversions", c.fn)
+			_, err := e.Run(context.Background(), "../testdata/conversions", c.fn)
 			if err == nil || !strings.Contains(err.Error(), c.msg) {
 				t.Errorf("%s: expected %q trap, got %v", c.fn, c.msg, err)
 			}
@@ -157,7 +157,7 @@ func TestConversions(t *testing.T) {
 		// a byte-family slice with non-int64 elements is unreachable in
 		// typed Go but can be host-injected — it must trap, not skip.
 		for _, fn := range []string{"AnyToString", "AnyToStringRune"} {
-			_, err := e.Run(context.Background(), "./testdata/conversions", fn,
+			_, err := e.Run(context.Background(), "../testdata/conversions", fn,
 				&runtime.Slice{Elems: []runtime.Value{"x"}})
 			if err == nil || !strings.Contains(err.Error(), "cannot convert") {
 				t.Errorf("%s: expected conversion trap, got %v", fn, err)
@@ -167,7 +167,7 @@ func TestConversions(t *testing.T) {
 
 	t.Run("cross-package element identity", func(t *testing.T) {
 		// []Foo in package A and []Foo in package B are different types.
-		_, err := e.Run(context.Background(), "./testdata/convident", "CrossPkgSliceCast")
+		_, err := e.Run(context.Background(), "../testdata/convident", "CrossPkgSliceCast")
 		if err == nil || !strings.Contains(err.Error(), "cannot convert") {
 			t.Fatalf("CrossPkgSliceCast: expected conversion trap, got %v", err)
 		}
@@ -179,14 +179,14 @@ func TestConversions(t *testing.T) {
 			{"AliasElemCast", int64(3)},
 		}
 		for _, c := range cases {
-			if got := run(t, e, "./testdata/convident", c.fn); got != c.want {
+			if got := run(t, e, "../testdata/convident", c.fn); got != c.want {
 				t.Errorf("%s: got %v, want %v", c.fn, got, c.want)
 			}
 		}
 	})
 
 	t.Run("method Recv is stamped", func(t *testing.T) {
-		got := run(t, e, "./testdata/conversions", "PtrTyp")
+		got := run(t, e, "../testdata/conversions", "PtrTyp")
 		td, ok := got.(*runtime.TypeDef)
 		if !ok {
 			t.Fatalf("PtrTyp: got %T, want *runtime.TypeDef", got)

@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -11,7 +11,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	miniruntime "github.com/podhmo/minigo/internal/runtime"
+	miniruntime "github.com/podhmo/minigo/runtime"
 )
 
 const sessionMemoryRegressionScript = `package main
@@ -278,7 +278,7 @@ var sessionMemoryRegressionResults = sync.OnceValues(func() (map[string]any, err
 	}
 
 	var held any
-	engine := minigo.NewEngine(".", testAssets)
+	engine := minigo.NewEngine("..", testAssets)
 	engine.Bind("probe", map[string]miniruntime.Value{
 		"Store": &miniruntime.GoValue{V: func(v any) { held = v }},
 		"Load":  &miniruntime.GoValue{V: func() any { return held }},

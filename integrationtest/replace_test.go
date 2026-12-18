@@ -1,4 +1,4 @@
-package minigo
+package integrationtest
 
 import (
 	"context"
@@ -7,24 +7,25 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/runtime"
 )
 
 func TestReplaceSourceFuncScriptReplacement(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	fake := fakeLoadUser(t, e)
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", fake); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadUser", fake); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/main", "Render")
+	got, err := e.Run(ctx, "../testdata/srcreplace/main", "Render")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff("fake/fake", got); diff != "" {
 		t.Fatalf("Render() mismatch (-want +got):\n%s", diff)
 	}
-	got, err = e.Run(ctx, "./testdata/srcreplace/main", "Direct")
+	got, err = e.Run(ctx, "../testdata/srcreplace/main", "Direct")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +34,7 @@ func TestReplaceSourceFuncScriptReplacement(t *testing.T) {
 	}
 
 	s := e.NewSession()
-	got, err = s.Run(ctx, "./testdata/srcreplace/main", "Render")
+	got, err = s.Run(ctx, "../testdata/srcreplace/main", "Render")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,12 +45,12 @@ func TestReplaceSourceFuncScriptReplacement(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacement(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	replacement := func(id int) (int, error) { return 42, nil }
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadScore", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadScore", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "Score")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "Score")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,26 +61,26 @@ func TestReplaceSourceFuncGoReplacement(t *testing.T) {
 
 func TestReplaceSourceFuncAfterMemberReadSamePackage(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
-	replacement, err := e.Member(ctx, "./testdata/srcreplace/app", "LoadUser")
+	e := minigo.NewEngine("..")
+	replacement, err := e.Member(ctx, "../testdata/srcreplace/app", "LoadUser")
 	if err != nil {
 		t.Fatal(err)
 	}
-	pkg, err := e.Package(ctx, "./testdata/srcreplace/app")
+	pkg, err := e.Package(ctx, "../testdata/srcreplace/app")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff(runtime.Indexed, pkg.State()); diff != "" {
 		t.Fatalf("package state after Member mismatch (-want +got):\n%s", diff)
 	}
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadUser", replacement); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func TestReplaceSourceFuncScriptReplacementInitializesTargetPackage(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	fake := fakeLoadUser(t, e)
 	pkg := replaceAndPackage(t, e, "LoadUser", fake)
 	if _, err := e.Call(ctx, pkg, "LoadUser", int64(3)); err != nil {
@@ -92,21 +93,21 @@ func TestReplaceSourceFuncScriptReplacementInitializesTargetPackage(t *testing.T
 
 func TestReplaceSourceFuncScriptReplacementSessionStateIsolated(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	fake := fakeLoadUser(t, e)
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", fake); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadUser", fake); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 2; i++ {
 		s := e.NewSession()
-		got, err := s.Run(ctx, "./testdata/srcreplace/main", "Direct")
+		got, err := s.Run(ctx, "../testdata/srcreplace/main", "Direct")
 		if err != nil {
 			t.Fatal(err)
 		}
 		if diff := cmp.Diff("fake", got); diff != "" {
 			t.Fatalf("session %d Direct() mismatch (-want +got):\n%s", i, diff)
 		}
-		fakePkg, err := s.Package(ctx, "./testdata/srcreplace/fake")
+		fakePkg, err := s.Package(ctx, "../testdata/srcreplace/fake")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -122,7 +123,7 @@ func TestReplaceSourceFuncScriptReplacementSessionStateIsolated(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacementInitializesTargetPackage(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	replacement := func(id int) (int, error) { return 42, nil }
 	pkg := replaceAndPackage(t, e, "LoadScore", replacement)
 	if _, err := e.Call(ctx, pkg, "LoadScore", int64(3)); err != nil {
@@ -142,16 +143,16 @@ func TestReplaceSourceFuncGoReplacementInitializesTargetPackage(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacementAnyRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	var seen any
 	replacement := func(v any) any {
 		seen = v
 		return v
 	}
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassUser", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "PassUser", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "RoundTrip")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "RoundTrip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,12 +166,12 @@ func TestReplaceSourceFuncGoReplacementAnyRoundTrip(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacementAnyPointerRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	replacement := func(v any) any { return v }
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassUserPtr", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "PassUserPtr", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "RoundTripPtr")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "RoundTripPtr")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,16 +182,16 @@ func TestReplaceSourceFuncGoReplacementAnyPointerRoundTrip(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacementNilError(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	var seen any
 	replacement := func(v any) any {
 		seen = v
 		return v
 	}
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassAny", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "PassAny", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "NilErrorRoundTrip")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "NilErrorRoundTrip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,13 +205,13 @@ func TestReplaceSourceFuncGoReplacementNilError(t *testing.T) {
 
 func TestReplaceSourceFuncGoReplacementAnyIntRoundTrip(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	var seen any
 	replacement := func(v any) any { seen = v; return v }
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "PassAny", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "PassAny", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "IntRoundTrip")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "IntRoundTrip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +223,7 @@ func TestReplaceSourceFuncGoReplacementAnyIntRoundTrip(t *testing.T) {
 	}
 
 	seen = nil
-	got, err = e.Run(ctx, "./testdata/srcreplace/app", "Int64RoundTrip")
+	got, err = e.Run(ctx, "../testdata/srcreplace/app", "Int64RoundTrip")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,13 +237,13 @@ func TestReplaceSourceFuncGoReplacementAnyIntRoundTrip(t *testing.T) {
 
 func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	target := func(id int) (int, error) { return 0, errors.New("fake failure") }
 	replacement := &runtime.BuiltinFunc{Name: "fakeLoadScore", Target: target}
-	if err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadScore", replacement); err != nil {
+	if err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadScore", replacement); err != nil {
 		t.Fatal(err)
 	}
-	got, err := e.Run(ctx, "./testdata/srcreplace/app", "Score")
+	got, err := e.Run(ctx, "../testdata/srcreplace/app", "Score")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,21 +252,21 @@ func TestReplaceSourceFuncTargetOnlyBuiltinKeepsErrorResult(t *testing.T) {
 	}
 }
 
-func fakeLoadUser(t *testing.T, e *Engine) runtime.Value {
+func fakeLoadUser(t *testing.T, e *minigo.Engine) runtime.Value {
 	t.Helper()
-	fake, err := e.Member(context.Background(), "./testdata/srcreplace/fake", "LoadUser")
+	fake, err := e.Member(context.Background(), "../testdata/srcreplace/fake", "LoadUser")
 	if err != nil {
 		t.Fatal(err)
 	}
 	return fake
 }
 
-func replaceAndPackage(t *testing.T, e *Engine, name string, replacement any) *runtime.Package {
+func replaceAndPackage(t *testing.T, e *minigo.Engine, name string, replacement any) *runtime.Package {
 	t.Helper()
-	if err := e.ReplaceSourceFunc(context.Background(), "./testdata/srcreplace/app", name, replacement); err != nil {
+	if err := e.ReplaceSourceFunc(context.Background(), "../testdata/srcreplace/app", name, replacement); err != nil {
 		t.Fatal(err)
 	}
-	pkg, err := e.Package(context.Background(), "./testdata/srcreplace/app")
+	pkg, err := e.Package(context.Background(), "../testdata/srcreplace/app")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -310,7 +311,7 @@ func LoadFake(id int) int { return 2 }
 func Use() int { return Load(7) }
 `,
 	})
-	e := NewEngine(root)
+	e := minigo.NewEngine(root)
 	fake, err := e.Member(ctx, replacementEditAppPath, "LoadFake")
 	if err != nil {
 		t.Fatal(err)
@@ -330,10 +331,10 @@ func Use() int { return Load(7) }
 
 const replacementEditAppPath = "example.com/replaceedit/app"
 
-func setupEditedReplacement(t *testing.T, register func(*Engine) error) *Engine {
+func setupEditedReplacement(t *testing.T, register func(*minigo.Engine) error) *minigo.Engine {
 	t.Helper()
 	root := writeReplacementEditModule(t)
-	e := NewEngine(root)
+	e := minigo.NewEngine(root)
 	if err := register(e); err != nil {
 		t.Fatal(err)
 	}
@@ -345,11 +346,11 @@ func Use() int { return Load("x") }
 	return e
 }
 
-func registerIntLoadReplacement(e *Engine) error {
+func registerIntLoadReplacement(e *minigo.Engine) error {
 	return e.ReplaceSourceFunc(context.Background(), replacementEditAppPath, "Load", func(int) int { return 2 })
 }
 
-func registerScriptLoadReplacement(e *Engine) error {
+func registerScriptLoadReplacement(e *minigo.Engine) error {
 	ctx := context.Background()
 	fake, err := e.Member(ctx, "example.com/replaceedit/fake", "Load")
 	if err != nil {
@@ -358,7 +359,7 @@ func registerScriptLoadReplacement(e *Engine) error {
 	return e.ReplaceSourceFunc(ctx, replacementEditAppPath, "Load", fake)
 }
 
-func requireStaleReplacement(t *testing.T, e *Engine) {
+func requireStaleReplacement(t *testing.T, e *minigo.Engine) {
 	t.Helper()
 	_, err := e.Run(context.Background(), replacementEditAppPath, "Use")
 	if err == nil || !strings.Contains(err.Error(), "stale source replacement") {
@@ -384,22 +385,22 @@ func writeReplacementEditApp(t *testing.T, root, source string) {
 
 func TestReplaceSourceFuncRejectsCapturedClosure(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	fake := fakeLoadUser(t, e)
 	fn, ok := runtime.Unwrap(fake).(*runtime.Function)
 	if !ok {
 		t.Fatalf("LoadUser is %T, want *runtime.Function", fake)
 	}
 	closure := &runtime.Closure{Fn: fn, Upvals: []*runtime.Cell{{Elem: int64(1)}}}
-	err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", closure)
+	err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadUser", closure)
 	if err == nil || !strings.Contains(err.Error(), "captured variables") {
 		t.Fatalf("want captured closure error, got %v", err)
 	}
 }
 
 func TestReplaceSourceFuncRejectsBadSignature(t *testing.T) {
-	e := NewEngine(".")
-	err := e.ReplaceSourceFunc(context.Background(), "./testdata/srcreplace/app", "LoadScore", func(string) int { return 0 })
+	e := minigo.NewEngine("..")
+	err := e.ReplaceSourceFunc(context.Background(), "../testdata/srcreplace/app", "LoadScore", func(string) int { return 0 })
 	if err == nil || !strings.Contains(err.Error(), "does not match") {
 		t.Fatalf("want signature error, got %v", err)
 	}
@@ -407,11 +408,11 @@ func TestReplaceSourceFuncRejectsBadSignature(t *testing.T) {
 
 func TestReplaceSourceFuncRejectsAfterInitialization(t *testing.T) {
 	ctx := context.Background()
-	e := NewEngine(".")
-	if _, err := e.Run(ctx, "./testdata/srcreplace/app", "Render"); err != nil {
+	e := minigo.NewEngine("..")
+	if _, err := e.Run(ctx, "../testdata/srcreplace/app", "Render"); err != nil {
 		t.Fatal(err)
 	}
-	err := e.ReplaceSourceFunc(ctx, "./testdata/srcreplace/app", "LoadUser", func(int) any { return nil })
+	err := e.ReplaceSourceFunc(ctx, "../testdata/srcreplace/app", "LoadUser", func(int) any { return nil })
 	if err == nil || !strings.Contains(err.Error(), "already initializing") {
 		t.Fatalf("want initialization error, got %v", err)
 	}

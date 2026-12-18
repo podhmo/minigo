@@ -1,6 +1,6 @@
 //go:build minigo_spike
 
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -18,15 +18,15 @@ import (
 // their chunks still classified at compile time.
 func TestSpikeSlotClassification(t *testing.T) {
 	spike.Reset()
-	dirs, err := filepath.Glob("testdata/difffuzz/*/main.go")
+	dirs, err := filepath.Glob("../testdata/difffuzz/*/main.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range dirs {
 		dir := filepath.Dir(f)
 		t.Run(filepath.Base(dir), func(t *testing.T) {
-			e := minigo.NewEngine(".", testAssets)
-			_, _ = e.Run(context.Background(), "./"+filepath.ToSlash(dir), "")
+			e := minigo.NewEngine("..", testAssets)
+			_, _ = e.Run(context.Background(), filepath.ToSlash(dir), "")
 		})
 	}
 	classified, anyBoxed := spike.ChunksClassified(), spike.ChunksBoxedAny()

@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"bytes"
@@ -58,7 +58,7 @@ func TestDeferFacts(t *testing.T) {
 		"gate_innershadow",
 		"gate_opaquebool",
 	} {
-		dir := filepath.Join("testdata/difffuzz", slug)
+		dir := filepath.Join("../testdata/difffuzz", slug)
 		t.Run(slug, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join(dir, "want.stdout"))
 			if err != nil {
@@ -77,8 +77,8 @@ func TestDeferFacts(t *testing.T) {
 			}
 			resCh := make(chan error, 1)
 			go func() {
-				e := minigo.NewEngine(".", opts...)
-				_, runErr := e.Run(context.Background(), "./"+filepath.ToSlash(dir), "")
+				e := minigo.NewEngine("..", opts...)
+				_, runErr := e.Run(context.Background(), filepath.ToSlash(dir), "")
 				resCh <- runErr
 			}()
 			select {
@@ -163,7 +163,7 @@ var strictLazyCorpus = []string{
 func TestStrictLazyCompile(t *testing.T) {
 	t.Parallel()
 	for _, slug := range strictLazyCorpus {
-		dir := filepath.Join("testdata/difffuzz", slug)
+		dir := filepath.Join("../testdata/difffuzz", slug)
 		t.Run(slug, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join(dir, "want.stdout"))
 			if err != nil {
@@ -180,12 +180,12 @@ func TestStrictLazyCompile(t *testing.T) {
 				}
 				opts = append(opts, minigo.WithPackageModes(modes))
 			}
-			e := minigo.NewEngine(".", opts...)
+			e := minigo.NewEngine("..", opts...)
 			for run := 0; run < 2; run++ {
 				buf.Reset()
 				resCh := make(chan error, 1)
 				go func() {
-					_, runErr := e.Run(context.Background(), "./"+filepath.ToSlash(dir), "")
+					_, runErr := e.Run(context.Background(), filepath.ToSlash(dir), "")
 					resCh <- runErr
 				}()
 				select {
@@ -230,7 +230,7 @@ func TestStrictLazyCompilePreparedIndex(t *testing.T) {
 	// resolver now strips the prefix and loads the encoded path.)
 	preparedDivergent := map[string]bool{}
 	for _, slug := range strictLazyCorpus {
-		dir := filepath.Join("testdata/difffuzz", slug)
+		dir := filepath.Join("../testdata/difffuzz", slug)
 		t.Run(slug, func(t *testing.T) {
 			want, err := os.ReadFile(filepath.Join(dir, "want.stdout"))
 			if err != nil {
@@ -247,12 +247,12 @@ func TestStrictLazyCompilePreparedIndex(t *testing.T) {
 				}
 				opts = append(opts, minigo.WithPackageModes(modes))
 			}
-			e := minigo.NewEngine(".", opts...)
+			e := minigo.NewEngine("..", opts...)
 			ctx := context.Background()
 			// Prepare the deps' index: loading the entry creates the
 			// file-scope import refs, and Materialize carries each one
 			// to the Indexed stage without initializing the package.
-			entry, err := e.Package(ctx, "./"+filepath.ToSlash(dir))
+			entry, err := e.Package(ctx, filepath.ToSlash(dir))
 			if err != nil {
 				t.Fatalf("load entry package: %v", err)
 			}
@@ -265,7 +265,7 @@ func TestStrictLazyCompilePreparedIndex(t *testing.T) {
 			}
 			resCh := make(chan error, 1)
 			go func() {
-				_, runErr := e.Run(ctx, "./"+filepath.ToSlash(dir), "")
+				_, runErr := e.Run(ctx, filepath.ToSlash(dir), "")
 				resCh <- runErr
 			}()
 			var runErr error

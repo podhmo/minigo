@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 // fails when the process pointer is read unsynchronized.
 func TestHostCallbackRacesProcRelease(t *testing.T) {
 	e := newEngine(t)
-	pkg, err := e.Package(context.Background(), "./testdata/procrace")
+	pkg, err := e.Package(context.Background(), "../testdata/procrace")
 	if err != nil {
 		t.Fatal(err)
 	}

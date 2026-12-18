@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -30,10 +30,10 @@ var concurrencyStressFixtures = []struct {
 	name, ref, entry string
 	want             any
 }{
-	{"ArrayTypes", "./testdata/concurrencystress", "ArrayTypes", int64(16)},
-	{"SyncReentry", "./testdata/concurrencystress", "SyncReentry", int64(2)},
-	{"FuncMap", "./testdata/concurrencystress", "FuncMap", "6"},
-	{"CallbackRelease", "./testdata/procrace", "CancelThenReturn", "ok"},
+	{"ArrayTypes", "../testdata/concurrencystress", "ArrayTypes", int64(16)},
+	{"SyncReentry", "../testdata/concurrencystress", "SyncReentry", int64(2)},
+	{"FuncMap", "../testdata/concurrencystress", "FuncMap", "6"},
+	{"CallbackRelease", "../testdata/procrace", "CancelThenReturn", "ok"},
 }
 
 type concurrencyStressConfig struct {
@@ -91,7 +91,7 @@ func runConcurrencyStress(t *testing.T, selection string, cfg concurrencyStressC
 				// A new engine restores first-use compilation/materialization
 				// races. Later calls exercise the same engine's warm caches.
 				// Package (rather than Run) avoids main-package metadata writes.
-				e := minigo.NewEngine(".", minigo.WithOutput(io.Discard))
+				e := minigo.NewEngine("..", minigo.WithOutput(io.Discard))
 				pkg, err := e.Package(context.Background(), fixture.ref)
 				if err != nil {
 					t.Fatal(err)

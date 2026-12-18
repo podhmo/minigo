@@ -25,7 +25,7 @@ func NestedSession() string {
 
 func NestedHostPolicy() string {
 	e := minigo.NewEngine(".")
-	_, err := e.Run(context.Background(), "./testdata/hostenv", "Read")
+	_, err := e.Run(context.Background(), "../testdata/hostenv", "Read")
 	if err != nil {
 		return "denied"
 	}
@@ -43,7 +43,7 @@ func NestedModule() string {
 
 func NestedModeDeny() string {
 	e := minigo.NewEngine(".")
-	_, err := e.Run(context.Background(), "./testdata/selfbinddeny", "UseStrings")
+	_, err := e.Run(context.Background(), "../testdata/selfbinddeny", "UseStrings")
 	if err != nil {
 		return fmt.Sprint(err)
 	}
@@ -53,7 +53,7 @@ func NestedModeDeny() string {
 func NestedResetHostPolicy() string {
 	e := minigo.NewEngine(".")
 	minigo.WithHostPolicy(nil)(e)
-	_, err := e.Run(context.Background(), "./testdata/hostenv", "Read")
+	_, err := e.Run(context.Background(), "../testdata/hostenv", "Read")
 	if err != nil {
 		return "denied"
 	}
@@ -63,7 +63,7 @@ func NestedResetHostPolicy() string {
 func NestedResetPackageModes() string {
 	e := minigo.NewEngine(".")
 	minigo.WithPackageModes(map[string]minigo.PackageMode{"strings": minigo.ModeAuto})(e)
-	_, err := e.Run(context.Background(), "./testdata/selfbinddeny", "UseStrings")
+	_, err := e.Run(context.Background(), "../testdata/selfbinddeny", "UseStrings")
 	if err != nil {
 		return fmt.Sprint(err)
 	}
@@ -72,7 +72,7 @@ func NestedResetPackageModes() string {
 
 func NestedRecorder() string {
 	e := minigo.NewEngine(".")
-	pkg, err := e.Package(context.Background(), "./testdata/selfbindrec")
+	pkg, err := e.Package(context.Background(), "../testdata/selfbindrec")
 	if err != nil {
 		return fmt.Sprint(err)
 	}
@@ -87,7 +87,7 @@ func NestedRecorder() string {
 
 func NestedSliceIsolation() string {
 	e := minigo.NewEngine(".")
-	pkg, err := e.Package(context.Background(), "./testdata/selfbindrec")
+	pkg, err := e.Package(context.Background(), "../testdata/selfbindrec")
 	if err != nil {
 		return fmt.Sprint(err)
 	}
@@ -109,7 +109,7 @@ func NestedOutputWriter() string {
 	n := 0
 	e := minigo.NewEngine(".")
 	minigo.WithOutput(scriptWriter{n: &n})(e)
-	if _, err := e.Run(context.Background(), "./testdata/intrins", "StdoutWriteString"); err != nil {
+	if _, err := e.Run(context.Background(), "../testdata/intrins", "StdoutWriteString"); err != nil {
 		return fmt.Sprint(err)
 	}
 	return fmt.Sprint(n)
@@ -141,7 +141,7 @@ func NestedWrongSignatureWriteString() string {
 	n := 0
 	e := minigo.NewEngine(".")
 	minigo.WithOutput(embeddedWrongWriteStringWriter{n: &n})(e)
-	if _, err := e.Run(context.Background(), "./testdata/intrins", "StdoutWriteString"); err != nil {
+	if _, err := e.Run(context.Background(), "../testdata/intrins", "StdoutWriteString"); err != nil {
 		return fmt.Sprint(err)
 	}
 	return fmt.Sprint(n)
@@ -150,7 +150,7 @@ func NestedWrongSignatureWriteString() string {
 func NestedNilEmbeddedWriteString() string {
 	e := minigo.NewEngine(".")
 	minigo.WithOutput(embeddedWriteStringWriter{})(e)
-	r, err := e.Run(context.Background(), "./testdata/intrins", "StdoutWriteStringErr")
+	r, err := e.Run(context.Background(), "../testdata/intrins", "StdoutWriteStringErr")
 	if err != nil {
 		if bytes.Contains([]byte(fmt.Sprint(err)), []byte("write string failed")) || bytes.Contains([]byte(fmt.Sprint(err)), []byte("nil pointer")) {
 			return "error"
@@ -166,7 +166,7 @@ func NestedNilEmbeddedWriteString() string {
 func NestedHostPolicyScriptFunc() string {
 	e := minigo.NewEngine(".")
 	minigo.WithHostPolicy(func(path, symbol string) bool { return symbol != "Getenv" })(e)
-	if _, err := e.Run(context.Background(), "./testdata/hostenv", "Read"); err != nil {
+	if _, err := e.Run(context.Background(), "../testdata/hostenv", "Read"); err != nil {
 		return "denied"
 	}
 	return "allowed"

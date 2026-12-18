@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -10,7 +10,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // Concurrency tests for the real goroutine model: channels block, select
@@ -82,7 +82,7 @@ func TestConcurrencyBlocking(t *testing.T) {
 			{"HostSubEmbedDepth", int64(7)},
 		}
 		for _, c := range cases {
-			got := run(t, e, "./testdata/concurrency", c.fn)
+			got := run(t, e, "../testdata/concurrency", c.fn)
 			if diff := cmp.Diff(c.want, got); diff != "" {
 				t.Errorf("%s mismatch (-want +got):\n%s", c.fn, diff)
 			}
@@ -96,7 +96,7 @@ func TestSelectRandomPick(t *testing.T) {
 	seen := map[int64]int{}
 	for i := 0; i < 50 && len(seen) < 2; i++ {
 		e := newEngine(t)
-		got := run(t, e, "./testdata/concurrency", "SelectTwoReady")
+		got := run(t, e, "../testdata/concurrency", "SelectTwoReady")
 		n, ok := got.(int64)
 		if !ok {
 			t.Fatalf("SelectTwoReady returned %T", got)
@@ -113,7 +113,7 @@ func TestSelectRandomPick(t *testing.T) {
 func TestGoroutinePanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		_, err := runErr(e, "./testdata/concurrency", "PanicInGoroutine")
+		_, err := runErr(e, "../testdata/concurrency", "PanicInGoroutine")
 		if err == nil || !strings.Contains(err.Error(), "child panic") {
 			t.Fatalf("expected goroutine panic to fail the run, got %v", err)
 		}
@@ -146,13 +146,13 @@ func TestWaitUnblockThenPanic(t *testing.T) {
 				return nil, nil
 			},
 		}
-		_, err := runErr(e, "./testdata/concurrency", "WaitUnblockThenPanic", park, waitParked)
+		_, err := runErr(e, "../testdata/concurrency", "WaitUnblockThenPanic", park, waitParked)
 		if err == nil || !strings.Contains(err.Error(), "boom") {
 			t.Fatalf("expected goroutine panic to fail the run, got %v", err)
 		}
 		unpark()
 		synctest.Wait()
-		got := run(t, e, "./testdata/concurrency", "WaitUnblockRead")
+		got := run(t, e, "../testdata/concurrency", "WaitUnblockRead")
 		if diff := cmp.Diff(int64(0), got); diff != "" {
 			t.Errorf("WaitUnblockRead mismatch (-want +got):\n%s", diff)
 		}
@@ -169,7 +169,7 @@ func TestWaitUnblockThenPanic(t *testing.T) {
 // bubble open forever.
 func TestHostBlockingCallReleased(t *testing.T) {
 	e := newEngine(t)
-	_, err := runErr(e, "./testdata/concurrency", "HostLockThenPanic")
+	_, err := runErr(e, "../testdata/concurrency", "HostLockThenPanic")
 	if err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("expected goroutine panic to fail the run, got %v", err)
 	}
@@ -182,7 +182,7 @@ func TestBlockedSiblingReleased(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
 		for _, fn := range []string{"EmptySelectThenPanic", "NilChanBlocksThenPanic"} {
-			_, err := runErr(e, "./testdata/concurrency", fn)
+			_, err := runErr(e, "../testdata/concurrency", fn)
 			if err == nil || !strings.Contains(err.Error(), "fail") {
 				t.Fatalf("%s: expected sibling panic, got %v", fn, err)
 			}
@@ -195,7 +195,7 @@ func TestBlockedSiblingReleased(t *testing.T) {
 func TestRangeChanTwoVars(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		_, err := runErr(e, "./testdata/concurrency", "RangeChanTwoVars")
+		_, err := runErr(e, "../testdata/concurrency", "RangeChanTwoVars")
 		if err == nil || !strings.Contains(err.Error(), "at most one iteration variable") {
 			t.Fatalf("expected range-over-channel arity trap, got %v", err)
 		}
@@ -209,7 +209,7 @@ func TestAmbiguousSelector(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
 		for _, fn := range []string{"AmbigHostMethod", "AmbigHostField", "AmbigMixedField", "AmbigMixedMethodField", "AmbigMixedMethodMethod", "AmbigScriptMethod"} {
-			_, err := runErr(e, "./testdata/concurrency", fn)
+			_, err := runErr(e, "../testdata/concurrency", fn)
 			if err == nil || !strings.Contains(err.Error(), "ambiguous selector") {
 				t.Fatalf("%s: expected ambiguous-selector trap, got %v", fn, err)
 			}
@@ -223,7 +223,7 @@ func TestAmbiguousSelector(t *testing.T) {
 func TestAfterFuncPanic(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		_, err := runErr(e, "./testdata/concurrency", "AfterFuncPanic")
+		_, err := runErr(e, "../testdata/concurrency", "AfterFuncPanic")
 		if err == nil || !strings.Contains(err.Error(), "timer boom") {
 			t.Fatalf("expected timer-callback panic to fail the run, got %v", err)
 		}
@@ -236,7 +236,7 @@ func TestAfterFuncPanic(t *testing.T) {
 func TestAfterFuncNilFire(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		_, err := runErr(e, "./testdata/concurrency", "AfterFuncNilFire")
+		_, err := runErr(e, "../testdata/concurrency", "AfterFuncNilFire")
 		if err == nil || !strings.Contains(err.Error(), "nil pointer") {
 			t.Fatalf("expected nil-call panic to fail the run, got %v", err)
 		}
@@ -250,7 +250,7 @@ func TestDefinedTypeMethodSet(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
 		for _, fn := range []string{"NamedHostMethodEmbed", "NamedScriptMethodEmbed"} {
-			_, err := runErr(e, "./testdata/concurrency", fn)
+			_, err := runErr(e, "../testdata/concurrency", fn)
 			if err == nil || !strings.Contains(err.Error(), "has no field or method") {
 				t.Fatalf("%s: expected no-member trap, got %v", fn, err)
 			}
@@ -263,9 +263,9 @@ func TestDefinedTypeMethodSet(t *testing.T) {
 // timer must actually outlive the run.
 func TestAfterFuncDiesWithProc(t *testing.T) {
 	e := newEngine(t)
-	run(t, e, "./testdata/concurrency", "AfterFuncArm")
+	run(t, e, "../testdata/concurrency", "AfterFuncArm")
 	time.Sleep(100 * time.Millisecond)
-	got := run(t, e, "./testdata/concurrency", "AfterFuncRead")
+	got := run(t, e, "../testdata/concurrency", "AfterFuncRead")
 	if diff := cmp.Diff(int64(0), got); diff != "" {
 		t.Errorf("AfterFuncRead mismatch (-want +got):\n%s", diff)
 	}
@@ -291,19 +291,19 @@ func TestNilHostPtrMember(t *testing.T) {
 			"Nil":   &runtime.GoValue{V: (*nilHostT)(nil)},
 			"SelfT": &runtime.TypeDef{Name: "probehost.SelfT", Kind: runtime.KindStruct, HostNew: func() any { return &selfHostT{} }},
 		})
-		got := run(t, e, "./testdata/nilhost", "NilMethod")
+		got := run(t, e, "../testdata/nilhost", "NilMethod")
 		if diff := cmp.Diff(int64(7), got); diff != "" {
 			t.Errorf("NilMethod mismatch (-want +got):\n%s", diff)
 		}
 		for _, fn := range []string{"NilValueMethod", "NilField"} {
-			_, err := runErr(e, "./testdata/nilhost", fn)
+			_, err := runErr(e, "../testdata/nilhost", fn)
 			if err == nil || !strings.Contains(err.Error(), "nil pointer") {
 				t.Fatalf("%s: expected nil-pointer panic, got %v", fn, err)
 			}
 		}
 		// a recursively-embedded host type (struct{ *T }) must not
 		// loop the internal method-depth walk.
-		if got := run(t, e, "./testdata/nilhost", "SelfEmbedMethod"); got != int64(7) {
+		if got := run(t, e, "../testdata/nilhost", "SelfEmbedMethod"); got != int64(7) {
 			t.Errorf("SelfEmbedMethod = %v", got)
 		}
 	})
@@ -314,7 +314,7 @@ func TestNilHostPtrMember(t *testing.T) {
 func TestNilHostPtrEmbed(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		_, err := runErr(e, "./testdata/concurrency", "NilHostPtrEmbed")
+		_, err := runErr(e, "../testdata/concurrency", "NilHostPtrEmbed")
 		if err == nil || !strings.Contains(err.Error(), "nil pointer") {
 			t.Fatalf("expected nil-pointer panic, got %v", err)
 		}
@@ -327,7 +327,7 @@ func TestNilHostPtrEmbed(t *testing.T) {
 func TestDetachedLeak(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		e := newEngine(t)
-		got := run(t, e, "./testdata/concurrency", "DetachedLeak")
+		got := run(t, e, "../testdata/concurrency", "DetachedLeak")
 		if diff := cmp.Diff(int64(1), got); diff != "" {
 			t.Errorf("DetachedLeak mismatch (-want +got):\n%s", diff)
 		}
@@ -372,7 +372,7 @@ func TestHostParkLeak(t *testing.T) {
 			},
 		},
 	})
-	run(t, e, "./testdata/hostpark", "DetachedWait")
+	run(t, e, "../testdata/hostpark", "DetachedWait")
 	select {
 	case <-parked:
 	case <-time.After(30 * time.Second): // anti-hang bound, not a timing check

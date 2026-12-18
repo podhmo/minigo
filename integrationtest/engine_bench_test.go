@@ -1,6 +1,10 @@
-package minigo
+package integrationtest
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/podhmo/minigo"
+)
 
 // BenchmarkNewEngine measures the cost of constructing an Engine from
 // scratch (resolver scan + stdlib install), which is dominated by the
@@ -8,14 +12,14 @@ import "testing"
 func BenchmarkNewEngine(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
-		_ = NewEngine(".")
+		_ = minigo.NewEngine("..")
 	}
 }
 
 // BenchmarkNewSession measures forking a session off a base engine,
 // which re-runs installStdlib on the session's own package cache.
 func BenchmarkNewSession(b *testing.B) {
-	base := NewEngine(".")
+	base := minigo.NewEngine("..")
 	b.ReportAllocs()
 	b.ResetTimer()
 	for b.Loop() {

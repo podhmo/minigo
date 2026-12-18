@@ -1,4 +1,4 @@
-package minigo
+package integrationtest
 
 import (
 	"context"
@@ -8,7 +8,8 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // TestSelfBoundEngineNewSession pins the embedding API inside a script:
@@ -18,8 +19,8 @@ import (
 // storybook regression.
 func TestSelfBoundEngineNewSession(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedSession")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedSession")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,8 +35,8 @@ func TestSelfBoundEngineNewSession(t *testing.T) {
 // would hide the handler's later status and headers.
 func TestSelfBoundEngineCallKeepsScriptRecorder(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedRecorder")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedRecorder")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +47,8 @@ func TestSelfBoundEngineCallKeepsScriptRecorder(t *testing.T) {
 
 func TestSelfBoundEngineCallSnapshotsScriptContainers(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedSliceIsolation")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedSliceIsolation")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,15 +59,15 @@ func TestSelfBoundEngineCallSnapshotsScriptContainers(t *testing.T) {
 
 func TestSelfBoundScriptValuesCrossEmbeddingOptions(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedOutputWriter")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedOutputWriter")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if diff := cmp.Diff("9", got); diff != "" {
 		t.Errorf("NestedOutputWriter() mismatch (-want +got):\n%s", diff)
 	}
-	got, err = e.Run(context.Background(), "./testdata/selfbind", "NestedHostPolicyScriptFunc")
+	got, err = e.Run(context.Background(), "../testdata/selfbind", "NestedHostPolicyScriptFunc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,10 +77,10 @@ func TestSelfBoundScriptValuesCrossEmbeddingOptions(t *testing.T) {
 }
 
 func TestSelfBoundScriptWriterSurvivesNestedEngineReuse(t *testing.T) {
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	for i, want := range []string{"ok", "9", "18"} {
 		name := []string{"Setup", "Use", "Use"}[i]
-		got, err := e.Run(context.Background(), "./testdata/selfbindreuse", name)
+		got, err := e.Run(context.Background(), "../testdata/selfbindreuse", name)
 		if err != nil {
 			t.Fatalf("%s() %d: %v", name, i, err)
 		}
@@ -90,8 +91,8 @@ func TestSelfBoundScriptWriterSurvivesNestedEngineReuse(t *testing.T) {
 }
 
 func TestSelfBoundScriptHostPolicySurvivesNestedEngineReuse(t *testing.T) {
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbindreuse", "SetupPolicy")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbindreuse", "SetupPolicy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +100,7 @@ func TestSelfBoundScriptHostPolicySurvivesNestedEngineReuse(t *testing.T) {
 		t.Fatalf("SetupPolicy() mismatch (-want +got):\n%s", diff)
 	}
 	for i := 0; i < 2; i++ {
-		got, err := e.Run(context.Background(), "./testdata/selfbindreuse", "UsePolicy")
+		got, err := e.Run(context.Background(), "../testdata/selfbindreuse", "UsePolicy")
 		if err != nil {
 			t.Fatalf("UsePolicy() %d: %v", i, err)
 		}
@@ -111,8 +112,8 @@ func TestSelfBoundScriptHostPolicySurvivesNestedEngineReuse(t *testing.T) {
 
 func TestSelfBoundWrongSignatureWriteStringFallsBack(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedWrongSignatureWriteString")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedWrongSignatureWriteString")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,8 +124,8 @@ func TestSelfBoundWrongSignatureWriteStringFallsBack(t *testing.T) {
 
 func TestSelfBoundNilEmbeddedWriteStringDoesNotFallBack(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedNilEmbeddedWriteString")
+	e := minigo.NewEngine("..")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedNilEmbeddedWriteString")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,10 +136,10 @@ func TestSelfBoundNilEmbeddedWriteStringDoesNotFallBack(t *testing.T) {
 
 func TestSelfBoundEngineInheritsHostPolicy(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".", WithHostPolicy(func(path, sym string) bool {
+	e := minigo.NewEngine("..", minigo.WithHostPolicy(func(path, sym string) bool {
 		return !(path == "os" && sym == "Getenv")
 	}))
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedHostPolicy")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedHostPolicy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,8 +160,8 @@ func TestSelfBoundEngineUsesParentWorkingDir(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mod, "app", "main.go"), []byte("package app\n\nfunc Answer() string { return \"ok\" }\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	e := NewEngine(".", WithWorkingDir(mod))
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedModule")
+	e := minigo.NewEngine("..", minigo.WithWorkingDir(mod))
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedModule")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,8 +172,8 @@ func TestSelfBoundEngineUsesParentWorkingDir(t *testing.T) {
 
 func TestSelfBoundEngineInheritsModeDeny(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".", WithPackageModes(map[string]PackageMode{"strings": ModeDeny}))
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedModeDeny")
+	e := minigo.NewEngine("..", minigo.WithPackageModes(map[string]minigo.PackageMode{"strings": minigo.ModeDeny}))
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedModeDeny")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -187,9 +188,9 @@ func TestSelfBoundEngineInheritsModeDeny(t *testing.T) {
 
 func TestSelfBoundEngineModeDenyPositiveControls(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	for _, fn := range []string{"NestedModeDeny", "NestedResetPackageModes"} {
-		got, err := e.Run(context.Background(), "./testdata/selfbind", fn)
+		got, err := e.Run(context.Background(), "../testdata/selfbind", fn)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -201,8 +202,8 @@ func TestSelfBoundEngineModeDenyPositiveControls(t *testing.T) {
 
 func TestSelfBoundEngineModeDenySurvivesPostConstructionOption(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".", WithPackageModes(map[string]PackageMode{"strings": ModeDeny}))
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedResetPackageModes")
+	e := minigo.NewEngine("..", minigo.WithPackageModes(map[string]minigo.PackageMode{"strings": minigo.ModeDeny}))
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedResetPackageModes")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,10 +218,10 @@ func TestSelfBoundEngineModeDenySurvivesPostConstructionOption(t *testing.T) {
 
 func TestSelfBoundEnginePolicySurvivesPostConstructionOption(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".", WithHostPolicy(func(path, sym string) bool {
+	e := minigo.NewEngine("..", minigo.WithHostPolicy(func(path, sym string) bool {
 		return !(path == "os" && sym == "Getenv")
 	}))
-	got, err := e.Run(context.Background(), "./testdata/selfbind", "NestedResetHostPolicy")
+	got, err := e.Run(context.Background(), "../testdata/selfbind", "NestedResetHostPolicy")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,11 +232,11 @@ func TestSelfBoundEnginePolicySurvivesPostConstructionOption(t *testing.T) {
 
 func TestSelfBoundEngineSessionKeepsExplicitBind(t *testing.T) {
 	t.Parallel()
-	e := NewEngine(".")
+	e := minigo.NewEngine("..")
 	e.Bind("github.com/podhmo/minigo", map[string]runtime.Value{
 		"Marker": func() string { return "custom" },
 	})
-	got, err := e.NewSession().Run(context.Background(), "./testdata/selfbind", "NestedMarker")
+	got, err := e.NewSession().Run(context.Background(), "../testdata/selfbind", "NestedMarker")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,11 +246,11 @@ func TestSelfBoundEngineSessionKeepsExplicitBind(t *testing.T) {
 }
 
 func TestSelfBoundEngineDeniedUnderAllowedRoots(t *testing.T) {
-	root, err := filepath.Abs("./testdata")
+	root, err := filepath.Abs("../testdata")
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := NewEngine(".", WithAllowedRoots(root))
+	e := minigo.NewEngine("..", minigo.WithAllowedRoots(root))
 	p := e.BoundOf("github.com/podhmo/minigo")
 	if p == nil {
 		t.Fatal("restricted self-import must still be a bound package")
@@ -257,7 +258,7 @@ func TestSelfBoundEngineDeniedUnderAllowedRoots(t *testing.T) {
 	if _, ok := p.Globals.Get("NewEngine"); ok {
 		t.Fatal("NewEngine must be absent under AllowedRoots")
 	}
-	_, err = e.Run(context.Background(), "./testdata/selfbind", "NestedSession")
+	_, err = e.Run(context.Background(), "../testdata/selfbind", "NestedSession")
 	if err == nil || !strings.Contains(err.Error(), "NewEngine") {
 		t.Fatalf("minigo.NewEngine must be unbound under AllowedRoots, got %v", err)
 	}

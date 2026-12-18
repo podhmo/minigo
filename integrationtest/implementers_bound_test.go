@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // TestImplementersBoundEmbed pins inspect.Implementers for interfaces
@@ -28,7 +28,7 @@ func TestImplementersBoundEmbed(t *testing.T) {
 		{"ImplBound", []string{"Mixed"}, "Mixed,Both"},
 		{"ImplBoundHost", []string{"fmt", "Stringer"}, stringers},
 	} {
-		got := run(t, e, "./testdata/inspectuse", tc.fn, values(tc.args)...)
+		got := run(t, e, "../testdata/inspectuse", tc.fn, values(tc.args)...)
 		if diff := cmp.Diff(tc.want, got); diff != "" {
 			t.Errorf("%s%v mismatch (-want +got):\n%s", tc.fn, tc.args, diff)
 		}
@@ -45,7 +45,7 @@ func TestImplementersBoundEmbed(t *testing.T) {
 		{"ImplBoundHost", []string{"io", "Reader"}, "host-bound io.Reader has no readable method set"},
 		{"ImplBoundHost", []string{"strings", "Builder"}, "Builder is not an interface type"},
 	} {
-		_, err := e.Run(context.Background(), "./testdata/inspectuse", tc.fn, values(tc.args)...)
+		_, err := e.Run(context.Background(), "../testdata/inspectuse", tc.fn, values(tc.args)...)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s%v: want trap containing %q, got %v", tc.fn, tc.args, tc.want, err)
 		}

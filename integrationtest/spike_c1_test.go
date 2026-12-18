@@ -1,6 +1,6 @@
 //go:build minigo_spike
 
-package minigo_test
+package integrationtest
 
 import (
 	"context"
@@ -17,8 +17,8 @@ import (
 // run doubles as a sample for those counters.
 func TestSpikeNoInitDuringCompile(t *testing.T) {
 	spike.Reset()
-	e := minigo.NewEngine(".", testAssets)
-	if _, err := e.Run(context.Background(), "./testdata/spikeinit", "Answer"); err != nil {
+	e := minigo.NewEngine("..", testAssets)
+	if _, err := e.Run(context.Background(), "../testdata/spikeinit", "Answer"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if diff := cmp.Diff(int64(0), spike.InitDuringCompile()); diff != "" {
@@ -33,8 +33,8 @@ func TestSpikeNoInitDuringCompile(t *testing.T) {
 // initialization impossible, not merely absent from this sample.
 func TestSpikeStrictLazyNoInitDuringCompile(t *testing.T) {
 	spike.Reset()
-	e := minigo.NewEngine(".", testAssets, minigo.WithStrictLazyCompile())
-	if _, err := e.Run(context.Background(), "./testdata/spikeinit", "Answer"); err != nil {
+	e := minigo.NewEngine("..", testAssets, minigo.WithStrictLazyCompile())
+	if _, err := e.Run(context.Background(), "../testdata/spikeinit", "Answer"); err != nil {
 		t.Fatalf("Run: %v", err)
 	}
 	if diff := cmp.Diff(int64(0), spike.InitDuringCompile()); diff != "" {

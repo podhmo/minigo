@@ -1,4 +1,4 @@
-package minigo_test
+package integrationtest
 
 // inspect_host_test.go — host-side (Go API) coverage for the inspect
 // layer: the same views scripts reach through intrinsics, consumed
@@ -38,7 +38,7 @@ func lookupType(t *testing.T, p *runtime.Package, name string) *xinspect.Decl {
 // type even though the spec has no type annotation.
 func TestEnumMembersInheritedConversion(t *testing.T) {
 	e := newEngine(t)
-	p, err := e.Package(context.Background(), "./testdata/inspectpkg")
+	p, err := e.Package(context.Background(), "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestEngineSourceOf(t *testing.T) {
 // denied path's source loads whether the path is bound or not, while
 // Package keeps refusing it.
 func TestEngineSourceOfDenied(t *testing.T) {
-	e := minigo.NewEngine(".", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
+	e := minigo.NewEngine("..", testAssets, minigo.WithPackageModes(map[string]minigo.PackageMode{
 		"strings":        minigo.ModeDeny, // bound and denied
 		"container/list": minigo.ModeDeny, // unbound and denied
 	}))
@@ -165,7 +165,7 @@ func TestEngineBoundOf(t *testing.T) {
 	if p := e.BoundOf("container/list"); p != nil {
 		t.Error("unbound path answered")
 	}
-	if p := e.BoundOf("./testdata/inspectpkg"); p != nil {
+	if p := e.BoundOf("../testdata/inspectpkg"); p != nil {
 		t.Error("dir string answered")
 	}
 }
@@ -175,7 +175,7 @@ func TestEngineBoundOf(t *testing.T) {
 func TestSigFields(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestSigFields(t *testing.T) {
 func TestCanonicalName(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestCanonicalName(t *testing.T) {
 // Free marks the groups no declaration claims.
 func TestCommentsOf(t *testing.T) {
 	e := newEngine(t)
-	p, err := e.Package(context.Background(), "./testdata/comments")
+	p, err := e.Package(context.Background(), "../testdata/comments")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +367,7 @@ func TestCommentsOf(t *testing.T) {
 func TestASTOf(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,7 +412,7 @@ func TestASTOf(t *testing.T) {
 func TestTypeExprSub(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -437,7 +437,7 @@ func TestTypeExprSub(t *testing.T) {
 func TestBodyNodes(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -524,7 +524,7 @@ func TestBodyNodes(t *testing.T) {
 func TestSpecNodes(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -582,7 +582,7 @@ func rolesOf(ns []*xinspect.Node) []string {
 func TestBodyScope(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +684,7 @@ func TestBodyScope(t *testing.T) {
 func TestDotImportSymbolID(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/dotimport")
+	p, err := e.Package(ctx, "../testdata/dotimport")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -715,7 +715,7 @@ func TestDotImportSymbolID(t *testing.T) {
 func TestTypeFieldsError(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -751,7 +751,7 @@ func TestTypeFieldsError(t *testing.T) {
 func TestTypeParamSymbolID(t *testing.T) {
 	e := newEngine(t)
 	ctx := context.Background()
-	p, err := e.Package(ctx, "./testdata/inspectpkg")
+	p, err := e.Package(ctx, "../testdata/inspectpkg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -854,7 +854,7 @@ func TestTypeParamSymbolID(t *testing.T) {
 // never do: under-resolution is allowed, misattribution is not.
 func TestLitKeySymbolIDs(t *testing.T) {
 	e := newEngine(t)
-	p, err := e.Package(context.Background(), "./testdata/litkeys")
+	p, err := e.Package(context.Background(), "../testdata/litkeys")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -926,7 +926,7 @@ func TestPkgClauseImportLazy(t *testing.T) {
 		barPath  = "github.com/podhmo/minigo/testdata/pkgclause/go-bar"
 	)
 	e := newEngine(t)
-	p, err := e.Package(context.Background(), "./testdata/pkgclause/user")
+	p, err := e.Package(context.Background(), "../testdata/pkgclause/user")
 	if err != nil {
 		t.Fatal(err)
 	}
