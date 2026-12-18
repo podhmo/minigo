@@ -9,7 +9,7 @@ import (
 
 func (e *Engine) newVM() *vm.VM {
 	return &vm.VM{H: vm.Hooks{
-		Prof:              e.prof,
+		Prof:              e.prof.vmProfiler(),
 		Builtin:           e.builtins.Get,
 		BuiltinNames:      e.builtins.Names,
 		Materialize:       e.materialize,

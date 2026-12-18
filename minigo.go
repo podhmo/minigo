@@ -36,7 +36,6 @@ import (
 	"reflect"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/index"
@@ -254,28 +253,11 @@ func WithArgs(argv []string) Option {
 	return func(e *Engine) { e.args = argv }
 }
 
-// ScriptProfiler samples script call stacks into a pprof profile of
-// script functions and lines (read it with go tool pprof). Time parked on
-// channel, select and host-join waits is excluded.
-type ScriptProfiler = vm.Profiler
-
-// NewScriptProfiler starts a profiler sampling every period (10ms if
-// <= 0). Pass it to [WithScriptProfiler]; Stop it when the run ends, then
-// WriteTo the profile.
-func NewScriptProfiler(period time.Duration) *ScriptProfiler {
-	return vm.NewProfiler(period)
-}
-
 // WithStrictLazyCompile compiles under IndexedOnly: an indexed fact
 // whose package is not yet indexed defers to run time instead of
 // triggering a build at compile time — the M4-8 strict lazy mode.
 func WithStrictLazyCompile() Option {
 	return func(e *Engine) { e.strictLazy = true }
-}
-
-// WithScriptProfiler samples every script goroutine the engine runs into p.
-func WithScriptProfiler(p *ScriptProfiler) Option {
-	return func(e *Engine) { e.prof = p }
 }
 
 // WithBytecodeVerify runs the bytecode verifier on every chunk the

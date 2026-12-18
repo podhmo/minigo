@@ -250,6 +250,7 @@ var FileBudgets = map[string]int{
 	"pkg/locator/options.go":                     24,
 	"pkg/locator/goroot_option.go":               17,
 	"pkg/modulewalk/modulewalk.go":               541,
+	"profiler.go":                                55,
 
 	"repl/complete.go":                               2169,
 	"repl/pkginfo.go":                                214,
