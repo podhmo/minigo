@@ -96,7 +96,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 				// same way a function-local one does — without
 				// them the body's parameter names would resolve
 				// against the package instead.
-				if info, ok := td.Pkg.Index.Types[id.Name]; ok && info.Decl != nil {
+				if info, ok := runtime.ConcreteIndex(td.Pkg.Index).Types[id.Name]; ok && info.Decl != nil {
 					if ts, isTs := info.Decl.Spec.(*ast.TypeSpec); isTs && ts.Assign.IsValid() {
 						alt := &runtime.TypeDef{Kind: runtime.KindAlias, Anon: ts.Type, Spec: ts, Pkg: td.Pkg, File: info.Decl.File}
 						if ts.TypeParams != nil {
@@ -196,7 +196,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 			continue
 		}
 		if td.Pkg.Index != nil {
-			if info, ok := td.Pkg.Index.Types[n]; ok && info.Decl != nil {
+			if info, ok := runtime.ConcreteIndex(td.Pkg.Index).Types[n]; ok && info.Decl != nil {
 				// the package declares the name itself: a
 				// package alias spells its target like a
 				// function-local one (name+pkg+target), a

@@ -3037,7 +3037,7 @@ func (v *VM) memberOf(p *runtime.Package, name string, constOnly ...bool) (runti
 	run := v.runInit
 	if len(constOnly) > 0 && constOnly[0] {
 		if p.Index != nil {
-			if d, ok := p.Index.Lookup(name); ok && d.Kind == index.VarDecl {
+			if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
 				return nil, fmt.Errorf("constant expression cannot use variable %s.%s", p.Name, name)
 			}
 		}
@@ -3258,7 +3258,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 				return runtime.FoldArrayLen(pkg, at, n), true
 			}
 			if pkg.Index != nil && v.H.Materialize != nil {
-				if d := pkg.Index.Consts[l.Name]; d != nil {
+				if d := runtime.ConcreteIndex(pkg.Index).Consts[l.Name]; d != nil {
 					if mv, err := v.H.Materialize(pkg, d); err == nil {
 						if n, ok := lenConstInt(mv); ok {
 							return runtime.FoldArrayLen(pkg, at, n), true

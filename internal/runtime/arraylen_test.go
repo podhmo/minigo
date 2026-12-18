@@ -109,8 +109,8 @@ func TestArrayTypedefFollowsNamedChains(t *testing.T) {
 	// site's typedef carries a same-named function-local type.
 	pkgXSpec := &ast.TypeSpec{Name: ast.NewIdent("X"), Type: &ast.ArrayType{Elt: ast.NewIdent("int")}}
 	pkgSSpec := &ast.TypeSpec{Name: ast.NewIdent("PS"), Type: ast.NewIdent("X")}
-	pkg.Index.Types["X"] = &index.TypeDeclInfo{Decl: &index.Decl{Spec: pkgXSpec}}
-	pkg.Index.Types["PS"] = &index.TypeDeclInfo{Decl: &index.Decl{Spec: pkgSSpec}}
+	ConcreteIndex(pkg.Index).Types["X"] = &index.TypeDeclInfo{Decl: &index.Decl{Spec: pkgXSpec}}
+	ConcreteIndex(pkg.Index).Types["PS"] = &index.TypeDeclInfo{Decl: &index.Decl{Spec: pkgSSpec}}
 	shadowed := &TypeDef{Pkg: pkg, Name: "PS", Spec: pkgSSpec, Anon: pkgSSpec.Type, Kind: KindNamedBasic,
 		LocalTypes: map[string]*TypeDef{"X": localArr}}
 	if ArrayTypedef(shadowed) {

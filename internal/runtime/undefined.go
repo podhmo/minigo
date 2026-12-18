@@ -24,11 +24,11 @@ func (p *Package) memberNameCandidates(missing string) []string {
 	if p.Globals != nil {
 		c.AddAll(p.Globals.Names())
 	}
-	if p.Index != nil {
-		namesuggest.AddKeys(&c, p.Index.Funcs)
-		namesuggest.AddKeys(&c, p.Index.Types)
-		namesuggest.AddKeys(&c, p.Index.Consts)
-		namesuggest.AddKeys(&c, p.Index.Vars)
+	if ix := ConcreteIndex(p.Index); ix != nil {
+		namesuggest.AddKeys(&c, ix.Funcs)
+		namesuggest.AddKeys(&c, ix.Types)
+		namesuggest.AddKeys(&c, ix.Consts)
+		namesuggest.AddKeys(&c, ix.Vars)
 	}
 	return c.Candidates(missing, 0)
 }

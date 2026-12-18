@@ -116,7 +116,7 @@ func TestGeneratedBindCoversSourceExports(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: source load: %v", path, err)
 		}
-		want := exportedOf(sp.Index)
+		want := exportedOf(runtime.ConcreteIndex(sp.Index))
 
 		be := NewEngine(".")
 		names, ok := be.BoundSymbols(path)

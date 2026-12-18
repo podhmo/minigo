@@ -17,9 +17,9 @@ import (
 	"sync/atomic"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // typeStr is the %T speller every engine installs — the same pure
@@ -712,7 +712,7 @@ func jsonEmbedHasMethods(pkg *runtime.Package, locals map[string]*runtime.TypeDe
 			return lt != nil && jsonIfaceHasMethodsDepth(lt, depth+1)
 		}
 		if pkg != nil && pkg.Index != nil {
-			if tdi := pkg.Index.Types[ex.Name]; tdi != nil && tdi.Decl != nil {
+			if tdi := runtime.ConcreteIndex(pkg.Index).Types[ex.Name]; tdi != nil && tdi.Decl != nil {
 				if ts, ok := tdi.Decl.Spec.(*ast.TypeSpec); ok {
 					return jsonEmbedHasMethods(pkg, nil, ts.Type, depth+1)
 				}

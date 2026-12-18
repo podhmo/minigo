@@ -37,7 +37,7 @@ func TestSlotClassification(t *testing.T) {
 		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(%s): %v", name, err)
 		}
-		return slices.Contains(fn.Chunk.Boxed, true)
+		return slices.Contains(runtime.ConcreteChunk(fn.Chunk).Boxed, true)
 	}
 
 	cases := map[string]bool{
@@ -92,7 +92,7 @@ func TestSlotClassification(t *testing.T) {
 		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(Use): %v", err)
 		}
-		if !slices.Contains(fn.Chunk.Boxed, true) {
+		if !slices.Contains(runtime.ConcreteChunk(fn.Chunk).Boxed, true) {
 			t.Errorf("Use: no boxed slot; the *int receiver cell must survive")
 		}
 	})

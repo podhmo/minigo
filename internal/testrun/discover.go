@@ -53,7 +53,7 @@ type discovery struct {
 // in a non-test .go file is a regular function, as go test sees it.
 func discoverTests(pkg *runtime.Package, testFiles map[string]bool, dir string) *discovery {
 	out := &discovery{}
-	for _, d := range pkg.Index.Decls {
+	for _, d := range runtime.ConcreteIndex(pkg.Index).Decls {
 		if d.Kind != index.FuncDecl || d.Func == nil || d.File == nil {
 			continue
 		}

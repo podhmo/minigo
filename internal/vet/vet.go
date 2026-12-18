@@ -13,8 +13,8 @@ import (
 	"strconv"
 
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/pkg/astwalk"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/pkg/astwalk"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -145,7 +145,7 @@ func stubMember(ctx context.Context, path, name string, deps Deps) bool {
 	if err != nil || p.Index == nil {
 		return false
 	}
-	d, ok := p.Index.Funcs[name]
+	d, ok := runtime.ConcreteIndex(p.Index).Funcs[name]
 	if !ok || d.Kind != index.FuncDecl || d.Func == nil || d.Func.Body == nil {
 		return false
 	}

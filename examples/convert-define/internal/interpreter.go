@@ -20,8 +20,8 @@ import (
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/examples/convert-define/model"
 	xinspect "github.com/podhmo/minigo/inspect"
-	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 )
 
 const definePkgPath = "github.com/podhmo/minigo/examples/convert-define/define"
@@ -90,7 +90,7 @@ func (r *Runner) lookupDecl(gctx context.Context, sid runtime.SymbolID) (*xinspe
 		return nil, err
 	}
 	if p.Index != nil {
-		if td, ok := p.Index.Types[sid.Name]; ok && td.Decl != nil {
+		if td, ok := runtime.ConcreteIndex(p.Index).Types[sid.Name]; ok && td.Decl != nil {
 			return xinspect.NewDecl(p, td.Decl), nil
 		}
 		return nil, nil
@@ -279,7 +279,7 @@ func (r *Runner) resolveTypeExpr(ctx runtime.SpecialContext, te *xinspect.TypeEx
 	// the generated file joins).
 	if r.dirPkg != nil && r.pkg != nil && sid.PackagePath == r.pkg.Path {
 		if r.dirPkg.Index != nil {
-			if td, ok := r.dirPkg.Index.Types[sid.Name]; ok && td.Decl != nil {
+			if td, ok := runtime.ConcreteIndex(r.dirPkg.Index).Types[sid.Name]; ok && td.Decl != nil {
 				return xinspect.NewDecl(r.dirPkg, td.Decl), nil
 			}
 		}
@@ -322,7 +322,7 @@ func (r *Runner) handleRule(ctx runtime.SpecialContext, call *runtime.QuotedCall
 	}
 	var fnDecl *xinspect.Decl
 	if p.Index != nil {
-		if fd := p.Index.Funcs[funcName]; fd != nil {
+		if fd := runtime.ConcreteIndex(p.Index).Funcs[funcName]; fd != nil {
 			fnDecl = xinspect.NewDecl(p, fd)
 		}
 	}
@@ -514,7 +514,7 @@ func (w *mappingWalker) checkConverterSig(expr ast.Expr, sym runtime.SymbolID) e
 	if err != nil || p == nil || p.Index == nil {
 		return nil // unresolvable (host/stdlib) — leave to the compiler
 	}
-	fd := p.Index.Funcs[sym.Name]
+	fd := runtime.ConcreteIndex(p.Index).Funcs[sym.Name]
 	if fd == nil {
 		return nil
 	}
@@ -648,7 +648,7 @@ func (w *mappingWalker) exprType(e ast.Expr) *xinspect.TypeExpr {
 		if err != nil || p.Index == nil {
 			return nil
 		}
-		fd := p.Index.Funcs[sym.Name]
+		fd := runtime.ConcreteIndex(p.Index).Funcs[sym.Name]
 		if fd == nil || fd.Func == nil || fd.Func.Type.TypeParams != nil {
 			return nil // unknown, or a generic result that depends on inference
 		}

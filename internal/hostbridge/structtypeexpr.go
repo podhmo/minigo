@@ -10,7 +10,7 @@ func typeSpecOf(m *runtime.Function, name string) *ast.TypeSpec {
 	if m == nil || m.Pkg == nil || m.Pkg.Index == nil {
 		return nil
 	}
-	return m.Pkg.Index.TypeSpec(name)
+	return runtime.ConcreteIndex(m.Pkg.Index).TypeSpec(name)
 }
 
 func scalarTypeName(name string) bool {

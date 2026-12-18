@@ -95,7 +95,8 @@ type Decl struct {
 
 // NewDecl returns the [Decl] view of d, a declaration indexed in pkg.
 // Members of a host-bound package use [NewHostDecl] instead.
-func NewDecl(pkg *runtime.Package, d *index.Decl) *Decl {
+func NewDecl(pkg *runtime.Package, od runtime.IndexedDecl) *Decl {
+	d := runtime.ConcreteDecl(od)
 	s := &Decl{Package: pkg, decl: d}
 	if d == nil {
 		s.Kind = "host"
@@ -535,7 +536,7 @@ func MethodsOf(s *Decl) ([]*Decl, error) {
 	if s.decl == nil || s.Package == nil || s.Package.Index == nil {
 		return nil, fmt.Errorf("inspect.Methods: %s has no method index", s.Name)
 	}
-	td, ok := s.Package.Index.Types[s.Name]
+	td, ok := runtime.ConcreteIndex(s.Package.Index).Types[s.Name]
 	if !ok {
 		return nil, fmt.Errorf("inspect.Methods: %s is not a type", s.Name)
 	}
@@ -558,7 +559,7 @@ func MethodsIn(p *runtime.Package, file *syntax.File) ([]*Decl, error) {
 		return nil, fmt.Errorf("inspect.Methods: package has no method index")
 	}
 	var out []*Decl
-	for _, md := range p.Index.Methods {
+	for _, md := range runtime.ConcreteIndex(p.Index).Methods {
 		if file != nil && md.File != file {
 			continue
 		}
@@ -593,7 +594,7 @@ func MethodSetOf(s *Decl, res Resolver) ([]*Method, error) {
 	if s.decl == nil || s.Package == nil || s.Package.Index == nil {
 		return nil, fmt.Errorf("inspect.MethodSet: %s has no index", s.Name)
 	}
-	td, ok := s.Package.Index.Types[s.Name]
+	td, ok := runtime.ConcreteIndex(s.Package.Index).Types[s.Name]
 	if !ok {
 		return nil, fmt.Errorf("inspect.MethodSet: %s is not a type", s.Name)
 	}
@@ -648,7 +649,7 @@ func MethodSetOf(s *Decl, res Resolver) ([]*Method, error) {
 		if ed := chaseType(NewTypeExpr(ts.Type, s.file, s.Package).withTypeParams(typeParamNames(ts.TypeParams)), visited, res); ed != nil {
 			if ed.decl == nil {
 				queue = append(queue, embedDecl{nil, ed, nil, false, 0})
-			} else if ntd, ok := ed.Package.Index.Types[ed.Name]; ok {
+			} else if ntd, ok := runtime.ConcreteIndex(ed.Package.Index).Types[ed.Name]; ok {
 				queue = append(queue, embedDecl{ntd, ed, nil, false, 0})
 			}
 		}
@@ -721,7 +722,7 @@ func MethodSetOf(s *Decl, res Resolver) ([]*Method, error) {
 				queue = append(queue, embedDecl{nil, ed, ed, cur.ptr || byPtr, cur.depth + 1})
 				continue
 			}
-			if ntd, ok := ed.Package.Index.Types[ed.Name]; ok {
+			if ntd, ok := runtime.ConcreteIndex(ed.Package.Index).Types[ed.Name]; ok {
 				// pointer-ness accumulates: a pointer embed anywhere on
 				// the path down keeps deeper pointer receivers visible.
 				queue = append(queue, embedDecl{ntd, ed, ed, cur.ptr || byPtr, cur.depth + 1})
@@ -867,7 +868,7 @@ func ImplementersOf(p *runtime.Package, iface *Decl, res Resolver) ([]*Decl, err
 		return nil, err
 	}
 	var out []*Decl
-	for _, d := range p.Index.Decls {
+	for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 		if d.Kind != index.TypeDecl {
 			continue
 		}
@@ -1149,7 +1150,7 @@ func EnumMembersOf(s *Decl) ([]*Decl, error) {
 		return nil, fmt.Errorf("inspect.EnumMembers: %s is a %s, not a type", s.Name, s.Kind)
 	}
 	var exported, unexported []*Decl
-	for _, cd := range s.Package.Index.Decls {
+	for _, cd := range runtime.ConcreteIndex(s.Package.Index).Decls {
 		if cd.Kind != index.ConstDecl {
 			continue
 		}
@@ -1734,7 +1735,7 @@ func pkgDeclares(pkg *runtime.Package, name string) bool {
 	if pkg == nil || pkg.Index == nil {
 		return false
 	}
-	ix := pkg.Index
+	ix := runtime.ConcreteIndex(pkg.Index)
 	_, isType := ix.Types[name]
 	_, isFunc := ix.Funcs[name]
 	_, isVar := ix.Vars[name]
@@ -2580,7 +2581,7 @@ func (n *Node) foreignTypeSpec(impName, sel string) *ast.TypeSpec {
 		if !ok || pk.Index == nil {
 			return nil
 		}
-		td, ok := pk.Index.Types[sel]
+		td, ok := runtime.ConcreteIndex(pk.Index).Types[sel]
 		if !ok || td.Decl == nil {
 			return nil
 		}
@@ -2643,7 +2644,7 @@ func (n *Node) pkgTypeSpec(name string) *ast.TypeSpec {
 	if n.pkg == nil {
 		return nil
 	}
-	return n.pkg.Index.TypeSpec(name)
+	return runtime.ConcreteIndex(n.pkg.Index).TypeSpec(name)
 }
 
 // ASTNode returns the underlying go/ast node.
@@ -2657,7 +2658,7 @@ func (f *File) Pkg() *runtime.Package { return f.pkg }
 
 // DeclOf returns the index entry behind the view, or nil for a host
 // decl.
-func (s *Decl) DeclOf() *index.Decl { return s.decl }
+func (s *Decl) DeclOf() runtime.IndexedDecl { return s.decl }
 
 // DeclFile returns the parsed declaring file, or nil for a host decl.
 func (s *Decl) DeclFile() *syntax.File { return s.file }

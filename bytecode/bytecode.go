@@ -357,3 +357,6 @@ type Chunk struct {
 	// long as the code itself.
 	Keeps []any
 }
+
+// RuntimeCompiledChunk marks Chunk as runtime's opaque compiled-code handle.
+func (*Chunk) RuntimeCompiledChunk() {}

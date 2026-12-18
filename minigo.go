@@ -380,7 +380,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 // get a resolver bound to their own caches, not the parent's.
 func (e *Engine) initTypedefResolver() {
 	e.td = typedef.New(typedef.Deps{
-		Materialize:   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) { return e.materialize(pkg, d) },
+		Materialize:   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) { return e.materialize(pkg, d) },
 		InternTypedef: e.internTypedef,
 		HostTwin:      e.hostTwin,
 		Builtins:      e.builtins,
@@ -438,7 +438,7 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 		return err
 	}
 	if e.verifyChunks && fn.Chunk != nil {
-		if verr := e.verifyChunk(fn.Chunk); verr != nil {
+		if verr := e.verifyChunk(runtime.ConcreteChunk(fn.Chunk)); verr != nil {
 			return fmt.Errorf("%s: %w", fn.Name, verr)
 		}
 	}
@@ -462,8 +462,8 @@ func (e *Engine) verifyChunk(ch *bytecode.Chunk) error {
 		return err
 	}
 	for _, cv := range ch.Consts {
-		if fn, ok := cv.(*runtime.Function); ok && fn.Chunk != nil && fn.Chunk != ch {
-			if err := e.verifyChunk(fn.Chunk); err != nil {
+		if fn, ok := cv.(*runtime.Function); ok && fn.Chunk != nil && runtime.ConcreteChunk(fn.Chunk) != ch {
+			if err := e.verifyChunk(runtime.ConcreteChunk(fn.Chunk)); err != nil {
 				return fmt.Errorf("%s: %w", fn.Name, err)
 			}
 		}
@@ -480,7 +480,7 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 			e.mu.Lock()
 			defer e.mu.Unlock()
 			if p := e.pkgs[path]; p != nil && p.IndexReady() {
-				return p.Index
+				return runtime.ConcreteIndex(p.Index)
 			}
 			return nil
 		},
@@ -490,7 +490,7 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 				return nil, err
 			}
 			p.WaitIndexed()
-			return p.Index, nil
+			return runtime.ConcreteIndex(p.Index), nil
 		},
 	})
 }
@@ -919,7 +919,7 @@ func (e *Engine) Call(ctx context.Context, pkg *runtime.Package, name string, ar
 		pkg.WaitIndexed()
 	}
 	if e.assetAudit && pkg.AssetHash != "" {
-		h, err := assetaudit.HashPackage(e.fset, pkg.Files, pkg.Index)
+		h, err := assetaudit.HashPackage(e.fset, pkg.Files, runtime.ConcreteIndex(pkg.Index))
 		if err != nil {
 			return nil, err
 		}
@@ -1609,11 +1609,12 @@ func (e *Engine) bindCompiles(p *runtime.Package, ch *bytecode.Chunk) {
 	}
 }
 
-func (e *Engine) materialize(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
+func (e *Engine) materialize(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 	return runtime.MatCache(pkg, d, e.materializeOne)
 }
 
-func (e *Engine) materializeOne(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
+func (e *Engine) materializeOne(pkg *runtime.Package, od runtime.IndexedDecl) (runtime.Value, error) {
+	d := runtime.ConcreteDecl(od)
 	switch d.Kind {
 	case index.FuncDecl:
 		// a bodiless declaration (//go:noescape assembly stub) with a
@@ -1745,7 +1746,7 @@ func (e *Engine) typeDefOf(pkg *runtime.Package, d *index.Decl) (runtime.Value, 
 		td.Kind = runtime.KindAlias
 	}
 	// methods
-	if info, ok := pkg.Index.Types[d.Name]; ok && len(info.Methods) > 0 {
+	if info, ok := runtime.ConcreteIndex(pkg.Index).Types[d.Name]; ok && len(info.Methods) > 0 {
 		td.Methods = map[string]*runtime.Function{}
 		for name, md := range info.Methods {
 			td.Methods[name] = e.methodFunc(pkg, d.Name, md)
@@ -1764,7 +1765,7 @@ func identSpecIface(pkg *runtime.Package, id *ast.Ident, depth int) bool {
 		return false
 	}
 	if pkg != nil && pkg.Index != nil {
-		if tdi := pkg.Index.Types[id.Name]; tdi != nil && tdi.Decl != nil {
+		if tdi := runtime.ConcreteIndex(pkg.Index).Types[id.Name]; tdi != nil && tdi.Decl != nil {
 			if ts, ok := tdi.Decl.Spec.(*ast.TypeSpec); ok {
 				switch u := ts.Type.(type) {
 				case *ast.InterfaceType:

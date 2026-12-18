@@ -6,8 +6,8 @@ import (
 
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/internal/spike"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/spike"
 )
 
 // InitFunc compiles the package initializer: const and var declarations in
@@ -33,7 +33,7 @@ func InitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, error) 
 	c.emit(bytecode.OpNewLocal, iotaSlot, 0, 0)
 
 	// Go initializes vars/consts in dependency order, not textual order.
-	for _, d := range orderSpecs(pkg.Index, valueSpecReps(pkg.Index.Decls, false)) {
+	for _, d := range orderSpecs(runtime.ConcreteIndex(pkg.Index), valueSpecReps(runtime.ConcreteIndex(pkg.Index).Decls, false)) {
 		c.file = d.File // per-file: import aliases and scope lookups
 		if d.Kind == index.ConstDecl {
 			c.emit(bytecode.OpConst, c.constIdx(int64(d.Idx)), 0, d.Pos)
@@ -43,7 +43,7 @@ func InitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, error) 
 		c.valueSpec(d.Spec.(*ast.ValueSpec), d)
 		c.iotaVal = -1
 	}
-	for _, d := range pkg.Index.Inits {
+	for _, d := range runtime.ConcreteIndex(pkg.Index).Inits {
 		c.file = d.File
 		fv := &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: "init"}
 		c.emit(bytecode.OpConst, c.constIdx(fv), 0, d.Pos)
@@ -86,8 +86,8 @@ func ConstInitFunc(pkg *runtime.Package) (*bytecode.Chunk, error) {
 func ConstInitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, error) {
 	spike.EnterCompile()
 	defer spike.LeaveCompile()
-	specReps := valueSpecReps(pkg.Index.Decls, true)
-	if constRefsVarOrFunc(pkg.Index, specReps) {
+	specReps := valueSpecReps(runtime.ConcreteIndex(pkg.Index).Decls, true)
+	if constRefsVarOrFunc(runtime.ConcreteIndex(pkg.Index), specReps) {
 		// such a program needs the full initializer: either the code is
 		// not really constant, or a builtin operand like len/Sizeof still
 		// evaluates the var.
@@ -104,7 +104,7 @@ func ConstInitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, er
 	c.emit(bytecode.OpConst, c.constIdx(int64(0)), 0, 0)
 	c.emit(bytecode.OpNewLocal, iotaSlot, 0, 0)
 
-	for _, d := range orderSpecs(pkg.Index, specReps) {
+	for _, d := range orderSpecs(runtime.ConcreteIndex(pkg.Index), specReps) {
 		c.file = d.File
 		c.emit(bytecode.OpConst, c.constIdx(int64(d.Idx)), 0, d.Pos)
 		c.emit(bytecode.OpSetLocal, iotaSlot, 0, d.Pos)

@@ -19,8 +19,8 @@ import (
 
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/internal/spike"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/spike"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -419,7 +419,7 @@ func (c *compiler) resolveName(name string) (nameInfo, bool) {
 		return info, true
 	}
 	if c.pkg != nil && c.pkg.Index != nil {
-		idx := c.pkg.Index
+		idx := runtime.ConcreteIndex(c.pkg.Index)
 		if tdi := idx.Types[name]; tdi != nil {
 			info := nameInfo{isType: true}
 			// a methods-only index entry (a `func (x T) M` decl whose T
@@ -477,7 +477,7 @@ func (c *compiler) typeIdent(e ast.Expr, name string) {
 		// a re-derived package decl's type resolves in package
 		// scope — the use site's locals and bound type params
 		// cannot rename it.
-		if c.pkg != nil && c.pkg.Index != nil && c.pkg.Index.Types[name] != nil {
+		if c.pkg != nil && c.pkg.Index != nil && runtime.ConcreteIndex(c.pkg.Index).Types[name] != nil {
 			c.emit(bytecode.OpGlobal, c.nameIdx(name), 0, e.Pos())
 			return
 		}
@@ -502,7 +502,7 @@ func (c *compiler) typeIdent(e ast.Expr, name string) {
 				return
 			}
 		}
-		if c.pkg != nil && c.pkg.Index != nil && c.pkg.Index.Types[name] != nil {
+		if c.pkg != nil && c.pkg.Index != nil && runtime.ConcreteIndex(c.pkg.Index).Types[name] != nil {
 			c.emit(bytecode.OpGlobal, c.nameIdx(name), 0, e.Pos())
 			return
 		}
@@ -576,7 +576,7 @@ func (c *compiler) recvTParamNames(x ast.Expr) []string {
 	if !ok || c.pkg == nil || c.pkg.Index == nil {
 		return nil
 	}
-	td, ok := c.pkg.Index.Types[id.Name]
+	td, ok := runtime.ConcreteIndex(c.pkg.Index).Types[id.Name]
 	if !ok || td.Decl == nil {
 		return nil
 	}

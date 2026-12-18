@@ -8,8 +8,8 @@ import (
 	"go/constant"
 	"go/token"
 
-	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -52,7 +52,7 @@ func (c *compiler) inferredValueType(nc *compiler, pkg *runtime.Package, v ast.E
 			return singleResultType(f.Type)
 		case *ast.Ident:
 			if pkg != nil && pkg.Index != nil {
-				if fd := pkg.Index.Funcs[f.Name]; fd != nil && fd.Func != nil {
+				if fd := runtime.ConcreteIndex(pkg.Index).Funcs[f.Name]; fd != nil && fd.Func != nil {
 					return singleResultType(fd.Func.Type)
 				}
 			}
@@ -63,7 +63,7 @@ func (c *compiler) inferredValueType(nc *compiler, pkg *runtime.Package, v ast.E
 				if ref, isPkg := nc.importRef(id.Name); isPkg {
 					res := nc.askIndexed(ref)
 					if (res.Kind == semantics.Found || res.Kind == semantics.Deferred) && res.Val != nil && res.Val.Index != nil {
-						if fd := res.Val.Index.Funcs[f.Sel.Name]; fd != nil && fd.Func != nil {
+						if fd := runtime.ConcreteIndex(res.Val.Index).Funcs[f.Sel.Name]; fd != nil && fd.Func != nil {
 							return singleResultType(fd.Func.Type)
 						}
 					}
@@ -82,7 +82,7 @@ func (c *compiler) packageVarType(pkg *runtime.Package, file *syntax.File, name 
 	if pkg == nil || pkg.Index == nil {
 		return nil, false
 	}
-	vd := pkg.Index.Vars[name]
+	vd := runtime.ConcreteIndex(pkg.Index).Vars[name]
 	if vd == nil {
 		return nil, false
 	}
@@ -128,7 +128,7 @@ func (c *compiler) varTypeOperand(e ast.Expr, pkgIota int) (ast.Expr, *compiler,
 				if p == nil || p.Index == nil {
 					continue
 				}
-				if vd := p.Index.Vars[x.Name]; vd != nil {
+				if vd := runtime.ConcreteIndex(p.Index).Vars[x.Name]; vd != nil {
 					if te, ok := c.packageVarType(p, vd.File, x.Name); ok {
 						return te, c.typeScope(p, vd.File), -2, true
 					}
@@ -152,7 +152,7 @@ func (c *compiler) varTypeOperand(e ast.Expr, pkgIota int) (ast.Expr, *compiler,
 		if p == nil || p.Index == nil {
 			return nil, nil, 0, false
 		}
-		vd := p.Index.Vars[x.Sel.Name]
+		vd := runtime.ConcreteIndex(p.Index).Vars[x.Sel.Name]
 		if vd == nil {
 			return nil, nil, 0, false
 		}

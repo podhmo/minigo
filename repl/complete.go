@@ -432,7 +432,7 @@ func (c *completer) scopeNames(out *[]Candidate) {
 		c.add(out, name, globalKind(gv), globalDetail(gv))
 	}
 	if r.pkg.Index != nil {
-		for _, d := range r.pkg.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(r.pkg.Index).Decls {
 			c.add(out, d.Name, declKind(d), c.declDetail(r.pkg, d))
 		}
 	}
@@ -706,7 +706,7 @@ func (r *REPL) resolveIdent(name string) (runtime.Value, bool) {
 		return gv, true
 	}
 	if r.pkg.Index != nil {
-		if d, ok := r.pkg.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(r.pkg.Index).Lookup(name); ok {
 			if mv, err := r.engine.Materialize(r.pkg, d); err == nil && mv != nil {
 				return mv, true
 			}
@@ -975,7 +975,7 @@ func (r *REPL) enumMembersOf(td *runtime.TypeDef) []*index.Decl {
 		return nil
 	}
 	var out []*index.Decl
-	for _, cd := range td.Pkg.Index.Decls {
+	for _, cd := range runtime.ConcreteIndex(td.Pkg.Index).Decls {
 		if cd.Kind != index.ConstDecl {
 			continue
 		}
@@ -1004,7 +1004,7 @@ func (r *REPL) pkgMemberValue(p *runtime.Package, name string) (runtime.Value, b
 	if p.Index == nil {
 		return nil, false
 	}
-	d, ok := p.Index.Lookup(name)
+	d, ok := runtime.ConcreteIndex(p.Index).Lookup(name)
 	if !ok {
 		return nil, false
 	}
@@ -1238,7 +1238,7 @@ func (r *REPL) callResultType(p *runtime.Package, file *syntax.File, e *ast.Call
 		if err != nil || ip == nil || ip.Index == nil {
 			return nil
 		}
-		d, ok := ip.Index.Lookup(f.Sel.Name)
+		d, ok := runtime.ConcreteIndex(ip.Index).Lookup(f.Sel.Name)
 		if !ok {
 			return nil
 		}
@@ -1287,7 +1287,7 @@ func (r *REPL) declTypeOf(p *runtime.Package, file *syntax.File, name string, fu
 		return nil
 	}
 	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok {
 			return r.declTypeOfDecl(p, d, fuel)
 		}
 	}
@@ -1308,7 +1308,7 @@ func dotImportDecl(p *runtime.Package, file *syntax.File, name string) (*runtime
 		if err != nil || ip == nil || ip.Index == nil {
 			continue
 		}
-		if d, ok := ip.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(ip.Index).Lookup(name); ok {
 			return ip, d, true
 		}
 	}
@@ -1342,7 +1342,7 @@ func (r *REPL) declTypeOfDecl(p *runtime.Package, d *index.Decl, fuel int) *runt
 // dot-imported packages (Indexed only — never initialized).
 func (r *REPL) indexFuncOf(p *runtime.Package, file *syntax.File, name string) (*runtime.Package, *index.Decl) {
 	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.FuncDecl {
+		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.FuncDecl {
 			return p, d
 		}
 	}
@@ -1731,7 +1731,7 @@ func (c *completer) pkgMembers(p *runtime.Package, allNames bool, out *[]Candida
 		c.add(out, name, globalKind(gv), globalDetail(gv))
 	}
 	if p.Index != nil {
-		for _, d := range p.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 			if !allNames && !token.IsExported(d.Name) {
 				continue
 			}

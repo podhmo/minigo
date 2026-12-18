@@ -35,11 +35,11 @@ func verifyFn(t *testing.T, fn *runtime.Function) {
 				if err := runtime.EnsureCompiled(f); err != nil {
 					t.Fatalf("EnsureCompiled(nested %s): %v", f.Name, err)
 				}
-				walk(f.Chunk, f.Name)
+				walk(runtime.ConcreteChunk(f.Chunk), f.Name)
 			}
 		}
 	}
-	walk(fn.Chunk, fn.Name)
+	walk(runtime.ConcreteChunk(fn.Chunk), fn.Name)
 }
 
 // TestVerifyCompiled runs the verifier over every chunk the compiler

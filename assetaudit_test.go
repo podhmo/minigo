@@ -3,6 +3,8 @@ package minigo
 import (
 	"context"
 	"testing"
+
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // TestAssetAudit pins the M3-2 opt-in audit: enabled, it fingerprints a
@@ -21,7 +23,7 @@ func TestAssetAudit(t *testing.T) {
 		}
 		// mutate the shared asset after build — e.g. what a leaking
 		// const-folder or a sibling session could do
-		p.Index.Funcs["Inc"].Func.Name.Name = "XInc"
+		runtime.ConcreteIndex(p.Index).Funcs["Inc"].Func.Name.Name = "XInc"
 		if _, err := e.Call(ctx, p, "Version"); err == nil {
 			t.Error("Call after AST mutation succeeded; want an asset-audit error")
 		}

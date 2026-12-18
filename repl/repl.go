@@ -397,7 +397,7 @@ func (r *REPL) commitWrites() {
 	// The patches below must land on a private index, or a REPL pin
 	// leaks into every other session's load of the same files.
 	if p.Index != nil && len(r.pendingDecls)+len(r.pendingMethods) > 0 {
-		p.Index = index.Clone(p.Index)
+		p.Index = index.Clone(runtime.ConcreteIndex(p.Index))
 	}
 	for _, n := range r.pendingDecls {
 		d, err := r.engine.LookupDeclIn(r.pkg, n)
@@ -430,16 +430,16 @@ func (r *REPL) commitWrites() {
 		if p.Index != nil {
 			switch d.Kind {
 			case index.FuncDecl:
-				p.Index.Funcs[n] = d
+				runtime.ConcreteIndex(p.Index).Funcs[n] = d
 			case index.TypeDecl:
-				td, ok := p.Index.Types[n]
+				td, ok := runtime.ConcreteIndex(p.Index).Types[n]
 				if !ok {
 					td = &index.TypeDeclInfo{Methods: map[string]*index.Decl{}}
-					p.Index.Types[n] = td
+					runtime.ConcreteIndex(p.Index).Types[n] = td
 				}
 				td.Decl = d
 			}
-			p.Index.Decls = spliceDecl(p.Index.Decls, d)
+			runtime.ConcreteIndex(p.Index).Decls = spliceDecl(runtime.ConcreteIndex(p.Index).Decls, d)
 			p.Globals.Touch()
 		}
 		if r.pinnedDecls == nil {
@@ -448,7 +448,7 @@ func (r *REPL) commitWrites() {
 		r.pinnedDecls[n] = true
 	}
 	for _, m := range r.pendingMethods {
-		src, ok := r.pkg.Index.Types[m.recv]
+		src, ok := runtime.ConcreteIndex(r.pkg.Index).Types[m.recv]
 		if !ok {
 			continue
 		}
@@ -457,7 +457,7 @@ func (r *REPL) commitWrites() {
 			continue
 		}
 		if p.Index != nil {
-			if td, ok := p.Index.Types[m.recv]; ok && td.Decl != nil {
+			if td, ok := runtime.ConcreteIndex(p.Index).Types[m.recv]; ok && td.Decl != nil {
 				if td.Methods == nil {
 					td.Methods = map[string]*index.Decl{}
 				}
@@ -886,7 +886,7 @@ func (r *REPL) reload() error {
 	// package under :pin keep their shared binding: evicting would split
 	// `T` (fresh typedef) from `pkg.T` (the published one).
 	names := map[string]bool{}
-	for _, ix := range []*index.Index{p.Index, idx} {
+	for _, ix := range []*index.Index{runtime.ConcreteIndex(p.Index), idx} {
 		if ix == nil {
 			continue
 		}
@@ -1055,7 +1055,7 @@ func (r *REPL) List(ctx context.Context, ref string) ([]string, error) {
 	var out []string
 	seen := map[string]bool{}
 	if p.Index != nil {
-		for _, d := range p.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 			if strings.HasPrefix(d.Name, "__") || d.Name == "_" || (d.Kind == index.FuncDecl && d.Name == "init") {
 				continue // repl internals (__stepN, __init__), blanked shadows; init is unnamable
 			}
@@ -1077,7 +1077,7 @@ func (r *REPL) List(ctx context.Context, ref string) ([]string, error) {
 			}
 			seen[d.Name] = true
 		}
-		for name, t := range p.Index.Types {
+		for name, t := range runtime.ConcreteIndex(p.Index).Types {
 			for m, d := range t.Methods {
 				out = append(out, fmt.Sprintf("method %s.%s%s", name, m, r.loadedFrom(p, d)))
 			}
@@ -1096,7 +1096,7 @@ func (r *REPL) List(ctx context.Context, ref string) ([]string, error) {
 				out = append(out, fmt.Sprintf("%s %s", kind, name))
 			} else if r.pinnedDecls[name] {
 				out = append(out, fmt.Sprintf("patch %s", name)) // decl published by :pin
-			} else if p.Index == nil || p.Index.Decls == nil {
+			} else if p.Index == nil || runtime.ConcreteIndex(p.Index).Decls == nil {
 				out = append(out, fmt.Sprintf("host %s", name))
 			}
 		}

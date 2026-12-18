@@ -656,7 +656,7 @@ func TestREPLLoadTakeOver(t *testing.T) {
 		if diff := cmp.Diff("10", replEval(t, r, "B + C + b + a()")); diff != "" {
 			t.Errorf("values (-want +got):\n%s", diff)
 		}
-		ix := r.pkg.Index
+		ix := runtime.ConcreteIndex(r.pkg.Index)
 		if c, ok := ix.Consts["C"]; !ok || c.Idx != 2 {
 			t.Errorf("C must keep spec index 2: %+v", c)
 		}

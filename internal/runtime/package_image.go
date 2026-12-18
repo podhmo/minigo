@@ -3,7 +3,6 @@ package runtime
 import (
 	"go/token"
 
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -25,7 +24,7 @@ import (
 type PackageImage struct {
 	Fset  *token.FileSet
 	Files []*syntax.File
-	Index *index.Index
+	Index PackageIndex
 
 	// Lang is the module `go` directive the files were parsed under —
 	// raw directive text like "1.26.0", "" outside any module. A file's

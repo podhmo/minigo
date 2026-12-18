@@ -15,8 +15,8 @@ import (
 
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/compile"
-	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -393,15 +393,15 @@ func (r *REPL) initUnit(unit *loadUnit) error {
 			inUnit[sf] = true
 		}
 	}
-	view := *p.Index
+	view := *runtime.ConcreteIndex(p.Index)
 	view.Decls = nil
 	view.Inits = nil
-	for _, d := range p.Index.Decls {
+	for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 		if inUnit[d.File] && (d.Kind == index.VarDecl || d.Kind == index.ConstDecl) {
 			view.Decls = append(view.Decls, d)
 		}
 	}
-	for _, d := range p.Index.Inits {
+	for _, d := range runtime.ConcreteIndex(p.Index).Inits {
 		if inUnit[d.File] {
 			view.Inits = append(view.Inits, d)
 		}

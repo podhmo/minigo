@@ -701,7 +701,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 		return gv, nil, true, nil
 	}
 	if pkg.Index != nil {
-		if d, ok := pkg.Index.Lookup(name); ok {
+		if d, ok := runtime.ConcreteIndex(pkg.Index).Lookup(name); ok {
 			mv, err := v.H.Materialize(pkg, d)
 			if err != nil {
 				return nil, nil, false, fmt.Errorf("materialize %s: %s", name, err)
@@ -756,7 +756,7 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 			_, inGlobals := p.Globals.Get(name)
 			inIndex := false
 			if p.Index != nil {
-				_, inIndex = p.Index.Lookup(name)
+				_, inIndex = runtime.ConcreteIndex(p.Index).Lookup(name)
 			}
 			if !inGlobals && !inIndex {
 				continue

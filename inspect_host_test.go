@@ -26,7 +26,7 @@ func lookupType(t *testing.T, p *runtime.Package, name string) *xinspect.Decl {
 	if p.Index == nil {
 		t.Fatalf("package %s has no index", p.Path)
 	}
-	td, ok := p.Index.Types[name]
+	td, ok := runtime.ConcreteIndex(p.Index).Types[name]
 	if !ok || td.Decl == nil {
 		t.Fatalf("no type decl %s in %s", name, p.Path)
 	}
@@ -179,7 +179,7 @@ func TestSigFields(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	fd, ok := p.Index.Funcs["Hello"] // func Hello(s string) string
+	fd, ok := runtime.ConcreteIndex(p.Index).Funcs["Hello"] // func Hello(s string) string
 	if !ok {
 		t.Fatal("no func decl Hello")
 	}
@@ -205,21 +205,21 @@ func TestSigFields(t *testing.T) {
 	// NumParams/NumResults flatten field-group names into arity: `a, b
 	// int` is two params in one written field, `(q, r int)` two results
 	// in one; a variadic counts once.
-	two, err := xinspect.SignatureOf(xinspect.NewDecl(p, p.Index.Funcs["TwoArgs"]))
+	two, err := xinspect.SignatureOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["TwoArgs"]))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(two.ParamFields()) != 2 || two.NumParams() != 3 {
 		t.Errorf("TwoArgs: %d fields, NumParams %d", len(two.ParamFields()), two.NumParams())
 	}
-	bare, err := xinspect.SignatureOf(xinspect.NewDecl(p, p.Index.Funcs["PosArgs"]))
+	bare, err := xinspect.SignatureOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["PosArgs"]))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(bare.ParamFields()) != 2 || bare.NumParams() != 2 {
 		t.Errorf("PosArgs: %d fields, NumParams %d", len(bare.ParamFields()), bare.NumParams())
 	}
-	dv, err := xinspect.SignatureOf(xinspect.NewDecl(p, p.Index.Funcs["Divmod"]))
+	dv, err := xinspect.SignatureOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["Divmod"]))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,11 +377,11 @@ func TestASTOf(t *testing.T) {
 		decl *index.Decl
 		want string // the anchor node's Go type
 	}{
-		{"Hello", p.Index.Funcs["Hello"], "*ast.FuncDecl"},
-		{"Greet", p.Index.Types["User"].Methods["Greet"], "*ast.FuncDecl"},
-		{"User", p.Index.Types["User"].Decl, "*ast.TypeSpec"},
-		{"Count", p.Index.Vars["Count"], "*ast.ValueSpec"},
-		{"Label", p.Index.Consts["Label"], "*ast.ValueSpec"},
+		{"Hello", runtime.ConcreteIndex(p.Index).Funcs["Hello"], "*ast.FuncDecl"},
+		{"Greet", runtime.ConcreteIndex(p.Index).Types["User"].Methods["Greet"], "*ast.FuncDecl"},
+		{"User", runtime.ConcreteIndex(p.Index).Types["User"].Decl, "*ast.TypeSpec"},
+		{"Count", runtime.ConcreteIndex(p.Index).Vars["Count"], "*ast.ValueSpec"},
+		{"Label", runtime.ConcreteIndex(p.Index).Consts["Label"], "*ast.ValueSpec"},
 	}
 	for _, c := range cases {
 		if c.decl == nil {
@@ -396,10 +396,10 @@ func TestASTOf(t *testing.T) {
 		}
 	}
 	// the func anchor keeps the body; the spec anchor keeps the name
-	if fd, _ := xinspect.ASTOf(xinspect.NewDecl(p, p.Index.Funcs["Hello"])); fd.(*ast.FuncDecl).Body == nil {
+	if fd, _ := xinspect.ASTOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["Hello"])); fd.(*ast.FuncDecl).Body == nil {
 		t.Error("Hello anchor lost its body")
 	}
-	if vs, _ := xinspect.ASTOf(xinspect.NewDecl(p, p.Index.Consts["Label"])); vs.(*ast.ValueSpec).Names[0].Name != "Label" {
+	if vs, _ := xinspect.ASTOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Consts["Label"])); vs.(*ast.ValueSpec).Names[0].Name != "Label" {
 		t.Error("Label anchor lost its spec")
 	}
 	if _, err := xinspect.ASTOf(xinspect.NewDecl(p, nil)); err == nil {
@@ -441,7 +441,7 @@ func TestBodyNodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := p.Index.Funcs["WalkMe"]
+	d := runtime.ConcreteIndex(p.Index).Funcs["WalkMe"]
 	if d == nil {
 		t.Fatal("no WalkMe decl")
 	}
@@ -505,13 +505,13 @@ func TestBodyNodes(t *testing.T) {
 	}
 
 	// nil and non-func cases
-	if b, err := xinspect.BodyOf(xinspect.NewDecl(p, p.Index.Funcs["NoBody"])); err != nil || b != nil {
+	if b, err := xinspect.BodyOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["NoBody"])); err != nil || b != nil {
 		t.Errorf("NoBody: got %v, %v — want nil, nil", b, err)
 	}
 	if _, err := xinspect.BodyOf(xinspect.NewDecl(p, nil)); err == nil {
 		t.Error("want error for a host symbol")
 	}
-	if _, err := xinspect.BodyOf(xinspect.NewDecl(p, p.Index.Vars["Count"])); err == nil {
+	if _, err := xinspect.BodyOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Vars["Count"])); err == nil {
 		t.Error("want error for a var decl")
 	}
 }
@@ -529,7 +529,7 @@ func TestSpecNodes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	root, err := xinspect.SpecOf(xinspect.NewDecl(p, p.Index.Vars["Count"]))
+	root, err := xinspect.SpecOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Vars["Count"]))
 	if err != nil {
 		t.Fatalf("SpecOf(Count): %v", err)
 	}
@@ -544,7 +544,7 @@ func TestSpecNodes(t *testing.T) {
 		t.Errorf("Count children (-want +got):\n%s", diff)
 	}
 
-	troot, err := xinspect.SpecOf(xinspect.NewDecl(p, p.Index.Types["MyInt"].Decl))
+	troot, err := xinspect.SpecOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Types["MyInt"].Decl))
 	if err != nil {
 		t.Fatalf("SpecOf(MyInt): %v", err)
 	}
@@ -562,7 +562,7 @@ func TestSpecNodes(t *testing.T) {
 	if _, err := xinspect.SpecOf(xinspect.NewDecl(p, nil)); err == nil {
 		t.Error("want error for a host symbol")
 	}
-	if _, err := xinspect.SpecOf(xinspect.NewDecl(p, p.Index.Funcs["WalkMe"])); err == nil {
+	if _, err := xinspect.SpecOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["WalkMe"])); err == nil {
 		t.Error("want error for a func decl")
 	}
 }
@@ -586,7 +586,7 @@ func TestBodyScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := p.Index.Funcs["ShadowMe"]
+	d := runtime.ConcreteIndex(p.Index).Funcs["ShadowMe"]
 	if d == nil {
 		t.Fatal("no ShadowMe decl")
 	}
@@ -611,7 +611,7 @@ func TestBodyScope(t *testing.T) {
 
 	// control: WalkMe's unshadowed strings.TrimSpace still resolves —
 	// it is the arg of helper(strings.TrimSpace("c")) at stmt 2.
-	wd := p.Index.Funcs["WalkMe"]
+	wd := runtime.ConcreteIndex(p.Index).Funcs["WalkMe"]
 	wroot, err := xinspect.BodyOf(xinspect.NewDecl(p, wd))
 	if err != nil {
 		t.Fatalf("BodyOf WalkMe: %v", err)
@@ -626,7 +626,7 @@ func TestBodyScope(t *testing.T) {
 
 	// ShadowBlock: the sibling block's strings.TrimSpace resolves to
 	// the import — a func-wide local-name set refused it too.
-	bd := p.Index.Funcs["ShadowBlock"]
+	bd := runtime.ConcreteIndex(p.Index).Funcs["ShadowBlock"]
 	broot, err := xinspect.BodyOf(xinspect.NewDecl(p, bd))
 	if err != nil {
 		t.Fatalf("BodyOf ShadowBlock: %v", err)
@@ -652,7 +652,7 @@ func TestBodyScope(t *testing.T) {
 
 	// DeclSites: idents bound by := and range-:= report no SymbolID at
 	// their own declaring position; their later uses are plain locals.
-	dd := p.Index.Funcs["DeclSites"]
+	dd := runtime.ConcreteIndex(p.Index).Funcs["DeclSites"]
 	droot, err := xinspect.BodyOf(xinspect.NewDecl(p, dd))
 	if err != nil {
 		t.Fatalf("BodyOf DeclSites: %v", err)
@@ -688,7 +688,7 @@ func TestDotImportSymbolID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := p.Index.Funcs["DotMe"]
+	d := runtime.ConcreteIndex(p.Index).Funcs["DotMe"]
 	if d == nil {
 		t.Fatal("no DotMe decl")
 	}
@@ -795,7 +795,7 @@ func TestTypeParamSymbolID(t *testing.T) {
 	}
 	// a generic func body's use of its own parameter is marked too —
 	// LocalScopes binds params as locals, which used to win the race.
-	ud := p.Index.Funcs["UseT"]
+	ud := runtime.ConcreteIndex(p.Index).Funcs["UseT"]
 	uroot, err := xinspect.BodyOf(xinspect.NewDecl(p, ud))
 	if err != nil {
 		t.Fatalf("BodyOf UseT: %v", err)
@@ -888,7 +888,7 @@ func TestLitKeySymbolIDs(t *testing.T) {
 	}
 	got := map[string][]string{}
 	for name := range want {
-		d := p.Index.Funcs[name]
+		d := runtime.ConcreteIndex(p.Index).Funcs[name]
 		if d == nil {
 			t.Fatalf("no func %s", name)
 		}
@@ -943,7 +943,7 @@ func TestPkgClauseImportLazy(t *testing.T) {
 		Sel runtime.SymbolID
 	}
 	var got []pair
-	root, err := xinspect.BodyOf(xinspect.NewDecl(p, p.Index.Funcs["Use"]))
+	root, err := xinspect.BodyOf(xinspect.NewDecl(p, runtime.ConcreteIndex(p.Index).Funcs["Use"]))
 	if err != nil {
 		t.Fatal(err)
 	}

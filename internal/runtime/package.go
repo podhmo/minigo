@@ -16,6 +16,39 @@ import (
 	"github.com/podhmo/minigo/syntax"
 )
 
+// CompiledChunk is the opaque handle runtime exposes for compiled code.
+// Only interpreter implementation packages may recover the concrete
+// bytecode representation with ConcreteChunk.
+type CompiledChunk interface{ RuntimeCompiledChunk() }
+
+// PackageIndex is the opaque handle runtime exposes for a package's
+// declaration table. Only interpreter implementation packages may recover
+// the concrete index representation with ConcreteIndex.
+type PackageIndex interface{ RuntimePackageIndex() }
+
+// IndexedDecl is the opaque handle runtime exposes for one indexed
+// declaration. Only interpreter implementation packages may recover the
+// concrete declaration with ConcreteDecl.
+type IndexedDecl interface{ RuntimeIndexedDecl() }
+
+// ConcreteChunk returns c's bytecode representation. It accepts nil.
+func ConcreteChunk(c CompiledChunk) *bytecode.Chunk {
+	ch, _ := c.(*bytecode.Chunk)
+	return ch
+}
+
+// ConcreteIndex returns ix's index representation. It accepts nil.
+func ConcreteIndex(ix PackageIndex) *index.Index {
+	x, _ := ix.(*index.Index)
+	return x
+}
+
+// ConcreteDecl returns d's indexed declaration representation. It accepts nil.
+func ConcreteDecl(d IndexedDecl) *index.Decl {
+	x, _ := d.(*index.Decl)
+	return x
+}
+
 // Env maps names to values: a package's globals ([Package.Globals]) or
 // the predeclared builtins. It is safe for concurrent use, as script
 // goroutines read and write the same globals.
@@ -267,7 +300,7 @@ type PackageInstance struct {
 	Specials *execution.Registry[SymbolID, SpecialFunc]
 
 	matMu sync.Mutex
-	matM  map[*index.Decl]Value // materialization dedup: one TypeDef/Function identity per decl
+	matM  map[IndexedDecl]Value // materialization dedup: one TypeDef/Function identity per decl
 
 	instMu    sync.Mutex
 	instM     map[string]instChunk // compiled generic instantiations (InstChunk)
@@ -306,7 +339,7 @@ func (p *Package) IndexReady() bool { return p.indexed.Ready() }
 // declaration (type identity depends on it). Concurrent callers may both
 // run build, but all of them get the first stored result. A failed or nil
 // build is not stored.
-func MatCache(p *Package, d *index.Decl, build func(*Package, *index.Decl) (Value, error)) (Value, error) {
+func MatCache(p *Package, d IndexedDecl, build func(*Package, IndexedDecl) (Value, error)) (Value, error) {
 	// build runs outside the lock: it may resolve other decls, which
 	// would deadlock on a held lock.
 	p.matMu.Lock()
@@ -322,7 +355,7 @@ func MatCache(p *Package, d *index.Decl, build func(*Package, *index.Decl) (Valu
 	p.matMu.Lock()
 	defer p.matMu.Unlock()
 	if p.matM == nil {
-		p.matM = map[*index.Decl]Value{}
+		p.matM = map[IndexedDecl]Value{}
 	}
 	if prev, ok := p.matM[d]; ok {
 		return prev, nil
@@ -336,15 +369,16 @@ func MatCache(p *Package, d *index.Decl, build func(*Package, *index.Decl) (Valu
 // by materialize, which the engine provides. It reports an error when the
 // package failed to initialize or has no such member. Code running on an
 // interpreter uses [Package.MemberV] instead.
-func Member(p *Package, name string, materialize func(*Package, *index.Decl) (Value, error)) (Value, error) {
+func Member(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error)) (Value, error) {
 	return MemberV(p, name, materialize, nil)
 }
 
 // MemberV is [Package.Member] with an explicit init runner (see
 // [Package.EnsureReadyRun]). With a non-nil run, using a var or const
 // member initializes the package fully first, as Go guarantees.
-func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (Value, error), run func(*Function) error) (Value, error) {
+func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), run func(*Function) error) (Value, error) {
 	p.WaitIndexed()
+	ix := ConcreteIndex(p.Index)
 	// A failed initialization must not go unnoticed: globals registered
 	// before the failure are partial state, so surface the error instead.
 	if p.State() == Failed {
@@ -364,8 +398,8 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 		// initializing (possibly on this very goroutine, via an init
 		// cycle) keeps serving the in-progress cell rather than
 		// deadlocking on initOnce re-entry.
-		if run != nil && p.Index != nil && p.State() < Initializing {
-			if d, ok := p.Index.Lookup(name); ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl) {
+		if run != nil && ix != nil && p.State() < Initializing {
+			if d, ok := ix.Lookup(name); ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl) {
 				if err := EnsureReadyRun(p, run); err != nil {
 					return nil, err
 				}
@@ -376,10 +410,10 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 		}
 		return v, nil
 	}
-	if p.Index != nil && p.LazyInit {
+	if ix != nil && p.LazyInit {
 		// functions are queryable without running initializers; var/const
 		// values require the package to be Ready
-		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.FuncDecl {
+		if d, ok := ix.Lookup(name); ok && d.Kind == index.FuncDecl {
 			if materialize == nil {
 				return nil, fmt.Errorf("no materializer for %s.%s", p.Name, name)
 			}
@@ -390,8 +424,8 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 	// the index in either init mode — the package initializes on a value
 	// read (a var/const touch or a call), not on a type-only query such
 	// as `var t depb.T`.
-	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.TypeDecl {
+	if ix != nil {
+		if d, ok := ix.Lookup(name); ok && d.Kind == index.TypeDecl {
 			if materialize == nil {
 				return nil, fmt.Errorf("no materializer for %s.%s", p.Name, name)
 			}
@@ -405,8 +439,8 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 	// init reads crypto.SHA256 and then calls its .Size(), which touches
 	// crypto's vars — so in-VM member access keeps Go's guarantee that an
 	// imported package is fully initialized.
-	if run == nil && p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.ConstDecl {
+	if run == nil && ix != nil {
+		if d, ok := ix.Lookup(name); ok && d.Kind == index.ConstDecl {
 			if err := EnsureConstsRun(p, run); err == nil {
 				if v, ok := p.Globals.Get(name); ok {
 					return v, nil
@@ -423,8 +457,8 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 	if v, ok := p.Globals.Get(name); ok {
 		return v, nil
 	}
-	if p.Index != nil {
-		if d, ok := p.Index.Lookup(name); ok {
+	if ix != nil {
+		if d, ok := ix.Lookup(name); ok {
 			if materialize == nil {
 				return nil, fmt.Errorf("no materializer for %s.%s", p.Name, name)
 			}
@@ -438,7 +472,7 @@ func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (V
 // the addresses its key spells cannot be reused by other type values.
 type instChunk struct {
 	binds map[string]Value
-	ch    *bytecode.Chunk
+	ch    CompiledChunk
 }
 
 // maxInstPerDecl bounds the instantiations cached per generic decl:
@@ -676,7 +710,7 @@ func plainBasic(td *TypeDef) bool {
 
 // InstChunk returns the code compiled earlier for the instantiation key
 // from [InstKey]. Instances with the same key can share it.
-func InstChunk(p *Package, key string) (*bytecode.Chunk, bool) {
+func InstChunk(p *Package, key string) (CompiledChunk, bool) {
 	p.instMu.Lock()
 	defer p.instMu.Unlock()
 	e, ok := p.instM[key]
@@ -686,7 +720,7 @@ func InstChunk(p *Package, key string) (*bytecode.Chunk, bool) {
 // SetInstChunk records the compiled code of an instantiation under key.
 // Only a bounded number of instantiations is kept per decl; the rest are
 // silently dropped.
-func SetInstChunk(p *Package, key string, decl *ast.FuncDecl, binds map[string]Value, ch *bytecode.Chunk) {
+func SetInstChunk(p *Package, key string, decl *ast.FuncDecl, binds map[string]Value, ch CompiledChunk) {
 	p.instMu.Lock()
 	defer p.instMu.Unlock()
 	if p.instM == nil {

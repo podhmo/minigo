@@ -5,7 +5,6 @@ import (
 	"go/constant"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
@@ -25,7 +24,7 @@ type Hooks struct {
 	BuiltinNames func() []string
 	// Materialize builds the runtime value for a package-level decl
 	// (function, type, var, const) on first access.
-	Materialize func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	Materialize func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	// CompileExpr compiles a single expression into a chunk for
 	// OpEvalFragment and for constant array lengths such as [N*2]int; the
 	// expression sees globals, file imports and builtins but not the

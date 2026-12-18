@@ -262,7 +262,7 @@ func pkgAliasTarget(pkg *Package, name string) (ast.Expr, *TypeDef) {
 	if pkg.Index == nil {
 		return nil, nil
 	}
-	info := pkg.Index.Types[name]
+	info := ConcreteIndex(pkg.Index).Types[name]
 	if info == nil || info.Decl == nil {
 		return nil, nil
 	}
@@ -485,7 +485,7 @@ func pkgDeclaresType(pkg *Package, name string) bool {
 	if pkg == nil || pkg.Index == nil {
 		return false
 	}
-	d, ok := pkg.Index.Lookup(name)
+	d, ok := ConcreteIndex(pkg.Index).Lookup(name)
 	return ok && d.Kind == index.TypeDecl
 }
 
@@ -550,8 +550,8 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				}
 				// bound packages carry no AST index — their types are
 				// TypeDef globals instead.
-				if ip.Index != nil {
-					if d, ok := ip.Index.Lookup(t.Name); ok && d.Kind == index.TypeDecl {
+				if ipx := ConcreteIndex(ip.Index); ipx != nil {
+					if d, ok := ipx.Lookup(t.Name); ok && d.Kind == index.TypeDecl {
 						return ip.Name + "." + t.Name
 					}
 				} else if ip.Globals != nil {

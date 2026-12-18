@@ -300,7 +300,7 @@ func (r *Runner) Tasks(ctx context.Context, file string) ([]TaskInfo, error) {
 		return nil, err
 	}
 	var tasks []TaskInfo
-	for name, d := range pkg.Index.Funcs {
+	for name, d := range runtime.ConcreteIndex(pkg.Index).Funcs {
 		fd := d.Func
 		if fd == nil || !ast.IsExported(name) {
 			continue
@@ -327,7 +327,7 @@ func (r *Runner) RunTask(ctx context.Context, file, name string, args []string) 
 	if err != nil {
 		return err
 	}
-	d, ok := pkg.Index.Funcs[name]
+	d, ok := runtime.ConcreteIndex(pkg.Index).Funcs[name]
 	if !ok || !ast.IsExported(name) {
 		return fmt.Errorf("no task %q (run with -l to list)", name)
 	}

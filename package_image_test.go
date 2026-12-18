@@ -17,7 +17,7 @@ import (
 
 func imageDeclNames(p *runtime.Package) []string {
 	var names []string
-	for _, d := range p.Index.Decls {
+	for _, d := range runtime.ConcreteIndex(p.Index).Decls {
 		names = append(names, d.Name)
 	}
 	sort.Strings(names)

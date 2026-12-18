@@ -18,8 +18,8 @@ import (
 
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -161,7 +161,7 @@ func (c *compiler) isConstExprDepth(e ast.Expr, depth int) bool {
 			return false
 		}
 		if c.pkg != nil && c.pkg.Index != nil {
-			ix := c.pkg.Index
+			ix := runtime.ConcreteIndex(c.pkg.Index)
 			if ix.Consts[x.Name] != nil {
 				return true
 			}
@@ -191,7 +191,7 @@ func (c *compiler) isConstExprDepth(e ast.Expr, depth int) bool {
 			return false
 		}
 		p := res.Val
-		if p.Index != nil && p.Index.Consts[x.Sel.Name] != nil {
+		if p.Index != nil && runtime.ConcreteIndex(p.Index).Consts[x.Sel.Name] != nil {
 			return true
 		}
 		if p.Globals != nil {
@@ -304,7 +304,7 @@ func (c *compiler) certainlyNonConstDepth(e ast.Expr, depth int) bool {
 		if _, bound := c.binds[x.Name]; bound {
 			return false
 		}
-		if c.pkg != nil && c.pkg.Index != nil && c.pkg.Index.Vars[x.Name] != nil {
+		if c.pkg != nil && c.pkg.Index != nil && runtime.ConcreteIndex(c.pkg.Index).Vars[x.Name] != nil {
 			return true
 		}
 		return false
@@ -315,7 +315,7 @@ func (c *compiler) certainlyNonConstDepth(e ast.Expr, depth int) bool {
 				if res.Kind == semantics.Deferred {
 					c.sawDeferred = true
 				}
-				return res.Kind == semantics.Found && res.Val.Index != nil && res.Val.Index.Vars[x.Sel.Name] != nil
+				return res.Kind == semantics.Found && res.Val.Index != nil && runtime.ConcreteIndex(res.Val.Index).Vars[x.Sel.Name] != nil
 			}
 		}
 		return true // a field read is never a constant
@@ -730,7 +730,7 @@ func (c *compiler) scopeConstVal(e ast.Expr, depth, pkgIota int) (cv constant.Va
 		if pkg == nil || pkg.Index == nil {
 			return nil, "", false
 		}
-		cd := pkg.Index.Consts[name]
+		cd := runtime.ConcreteIndex(pkg.Index).Consts[name]
 		if cd == nil {
 			return nil, "", false
 		}
@@ -819,7 +819,7 @@ func (c *compiler) scopeConstVal(e ast.Expr, depth, pkgIota int) (cv constant.Va
 		if p == nil || p.Index == nil {
 			return nil, "", false
 		}
-		cd := p.Index.Consts[x.Sel.Name]
+		cd := runtime.ConcreteIndex(p.Index).Consts[x.Sel.Name]
 		if cd == nil {
 			return nil, "", false
 		}

@@ -37,7 +37,7 @@ func ElemTyp(e ast.Expr, pkg *runtime.Package) *runtime.TypeDef {
 	if id, ok := e.(*ast.Ident); ok {
 		td := &runtime.TypeDef{Name: id.Name, Kind: runtime.KindNamedBasic}
 		if pkg != nil && pkg.Index != nil {
-			if itd, ok := pkg.Index.Types[id.Name]; ok && itd.Decl != nil {
+			if itd, ok := runtime.ConcreteIndex(pkg.Index).Types[id.Name]; ok && itd.Decl != nil {
 				// an alias name never spells — the declared slot's
 				// type is the target's (`type A = B` IS B).
 				if ts, ok := itd.Decl.Spec.(*ast.TypeSpec); ok && ts.Assign.IsValid() {

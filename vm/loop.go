@@ -309,7 +309,7 @@ func (v *VM) loop(f *frame) {
 			// own goroutine it returns without re-entering, preserving the
 			// missing-cell behavior for a cyclic initializer.
 			if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
-				if d, ok := p.Index.Lookup(name); ok && d.Kind == index.VarDecl {
+				if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
 					if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
 						f.trapErr(err)
 					}
@@ -840,7 +840,7 @@ func (v *VM) loop(f *frame) {
 				// to — OpLocalType/specializeType order outer args by it.
 				proto.OuterTParams = f.fn.OuterParamNames()
 			}
-			if len(proto.Chunk.Upvals) == 0 {
+			if pch := runtime.ConcreteChunk(proto.Chunk); len(pch.Upvals) == 0 {
 				// a capture-free literal evaluates to the proto itself —
 				// Go hoists it to a static func value, so repeated evals
 				// share one object instead of allocating a Closure.
@@ -849,7 +849,7 @@ func (v *VM) loop(f *frame) {
 			}
 			cl := &runtime.Closure{Fn: proto}
 			v.profAllocs++
-			for _, d := range proto.Chunk.Upvals {
+			for _, d := range runtime.ConcreteChunk(proto.Chunk).Upvals {
 				if d.FromParentUpval {
 					cl.Upvals = append(cl.Upvals, f.upvals[d.Index])
 				} else {

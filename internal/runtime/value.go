@@ -45,7 +45,6 @@ import (
 
 	"github.com/podhmo/minigo/special"
 
-	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -1653,7 +1652,7 @@ func typeSpecInPackage(pkg *Package, name string) (*ast.TypeSpec, *syntax.File) 
 	if pkg == nil || pkg.Index == nil {
 		return nil, nil
 	}
-	info := pkg.Index.Types[name]
+	info := ConcreteIndex(pkg.Index).Types[name]
 	if info == nil || info.Decl == nil {
 		return nil, nil
 	}
@@ -3089,7 +3088,7 @@ type Function struct {
 	ConstOnly bool
 	once      sync.Once
 	cerr      error
-	Chunk     *bytecode.Chunk
+	Chunk     CompiledChunk
 }
 
 // EnsureCompiled compiles the function once, through Compile, and

@@ -23,8 +23,8 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/internal/spike"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/spike"
 )
 
 // maxFrames bounds the call stack; exceeding it traps instead of letting
@@ -183,7 +183,7 @@ func chunkCellsEscape(ch *bytecode.Chunk) bool {
 				break scan
 			case bytecode.OpMakeClosure:
 				if proto, ok := ch.Consts[ins.A].(*runtime.Function); ok && proto.Chunk != nil {
-					for _, d := range proto.Chunk.Upvals {
+					for _, d := range runtime.ConcreteChunk(proto.Chunk).Upvals {
 						if !d.FromParentUpval {
 							esc = true
 							break scan

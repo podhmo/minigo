@@ -21,10 +21,10 @@ import (
 
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/internal/spike"
-	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -95,7 +95,7 @@ func (c *compiler) isIfaceExpr(e ast.Expr) bool {
 			}
 		case *ast.Ident:
 			if c.fs.lookupBinding(fn.Name) == nil && c.pkg != nil && c.pkg.Index != nil {
-				if fd := c.pkg.Index.Funcs[fn.Name]; fd != nil && fd.Func != nil {
+				if fd := runtime.ConcreteIndex(c.pkg.Index).Funcs[fn.Name]; fd != nil && fd.Func != nil {
 					if rs := fd.Func.Type.Results; rs != nil && len(rs.List) == 1 {
 						// the declared-signature walk: a type-param
 						// result is opaque, and the spelling's type
@@ -120,7 +120,7 @@ func (c *compiler) isIfaceExpr(e ast.Expr) bool {
 			return false
 		}
 		if c.pkg != nil && c.pkg.Index != nil {
-			if vd := c.pkg.Index.Vars[x.Name]; vd != nil {
+			if vd := runtime.ConcreteIndex(c.pkg.Index).Vars[x.Name]; vd != nil {
 				if vs, ok := vd.Spec.(*ast.ValueSpec); ok {
 					// the package var's declared type resolves in
 					// package scope — a local shadow must not
@@ -479,7 +479,7 @@ func (c *compiler) identOpTyp(id *ast.Ident) opTyp {
 	// A package-level decl shadows the universe block — `const true =
 	// 'a'` binds `true` as a rune here, so index before the literals.
 	if c.pkg != nil && c.pkg.Index != nil {
-		if vd := c.pkg.Index.Vars[id.Name]; vd != nil {
+		if vd := runtime.ConcreteIndex(c.pkg.Index).Vars[id.Name]; vd != nil {
 			if vs, ok := vd.Spec.(*ast.ValueSpec); ok {
 				if vs.Type != nil {
 					return opTyp{te: vs.Type, teFile: vd.File}
@@ -549,7 +549,7 @@ func (c *compiler) identOpTyp(id *ast.Ident) opTyp {
 			}
 			return opTyp{}
 		}
-		if cd := c.pkg.Index.Consts[id.Name]; cd != nil {
+		if cd := runtime.ConcreteIndex(c.pkg.Index).Consts[id.Name]; cd != nil {
 			if vs, ok := cd.Spec.(*ast.ValueSpec); ok {
 				t := vs.Type
 				if t == nil {
@@ -701,8 +701,8 @@ func (c *compiler) scopeOperandExpr(p *runtime.Package, sf *syntax.File, e ast.E
 		}
 		// a declaring-package decl shadows the universe block — `const
 		// true = 'a'` binds `true` there, so the index wins.
-		if p.Index.Consts[t.Name] != nil || p.Index.Vars[t.Name] != nil ||
-			p.Index.Funcs[t.Name] != nil || p.Index.Types[t.Name] != nil {
+		if runtime.ConcreteIndex(p.Index).Consts[t.Name] != nil || runtime.ConcreteIndex(p.Index).Vars[t.Name] != nil ||
+			runtime.ConcreteIndex(p.Index).Funcs[t.Name] != nil || runtime.ConcreteIndex(p.Index).Types[t.Name] != nil {
 			name := c.callerImportName(p.Path)
 			if name == "" {
 				return nil // the caller cannot spell p — opaque, not a wrong name
@@ -844,8 +844,8 @@ func (c *compiler) callerShadows(name string) bool {
 		return true
 	}
 	if c.pkg != nil && c.pkg.Index != nil {
-		return c.pkg.Index.Consts[name] != nil || c.pkg.Index.Vars[name] != nil ||
-			c.pkg.Index.Funcs[name] != nil || c.pkg.Index.Types[name] != nil
+		return runtime.ConcreteIndex(c.pkg.Index).Consts[name] != nil || runtime.ConcreteIndex(c.pkg.Index).Vars[name] != nil ||
+			runtime.ConcreteIndex(c.pkg.Index).Funcs[name] != nil || runtime.ConcreteIndex(c.pkg.Index).Types[name] != nil
 	}
 	return false
 }
@@ -1058,7 +1058,7 @@ func (c *compiler) isIfaceTypeExprPkg(e ast.Expr) bool {
 			return t.Name == "any" || t.Name == "error"
 		}
 		if c.pkg != nil && c.pkg.Index != nil {
-			if tdi := c.pkg.Index.Types[t.Name]; tdi != nil && tdi.Decl != nil {
+			if tdi := runtime.ConcreteIndex(c.pkg.Index).Types[t.Name]; tdi != nil && tdi.Decl != nil {
 				if ts, ok := tdi.Decl.Spec.(*ast.TypeSpec); ok {
 					_, iface := ts.Type.(*ast.InterfaceType)
 					return iface
@@ -1091,7 +1091,7 @@ func (c *compiler) calleeFuncTyp(x *ast.CallExpr) (*ast.FuncType, *syntax.File) 
 			return nil, nil
 		}
 		if c.pkg != nil && c.pkg.Index != nil {
-			if fd := c.pkg.Index.Funcs[f.Name]; fd != nil {
+			if fd := runtime.ConcreteIndex(c.pkg.Index).Funcs[f.Name]; fd != nil {
 				return fd.Func.Type, fd.File
 			}
 		}
@@ -1358,7 +1358,7 @@ func (c *compiler) typeDeclOf(te ast.Expr) *index.TypeDeclInfo {
 	if b := c.fs.lookupBinding(id.Name); b != nil && b.typeDecl {
 		return nil
 	}
-	return c.pkg.Index.Types[id.Name]
+	return runtime.ConcreteIndex(c.pkg.Index).Types[id.Name]
 }
 
 // unfoldTypExpr reduces a type expression to its underlying form: a
@@ -1730,7 +1730,7 @@ func pkgTypeSpec(p *runtime.Package, name string) *ast.TypeSpec {
 	if p == nil || p.Index == nil {
 		return nil
 	}
-	return p.Index.TypeSpec(name)
+	return runtime.ConcreteIndex(p.Index).TypeSpec(name)
 }
 
 // selTypeSpec resolves an imported package's member name to the

@@ -41,7 +41,7 @@ func TestDisasmGolden(t *testing.T) {
 		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(%s): %v", name, err)
 		}
-		return fn.Chunk
+		return runtime.ConcreteChunk(fn.Chunk)
 	}
 
 	nested := func(cst any) *bytecode.Chunk {
@@ -49,7 +49,7 @@ func TestDisasmGolden(t *testing.T) {
 			if err := runtime.EnsureCompiled(f); err != nil {
 				t.Fatalf("EnsureCompiled(nested %s): %v", f.Name, err)
 			}
-			return f.Chunk
+			return runtime.ConcreteChunk(f.Chunk)
 		}
 		return nil
 	}
@@ -82,7 +82,7 @@ func TestDisasmGolden(t *testing.T) {
 		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(Bump): %v", err)
 		}
-		checkDisasmGolden(t, "Counter.Bump", bytecode.DisasmNested(fn.Chunk, nested))
+		checkDisasmGolden(t, "Counter.Bump", bytecode.DisasmNested(runtime.ConcreteChunk(fn.Chunk), nested))
 	})
 }
 

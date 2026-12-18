@@ -33,9 +33,9 @@ import (
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/testrun"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/repl"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 	"golang.org/x/term"
 )
 
@@ -895,7 +895,7 @@ func genOne(ctx context.Context, e *minigo.Engine, output, ref string) error {
 		return fmt.Errorf("gen-intrinsics %s: package has no source index (bound package?)", ref)
 	}
 	var funcs, values, types, structTypes []string
-	for _, d := range p.Index.Funcs {
+	for _, d := range runtime.ConcreteIndex(p.Index).Funcs {
 		if d.Kind != index.FuncDecl || !ast.IsExported(d.Name) {
 			continue
 		}
@@ -904,17 +904,17 @@ func genOne(ctx context.Context, e *minigo.Engine, output, ref string) error {
 		}
 		funcs = append(funcs, d.Name)
 	}
-	for _, d := range p.Index.Vars {
+	for _, d := range runtime.ConcreteIndex(p.Index).Vars {
 		if ast.IsExported(d.Name) {
 			values = append(values, d.Name)
 		}
 	}
-	for _, d := range p.Index.Consts {
+	for _, d := range runtime.ConcreteIndex(p.Index).Consts {
 		if ast.IsExported(d.Name) {
 			values = append(values, d.Name)
 		}
 	}
-	for name, ti := range p.Index.Types {
+	for name, ti := range runtime.ConcreteIndex(p.Index).Types {
 		if !ast.IsExported(name) {
 			continue
 		}

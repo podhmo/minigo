@@ -65,7 +65,7 @@ func ptrSpelling(td *TypeDef) bool {
 			// descends through the index.
 			locals = nil
 			if pkg != nil && pkg.Index != nil {
-				if info := pkg.Index.Types[e.Name]; info != nil && info.Decl != nil {
+				if info := ConcreteIndex(pkg.Index).Types[e.Name]; info != nil && info.Decl != nil {
 					if ts, ok := info.Decl.Spec.(*ast.TypeSpec); ok {
 						expr = ts.Type
 					}

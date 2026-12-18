@@ -3,7 +3,6 @@ package stdinspect
 import (
 	"context"
 
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -17,7 +16,7 @@ type Hooks struct {
 	LoadDirLenient  func(ctx context.Context, dir string) (*runtime.Package, error)
 	LoadFileLenient func(ctx context.Context, filename string) (*runtime.Package, error)
 	FSPath          func(p string) (string, error)
-	Materialize     func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	Materialize     func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	BoundOf         func(path string) *runtime.Package
 	SourceOf        func(ctx context.Context, path string) (*runtime.Package, error)
 }

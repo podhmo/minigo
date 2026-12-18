@@ -8,9 +8,9 @@ import (
 
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // ReplaceSourceFunc replaces a package-level source function before the
@@ -74,7 +74,7 @@ func (e *Engine) ReplaceSourceFunc(ctx context.Context, ref, name string, replac
 // sourceReplacementValue validates replacement against the source function
 // declaration and normalizes plain Go funcs into script-callable builtins.
 func (e *Engine) sourceReplacementValue(pkg *runtime.Package, name string, replacement any) (runtime.Value, error) {
-	d, ok := pkg.Index.Funcs[name]
+	d, ok := runtime.ConcreteIndex(pkg.Index).Funcs[name]
 	if !ok || d.Kind != index.FuncDecl || d.Func == nil || d.Func.Type == nil {
 		return nil, fmt.Errorf("ReplaceSourceFunc %s.%s: no source function with that name", pkg.Path, name)
 	}

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -40,7 +39,7 @@ func TestLazyInitPin(t *testing.T) {
 		depc = "github.com/podhmo/minigo/testdata/lazypin/depc"
 	)
 	ctx := context.Background()
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 
@@ -55,7 +54,7 @@ func TestLazyInitPin(t *testing.T) {
 		}
 		// index-level type query: depb.T is visible without init.
 		var found bool
-		for _, d := range pkg.Index.Decls {
+		for _, d := range runtime.ConcreteIndex(pkg.Index).Decls {
 			if d.Name == "T" {
 				found = true
 			}

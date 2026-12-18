@@ -322,3 +322,9 @@ func Clone(ix *Index) *Index {
 	}
 	return cp
 }
+
+// RuntimePackageIndex marks Index as runtime's opaque package-index handle.
+func (*Index) RuntimePackageIndex() {}
+
+// RuntimeIndexedDecl marks Decl as runtime's opaque indexed-declaration handle.
+func (*Decl) RuntimeIndexedDecl() {}

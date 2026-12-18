@@ -9,8 +9,8 @@ package source
 
 import (
 	"github.com/podhmo/minigo/index"
-	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/semantics"
 )
 
 // View is a semantics.Source over the engine's import refs. RefsFor
@@ -81,7 +81,7 @@ func (v *View) Indexed(path string) *index.Index {
 	if !p.IndexReady() {
 		return nil
 	}
-	return p.Index
+	return runtime.ConcreteIndex(p.Index)
 }
 
 // Load materializes the import up to the Indexed stage and returns its
@@ -100,5 +100,5 @@ func (v *View) Load(path string) (*index.Index, error) {
 		return nil, nil
 	}
 	p.WaitIndexed()
-	return p.Index, nil
+	return runtime.ConcreteIndex(p.Index), nil
 }

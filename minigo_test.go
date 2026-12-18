@@ -32,7 +32,6 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/repl"
@@ -1245,7 +1244,7 @@ func TestLazyInitMode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	if _, err := runtime.Member(pkg, "Get", stub); err != nil {
@@ -1288,7 +1287,7 @@ func TestConstMemberSkipsInit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	for name, want := range map[string]any{
@@ -1318,7 +1317,7 @@ func TestConstMemberVarFallback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	v, err := runtime.Member(pkg, "N", stub)
@@ -1343,7 +1342,7 @@ func TestConstMemberThenVMReadInits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	v, err := runtime.Member(pkg, "C", stub)
@@ -1381,7 +1380,7 @@ func TestInitFailureSurfaces(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stub := func(p *runtime.Package, d *index.Decl) (runtime.Value, error) {
+	stub := func(p *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error) {
 		return runtime.NIL, nil
 	}
 	if _, err := runtime.Member(pkg, "Good", stub); err == nil ||
@@ -3626,7 +3625,7 @@ func TestDirWalkSkipsCgo(t *testing.T) {
 	if len(p.Files) != 1 {
 		t.Fatalf("the cgo file must be skipped: got %d files", len(p.Files))
 	}
-	if p.Index.Funcs["FromC"] != nil {
+	if runtime.ConcreteIndex(p.Index).Funcs["FromC"] != nil {
 		t.Error("FromC must not index — its file imports \"C\"")
 	}
 	v, err := e.Call(ctx, p, "OK")

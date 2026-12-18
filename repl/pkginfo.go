@@ -13,9 +13,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/pkg/locator"
 	"github.com/podhmo/minigo/pkg/modulewalk"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // Imports answers "what does this package import" (:imports). ref

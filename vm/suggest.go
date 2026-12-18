@@ -24,10 +24,10 @@ func addPackageMemberNames(c *namesuggest.Collector, p *runtime.Package, allName
 		}
 	}
 	if p.Index != nil {
-		namesuggest.AddKeysWhere(c, p.Index.Funcs, keep)
-		namesuggest.AddKeysWhere(c, p.Index.Types, keep)
-		namesuggest.AddKeysWhere(c, p.Index.Consts, keep)
-		namesuggest.AddKeysWhere(c, p.Index.Vars, keep)
+		namesuggest.AddKeysWhere(c, runtime.ConcreteIndex(p.Index).Funcs, keep)
+		namesuggest.AddKeysWhere(c, runtime.ConcreteIndex(p.Index).Types, keep)
+		namesuggest.AddKeysWhere(c, runtime.ConcreteIndex(p.Index).Consts, keep)
+		namesuggest.AddKeysWhere(c, runtime.ConcreteIndex(p.Index).Vars, keep)
 	}
 }
 

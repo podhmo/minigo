@@ -13,8 +13,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/podhmo/minigo/index"
-
 	"github.com/podhmo/minigo/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -26,7 +24,7 @@ import (
 // type-of query — extracted from the root Engine (P2-14). The root wires
 // its few engine-level deps through New.
 type Resolver struct {
-	materialize   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	materialize   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	internTypedef func(td *runtime.TypeDef) *runtime.TypeDef
 	hostTwin      func(rt reflect.Type) *runtime.TypeDef
 	builtins      *runtime.Env
@@ -45,7 +43,7 @@ type Resolver struct {
 
 // Deps are the engine operations the resolver reaches back for.
 type Deps struct {
-	Materialize   func(pkg *runtime.Package, d *index.Decl) (runtime.Value, error)
+	Materialize   func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	InternTypedef func(td *runtime.TypeDef) *runtime.TypeDef
 	HostTwin      func(rt reflect.Type) *runtime.TypeDef
 	Builtins      *runtime.Env
@@ -1178,7 +1176,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 			return td, nil
 		}
 		if from.Pkg != nil && from.Pkg.Index != nil {
-			if info, ok := from.Pkg.Index.Types[t.Name]; ok && info.Decl != nil {
+			if info, ok := runtime.ConcreteIndex(from.Pkg.Index).Types[t.Name]; ok && info.Decl != nil {
 				vv, err := r.materialize(from.Pkg, info.Decl)
 				if err != nil {
 					return nil, p.errf("%s", err)
@@ -1227,7 +1225,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 				_, inGlobals := pkg.Globals.Get(t.Name)
 				inIndex := false
 				if pkg.Index != nil {
-					_, inIndex = pkg.Index.Lookup(t.Name)
+					_, inIndex = runtime.ConcreteIndex(pkg.Index).Lookup(t.Name)
 				}
 				if !inGlobals && !inIndex {
 					continue

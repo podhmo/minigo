@@ -26,7 +26,7 @@ func typeMemberNameCandidates(p *runtime.Package, missing string) []string {
 		return nil
 	}
 	if p.Index != nil {
-		namesuggest.AddKeysWhere(&c, p.Index.Types, token.IsExported)
+		namesuggest.AddKeysWhere(&c, runtime.ConcreteIndex(p.Index).Types, token.IsExported)
 	}
 	if p.Globals != nil {
 		for _, name := range p.Globals.Names() {

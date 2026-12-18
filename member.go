@@ -23,7 +23,7 @@ func (e *Engine) Member(ctx context.Context, ref, name string) (runtime.Value, e
 	// semantics for vars, consts, and members already bound in Globals.
 	if pkg.Index != nil && pkg.State() != runtime.Failed {
 		if _, bound := pkg.Globals.Get(name); !bound {
-			if d, ok := pkg.Index.Lookup(name); ok && d.Kind == index.FuncDecl {
+			if d, ok := runtime.ConcreteIndex(pkg.Index).Lookup(name); ok && d.Kind == index.FuncDecl {
 				return e.materialize(pkg, d)
 			}
 		}
