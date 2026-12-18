@@ -128,11 +128,6 @@ func inferredPackageValueType(e ast.Expr) ast.Expr {
 		if x.Op == token.ADD || x.Op == token.SUB || x.Op == token.XOR {
 			return inferredPackageValueType(x.X)
 		}
-	case *ast.BinaryExpr:
-		if lt := inferredPackageValueType(x.X); lt != nil {
-			return lt
-		}
-		return inferredPackageValueType(x.Y)
 	}
 	return nil
 }
