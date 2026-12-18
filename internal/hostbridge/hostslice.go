@@ -24,7 +24,7 @@ import (
 // box and the slice itself.
 func HostSliceOf(x runtime.Value) (*runtime.GoValue, reflect.Value, bool) {
 	if c, ok := x.(*runtime.Cell); ok {
-		x = c.Elem
+		x = c.Value()
 	}
 	if n, ok := x.(*runtime.Named); ok {
 		x = n.V
@@ -59,7 +59,7 @@ func UnboxHostSlice(x runtime.Value) (runtime.Value, bool) {
 // boxed: a Named tag stays on the result.
 func hostSliceLike(host runtime.Value, hv reflect.Value) runtime.Value {
 	if c, ok := host.(*runtime.Cell); ok {
-		host = c.Elem
+		host = c.Value()
 	}
 	box := &runtime.GoValue{V: hv.Interface()}
 	if n, ok := host.(*runtime.Named); ok {

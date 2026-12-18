@@ -108,14 +108,14 @@ func cellElemTyp(v runtime.Value) *runtime.TypeDef {
 	if !ok {
 		return nil
 	}
-	switch e := c.Elem.(type) {
+	switch e := c.Value().(type) {
 	case *runtime.Cell:
 		// the variable's VALUE is itself a pointer (a cell): `&p` where
 		// p is declared `*T` — the assignable target type is T.
-		if e.Typ != nil {
-			return e.Typ
+		if typ := e.DeclaredTyp(); typ != nil {
+			return typ
 		}
-		if s, ok := e.Elem.(*runtime.Struct); ok {
+		if s, ok := e.Value().(*runtime.Struct); ok {
 			return s.Def
 		}
 		return nil
@@ -125,5 +125,5 @@ func cellElemTyp(v runtime.Value) *runtime.TypeDef {
 		// anything).
 		return nil
 	}
-	return stdlib.ValueDeclTyp(c.Elem)
+	return stdlib.ValueDeclTyp(c.Value())
 }

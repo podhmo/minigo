@@ -107,7 +107,7 @@ func HostErrArg(c runtime.MemberCaller, v runtime.Value) error {
 			}
 			return HostErrOf(c, u)
 		case *runtime.Cell:
-			inner := runtime.Unwrap(x.Elem)
+			inner := runtime.Unwrap(x.Value())
 			if s, ok := inner.(*runtime.Struct); ok && s.Def != nil {
 				for _, t := range hostErrTwins {
 					if hostNamedIsOf(c, t.rt, s.Def) {
@@ -217,7 +217,7 @@ func FindAsTarget(v runtime.ErrMatchCaller, err error, want *runtime.TypeDef, re
 			// the node's own As wrote the answer through the target
 			// pointer — read the cell back for the result value.
 			if c, ok := target.(*runtime.Cell); ok {
-				return c.Elem, true
+				return c.Value(), true
 			}
 			return sv, true
 		}

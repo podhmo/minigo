@@ -422,7 +422,7 @@ func jsonStringLit(v runtime.Value) (string, bool) {
 	}
 	switch x := runtime.Unwrap(v).(type) {
 	case *runtime.Cell:
-		return jsonStringLit(x.Elem)
+		return jsonStringLit(x.Value())
 	case bool:
 		return strconv.FormatBool(x), true
 	case int64:

@@ -54,7 +54,7 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 		}
 		return Display(mc, x.V)
 	case *runtime.Cell:
-		return Display(mc, x.Elem)
+		return Display(mc, x.Value())
 	case *runtime.Slice:
 		parts := make([]any, len(x.Elems))
 		for i, e := range x.Elems {

@@ -57,7 +57,7 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 	bf("len", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		x := args[0]
 		if c, ok := x.(*runtime.Cell); ok {
-			x = c.Elem
+			x = c.Value()
 		}
 		if n, ok := nilArrLen(v, x); ok {
 			return n, nil
@@ -67,7 +67,7 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 	bf("cap", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		x := args[0]
 		if c, ok := x.(*runtime.Cell); ok {
-			x = c.Elem
+			x = c.Value()
 		}
 		if n, ok := nilArrLen(v, x); ok {
 			return n, nil
@@ -85,7 +85,7 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 			case *runtime.Slice:
 				return s, true
 			case *runtime.Cell:
-				if ss, ok := s.Elem.(*runtime.Slice); ok {
+				if ss, ok := s.Value().(*runtime.Slice); ok {
 					return ss, true
 				}
 			case *runtime.TypedNil, *runtime.IfaceNil, runtime.Nil:
@@ -216,7 +216,7 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 		case *runtime.Map:
 			return drop(m)
 		case *runtime.Cell:
-			if mm, ok := m.Elem.(*runtime.Map); ok {
+			if mm, ok := m.Value().(*runtime.Map); ok {
 				return drop(mm)
 			}
 			return nil, fmt.Errorf("delete on %T", args[0])
@@ -321,7 +321,7 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 		case *runtime.Named:
 			ch, _ = x.V.(*runtime.Chan)
 		case *runtime.Cell:
-			ch, _ = x.Elem.(*runtime.Chan)
+			ch, _ = x.Value().(*runtime.Chan)
 		case *runtime.TypedNil, *runtime.IfaceNil, runtime.Nil:
 			panic(runtime.CloseNilChanPanic())
 		default:
@@ -557,7 +557,7 @@ func capOf(v runtime.Value) (runtime.Value, error) {
 	case *runtime.Named:
 		return capOf(x.V)
 	case *runtime.Cell:
-		return capOf(x.Elem)
+		return capOf(x.Value())
 	case *runtime.Slice:
 		return x.Cap(), nil // CapN for a virtual zero-size-element slice
 	case *runtime.Chan:

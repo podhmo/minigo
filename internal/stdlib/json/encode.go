@@ -112,7 +112,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 			return jsonCycle{via: typeStrOf(x)}
 		}
 		defer delete(seen, x)
-		return goJSONSeen(c, x.Elem, seen, true)
+		return goJSONSeen(c, x.Value(), seen, true)
 	case *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
 		// a pointer to a field or element (`&s.F`, `&arr[i]`) encodes
 		// its pointee like any other pointer — passing the ref through
