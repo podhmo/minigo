@@ -1,7 +1,7 @@
 package minigo
 
 import (
-	"github.com/podhmo/minigo/minireflect"
+	"github.com/podhmo/minigo/internal/minireflect"
 )
 
 // reflectHooks returns the engine's type machinery in the facade's

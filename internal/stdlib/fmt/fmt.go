@@ -16,12 +16,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/stdlib"
 	stdruntime "github.com/podhmo/minigo/internal/stdlib/goruntime"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
 	stdtime "github.com/podhmo/minigo/internal/stdlib/time"
-	"github.com/podhmo/minigo/minireflect"
 	"github.com/podhmo/minigo/runtime"
 )
 

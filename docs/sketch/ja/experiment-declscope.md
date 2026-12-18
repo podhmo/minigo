@@ -50,7 +50,7 @@ cd /home/ubuntu/repos/minigo
 | `github.com/podhmo/minigo` | 109 | `replhooks → minigo`（16 declarations） |
 | `github.com/podhmo/minigo/internal/testrun/mtesting` | 73 | `flagset → flag`（23 declarations） |
 | `github.com/podhmo/minigo/internal/stdlib/json` | 71 | `encode → json`（18 declarations） |
-| `github.com/podhmo/minigo/minireflect` | 54 | `minireflect → rvalue`（19 declarations） |
+| `github.com/podhmo/minigo/internal/minireflect` | 54 | `minireflect → rvalue`（19 declarations） |
 
 ### 1.2 boundary 報告の性質
 

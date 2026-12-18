@@ -177,7 +177,7 @@ dependency graph だけでは見えない動的 bind を 2026-12-18 に追確認
 - `internal/stdlib/slices`
 - `internal/stdlib/unsafe`
 
-一方、testdata/examples で `github.com/podhmo/minigo/minireflect` を直接 import する Go source は 0 件だった。script 側は標準の `reflect` を import する。`reflect` の import は testdata/examples に 249 ファイルあり、代表的な script-visible use は十分にある。
+一方、testdata/examples で `github.com/podhmo/minigo/internal/minireflect` を直接 import する Go source は 0 件だった。script 側は標準の `reflect` を import する。`reflect` の import は testdata/examples に 249 ファイルあり、代表的な script-visible use は十分にある。
 
 実行時経路は次のとおり。
 
@@ -186,7 +186,7 @@ dependency graph だけでは見えない動的 bind を 2026-12-18 に追確認
 - `internal/stdlib/reflectlite` と `internal/stdlib/unsafe` の installer も同じ hooks/facade を使う
 - script の `reflect.Value` / `reflect.Type` の concrete value として `RValue` / `RType` が動く
 
-つまり、minigo 実行系でも使われているのは確かだが、それは `github.com/podhmo/minigo/minireflect` という public module path の利用ではない。gopls/go doc 側は標準 library の `reflect` を見て、minigo 実行時だけ facade に差し替わる。これは `host` スタブと同じく「静的には正しい Go、実行時は別実装」のパターンであり、`minireflect` 自身を public にしておく必要はない。
+つまり、minigo 実行系でも使われているのは確かだが、それは `github.com/podhmo/minigo/internal/minireflect` という public module path の利用ではない。gopls/go doc 側は標準 library の `reflect` を見て、minigo 実行時だけ facade に差し替わる。これは `host` スタブと同じく「静的には正しい Go、実行時は別実装」のパターンであり、`minireflect` 自身を public にしておく必要はない。
 
 残る caveat は、script の `reflect.Value` が host 側へ出たときに concrete type が `*minireflect.RValue` であるため、external embedder が implementation detail に type assert できることである。ただし確認した external consumer にはその利用がなく、package doc も embedder 向けの一般 API としてではなく minigo の reflect facade 実装として書かれている。v0.1.0 前に stable API と宣言しない限り、`internal/minireflect` 化でよいという結論は変わらない。
 
