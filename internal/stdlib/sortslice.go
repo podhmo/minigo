@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/podhmo/minigo/builtin"
+	"github.com/podhmo/minigo/internal/builtin"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/vm"
