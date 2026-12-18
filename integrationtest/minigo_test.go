@@ -2292,6 +2292,9 @@ func TestInitOrderIssue1535(t *testing.T) {
 		{"FGenericFalseDep", "1 2"},
 		{"FGenericMissingDep", true},
 		{"FGenericMissingDepOrder", int64(1)},
+		{"FGenericOwnMethodDep", "42 42"},
+		{"FGenericEnvScope", "42 42"},
+		{"FAliasDefinedChainDep", "42 42"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			if diff := cmp.Diff(tc.want, run(t, e, "../testdata/initorder1535", tc.fn)); diff != "" {

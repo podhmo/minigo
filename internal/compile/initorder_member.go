@@ -21,17 +21,6 @@ func mergeInitMember(best, next initMember) initMember {
 
 type initTypeEnv map[string]ast.Expr
 
-func copyInitTypeEnv(env initTypeEnv) initTypeEnv {
-	if len(env) == 0 {
-		return nil
-	}
-	out := make(initTypeEnv, len(env))
-	for k, v := range env {
-		out[k] = v
-	}
-	return out
-}
-
 func substInitFieldList(fl *ast.FieldList, env initTypeEnv, depth int) *ast.FieldList {
 	if fl == nil {
 		return nil
@@ -129,10 +118,16 @@ func (o *initTypeOracle) instantiatedMember(file *syntax.File, x ast.Expr, args 
 	if len(names) == 0 || len(names) != len(args) {
 		return initMember{kind: initMemberUnknown}
 	}
-	env2 := copyInitTypeEnv(env)
-	if env2 == nil {
-		env2 = initTypeEnv{}
+	if !skipDefinedMethods {
+		if td := o.ix.Types[id.Name]; td != nil {
+			if md := td.Methods[sel]; md != nil {
+				return initMember{kind: initMemberMethod, decl: md}
+			}
+		}
 	}
+	// The arguments are type expressions at the instantiation site, but the
+	// bindings themselves belong only to this type declaration.
+	env2 := initTypeEnv{}
 	for i, name := range names {
 		env2[name] = substInitType(args[i], env, 0)
 	}
@@ -178,7 +173,7 @@ func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, d
 		return initMember{kind: initMemberNone}
 	case *ast.Ident:
 		if r, ok := env[x.Name]; ok && r != x {
-			return o.memberEnv(file, r, sel, depth-1, env, skipDefinedMethods)
+			return o.memberEnv(file, r, sel, depth-1, nil, skipDefinedMethods)
 		}
 		ts, tsfile := o.typeSpecOf(file, x)
 		if ts == nil {
@@ -191,19 +186,22 @@ func (o *initTypeOracle) memberEnv(file *syntax.File, te ast.Expr, sel string, d
 				}
 			}
 		}
+		// Another type declaration starts a fresh type-parameter scope. Its
+		// own parameters are bound only when the type was explicitly
+		// instantiated (see instantiatedMember).
 		if ts.Assign.IsValid() {
-			return o.memberEnv(tsfile, ts.Type, sel, depth-1, env, false)
+			return o.memberEnv(tsfile, ts.Type, sel, depth-1, nil, skipDefinedMethods)
 		}
 		if st, ok := ast.Unparen(ts.Type).(*ast.StructType); ok {
-			return o.structMemberEnv(tsfile, st, sel, depth-1, env)
+			return o.structMemberEnv(tsfile, st, sel, depth-1, nil)
 		}
 		if it, ok := ast.Unparen(ts.Type).(*ast.InterfaceType); ok {
-			return o.memberEnv(tsfile, it, sel, depth-1, env, skipDefinedMethods)
+			return o.memberEnv(tsfile, it, sel, depth-1, nil, skipDefinedMethods)
 		}
 		// A defined type does not inherit methods declared on the type
 		// in its underlying chain, but the underlying struct shape still
 		// promotes members of that shape's own embedded fields.
-		return o.memberEnv(tsfile, ts.Type, sel, depth-1, env, true)
+		return o.memberEnv(tsfile, ts.Type, sel, depth-1, nil, true)
 	}
 	return initMember{kind: initMemberUnknown}
 }

@@ -108,3 +108,47 @@ var later5 = 1
 
 func f5(o outer5) int              { return o.inner.read() }
 func FGenericMissingDepOrder() int { return first5 }
+
+// A method declared on the instantiated generic type itself is a
+// dependency of the selector.
+type box6[T any] struct{}
+
+func (box6[T]) read() int { return later6 }
+
+var first6 = box6[int]{}.read()
+var later6 = 42
+
+func FGenericOwnMethodDep() string { return fmt.Sprint(first6, later6) }
+
+// A type argument binding is scoped to its own type declaration. Here
+// holder7.v is the package type t7, not box7's type argument other7.
+type t7 struct{}
+
+func (t7) read() int { return later7 }
+
+type holder7 struct{ v t7 }
+type other7 struct{ read int }
+type box7[t7 any] struct{ holder7 }
+
+var first7 = box7[other7]{}.v.read()
+var later7 = 42
+
+func FGenericEnvScope() string { return fmt.Sprint(first7, later7) }
+
+// Aliasing the underlying named type must not make its declared methods
+// visible again through a defined-type chain.
+type inner9 struct{}
+
+func (inner9) read() int { return later9 }
+
+type base9 struct{ inner9 }
+
+func (base9) read() int { return 99 }
+
+type alias9 = base9
+type wrap9 alias9
+
+var first9 = wrap9{}.read()
+var later9 = 42
+
+func FAliasDefinedChainDep() string { return fmt.Sprint(first9, later9) }
