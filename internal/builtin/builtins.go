@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/podhmo/minigo/compile"
+	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/minireflect"

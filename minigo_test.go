@@ -32,8 +32,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/compile"
 	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/repl"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/runtime"

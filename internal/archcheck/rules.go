@@ -11,17 +11,17 @@ package archcheck
 // A pkg_test file importing its own package does not count as an edge,
 // so self-edges never appear.
 var Rules = map[string][]string{
-	".": {"internal/builtin", "bytecode", "compile", "index", "inspect", "internal/assetaudit", "internal/bind", "internal/execution", "internal/hostbridge", "internal/replhooks", "internal/source", "internal/spike", "internal/stdlib", "internal/stdlib/context", "internal/stdlib/base64", "internal/stdlib/bufio", "internal/stdlib/bytes",
+	".": {"internal/builtin", "bytecode", "internal/compile", "index", "inspect", "internal/assetaudit", "internal/bind", "internal/execution", "internal/hostbridge", "internal/replhooks", "internal/source", "internal/spike", "internal/stdlib", "internal/stdlib/context", "internal/stdlib/base64", "internal/stdlib/bufio", "internal/stdlib/bytes",
 		"internal/stdlib/bytealg", "internal/stdlib/color", "internal/stdlib/crand", "internal/stdlib/atomic", "internal/stdlib/crc32", "internal/stdlib/csv", "internal/stdlib/filepath", "internal/stdlib/goruntime", "internal/stdlib/host", "internal/stdlib/os", "internal/stdlib/osexec", "internal/stdlib/errors", "internal/stdlib/godebug",
 		"internal/stdlib/io", "internal/stdlib/importmanager", "internal/stdlib/maps", "internal/stdlib/reflect", "internal/stdlib/reflectlite", "internal/stdlib/unsafe", "internal/stdlib/inspect", "internal/stdlib/json", "internal/stdlib/fmt", "internal/typedef", "internal/vet",
 		"internal/stdlib/slices", "internal/stdlib/sort",
 		"internal/stdlib/hex", "internal/stdlib/math", "internal/stdlib/mrand", "internal/stdlib/net", "internal/stdlib/netip", "internal/stdlib/path", "internal/stdlib/png", "internal/stdlib/race",
 		"internal/stdlib/regexp", "internal/stdlib/sha256", "internal/stdlib/strconv", "internal/stdlib/strings", "internal/stdlib/stringslite",
 		"internal/stdlib/sync", "internal/stdlib/syscall", "internal/stdlib/testenv", "internal/stdlib/unicode", "internal/stdlib/html", "internal/stdlib/htmltemplate", "internal/stdlib/texttemplate", "internal/stdlib/time", "internal/stdlib/utf8", "minireflect", "repl", "resolve", "runtime", "special", "syntax", "vm"},
-	"internal/builtin":              {"compile", "internal/hostbridge", "internal/source", "minireflect", "runtime", "vm"},
+	"internal/builtin":              {"internal/compile", "internal/hostbridge", "internal/source", "minireflect", "runtime", "vm"},
 	"bytecode":                      {"syntax"},
 	"cmd/minigo":                    {".", "index", "internal/testrun", "repl", "resolve", "runtime"},
-	"compile":                       {"bytecode", "index", "internal/namesuggest", "internal/semantics", "internal/source", "internal/spike", "runtime", "syntax"},
+	"internal/compile":              {"bytecode", "index", "internal/namesuggest", "internal/semantics", "internal/source", "internal/spike", "runtime", "syntax"},
 	"host":                          {},
 	"index":                         {"pkg/astwalk", "syntax"},
 	"inspect":                       {"index", "pkg/astwalk", "resolve", "runtime", "syntax"},
@@ -101,7 +101,7 @@ var Rules = map[string][]string{
 	"pkg/gentest":                   {},
 	"pkg/locator":                   {},
 	"pkg/modulewalk":                {"pkg/locator", "resolve", "syntax"},
-	"repl":                          {".", "compile", "index", "internal/replhooks", "pkg/locator", "pkg/modulewalk", "resolve", "runtime", "syntax"},
+	"repl":                          {".", "internal/compile", "index", "internal/replhooks", "pkg/locator", "pkg/modulewalk", "resolve", "runtime", "syntax"},
 	"resolve":                       {"pkg/locator"},
 	"runtime":                       {"bytecode", "index", "internal/execution", "internal/namesuggest", "internal/spike", "special", "syntax"},
 	"special":                       {"syntax"},
@@ -120,7 +120,7 @@ var Rules = map[string][]string{
 // M2-4's "compile never materializes an import itself". Keyed by
 // package dir under the module root.
 var BannedCalls = map[string][]string{
-	"compile": {"Materialize", "EnsureReady", "EnsureReadyRun"},
+	"internal/compile": {"Materialize", "EnsureReady", "EnsureReadyRun"},
 	// the source adapter loads to Indexed only — a call that runs
 	// package initialization would make a type query start user code
 	"internal/source": {"EnsureReady", "EnsureReadyRun", "EnsureConstsRun", "EnsureCompiled"},
