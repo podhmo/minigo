@@ -39,7 +39,9 @@ design, `TODO.md` for current coverage and remaining gaps, and
 [`examples/task-run`](https://github.com/podhmo/minigo/tree/main/examples/task-run)
 for an embedding example and
 [`examples/convert-define`](https://github.com/podhmo/minigo/tree/main/examples/convert-define)
-for a DSL tool built on special forms.
+for a DSL tool built on special forms. [docs/public-api.md](docs/public-api.md)
+defines which packages are product/support APIs, experimental `x/` APIs, or
+unstable implementation surfaces.
 
 ## Agent and operator guide
 
