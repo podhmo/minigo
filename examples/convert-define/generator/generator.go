@@ -17,7 +17,7 @@ import (
 	"github.com/podhmo/minigo/examples/convert-define/model"
 	xinspect "github.com/podhmo/minigo/inspect"
 	"github.com/podhmo/minigo/pkg/importmanager"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 const codeTemplate = `

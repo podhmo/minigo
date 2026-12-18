@@ -733,3 +733,38 @@ func SetInstChunk(p *Package, key string, decl *ast.FuncDecl, binds map[string]V
 	p.instCount[decl]++
 	p.instM[key] = instChunk{binds: binds, ch: ch}
 }
+
+// IndexFuncNames lists the non-init function names declared in ix in
+// sorted order. It is the read-only package-index view exposed across the
+// public runtime boundary.
+func IndexFuncNames(ix PackageIndex) []string {
+	x := ConcreteIndex(ix)
+	if x == nil {
+		return nil
+	}
+	names := make([]string, 0, len(x.Funcs))
+	for name := range x.Funcs {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return names
+}
+
+// LookupIndexedDecl finds a top-level declaration by name in ix.
+func LookupIndexedDecl(ix PackageIndex, name string) (IndexedDecl, bool) {
+	x := ConcreteIndex(ix)
+	if x == nil {
+		return nil, false
+	}
+	return x.Lookup(name)
+}
+
+// IndexedDeclFunc returns the function declaration behind d, or nil when
+// d is not a function declaration.
+func IndexedDeclFunc(d IndexedDecl) *ast.FuncDecl {
+	x := ConcreteDecl(d)
+	if x == nil {
+		return nil
+	}
+	return x.Func
+}

@@ -16,7 +16,7 @@ import (
 	"sync"
 
 	"github.com/podhmo/minigo"
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // Import paths a Taskfile may spell to reach the bound `task` package:
@@ -300,8 +300,9 @@ func (r *Runner) Tasks(ctx context.Context, file string) ([]TaskInfo, error) {
 		return nil, err
 	}
 	var tasks []TaskInfo
-	for name, d := range runtime.ConcreteIndex(pkg.Index).Funcs {
-		fd := d.Func
+	for _, name := range runtime.IndexFuncNames(pkg.Index) {
+		d, _ := runtime.LookupIndexedDecl(pkg.Index, name)
+		fd := runtime.IndexedDeclFunc(d)
 		if fd == nil || !ast.IsExported(name) {
 			continue
 		}
@@ -327,11 +328,12 @@ func (r *Runner) RunTask(ctx context.Context, file, name string, args []string) 
 	if err != nil {
 		return err
 	}
-	d, ok := runtime.ConcreteIndex(pkg.Index).Funcs[name]
-	if !ok || !ast.IsExported(name) {
+	d, ok := runtime.LookupIndexedDecl(pkg.Index, name)
+	fd := runtime.IndexedDeclFunc(d)
+	if !ok || fd == nil || !ast.IsExported(name) {
 		return fmt.Errorf("no task %q (run with -l to list)", name)
 	}
-	params, ok := taskShape(d.Func.Type)
+	params, ok := taskShape(fd.Type)
 	if !ok {
 		return fmt.Errorf("%s is not a task (params must all be string, result empty or error)", name)
 	}

@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/runtime"
 )
 
 // dryCmd stands in for *exec.Cmd under -n. The VM reaches host values
