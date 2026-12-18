@@ -2294,6 +2294,8 @@ func TestInitOrderIssue1535(t *testing.T) {
 		{"FGenericMissingDepOrder", int64(1)},
 		{"FGenericOwnMethodDep", "42 42"},
 		{"FGenericEnvScope", "42 42"},
+		{"FPreinitWriteNoInit", "7 7"},
+		{"FPreinitWriteExplicitZero", "7 0"},
 		{"FAliasDefinedChainDep", "42 42"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {

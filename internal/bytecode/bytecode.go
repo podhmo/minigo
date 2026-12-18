@@ -44,7 +44,7 @@ const (
 	// global / package scope
 	OpGlobal    // push resolve(name Consts[A]): file imports -> pkg env -> builtins; C indexes Chunk.Sites
 	OpGlobalTyp // push the declared typedef stamped on the package cell for name Consts[A] (NIL when untyped)
-	OpNewGlobal // pop -> pkg.Globals[name] = &Cell{v}; B=1 binds a ReadOnly cell (const decl)
+	OpNewGlobal // pop -> pkg.Globals[name] = &Cell{v}; B is a NewGlobal* bit mask
 	OpSetGlobal // pop -> pkg.Globals[name] (cell-aware store)
 	OpGlobalRef // push the package cell for name (address-of a package var)
 

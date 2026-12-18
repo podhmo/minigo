@@ -135,6 +135,33 @@ var later7 = 42
 
 func FGenericEnvScope() string { return fmt.Sprint(first7, later7) }
 
+// Writes through a preinitialized cell survive a declaration that has no
+// initializer, while an explicit zero initializer overwrites them.
+type iface8 interface{ read() int }
+type impl8 struct{}
+type impl8b struct{}
+
+func (impl8) read() int {
+	p := &later8
+	*p = 7
+	return later8
+}
+func (impl8b) read() int {
+	p := &later8b
+	*p = 7
+	return later8b
+}
+func f8(i iface8) int { return i.read() }
+
+var first8 = f8(impl8{})
+var later8 int
+
+var first8b = f8(impl8b{})
+var later8b int = 0
+
+func FPreinitWriteNoInit() string       { return fmt.Sprint(first8, later8) }
+func FPreinitWriteExplicitZero() string { return fmt.Sprint(first8b, later8b) }
+
 // Aliasing the underlying named type must not make its declared methods
 // visible again through a defined-type chain.
 type inner9 struct{}

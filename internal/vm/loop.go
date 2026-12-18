@@ -273,10 +273,10 @@ func (v *VM) loop(f *frame) {
 			f.push(runtime.NIL)
 		case bytecode.OpNewGlobal:
 			x := f.pop()
-			if ins.B == 0 {
+			if ins.B&bytecode.NewGlobalReadOnly == 0 {
 				x = v.materialize(f, x)
 			}
-			v.bindGlobal(f, consts[ins.A].(string), x, ins.B != 0)
+			v.bindGlobal(f, consts[ins.A].(string), x, ins.B)
 		case bytecode.OpSetGlobal:
 			name := consts[ins.A].(string)
 			val := f.pop()

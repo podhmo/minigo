@@ -9,10 +9,13 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
-func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, readonly bool) {
+func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
+	readonly := flags&bytecode.NewGlobalReadOnly != 0
 	if old, ok := f.fn.Pkg.Globals.Get(name); ok {
 		if c, isCell := old.(*runtime.Cell); isCell && c.Preinit {
-			c.Elem = valueCopy(x)
+			if flags&bytecode.NewGlobalNoInit == 0 {
+				c.Elem = valueCopy(x)
+			}
 			c.ReadOnly = readonly
 			c.Preinit = false
 			return
