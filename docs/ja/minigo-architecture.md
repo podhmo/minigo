@@ -19,14 +19,16 @@ repl               REPL フロントエンド: セッション (`REPL`) + 補完
 minigo (engine)    ファサード: Engine/Session, Bind/RegisterSpecial, Vet, WrapFunc（内部実装は internal/* へ）
   ├─ host           ホスト向け stub パッケージ（panic("minigo intrinsic") 本体）
   ├─ vm             フレーム + 命令ディスパッチ + イテレータ駆動
-  │   ├─ compile    AST → bytecode.Chunk（スコープを slot に解決）
-  │   │   ├─ bytecode   Op 列（80+種）と Chunk{NLocals, NParams, Consts}
-  │   │   └─ index      index.Build: 宣言だけ記録、評価しない
+  │   ├─ bytecode   Op 列（80+種）と Chunk{NLocals, NParams, Consts}
+  │   ├─ index      index.Build: 宣言だけ記録、評価しない
   │   └─ runtime    Value(=any), Cell, TypeDef, Package, Iterator, SpecialContext
   ├─ resolve        Resolver インターフェイス + GoScanResolver（ディレクトリ走査）
   └─ syntax         ParseFile → *File{AST, Imports}（import 表はファイルスコープ）
 
 internal/             ※ 2026-11 の rearchitecture で増えた層（判断記録: docs/sketch/ja/rearchitecture-decisions.md）
+  ├─ compile        AST → bytecode.Chunk（スコープを slot に解決）
+  ├─ builtin        len/append/make など predeclared builtin の実装
+  ├─ minireflect    script の reflect facade の実装
   ├─ source         パース/ index キャッシュ、embed builtin、semantics.Source アダプタ
   ├─ execution      ライフサイクル状態機械: IndexGate（index 完了通知）、Init（一度きりの init）、
   │                 Intern（TypeID → TypeDef の Session 内 intern 表）、Registry
@@ -104,7 +106,7 @@ minigo run ./app --entry F
 
 つまり「計算表を init で構築するパッケージ」は、通常の `Run`/`Call` では追加の登録機構なしで動きます。エントリポイントから直接 init を起動したい場合はホスト側から `e.Package(ctx, path)` → `p.EnsureReady()`。
 
-## コンパイラ（compile/）
+## コンパイラ（internal/compile/）
 
 `compile` は AST を `*bytecode.Chunk` に落とす**トータル関数**です — 有効な Go 構文なら必ず出力を返し、未対応構文は `OpTrap`（実行時エラー）としてコンパイルする。名前解決はほぼ静的:
 

@@ -69,7 +69,13 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **pointer conversion between named slice types traps before the write**: `type A []int; type B []int; xs := make([]A, 1); *(*B)(&xs[0]) = B{2}` is valid Go but minigo rejected `*main.A` to `*B` because the nil slice zero value did not contribute its declared pointee type. Recover the `TypedNil` tag for the existing structural comparison without weakening the identical-underlying-pointee rule.
 
-- [ ] **Reconcile the public/internal package boundary before tagging v0.1.0** ([docs/sketch/ja/exploration-public-package-boundary.md](./docs/sketch/ja/exploration-public-package-boundary.md)): the package inventory separates product/support API from implementation packages. Decide the remaining `repl`, `syntax`/`resolve`, `pkg/locator`/`pkg/astwalk`, and `runtime` stability questions; internalize low-risk candidates (`builtin`, `compile`, `minireflect`) and fix public seams such as `ReplHooks`, `VetResult`, and `ScriptProfiler`.
+- [x] **Reconcile the public/internal package boundary before tagging v0.1.0** ([docs/sketch/ja/exploration-public-package-boundary.md](./docs/sketch/ja/exploration-public-package-boundary.md)): the package inventory separates product/support API from implementation packages. Decide the remaining `repl`, `syntax`/`resolve`, `pkg/locator`/`pkg/astwalk`, and `runtime` stability questions; internalize low-risk candidates (`builtin`, `compile`, `minireflect`) and fix public seams such as `ReplHooks`, `VetResult`, and `ScriptProfiler`.
+
+### Post-v0.1.0 API boundaries
+
+- [ ] **replace `InternalReplHooks` with a narrow REPL backend contract** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): embedded REPL sessions are public through `repl.New`, but the frontend still reaches a large internal hooks object covering VM construction, compile hooks, type dispatch, package loading, and formatting. Design a grouped capability/backend interface small enough to become the supported embedding seam, then remove the internal-type handoff.
+
+- [ ] **split runtime implementation helpers from the public exchange contract and internalize `bytecode`/`vm`/`index`** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): `runtime` still exports lifecycle mutation, type inference, cache, spelling, and array-folding helpers; `bytecode`/`vm`/`index` remain importable because low-level types leak through runtime and inspect seams. Separate the public read/exchange model from mutable interpreter implementation, redesign the inspect escape hatches, then move the implementation packages under `internal/`.
 
 ### Post-v0.1.0 correctness and host integration
 
