@@ -2305,6 +2305,7 @@ func TestInitOrderIssue1535(t *testing.T) {
 		{"FPreinitLazyTypeOp", "read;init;|*int 42"},
 		{"FPreinitLazyConcurrentRead", "0 3"},
 		{"FPreinitLazyConcurrentPrepareFrame", "10000 3"},
+		{"FGenericBindingDepthDep", "42 42"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			if diff := cmp.Diff(tc.want, run(t, e, "../testdata/initorder1535", tc.fn)); diff != "" {

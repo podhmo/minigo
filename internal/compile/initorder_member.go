@@ -131,7 +131,10 @@ func (o *initTypeOracle) memberRef(ref initTypeRef, sel string, depth int, skipD
 		return initMember{kind: initMemberNone}
 	case *ast.Ident:
 		if r, ok := env[x.Name]; ok {
-			return o.memberRef(r, sel, depth-1, skipDefinedMethods)
+			// A type-parameter binding is substitution bookkeeping, not a
+			// promoted member or another type declaration. Following it must
+			// not consume the bounded member-search depth.
+			return o.memberRef(r, sel, depth, skipDefinedMethods)
 		}
 		ts, tsfile := o.typeSpecOf(file, x)
 		if ts == nil {
