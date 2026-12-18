@@ -9,12 +9,12 @@ import (
 	"github.com/podhmo/minigo/runtime"
 )
 
-// ReplHooks returns the session's internals in the shape the REPL
-// front-end (github.com/podhmo/minigo/repl) drives. It exists for that
-// package: the returned type is internal and unstable — call
-// [Engine.NewSession] first when the hooks must not share this engine's
-// package state.
-func (e *Engine) ReplHooks() *replhooks.Hooks {
+// InternalReplHooks returns the session's internals in the shape the REPL
+// front-end (github.com/podhmo/minigo/repl) drives. It is not part of the
+// public embedding contract: the returned type is internal and unstable.
+// Embedders use repl.New; call [Engine.NewSession] first when the hooks
+// must not share this engine's package state.
+func (e *Engine) InternalReplHooks() *replhooks.Hooks {
 	return &replhooks.Hooks{
 		Fset:     e.fset,
 		Builtins: e.builtins,
@@ -24,7 +24,7 @@ func (e *Engine) ReplHooks() *replhooks.Hooks {
 		Resolver: e.resolver,
 		Cwd:      e.cwd,
 
-		Fresh: func() *replhooks.Hooks { return e.NewSession().ReplHooks() },
+		Fresh: func() *replhooks.Hooks { return e.NewSession().InternalReplHooks() },
 
 		NewVM:     e.newVM,
 		Call:      e.Call,
