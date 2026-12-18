@@ -22,13 +22,13 @@ func (r *Resolver) IfaceReqSet(td *runtime.TypeDef) map[string]bool {
 	if td == nil {
 		return nil
 	}
-	if set, ok := td.CachedIfaceReqs(); ok {
+	if set, ok := runtime.CachedIfaceReqs(td); ok {
 		return set
 	}
 	complete := true
 	set := r.ifaceReqsRec(td, map[*runtime.TypeDef]bool{}, &complete)
 	if complete {
-		td.SetIfaceReqs(set)
+		runtime.SetIfaceReqs(td, set)
 	}
 	return set
 }
@@ -100,7 +100,7 @@ func (r *Resolver) IfaceSigFuncs(td *runtime.TypeDef) map[string]*runtime.Functi
 	if td == nil {
 		return nil
 	}
-	if out, ok := td.CachedIfaceSigs(); ok {
+	if out, ok := runtime.CachedIfaceSigs(td); ok {
 		return out
 	}
 	complete := true
@@ -113,7 +113,7 @@ func (r *Resolver) IfaceSigFuncs(td *runtime.TypeDef) map[string]*runtime.Functi
 		}
 	}
 	if complete {
-		td.SetIfaceSigs(out)
+		runtime.SetIfaceSigs(td, out)
 	}
 	return out
 }

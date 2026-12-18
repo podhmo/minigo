@@ -296,9 +296,9 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 	td.IfaceBase = isIface
 	switch t := ts.Type.(type) {
 	case *ast.StructType:
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 	case *ast.InterfaceType:
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 	case *ast.ArrayType:
 		td.Kind = runtime.KindSlice
 	case *ast.MapType:

@@ -26,7 +26,7 @@ func TestSlotClassification(t *testing.T) {
 
 	anyBoxed := func(t *testing.T, name string) bool {
 		t.Helper()
-		v, err := pkg.MemberV(name, e.materialize, nil)
+		v, err := runtime.MemberV(pkg, name, e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(%s): %v", name, err)
 		}
@@ -34,7 +34,7 @@ func TestSlotClassification(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is %T, want *runtime.Function", name, v)
 		}
-		if err := fn.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(%s): %v", name, err)
 		}
 		return slices.Contains(fn.Chunk.Boxed, true)
@@ -84,12 +84,12 @@ func TestSlotClassification(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Package(slotshadow): %v", err)
 		}
-		v, err := pkg2.MemberV("Use", e.materialize, nil)
+		v, err := runtime.MemberV(pkg2, "Use", e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(Use): %v", err)
 		}
 		fn := v.(*runtime.Function)
-		if err := fn.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(Use): %v", err)
 		}
 		if !slices.Contains(fn.Chunk.Boxed, true) {

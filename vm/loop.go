@@ -310,7 +310,7 @@ func (v *VM) loop(f *frame) {
 			// missing-cell behavior for a cyclic initializer.
 			if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
 				if d, ok := p.Index.Lookup(name); ok && d.Kind == index.VarDecl {
-					if err := p.EnsureReadyRun(v.runInit); err != nil {
+					if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
 						f.trapErr(err)
 					}
 					if old, ok := p.Globals.Get(name); ok {
@@ -834,7 +834,7 @@ func (v *VM) loop(f *frame) {
 				for k, bv := range proto.Binds {
 					binds[k] = bv
 				}
-				proto = proto.WithBinds(binds)
+				proto = runtime.WithBinds(proto, binds)
 				// The literal's own TParams stay empty (or its own), so
 				// record which enclosing params the merged binds belong
 				// to — OpLocalType/specializeType order outer args by it.

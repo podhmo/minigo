@@ -25,7 +25,7 @@ func TestIfaceMemoMethodSetEpoch(t *testing.T) {
 	defer vmm.ReleaseProc()
 	member := func(name string) runtime.Value {
 		t.Helper()
-		v, err := p.MemberV(name, e.materialize, func(fn *runtime.Function) error {
+		v, err := runtime.MemberV(p, name, e.materialize, func(fn *runtime.Function) error {
 			_, err := vmm.Call(fn, nil)
 			return err
 		})

@@ -24,9 +24,9 @@ import (
 	"github.com/podhmo/minigo/index"
 	xinspect "github.com/podhmo/minigo/inspect"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 )
 
 func Install(bind stdlib.Bind, h Hooks) {
@@ -720,7 +720,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			if err != nil {
 				return nil, err
 			}
-			m, err := p.Member(stdlib.Str(runtime.Unwrap(args[1])), h.Materialize)
+			m, err := runtime.Member(p, stdlib.Str(runtime.Unwrap(args[1])), h.Materialize)
 			if err != nil {
 				return nil, err
 			}

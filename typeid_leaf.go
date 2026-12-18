@@ -121,7 +121,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 		// decl site; a declared leaf bound to instantiation arguments also
 		// suffixes its own key, which spells the binds.
 		// CloneUncached drops the lazily-published atomics a struct copy would race.
-		ctx := td.CloneUncached()
+		ctx := runtime.CloneUncached(td)
 		ctx.LocalTypes = make(map[string]*runtime.TypeDef, len(td.LocalTypes))
 		for n, lt := range td.LocalTypes {
 			ctx.LocalTypes[n] = lt
@@ -158,7 +158,7 @@ func (e *Engine) anonLeafSpelling(td *runtime.TypeDef, s string) string {
 				ctx.LocalTypes[n] = lt
 				continue
 			}
-			cl := lt.CloneUncached()
+			cl := runtime.CloneUncached(lt)
 			if lt.Spec != nil {
 				cl.Name = n + "@" + strconv.FormatInt(int64(lt.Spec.Pos()), 10)
 			}

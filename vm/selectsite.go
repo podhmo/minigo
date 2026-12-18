@@ -108,7 +108,7 @@ func (v *VM) applySelectSlot(f *frame, s *runtime.Struct, name string, recv runt
 		return s.Fields[res.idx], true
 	case selMethod:
 		m := res.m
-		if err := m.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(m); err != nil {
 			f.trapErr(err)
 		}
 		return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}, true
@@ -146,7 +146,7 @@ func (v *VM) structMemberRes(f *frame, s *runtime.Struct, name string, recv runt
 		}
 	}
 	if m, ok := def.Methods[name]; ok && selVisible(sp, def.Pkg, name) {
-		if err := m.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(m); err != nil {
 			f.trapErr(err)
 		}
 		return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}, &selRes{kind: selMethod, m: m}
@@ -221,7 +221,7 @@ func (v *VM) applyNamedSlot(f *frame, n *runtime.Named, name string, recv runtim
 	switch res.kind {
 	case selNamedMethod:
 		m := res.m
-		if err := m.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(m); err != nil {
 			f.trapErr(err)
 		}
 		r := recv

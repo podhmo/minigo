@@ -20,8 +20,8 @@ import (
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/index"
 	"github.com/podhmo/minigo/internal/replhooks"
-	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -248,7 +248,7 @@ func (r *REPL) applyInput(ctx context.Context, il, dl, sl int) error {
 			r.rollbackSource(il, dl, sl)
 			return err
 		}
-		if err := p.EnsureReady(); err != nil {
+		if err := runtime.EnsureReady(p); err != nil {
 			r.rollbackSource(il, dl, sl)
 			return err
 		}
@@ -930,9 +930,9 @@ func (r *REPL) reload() error {
 	}
 	p.Globals.Touch() // the new scopes/index invalidate cached globals
 	if p.State() == runtime.Parsed {
-		p.CompleteIndexing()
+		runtime.CompleteIndexing(p)
 	}
-	return p.EnsureReady()
+	return runtime.EnsureReady(p)
 }
 
 // Enter moves the session into a package (:cd): its members, exported and
@@ -978,7 +978,7 @@ func (r *REPL) Pin() error {
 	if r.writeMode {
 		return nil
 	}
-	if err := r.entered.EnsureReady(); err != nil {
+	if err := runtime.EnsureReady(r.entered); err != nil {
 		return err
 	}
 	r.writeMode = true

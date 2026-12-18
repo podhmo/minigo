@@ -45,12 +45,12 @@ import (
 	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/execution"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/source"
 	"github.com/podhmo/minigo/internal/spike"
 	stdlib "github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 	"github.com/podhmo/minigo/vm"
 )
@@ -422,7 +422,7 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 	if len(fn.Binds) > 0 && fn.Pkg != nil {
 		key = e.instKey(fn)
 		if key != "" {
-			if ch, hit := fn.Pkg.InstChunk(key); hit {
+			if ch, hit := runtime.InstChunk(fn.Pkg, key); hit {
 				fn.Chunk = ch
 				return nil
 			}
@@ -445,7 +445,7 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 	// store only after the chunk passed verification — a rejected chunk
 	// must not satisfy a later instantiation's lookup.
 	if key != "" {
-		fn.Pkg.SetInstChunk(key, fn.Decl, fn.Binds, fn.Chunk)
+		runtime.SetInstChunk(fn.Pkg, key, fn.Decl, fn.Binds, fn.Chunk)
 	}
 	return nil
 }
@@ -653,7 +653,7 @@ func (e *Engine) linknameTarget(vc runtime.ScriptCaller, fn *runtime.Function) (
 		if err != nil {
 			lerr = err
 		} else {
-			v, lerr = p.MemberV(spec[i+1:], e.materialize, func(f *runtime.Function) error {
+			v, lerr = runtime.MemberV(p, spec[i+1:], e.materialize, func(f *runtime.Function) error {
 				_, rerr := vc.Call(f, nil)
 				return rerr
 			})
@@ -934,7 +934,7 @@ func (e *Engine) Call(ctx context.Context, pkg *runtime.Package, name string, ar
 	vmm.EnsureProc()
 	defer vmm.ReleaseProc()
 	defer vmm.StopProcOnContext(ctx)()
-	member, err := pkg.MemberV(name, e.materialize, func(fn *runtime.Function) error {
+	member, err := runtime.MemberV(pkg, name, e.materialize, func(fn *runtime.Function) error {
 		_, err := vmm.Call(fn, nil)
 		return err
 	})
@@ -1182,7 +1182,7 @@ func (e *Engine) SourceOf(ctx context.Context, path string) (*runtime.Package, e
 	p.GoFiles = meta.GoFiles
 	files, failed, err := e.pcache.Files(e.fset, meta.GoFiles, meta.Lang)
 	if err != nil {
-		p.FailLoad()
+		runtime.FailLoad(p)
 		return nil, fmt.Errorf("parse %s: %w", failed, err)
 	}
 	if err := e.indexFiles(p, files, true); err != nil {
@@ -1244,7 +1244,7 @@ func (e *Engine) buildPackage(meta *resolve.PackageMeta, lenient bool) (*runtime
 
 	files, failed, err := e.pcache.Files(e.fset, meta.GoFiles, meta.Lang)
 	if err != nil {
-		p.FailLoad()
+		runtime.FailLoad(p)
 		p.FinishIndexing()
 		return nil, fmt.Errorf("parse %s: %w", failed, err)
 	}
@@ -1289,7 +1289,7 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 	// first so a released waiter cannot initialize a still-Parsed shell
 	defer func() {
 		if err != nil {
-			p.FailLoad()
+			runtime.FailLoad(p)
 		}
 		p.FinishIndexing()
 	}()
@@ -1361,7 +1361,7 @@ func (e *Engine) indexFiles(p *runtime.Package, files []*syntax.File, lenient bo
 	p.Bootstrap = e.bootstrap
 	p.ConstBootstrap = e.bootstrapConsts
 	e.installSourceReplacements(p)
-	p.CompleteIndexing()
+	runtime.CompleteIndexing(p)
 	return nil
 }
 
@@ -1552,7 +1552,7 @@ func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error
 			if err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
-			if err := imported.EnsureReadyRun(run); err != nil {
+			if err := runtime.EnsureReadyRun(imported, run); err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
 		}
@@ -1610,7 +1610,7 @@ func (e *Engine) bindCompiles(p *runtime.Package, ch *bytecode.Chunk) {
 }
 
 func (e *Engine) materialize(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
-	return pkg.MatCache(d, e.materializeOne)
+	return runtime.MatCache(pkg, d, e.materializeOne)
 }
 
 func (e *Engine) materializeOne(pkg *runtime.Package, d *index.Decl) (runtime.Value, error) {
@@ -1719,9 +1719,9 @@ func (e *Engine) typeDefOf(pkg *runtime.Package, d *index.Decl) (runtime.Value, 
 		Anon:         ts.Type}
 	switch t := ts.Type.(type) {
 	case *ast.StructType:
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 	case *ast.InterfaceType:
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 	case *ast.ArrayType:
 		td.Kind = runtime.KindSlice
 	case *ast.MapType:

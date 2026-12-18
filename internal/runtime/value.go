@@ -1384,7 +1384,7 @@ func writeArrayElems(sb *strings.Builder, elems []Value) {
 func writeFieldsRepr(sb *strings.Builder, x *Struct) {
 	var fts []*TypeDef
 	if x.Def != nil {
-		fts, _ = x.Def.CachedFieldTypes()
+		fts, _ = CachedFieldTypes(x.Def)
 	}
 	if fts == nil {
 		writeKeyRepr(sb, x.Fields)
@@ -2499,7 +2499,7 @@ type TypeDef struct {
 // concurrent [TypeDef.SetFieldTypes]-style Store writes them, which is
 // a data race. Copies start with empty caches; the first resolution
 // re-fills them.
-func (td *TypeDef) CloneUncached() *TypeDef {
+func CloneUncached(td *TypeDef) *TypeDef {
 	if td == nil {
 		return nil
 	}
@@ -2518,7 +2518,7 @@ func (td *TypeDef) CloneUncached() *TypeDef {
 
 // CachedFieldTypes returns the field typedefs stored by
 // [TypeDef.SetFieldTypes]; ok is false when none were stored.
-func (td *TypeDef) CachedFieldTypes() ([]*TypeDef, bool) {
+func CachedFieldTypes(td *TypeDef) ([]*TypeDef, bool) {
 	fts, ok := td.fieldTypes.Load().([]*TypeDef)
 	return fts, ok
 }
@@ -2526,11 +2526,11 @@ func (td *TypeDef) CachedFieldTypes() ([]*TypeDef, bool) {
 // SetFieldTypes caches td's resolved field typedefs. They depend only on
 // td's own declaration context, so every reader of td can share them. A
 // copy of td whose context differs must call [TypeDef.ResetCaches].
-func (td *TypeDef) SetFieldTypes(fts []*TypeDef) { td.fieldTypes.Store(fts) }
+func SetFieldTypes(td *TypeDef, fts []*TypeDef) { td.fieldTypes.Store(fts) }
 
 // CachedIfaceReqs returns the requirement names stored by
 // [TypeDef.SetIfaceReqs]; ok is false when none were stored.
-func (td *TypeDef) CachedIfaceReqs() (map[string]bool, bool) {
+func CachedIfaceReqs(td *TypeDef) (map[string]bool, bool) {
 	reqs, ok := td.ifaceReqs.Load().(map[string]bool)
 	return reqs, ok
 }
@@ -2538,11 +2538,11 @@ func (td *TypeDef) CachedIfaceReqs() (map[string]bool, bool) {
 // SetIfaceReqs caches an interface typedef's flattened requirement
 // names. Like the field typedefs they depend only on td's declaration
 // context; callers must treat the shared map as read-only.
-func (td *TypeDef) SetIfaceReqs(reqs map[string]bool) { td.ifaceReqs.Store(reqs) }
+func SetIfaceReqs(td *TypeDef, reqs map[string]bool) { td.ifaceReqs.Store(reqs) }
 
 // CachedIfaceSigs returns the signature shells stored by
 // [TypeDef.SetIfaceSigs]; ok is false when none were stored.
-func (td *TypeDef) CachedIfaceSigs() (map[string]*Function, bool) {
+func CachedIfaceSigs(td *TypeDef) (map[string]*Function, bool) {
 	sigs, ok := td.ifaceSigs.Load().(map[string]*Function)
 	return sigs, ok
 }
@@ -2551,7 +2551,7 @@ func (td *TypeDef) CachedIfaceSigs() (map[string]*Function, bool) {
 // [Function] values without bodies (nil when it declares none). Callers
 // must treat the map as read-only. Returning the same Functions each time
 // lets [SigMemo] remember comparisons against them.
-func (td *TypeDef) SetIfaceSigs(sigs map[string]*Function) { td.ifaceSigs.Store(sigs) }
+func SetIfaceSigs(td *TypeDef, sigs map[string]*Function) { td.ifaceSigs.Store(sigs) }
 
 // HostNamedScalar reports the payload of a boxed host value of a named
 // basic type — go/token's Token on an inspect.AST node, io/fs's FileMode
@@ -2714,7 +2714,7 @@ func hostFieldsEq(a, b reflect.Type) bool {
 // ResetCaches drops the cached field types, interface requirements and
 // host type. Call it on a shallow copy whose Binds, Pkg, File or
 // LocalTypes differ from the original's.
-func (td *TypeDef) ResetCaches() {
+func ResetCaches(td *TypeDef) {
 	td.fieldTypes = atomic.Value{}
 	td.ifaceReqs = atomic.Value{}
 	td.ifaceSigs = atomic.Value{}
@@ -3095,7 +3095,7 @@ type Function struct {
 // EnsureCompiled compiles the function once, through Compile, and
 // returns the compile error; later calls return the same error. A nil
 // Compile leaves Chunk as it is.
-func (f *Function) EnsureCompiled() error {
+func EnsureCompiled(f *Function) error {
 	f.once.Do(func() {
 		if f.Compile != nil {
 			f.cerr = f.Compile(f)
@@ -3107,9 +3107,9 @@ func (f *Function) EnsureCompiled() error {
 // WithBinds returns a copy of f with the type-parameter bindings binds
 // (type parameter name to [*TypeDef]). The copy shares f's compiled code,
 // compiling f first if needed, and never recompiles.
-func (f *Function) WithBinds(binds map[string]Value) *Function {
+func WithBinds(f *Function, binds map[string]Value) *Function {
 	// A field-wise copy instead of `*f` keeps the sync.Once uncopied.
-	f.EnsureCompiled()
+	EnsureCompiled(f)
 	cp := &Function{
 		Pkg:          f.Pkg,
 		File:         f.File,

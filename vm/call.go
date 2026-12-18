@@ -653,12 +653,12 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 				// scratch before it can be overwritten.
 				args = append([]runtime.Value(nil), args...)
 			}
-			if err := p.EnsureReadyRun(v.runInit); err != nil {
+			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
 				return nil, err
 			}
 		}
 	}
-	if err := fn.EnsureCompiled(); err != nil {
+	if err := runtime.EnsureCompiled(fn); err != nil {
 		// attribute the failure to the callee: name its declaration so the
 		// trap (recorded at the caller's OpCall site) still says where the
 		// uncompilable function lives.

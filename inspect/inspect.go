@@ -40,9 +40,9 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo/index"
+	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/pkg/astwalk"
 	"github.com/podhmo/minigo/resolve"
-	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/syntax"
 )
 
@@ -1194,7 +1194,7 @@ func EnumMembersOf(s *Decl) ([]*Decl, error) {
 // value is inconclusive, never proof of exclusion — the caller
 // decides.
 func constElemOf(p *runtime.Package, cd *index.Decl) (runtime.Value, bool) {
-	m, err := p.Member(cd.Name, nil)
+	m, err := runtime.Member(p, cd.Name, nil)
 	if err != nil {
 		return nil, false
 	}

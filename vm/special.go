@@ -219,11 +219,11 @@ func (s *specialCtx) ResolveType(e ast.Expr) (*runtime.TypeDef, error) {
 		return &runtime.TypeDef{Kind: runtime.KindFunc, Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}, nil
 	case *ast.StructType:
 		td := &runtime.TypeDef{Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 		return td, nil
 	case *ast.InterfaceType:
 		td := &runtime.TypeDef{Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 		return td, nil
 	case *ast.ParenExpr:
 		return s.ResolveType(t.X)

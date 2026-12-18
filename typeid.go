@@ -240,7 +240,7 @@ func carrierUpgrade(twin, td *runtime.TypeDef) *runtime.TypeDef {
 	if td.HostNew == nil && td.HostScalar == nil {
 		return twin
 	}
-	cp := twin.CloneUncached()
+	cp := runtime.CloneUncached(twin)
 	cp.HostNew = td.HostNew
 	cp.HostScalar = td.HostScalar
 	return cp
@@ -306,7 +306,7 @@ func (e *Engine) canonicalTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 			if td.Kind == runtime.KindPointer && et.Pkg != nil {
 				return runtime.AnonPtrTypedefOf(et)
 			}
-			nt := td.CloneUncached()
+			nt := runtime.CloneUncached(td)
 			nt.Elem = et
 			return nt
 		}

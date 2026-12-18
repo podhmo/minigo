@@ -183,7 +183,7 @@ func Unused() int { return -1 }
 	got := make(chan runtime.Value, 8)
 	for i := 0; i < 8; i++ {
 		go func() {
-			v, err := pa.MatCache(d, func(*runtime.Package, *index.Decl) (runtime.Value, error) {
+			v, err := runtime.MatCache(pa, d, func(*runtime.Package, *index.Decl) (runtime.Value, error) {
 				return sentinel, nil
 			})
 			if err != nil {

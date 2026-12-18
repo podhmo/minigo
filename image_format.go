@@ -49,7 +49,7 @@ func (e *Engine) registerPNGFormat(vc runtime.VMCaller) error {
 	if !okDecode || !okConfig {
 		return nil
 	}
-	register, err := img.MemberV("RegisterFormat", e.materialize, nil)
+	register, err := runtime.MemberV(img, "RegisterFormat", e.materialize, nil)
 	if err != nil {
 		return err
 	}

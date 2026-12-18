@@ -511,7 +511,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// generic function spells with the enclosing args —
 			// `main.L0[int]` — display only; identity lives on the
 			// runtime-declared clone.
-			bc := btd.CloneUncached()
+			bc := CloneUncached(btd)
 			bc.OuterArgs = ctx.OuterSpell
 			btd = bc
 		}
@@ -978,7 +978,7 @@ func (c sigComparer) sigTypEq(a, b *TypeDef) bool {
 // SetStructShape fills td's struct shape (Kind/Fields/FTags/EmbedIdx/
 // EmbedSpecs) from an ast.StructType — embedded fields record their
 // type expression in EmbedSpecs and their index in EmbedIdx.
-func (td *TypeDef) SetStructShape(t *ast.StructType) {
+func SetStructShape(td *TypeDef, t *ast.StructType) {
 	td.Kind = KindStruct
 	td.FTags = StructFieldTags(t)
 	for _, f := range t.Fields.List {
@@ -996,7 +996,7 @@ func (td *TypeDef) SetStructShape(t *ast.StructType) {
 
 // SetInterfaceShape fills td's interface shape (Kind/MReqs/IEmbeds)
 // from an ast.InterfaceType — embedded elements go to IEmbeds.
-func (td *TypeDef) SetInterfaceShape(t *ast.InterfaceType) {
+func SetInterfaceShape(td *TypeDef, t *ast.InterfaceType) {
 	td.Kind = KindInterface
 	for _, m := range t.Methods.List {
 		if len(m.Names) == 0 {
@@ -1084,7 +1084,7 @@ func sigNamedIface(td *TypeDef) bool {
 func (c sigComparer) namedTypEq(a, b *TypeDef) bool {
 	// CloneUncached: a `*a` copy races with the atomic cache Stores
 	// (fieldTypes, ifaceReqs, hostType, typeTag).
-	ca, cb := a.CloneUncached(), b.CloneUncached()
+	ca, cb := CloneUncached(a), CloneUncached(b)
 	ca.Binds, cb.Binds = nil, nil
 	if !TypIdentical(ca, cb) {
 		return false
@@ -1348,7 +1348,7 @@ func instArgsSpelling(td *TypeDef) string {
 // (`main.T[main.L0·1]`); the head name of a spelled type stays bare
 // (`main.T[...]`, `main.L0`).
 func withInstArgs(td *TypeDef) *TypeDef {
-	ad := td.CloneUncached()
+	ad := CloneUncached(td)
 	ad.inInstArgs = true
 	return ad
 }
@@ -1530,7 +1530,7 @@ func DisplayName(td *TypeDef) string {
 		// it by the declaring package's clause name (*main.T). Borrow
 		// the element's package context for display only — identity
 		// spelling (TypSpelling/keyOf) keeps running on td itself.
-		cd := td.CloneUncached()
+		cd := CloneUncached(td)
 		for at := td; cd.Pkg == nil && at.Elem != nil; at = at.Elem {
 			cd.Pkg = at.Elem.Pkg
 			cd.File = at.Elem.File
@@ -1595,7 +1595,7 @@ func instHead(x ast.Expr, ctx *TypeDef) string {
 	if ctx == nil {
 		return TypGoSpelling(x, ctx)
 	}
-	hc := ctx.CloneUncached()
+	hc := CloneUncached(ctx)
 	hc.inInstArgs = false
 	hc.OuterSpell = nil
 	return TypGoSpelling(x, hc)

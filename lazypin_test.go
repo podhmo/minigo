@@ -30,7 +30,7 @@ func pkgState(t *testing.T, e *Engine, path string) runtime.State {
 //   - an imported package on an untaken branch is indexed but never
 //     initialized;
 //   - a TYPE member touch only materializes the declaration — it never
-//     initializes (`var t depb.T`, `pkg.Member("T")`);
+//     initializes (`var t depb.T`, `runtime.Member(pkg, "T")`);
 //   - a VALUE member touch (var/const read, func touch) initializes the
 //     package fully, so a panicking init surfaces as BOOM.
 func TestLazyInitPin(t *testing.T) {
@@ -75,7 +75,7 @@ func TestLazyInitPin(t *testing.T) {
 			t.Fatalf("Package: %v", err)
 		}
 		// a type member touch materializes the decl without the init.
-		if _, err := pkg.Member("T", stub); err != nil {
+		if _, err := runtime.Member(pkg, "T", stub); err != nil {
 			t.Fatalf("Member(T): %v", err)
 		}
 		if st := pkg.State(); st != runtime.Indexed {
@@ -90,7 +90,7 @@ func TestLazyInitPin(t *testing.T) {
 			t.Fatalf("Package: %v", err)
 		}
 		// a var member touch runs the package initializer first.
-		if _, err := pkg.Member("Touched", stub); err == nil || !strings.Contains(err.Error(), "BOOM") {
+		if _, err := runtime.Member(pkg, "Touched", stub); err == nil || !strings.Contains(err.Error(), "BOOM") {
 			t.Fatalf("Member(Touched): expected init BOOM panic, got %v", err)
 		}
 		if st := pkg.State(); st != runtime.Failed {

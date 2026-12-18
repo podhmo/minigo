@@ -16,7 +16,7 @@ func (r *Resolver) MemberTypOf(p *runtime.Package, name string, depth int) (*run
 	if depth > 8 {
 		return nil, false, nil
 	}
-	m, err := p.Member(name, r.materialize)
+	m, err := runtime.Member(p, name, r.materialize)
 	if err != nil {
 		return nil, false, nil
 	}

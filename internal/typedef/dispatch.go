@@ -1032,11 +1032,11 @@ func (r *Resolver) MethodFuncsOfValue(v runtime.Value) (map[string]*runtime.Func
 // resolving each field's type from AST again dominated allocation in
 // field-heavy scripts (go/parser over a large package).
 func (r *Resolver) FieldTypes(td *runtime.TypeDef) ([]*runtime.TypeDef, error) {
-	if fts, ok := td.CachedFieldTypes(); ok {
+	if fts, ok := runtime.CachedFieldTypes(td); ok {
 		return fts, nil
 	}
 	fts := r.ResolveFieldTypes(td)
-	td.SetFieldTypes(fts)
+	runtime.SetFieldTypes(td, fts)
 	return fts, nil
 }
 
@@ -1232,7 +1232,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 				if !inGlobals && !inIndex {
 					continue
 				}
-				m, err := pkg.Member(t.Name, r.materialize)
+				m, err := runtime.Member(pkg, t.Name, r.materialize)
 				if err != nil {
 					return nil, p.errf("dot import %s: %s", ref.Path, err)
 				}
@@ -1267,7 +1267,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 		if pkg == from.Pkg {
 			return r.resolveTypeRef(from, ast.NewIdent(t.Sel.Name), p)
 		}
-		m, err := pkg.Member(t.Sel.Name, r.materialize)
+		m, err := runtime.Member(pkg, t.Sel.Name, r.materialize)
 		if err != nil {
 			return nil, p.errf("%s", err)
 		}

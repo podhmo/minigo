@@ -48,7 +48,7 @@ func TestLifecycleInitFailureIsAbsorbing(t *testing.T) {
 	p.advanceState(Indexed)
 	p.Bootstrap = func(*Package, func(*Function) error) error { return errBoom }
 	p.RunInit = func(*Function) error { return nil }
-	if err := p.EnsureReady(); !errors.Is(err, errBoom) {
+	if err := EnsureReady(p); !errors.Is(err, errBoom) {
 		t.Fatalf("EnsureReady error = %v, want %v", err, errBoom)
 	}
 	defer func() {
@@ -68,12 +68,12 @@ func TestMemberInitCycleOnSameGoroutineFails(t *testing.T) {
 	}
 	p.advanceState(Indexed)
 	p.Bootstrap = func(p *Package, run func(*Function) error) error {
-		_, err := p.Member("X", nil)
+		_, err := Member(p, "X", nil)
 		return err
 	}
 	p.RunInit = func(*Function) error { return nil }
 
-	err := p.EnsureReady()
+	err := EnsureReady(p)
 	if err == nil || !strings.Contains(err.Error(), "initialization cycle: p.X is not bound yet") {
 		t.Fatalf("same-goroutine cyclic read = %v, want initialization cycle", err)
 	}
@@ -101,7 +101,7 @@ func TestMemberConcurrentInitWaitsForOwner(t *testing.T) {
 	p.RunInit = func(*Function) error { return nil }
 
 	initDone := make(chan error, 1)
-	go func() { initDone <- p.EnsureReady() }()
+	go func() { initDone <- EnsureReady(p) }()
 	<-started
 
 	type memberResult struct {
@@ -110,7 +110,7 @@ func TestMemberConcurrentInitWaitsForOwner(t *testing.T) {
 	}
 	memberDone := make(chan memberResult, 1)
 	go func() {
-		v, err := p.Member("X", nil)
+		v, err := Member(p, "X", nil)
 		memberDone <- memberResult{v: v, err: err}
 	}()
 

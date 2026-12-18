@@ -28,5 +28,5 @@ func (e *Engine) Member(ctx context.Context, ref, name string) (runtime.Value, e
 			}
 		}
 	}
-	return pkg.Member(name, e.materialize)
+	return runtime.Member(pkg, name, e.materialize)
 }

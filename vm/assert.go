@@ -1060,7 +1060,7 @@ func (v *VM) typeMatchesTD(f *frame, td, dyn *runtime.TypeDef, x runtime.Value) 
 func (v *VM) typedMember(f *frame, td *runtime.TypeDef, name string, recv runtime.Value, what string) runtime.Value {
 	if td != nil {
 		if m, ok := td.Methods[name]; ok && selVisible(selPkg(f), td.Pkg, name) {
-			if err := m.EnsureCompiled(); err != nil {
+			if err := runtime.EnsureCompiled(m); err != nil {
 				f.trapErr(err)
 			}
 			return &runtime.BoundMethod{Recv: v.methodReceiver(recv, m.PtrRecv), Fn: m}

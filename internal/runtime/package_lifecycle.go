@@ -44,14 +44,14 @@ var packageStateTransitions = map[packageStateTransition]bool{
 func (p *Package) State() State { return State(p.state.Load()) }
 
 // CompleteIndexing records successful source indexing.
-func (p *Package) CompleteIndexing() { p.advanceState(Indexed) }
+func CompleteIndexing(p *Package) { p.advanceState(Indexed) }
 
 // FailLoad records a parse or indexing failure.
-func (p *Package) FailLoad() { p.advanceState(Failed) }
+func FailLoad(p *Package) { p.advanceState(Failed) }
 
 // MarkHostReady records publication of a host-bound package, which has
 // no source indexing or initializer.
-func (p *Package) MarkHostReady() { p.advanceState(Ready) }
+func MarkHostReady(p *Package) { p.advanceState(Ready) }
 
 // advanceState records a package lifecycle transition and panics on a
 // transition the verified lifecycle forbids.
@@ -99,15 +99,15 @@ func stateLabel(s State) string {
 // error. Initialization runs at most once; a failure leaves the package
 // [Failed] and is returned again by later calls. It runs on a fresh
 // interpreter through RunInit; see [Package.EnsureReadyRun].
-func (p *Package) EnsureReady() error {
-	return p.EnsureReadyRun(nil)
+func EnsureReady(p *Package) error {
+	return EnsureReadyRun(p, nil)
 }
 
 // EnsureReadyRun is [Package.EnsureReady] with an explicit runner: run
 // executes the package initializer, so code already running on an
 // interpreter initializes the package on that same interpreter. A nil run
 // falls back to RunInit.
-func (p *Package) EnsureReadyRun(run func(*Function) error) error {
+func EnsureReadyRun(p *Package, run func(*Function) error) error {
 	p.WaitIndexed()
 	// Re-entering from the initializer's own goroutine is not a fresh
 	// initialization request: package-init code must be able to call back
@@ -161,7 +161,7 @@ func (p *Package) resolveInitRunner(run func(*Function) error) (func(*Function) 
 // once and does nothing for a package already [Ready]. An error (also
 // from a panic) only means the constants are not bound; the caller can
 // fall back to [Package.EnsureReadyRun].
-func (p *Package) EnsureConstsRun(run func(*Function) error) error {
+func EnsureConstsRun(p *Package, run func(*Function) error) error {
 	gid := execution.GoroutineID()
 	if p.constOwner.Load() == gid {
 		return fmt.Errorf("constant initialization cycle: %s", p.Name)

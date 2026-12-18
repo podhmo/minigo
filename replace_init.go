@@ -20,12 +20,12 @@ func sourceReplacementInitWrapper(p *runtime.Package, name string, replacement r
 				return err
 			}
 			if p.Index != nil && !p.LazyInit {
-				if err := p.EnsureReadyRun(runInit); err != nil {
+				if err := runtime.EnsureReadyRun(p, runInit); err != nil {
 					return nil, err
 				}
 			}
 			if fn := replacementFunc(replacement); fn != nil && fn.Pkg != nil && fn.Pkg != p && fn.Pkg.Index != nil && !fn.Pkg.LazyInit {
-				if err := fn.Pkg.EnsureReadyRun(runInit); err != nil {
+				if err := runtime.EnsureReadyRun(fn.Pkg, runInit); err != nil {
 					return nil, err
 				}
 			}

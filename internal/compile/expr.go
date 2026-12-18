@@ -21,8 +21,8 @@ import (
 	"strings"
 
 	"github.com/podhmo/minigo/bytecode"
-	"github.com/podhmo/minigo/internal/semantics"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/semantics"
 )
 
 // namedBoolTyp returns t's type expression when it is a typed operand
@@ -532,7 +532,7 @@ func (c *compiler) typeExpr(e ast.Expr) {
 		c.emitLenFolds(t)
 	case *ast.StructType:
 		td := &runtime.TypeDef{Anon: t, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}
-		td.SetStructShape(t)
+		runtime.SetStructShape(td, t)
 		c.emit(bytecode.OpConst, c.constIdx(td), 0, e.Pos())
 		c.emitLenFolds(t)
 	case *ast.FuncType:
@@ -542,7 +542,7 @@ func (c *compiler) typeExpr(e ast.Expr) {
 		c.emitLenFolds(t)
 	case *ast.InterfaceType:
 		td := &runtime.TypeDef{Anon: t, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}
-		td.SetInterfaceShape(t)
+		runtime.SetInterfaceShape(td, t)
 		c.emit(bytecode.OpConst, c.constIdx(td), 0, e.Pos())
 		c.emitLenFolds(t)
 	case *ast.ParenExpr:

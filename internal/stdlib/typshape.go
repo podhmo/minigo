@@ -112,7 +112,7 @@ func BindTyp(td *runtime.TypeDef, et *runtime.TypeDef) *runtime.TypeDef {
 		}
 	}
 	if len(et.Binds) == 0 {
-		cp := et.CloneUncached()
+		cp := runtime.CloneUncached(et)
 		cp.Binds = td.Binds
 		return cp
 	}

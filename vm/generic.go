@@ -240,7 +240,7 @@ func (v *VM) instantiateDispatch(f *frame, base runtime.Value, targs []runtime.V
 			// type T[args] per call — the specialization depends only on
 			// g's spec, binds and the arguments, so a hit skips
 			// checkTArgs and specializeType (~KBs per call) alike.
-			if r, hit := g.Pkg.Specialized(key); hit {
+			if r, hit := runtime.Specialized(g.Pkg, key); hit {
 				return r
 			}
 		}
@@ -252,7 +252,7 @@ func (v *VM) instantiateDispatch(f *frame, base runtime.Value, targs []runtime.V
 		}
 		td := v.specializeType(f, g, targs)
 		if ok {
-			g.Pkg.SetSpecialized(key, td)
+			runtime.SetSpecialized(g.Pkg, key, td)
 		}
 		return td
 	default:
@@ -275,13 +275,13 @@ func (v *VM) instantiateFunc(f *frame, g *runtime.Function, targs []runtime.Valu
 	if !ok {
 		return v.instantiateFuncUncached(f, g, targs)
 	}
-	if r, hit := g.Pkg.Inferred(key); hit {
+	if r, hit := runtime.Inferred(g.Pkg, key); hit {
 		return r
 	}
 	// a failed constraint check traps out of here, so only checked
 	// instances are recorded
 	r := v.instantiateFuncUncached(f, g, targs)
-	g.Pkg.SetInferred(key, r)
+	runtime.SetInferred(g.Pkg, key, r)
 	return r
 }
 
@@ -508,7 +508,7 @@ func (v *VM) outerTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 			return td
 		}
 	}
-	clone := td.CloneUncached()
+	clone := runtime.CloneUncached(td)
 	clone.OuterSpell = outer
 	if td.Local {
 		binds := map[string]runtime.Value{}
@@ -649,12 +649,12 @@ func (v *VM) inferCached(fn *runtime.Function, args []runtime.Value, statics []*
 	if !ok {
 		return v.inferBinds(fn, args, statics, spreadTd)
 	}
-	if r, hit := fn.Pkg.Inferred(key); hit {
+	if r, hit := runtime.Inferred(fn.Pkg, key); hit {
 		return r, nil
 	}
 	r, err := v.inferBinds(fn, args, statics, spreadTd)
 	if err == nil {
-		fn.Pkg.SetInferred(key, r)
+		runtime.SetInferred(fn.Pkg, key, r)
 	}
 	return r, err
 }
@@ -1339,7 +1339,7 @@ func (v *VM) checkTArgs(ctx *runtime.TypeDef, tparams []string, cons []ast.Expr,
 	if ctx != nil && len(binds) > 0 {
 		// constraint elements may mention the other type parameters
 		// (`S ~[]E`): spell them with this instantiation's binds.
-		c := ctx.CloneUncached()
+		c := runtime.CloneUncached(ctx)
 		c.TParams = tparams
 		c.Binds = make(map[string]runtime.Value, len(ctx.Binds)+len(binds))
 		for k, b := range ctx.Binds {
@@ -1458,7 +1458,7 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 				// while a bound local typedef spells `pkg.L` — drop the
 				// local table so both sides compare declared names (#1350).
 				if u != nil && u.LocalTypes != nil {
-					uc := u.CloneUncached()
+					uc := runtime.CloneUncached(u)
 					uc.LocalTypes = nil
 					u = uc
 				}

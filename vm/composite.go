@@ -556,7 +556,7 @@ func (v *VM) promotedValue(f *frame, name string, pr *promoted) runtime.Value {
 		return v.selectMember(f, pr.recv, name)
 	}
 	m := pr.m
-	if err := m.EnsureCompiled(); err != nil {
+	if err := runtime.EnsureCompiled(m); err != nil {
 		f.trapErr(err)
 	}
 	r := pr.recv
@@ -869,7 +869,7 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 		td = et
 	}
 	if m, ok := td.Methods[name]; ok && selVisible(sp, td.Pkg, name) {
-		if err := m.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(m); err != nil {
 			f.trapErr(err)
 		}
 		r := recv
@@ -1199,7 +1199,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 			// initialize p now, or its own initializer would later reset
 			// what this write stored — go/scanner's init sets
 			// scannerhooks.StringEnd, which go/parser (Go 1.26) reads.
-			if err := p.EnsureReadyRun(v.runInit); err != nil {
+			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
 				f.trapErr(err)
 			}
 		}
@@ -3043,7 +3043,7 @@ func (v *VM) memberOf(p *runtime.Package, name string, constOnly ...bool) (runti
 		}
 		run = nil
 	}
-	return p.MemberV(name, v.H.Materialize, run)
+	return runtime.MemberV(p, name, v.H.Materialize, run)
 }
 
 func constOnlyFrame(f *frame) bool {
@@ -3219,7 +3219,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 		if id, ok := l.X.(*ast.Ident); ok && pkg != nil && file != nil {
 			if ref := pkg.Scopes[file][id.Name]; ref != nil {
 				if ip, err := ref.Materialize(); err == nil && ip != nil {
-					_ = ip.EnsureConstsRun(v.runInit)
+					_ = runtime.EnsureConstsRun(ip, v.runInit)
 					if gv, ok := ip.Globals.Get(l.Sel.Name); ok {
 						if d, ok2 := runtime.Deref(gv); ok2 {
 							gv = d
@@ -3253,7 +3253,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 			// Try them only after the already-bound read: const bootstrap
 			// itself can need an array length, and re-entering its
 			// sync.Once would wait forever.
-			_ = pkg.EnsureConstsRun(v.runInit)
+			_ = runtime.EnsureConstsRun(pkg, v.runInit)
 			if n, ok := readGlobal(); ok {
 				return runtime.FoldArrayLen(pkg, at, n), true
 			}
@@ -3275,7 +3275,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 	// full constant semantics in the ordinary compiler instead of
 	// requiring ConstEval's static shortcut to cover every valid form.
 	if pkg != nil && v.H.CompileExpr != nil && lenConstShaped(at.Len) {
-		_ = pkg.EnsureConstsRun(v.runInit)
+		_ = runtime.EnsureConstsRun(pkg, v.runInit)
 		ast.Inspect(at.Len, func(n ast.Node) bool {
 			sel, ok := n.(*ast.SelectorExpr)
 			if !ok {
@@ -3287,7 +3287,7 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 			}
 			if ref := pkg.Scopes[file][id.Name]; ref != nil {
 				if ip, err := ref.Materialize(); err == nil && ip != nil {
-					_ = ip.EnsureConstsRun(v.runInit)
+					_ = runtime.EnsureConstsRun(ip, v.runInit)
 				}
 			}
 			return true

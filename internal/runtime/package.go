@@ -306,7 +306,7 @@ func (p *Package) IndexReady() bool { return p.indexed.Ready() }
 // declaration (type identity depends on it). Concurrent callers may both
 // run build, but all of them get the first stored result. A failed or nil
 // build is not stored.
-func (p *Package) MatCache(d *index.Decl, build func(*Package, *index.Decl) (Value, error)) (Value, error) {
+func MatCache(p *Package, d *index.Decl, build func(*Package, *index.Decl) (Value, error)) (Value, error) {
 	// build runs outside the lock: it may resolve other decls, which
 	// would deadlock on a held lock.
 	p.matMu.Lock()
@@ -336,19 +336,19 @@ func (p *Package) MatCache(d *index.Decl, build func(*Package, *index.Decl) (Val
 // by materialize, which the engine provides. It reports an error when the
 // package failed to initialize or has no such member. Code running on an
 // interpreter uses [Package.MemberV] instead.
-func (p *Package) Member(name string, materialize func(*Package, *index.Decl) (Value, error)) (Value, error) {
-	return p.MemberV(name, materialize, nil)
+func Member(p *Package, name string, materialize func(*Package, *index.Decl) (Value, error)) (Value, error) {
+	return MemberV(p, name, materialize, nil)
 }
 
 // MemberV is [Package.Member] with an explicit init runner (see
 // [Package.EnsureReadyRun]). With a non-nil run, using a var or const
 // member initializes the package fully first, as Go guarantees.
-func (p *Package) MemberV(name string, materialize func(*Package, *index.Decl) (Value, error), run func(*Function) error) (Value, error) {
+func MemberV(p *Package, name string, materialize func(*Package, *index.Decl) (Value, error), run func(*Function) error) (Value, error) {
 	p.WaitIndexed()
 	// A failed initialization must not go unnoticed: globals registered
 	// before the failure are partial state, so surface the error instead.
 	if p.State() == Failed {
-		if err := p.EnsureReadyRun(run); err != nil {
+		if err := EnsureReadyRun(p, run); err != nil {
 			return nil, err
 		}
 		return nil, fmt.Errorf("package %s failed to load", p.Name)
@@ -366,7 +366,7 @@ func (p *Package) MemberV(name string, materialize func(*Package, *index.Decl) (
 		// deadlocking on initOnce re-entry.
 		if run != nil && p.Index != nil && p.State() < Initializing {
 			if d, ok := p.Index.Lookup(name); ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl) {
-				if err := p.EnsureReadyRun(run); err != nil {
+				if err := EnsureReadyRun(p, run); err != nil {
 					return nil, err
 				}
 				if fresh, ok := p.Globals.Get(name); ok {
@@ -407,7 +407,7 @@ func (p *Package) MemberV(name string, materialize func(*Package, *index.Decl) (
 	// imported package is fully initialized.
 	if run == nil && p.Index != nil {
 		if d, ok := p.Index.Lookup(name); ok && d.Kind == index.ConstDecl {
-			if err := p.EnsureConstsRun(run); err == nil {
+			if err := EnsureConstsRun(p, run); err == nil {
 				if v, ok := p.Globals.Get(name); ok {
 					return v, nil
 				}
@@ -417,7 +417,7 @@ func (p *Package) MemberV(name string, materialize func(*Package, *index.Decl) (
 	if p.State() == Initializing && p.initOwner.Load() == execution.GoroutineID() {
 		return nil, fmt.Errorf("initialization cycle: %s.%s is not bound yet", p.Name, name)
 	}
-	if err := p.EnsureReadyRun(run); err != nil {
+	if err := EnsureReadyRun(p, run); err != nil {
 		return nil, err
 	}
 	if v, ok := p.Globals.Get(name); ok {
@@ -582,7 +582,7 @@ const maxInferPerDecl = 256
 
 // Inferred returns the instance of a generic function that
 // [Package.SetInferred] recorded under key.
-func (p *Package) Inferred(key InstCacheKey) (*Function, bool) {
+func Inferred(p *Package, key InstCacheKey) (*Function, bool) {
 	p.inferMu.Lock()
 	defer p.inferMu.Unlock()
 	e, ok := p.inferM[key]
@@ -592,7 +592,7 @@ func (p *Package) Inferred(key InstCacheKey) (*Function, bool) {
 // SetInferred records fn, an instance of the generic function decl
 // inferred from argument types, under key. Only a bounded number of
 // instances is kept per decl; the rest are silently dropped.
-func (p *Package) SetInferred(key InstCacheKey, fn *Function) {
+func SetInferred(p *Package, key InstCacheKey, fn *Function) {
 	p.inferMu.Lock()
 	defer p.inferMu.Unlock()
 	if p.inferM == nil {
@@ -622,7 +622,7 @@ const maxSpecPerSpec = 256
 // Specialized returns the typedef [Package.SetSpecialized] recorded
 // under key — a generic type already checked and specialized to the
 // same arguments.
-func (p *Package) Specialized(key SpecKey) (*TypeDef, bool) {
+func Specialized(p *Package, key SpecKey) (*TypeDef, bool) {
 	p.specMu.Lock()
 	defer p.specMu.Unlock()
 	td, ok := p.specM[key]
@@ -631,7 +631,7 @@ func (p *Package) Specialized(key SpecKey) (*TypeDef, bool) {
 
 // SetSpecialized records td, the specialization of the generic type
 // spec under key, the way SetInferred records a function instance.
-func (p *Package) SetSpecialized(key SpecKey, td *TypeDef) {
+func SetSpecialized(p *Package, key SpecKey, td *TypeDef) {
 	p.specMu.Lock()
 	defer p.specMu.Unlock()
 	if p.specM == nil {
@@ -676,7 +676,7 @@ func plainBasic(td *TypeDef) bool {
 
 // InstChunk returns the code compiled earlier for the instantiation key
 // from [InstKey]. Instances with the same key can share it.
-func (p *Package) InstChunk(key string) (*bytecode.Chunk, bool) {
+func InstChunk(p *Package, key string) (*bytecode.Chunk, bool) {
 	p.instMu.Lock()
 	defer p.instMu.Unlock()
 	e, ok := p.instM[key]
@@ -686,7 +686,7 @@ func (p *Package) InstChunk(key string) (*bytecode.Chunk, bool) {
 // SetInstChunk records the compiled code of an instantiation under key.
 // Only a bounded number of instantiations is kept per decl; the rest are
 // silently dropped.
-func (p *Package) SetInstChunk(key string, decl *ast.FuncDecl, binds map[string]Value, ch *bytecode.Chunk) {
+func SetInstChunk(p *Package, key string, decl *ast.FuncDecl, binds map[string]Value, ch *bytecode.Chunk) {
 	p.instMu.Lock()
 	defer p.instMu.Unlock()
 	if p.instM == nil {

@@ -14,7 +14,7 @@ import (
 // there as *runtime.Function protos).
 func verifyFn(t *testing.T, fn *runtime.Function) {
 	t.Helper()
-	if err := fn.EnsureCompiled(); err != nil {
+	if err := runtime.EnsureCompiled(fn); err != nil {
 		t.Fatalf("EnsureCompiled(%s): %v", fn.Name, err)
 	}
 	seen := map[*bytecode.Chunk]bool{}
@@ -32,7 +32,7 @@ func verifyFn(t *testing.T, fn *runtime.Function) {
 		}
 		for _, cst := range ch.Consts {
 			if f, ok := cst.(*runtime.Function); ok {
-				if err := f.EnsureCompiled(); err != nil {
+				if err := runtime.EnsureCompiled(f); err != nil {
 					t.Fatalf("EnsureCompiled(nested %s): %v", f.Name, err)
 				}
 				walk(f.Chunk, f.Name)
@@ -61,7 +61,7 @@ func TestVerifyCompiled(t *testing.T) {
 		"MultiRet", "NamedRet", "Generic", "Goto", "Variadic",
 		"Spread", "Special",
 	} {
-		v, err := pkg.MemberV(name, e.materialize, nil)
+		v, err := runtime.MemberV(pkg, name, e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(%s): %v", name, err)
 		}
@@ -72,7 +72,7 @@ func TestVerifyCompiled(t *testing.T) {
 		verifyFn(t, fn)
 	}
 	// a method chunk too — it has a receiver cell and its own frame.
-	v, err := pkg.MemberV("Counter", e.materialize, nil)
+	v, err := runtime.MemberV(pkg, "Counter", e.materialize, nil)
 	if err != nil {
 		t.Fatalf("MemberV(Counter): %v", err)
 	}
@@ -141,7 +141,7 @@ func TestWithBytecodeVerify(t *testing.T) {
 		"MultiRet", "NamedRet", "Generic", "Goto", "Variadic",
 		"Spread", "Special",
 	} {
-		v, err := pkg.MemberV(name, e.materialize, nil)
+		v, err := runtime.MemberV(pkg, name, e.materialize, nil)
 		if err != nil {
 			t.Fatalf("MemberV(%s): %v", name, err)
 		}
@@ -149,7 +149,7 @@ func TestWithBytecodeVerify(t *testing.T) {
 		if !ok {
 			t.Fatalf("%s is %T, want *runtime.Function", name, v)
 		}
-		if err := fn.EnsureCompiled(); err != nil {
+		if err := runtime.EnsureCompiled(fn); err != nil {
 			t.Fatalf("EnsureCompiled(%s) under WithBytecodeVerify: %v", name, err)
 		}
 	}

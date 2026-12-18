@@ -276,7 +276,7 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 		if p == nil {
 			return nil, false, nil
 		}
-		m, err = p.Member(t.Sel.Name, r.materialize)
+		m, err = runtime.Member(p, t.Sel.Name, r.materialize)
 		if err != nil {
 			return nil, false, nil
 		}
@@ -285,7 +285,7 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 			return nil, false, nil
 		}
 		var err error
-		m, err = ctx.Pkg.Member(t.Name, r.materialize)
+		m, err = runtime.Member(ctx.Pkg, t.Name, r.materialize)
 		if err != nil {
 			return nil, false, nil
 		}
