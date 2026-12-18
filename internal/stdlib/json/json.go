@@ -1040,7 +1040,7 @@ func jsonEmbedStruct(c runtime.ZeroElemTyper, s *runtime.Struct, idx int, ftd *r
 		return nil, false
 	}
 	if pc, ok := f.(*runtime.Cell); ok {
-		pc.Elem = nv
+		runtime.SetRef(pc, nv)
 		return nv, true
 	}
 	s.Fields[idx] = &runtime.Cell{Elem: nv}
@@ -1163,7 +1163,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return prior
 			}
 			if cell != nil {
-				return cell.Elem
+				return cell.Value()
 			}
 			return prior
 		}
@@ -1172,7 +1172,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 			// all) has the same addressable decode target as at the root:
 			// mint its pointer, call the host UnmarshalJSON, and compete
 			// the method's error in input order like a script method's.
-			ev, done, cerr := jsonUnmarshalHostVal(c, node.raw, rc.Elem, rc.Elem, rc)
+			ev, done, cerr := jsonUnmarshalHostVal(c, node.raw, rc.Value(), rc.Value(), rc)
 			if cerr != nil {
 				if ectx.fatal == nil {
 					ectx.fatal = cerr
@@ -1183,7 +1183,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				if ev != runtime.NIL {
 					ectx.callErrs = append(ectx.callErrs, jsonCallErr{ev: ev, path: append([]string{}, ectx.path...), pos: ectx.posTop()})
 				}
-				return rc.Elem
+				return rc.Value()
 			}
 		}
 		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(m) {
@@ -1200,7 +1200,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return prior
 			}
 			if cell != nil {
-				return cell.Elem
+				return cell.Value()
 			}
 			return prior
 		}
@@ -1365,7 +1365,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				if ps2, ok := runtime.Unwrap(pf2).(*runtime.Struct); ok {
 					curPf = ps2.Fields
 				} else if pc, ok := runtime.Unwrap(pf2).(*runtime.Cell); ok {
-					if ps3, ok3 := runtime.Unwrap(pc.Elem).(*runtime.Struct); ok3 {
+					if ps3, ok3 := runtime.Unwrap(pc.Value()).(*runtime.Struct); ok3 {
 						curPf = ps3.Fields
 					} else {
 						curPf = nil
@@ -1528,7 +1528,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				// the pointee is already allocated, so the fresh cell
 				// stays like gc's — and gc names T, not *T, in the
 				// must-be-string report.
-				et := c.TypeOf(pc.Elem)
+				et := c.TypeOf(pc.Value())
 				if et == nil {
 					et = td
 				}
