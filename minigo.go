@@ -50,7 +50,6 @@ import (
 	"github.com/podhmo/minigo/internal/spike"
 	stdlib "github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/typedef"
-	internalvet "github.com/podhmo/minigo/internal/vet"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/runtime"
 	"github.com/podhmo/minigo/syntax"
@@ -404,23 +403,6 @@ func (e *Engine) initTypedefResolver() {
 		HostTwin:      e.hostTwin,
 		Builtins:      e.builtins,
 		LoadPath:      e.loadPath,
-	})
-}
-
-// VetResult is one [Engine.Vet] finding.
-type VetResult = internalvet.Result
-
-// Vet loads ref without initializing it and reports calls that would
-// fail at run time because nothing handles them (internal/vet).
-func (e *Engine) Vet(ctx context.Context, ref string) ([]VetResult, error) {
-	p, err := e.Package(ctx, ref)
-	if err != nil {
-		return nil, err
-	}
-	return internalvet.Scan(ctx, p, internalvet.Deps{
-		Package:    e.Package,
-		Position:   e.fset.Position,
-		Registered: e.registeredVetSymbol,
 	})
 }
 
