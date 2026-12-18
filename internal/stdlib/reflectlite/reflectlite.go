@@ -7,7 +7,7 @@ package reflectlite
 import (
 	"reflect"
 
-	"github.com/podhmo/minigo/minireflect"
+	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/runtime"
 )
 
