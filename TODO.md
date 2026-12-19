@@ -37,7 +37,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **initialization dependency scanning lacks generic type substitution**: embedded generic fields and type parameters across files can confuse field/method resolution, adding or dropping initialization dependencies. Needs a small type environment without `go/types`; tracked in [#1535](https://github.com/podhmo/minigo/issues/1535).
 
-- [ ] **`==`/`switch` operand check: residual surface** ([#724](https://github.com/podhmo/minigo/issues/724)): statically-unknown comparisons still evaluate where gc rejects — `f.Tag == s` via `reflect.TypeOf` (interface method results are opaque). Needs interface-method result typing.
+- [x] **`==`/`switch` operand check residual: documented as a v0.1 limitation** ([#724](https://github.com/podhmo/minigo/issues/724)): interface-method result types remain opaque, so `f.Tag == s` via `reflect.TypeOf` can evaluate where gc rejects. v0.1 documents this boundary instead of expanding it into a full expression-type pass; the remaining implementation work is tracked as post-v0.1 below.
 
 - [x] **method expressions: classify missing promoted methods before nil receiver dereference**: embedded method expressions defer lookup until invocation, so `var p *A; f := (*A).Missing; f(p)` can expose a recoverable nil-pointer panic instead of `MG-UNDEF` when the name is absent. Resolve method existence through the static promoted method set before using the receiver: missing names stay `MG-UNDEF`, while an existing promoted method reached through nil embedded storage keeps Go's nil-pointer panic.
 
@@ -78,6 +78,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 - [ ] **replace `InternalReplHooks` with a narrow REPL backend contract** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): embedded REPL sessions are public through `repl.New`, but the frontend still reaches a large internal hooks object covering VM construction, compile hooks, type dispatch, package loading, and formatting. Design a grouped capability/backend interface small enough to become the supported embedding seam, then remove the internal-type handoff.
 
 ### Post-v0.1.0 correctness and host integration
+
+- [ ] **`==`/`switch`: type interface method results** ([#724](https://github.com/podhmo/minigo/issues/724)): interface method results stay opaque, so comparisons such as `f.Tag == s` via `reflect.TypeOf` evaluate where gc rejects the static operand types. Add result typing through interface method sets while preserving untyped-constant and legal-interface comparison behavior.
 
 - [-] **general source-twin → host conversion at the host boundary**: `toReflectValue` + `fillHostStruct` now convert a script struct to a fresh host struct when `runtime.HostNamedIs` matches — concrete `T`/`*T` parameters and host field writes (net/http's `r.pat` in #1082). Still open: `any`/`error`-typed boundaries keep `*struct{...}` projections, so type-switching host helpers (the `os.Is*` case, today covered only by `hostErrTwins` for `*fs.PathError`) still see adapters; the conversion is also a snapshot, not an alias.
 
