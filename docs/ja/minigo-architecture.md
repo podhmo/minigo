@@ -182,13 +182,7 @@ minigo run ./app --entry F
 
 ## ツール
 
-| コマンド | 内容 |
-|---|---|
-| `minigo run <ref> [F]` / `minigo run file.go... [F]` | パッケージまたは named files の関数を実行（`minigo <ref> [F]` 短縮形） |
-| `minigo test [dir]` | 内部 `*_test.go` の `TestXxx(*testing.T)` を発見して実行。go test 形の report、`-run`/`-count`/`-timeout`/`--isolate`/`--tagged` 等。Go 埋め込みからは `x/testkit.Run` |
-| `minigo repl` | 持続セッション REPL。`:reset`/`:exit`。未完了入力行は `repl.IncompleteInput` で `.. ` 継続 |
-| `minigo vet <ref> [--special path.Sym]...` | `panic("minigo intrinsic")` 本体を持つメンバへの未登録呼出を静的に報告（位置つき、検出時 exit 1） |
-| `minigo gen-intrinsics -output <dir> <pkg>...` | `<path>/install.go` に `Bind` テーブル生成（関数→WrapFunc、var/const→ValueOf、型→合成 `*TypeDef`（KindNamedBasic＋仮想 Package）なので `var x pkg.T` でホスト値を型付き宣言できる。ジェネリックとメソッドはスキップ） |
+CLI の command inventory・flag・exit contract は `minigo help` / `minigo help <command>` を正本とする。アーキテクチャ上は `cmd/minigo` が薄い frontend で、実行は `Engine`、script test は `x/testkit` と同じ runner、interactive session は `repl`、binding table 生成は `gen-intrinsics` の実装に dispatch する。
 
 ## 既知の近似・限界（重要なもの）
 
