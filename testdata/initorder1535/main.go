@@ -195,6 +195,13 @@ var later10 = 42
 
 func FGenericNoDoubleSubst() string { return fmt.Sprint(first10, later10) }
 
+// A promoted generic field keeps its declaration context while the member
+// walk resolves the type parameter chain needed by the method selector.
+var first11 = outer11[item11]{}.value.read()
+var later11 = 42
+
+func FGenericPromotedValueDep() string { return fmt.Sprint(first11, later11) }
+
 // Interface dispatch hides the concrete method from the static init-order
 // oracle. The first example takes only the variable's address before its
 // initializer; storage identity must survive and the initializer must run once.
@@ -335,3 +342,27 @@ var later17 = [100000]int{3}
 func FPreinitLazyConcurrentPrepareFrame() string {
 	return fmt.Sprintf("%d %d", first17, later17[0])
 }
+
+// Following type-parameter bindings is substitution bookkeeping and must
+// not consume the member-promotion depth budget before reaching item18.Read.
+type decoy18 struct{}
+
+func (decoy18) Read() int { return -1 }
+
+type item18 struct{}
+
+func (item18) Read() int { return later18 }
+
+type chain1[T any] struct{ a chain2[T] }
+type chain2[T any] struct{ a chain3[T] }
+type chain3[T any] struct{ a chain4[T] }
+type chain4[T any] struct{ a chain5[T] }
+type chain5[T any] struct{ a chain6[T] }
+type chain6[T any] struct{ a chain7[T] }
+type chain7[T any] struct{ a chain8[T] }
+type chain8[T any] struct{ v T }
+
+var first18 = chain1[item18]{}.a.a.a.a.a.a.a.v.Read()
+var later18 = 42
+
+func FGenericBindingDepthDep() string { return fmt.Sprint(first18, later18) }
