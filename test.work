@@ -2,7 +2,7 @@
 // go.work, so plain go commands in this repo stay per-module. Keep the
 // use list in sync with TEST_MODULES in the Makefile.
 
-go 1.26.0
+go 1.27.0
 
 use (
 	.

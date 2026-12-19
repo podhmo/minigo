@@ -21,6 +21,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The support matrix is what CI exercises. This intentionally differs
+# from go.mod: go.mod is the minimum language/toolchain requirement for
+# consumers, while CI validates the current supported toolchain.
+env:
+  CI_GO_VERSION: 1.27.5
+
 # Build/test cache: setup-go's built-in cache is keyed on go.sum only, so
 # it was saved once and then restored unchanged forever — every run rebuilt
 # nearly everything and no test result was ever "(cached)". Instead each
@@ -48,6 +54,7 @@ jobs:
       uses: ./.github/actions/go-env
       with:
         cache: go-test
+        go-version: ${{ env.CI_GO_VERSION }}
 
     - name: Test
       # module suites side by side; output grouped per suite
@@ -83,6 +90,7 @@ jobs:
       uses: ./.github/actions/go-env
       with:
         cache: go-checks
+        go-version: ${{ env.CI_GO_VERSION }}
 
     - name: Spike counters (C1 invariant)
       run: make test-spike
@@ -133,6 +141,7 @@ jobs:
       uses: ./.github/actions/go-env
       with:
         cache: go-race-${{ matrix.shard }}
+        go-version: ${{ env.CI_GO_VERSION }}
         fallback: go-race-
 
     - name: Test with the race detector
@@ -157,6 +166,7 @@ jobs:
       uses: ./.github/actions/go-env
       with:
         cache: go-e2e
+        go-version: ${{ env.CI_GO_VERSION }}
 
     - name: E2E Test
       run: make -C examples/convert-define e2e
