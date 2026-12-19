@@ -2979,8 +2979,8 @@ func ScriptTypeString(x runtime.Value) string {
 			if td := stdlib.PointeeDeclTyp(t); td != nil {
 				return "*" + stdlib.TypedefSpelling(td)
 			}
-			if c := stdlib.AsCell(dv); c != nil && c.Typ != nil {
-				return "*" + stdlib.TypedefSpelling(c.Typ)
+			if c := stdlib.AsCell(dv); c != nil && c.DeclaredTyp() != nil {
+				return "*" + stdlib.TypedefSpelling(c.DeclaredTyp())
 			}
 			// *interface{} / *error keeps the pointee's declared name —
 			// the pointer itself is the dynamic type, not <nil>.

@@ -751,8 +751,8 @@ func ifaceDynKey(x runtime.Value) (key ifaceKey, ok bool) {
 		// value's: `(&w).(io.Writer)` on an interface var is *W (empty
 		// set) while `(&s).(io.Writer)` on a struct is *T — sharing the
 		// payload's key would leak one result into the other.
-		if t.Typ != nil {
-			return ifaceKey{dyn: t.Typ, ptr: true}, true
+		if td := t.DeclaredTyp(); td != nil {
+			return ifaceKey{dyn: td, ptr: true}, true
 		}
 		switch e := t.Elem.(type) {
 		case *runtime.Struct:
@@ -1212,8 +1212,8 @@ func declaredTag(x runtime.Value) *runtime.TypeDef {
 // pointer conversion still needs it to compare pointee identities. Nil
 // only when the pointee carries no declared type.
 func (v *VM) pointeeTag(x runtime.Value) *runtime.TypeDef {
-	if c, ok := x.(*runtime.Cell); ok && c.Typ != nil {
-		return c.Typ
+	if c, ok := x.(*runtime.Cell); ok && c.DeclaredTyp() != nil {
+		return c.DeclaredTyp()
 	}
 	dv, ok := runtime.Deref(x)
 	if !ok {
@@ -1797,7 +1797,7 @@ func fieldRefIndirect(r *runtime.FieldRef) bool {
 		case *runtime.Named:
 			v = x.V
 		case *runtime.Cell:
-			v = x.Elem
+			v = x.Value()
 		case *runtime.Struct:
 			s = x
 		default:

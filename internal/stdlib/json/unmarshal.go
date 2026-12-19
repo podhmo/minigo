@@ -112,7 +112,7 @@ func unmarshalRecv(prior runtime.Value, c runtime.Zeroer, td *runtime.TypeDef) (
 	case *runtime.Cell:
 		// a typaless slot stores `*t = underlying` uncoerced — the decode
 		// target's declared type is td, so fill it in.
-		if p.Typ == nil {
+		if p.DeclaredTyp() == nil {
 			p.Typ = td
 		}
 		return p, nil

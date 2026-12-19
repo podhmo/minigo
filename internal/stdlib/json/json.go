@@ -250,7 +250,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			}
 		}
 		if isIfaceSlot {
-			if it := target.(*runtime.Cell).Typ; domVal(node) != nil && jsonIfaceHasMethods(it) {
+			if it := target.(*runtime.Cell).DeclaredTyp(); domVal(node) != nil && jsonIfaceHasMethods(it) {
 				// a method-ful interface holding a non-pointer value:
 				// gc refuses the literal outright (NumMethod>0 never
 				// reaches value()) — a fmt.Stringer cell does not
@@ -268,7 +268,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 		// content by the literal's shape.
 		decTyp := derefTyp(v.TypeOf(target))
 		if isIfaceSlot {
-			decTyp = target.(*runtime.Cell).Typ
+			decTyp = target.(*runtime.Cell).DeclaredTyp()
 		}
 		if std := decTyp; std != nil && std.Kind == runtime.KindStruct && std.Name != "" {
 			ectx.strct = jsonBareName(std)
@@ -662,7 +662,7 @@ type jsonCallErr struct {
 // itself rather than consulting the held value's UnmarshalJSON.
 func jsonCellIsIface(target runtime.Value) bool {
 	c, ok := target.(*runtime.Cell)
-	return ok && c.Typ != nil && c.Typ.Kind == runtime.KindInterface
+	return ok && c.DeclaredTyp() != nil && c.DeclaredTyp().Kind == runtime.KindInterface
 }
 
 // jsonIfaceHasMethods approximates gc's NumMethod>0 on an interface
@@ -1040,7 +1040,7 @@ func jsonEmbedStruct(c runtime.ZeroElemTyper, s *runtime.Struct, idx int, ftd *r
 		return nil, false
 	}
 	if pc, ok := f.(*runtime.Cell); ok {
-		pc.Elem = nv
+		runtime.SetRef(pc, nv)
 		return nv, true
 	}
 	s.Fields[idx] = &runtime.Cell{Elem: nv}
@@ -1163,7 +1163,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return prior
 			}
 			if cell != nil {
-				return cell.Elem
+				return cell.Value()
 			}
 			return prior
 		}
@@ -1172,7 +1172,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 			// all) has the same addressable decode target as at the root:
 			// mint its pointer, call the host UnmarshalJSON, and compete
 			// the method's error in input order like a script method's.
-			ev, done, cerr := jsonUnmarshalHostVal(c, node.raw, rc.Elem, rc.Elem, rc)
+			ev, done, cerr := jsonUnmarshalHostVal(c, node.raw, rc.Value(), rc.Value(), rc)
 			if cerr != nil {
 				if ectx.fatal == nil {
 					ectx.fatal = cerr
@@ -1183,7 +1183,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				if ev != runtime.NIL {
 					ectx.callErrs = append(ectx.callErrs, jsonCallErr{ev: ev, path: append([]string{}, ectx.path...), pos: ectx.posTop()})
 				}
-				return rc.Elem
+				return rc.Value()
 			}
 		}
 		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(m) {
@@ -1200,7 +1200,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return prior
 			}
 			if cell != nil {
-				return cell.Elem
+				return cell.Value()
 			}
 			return prior
 		}
@@ -1365,7 +1365,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				if ps2, ok := runtime.Unwrap(pf2).(*runtime.Struct); ok {
 					curPf = ps2.Fields
 				} else if pc, ok := runtime.Unwrap(pf2).(*runtime.Cell); ok {
-					if ps3, ok3 := runtime.Unwrap(pc.Elem).(*runtime.Struct); ok3 {
+					if ps3, ok3 := runtime.Unwrap(pc.Value()).(*runtime.Struct); ok3 {
 						curPf = ps3.Fields
 					} else {
 						curPf = nil
@@ -1510,7 +1510,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		var ep runtime.Value
 		var pc *runtime.Cell
 		if c2, ok := prior.(*runtime.Cell); ok {
-			pc, ep = c2, c2.Elem
+			pc, ep = c2, c2.Value()
 		}
 		// *T implementing json.Unmarshaler decodes itself — gc
 		// allocates a nil pointer first, then calls the method on it.
@@ -1528,7 +1528,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				// the pointee is already allocated, so the fresh cell
 				// stays like gc's — and gc names T, not *T, in the
 				// must-be-string report.
-				et := c.TypeOf(pc.Elem)
+				et := c.TypeOf(pc.Value())
 				if et == nil {
 					et = td
 				}

@@ -731,7 +731,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			// its display string). Writable cells (vars) stay cells:
 			// `*v` must keep dereferencing the storage.
 			if c, ok := m.(*runtime.Cell); ok && c.ReadOnly {
-				return constScalar(c.Elem), nil
+				return constScalar(c.Value()), nil
 			}
 			return m, nil
 		}),

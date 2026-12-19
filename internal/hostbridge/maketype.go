@@ -118,7 +118,7 @@ func IntOf(v any) int {
 	case *runtime.Named:
 		return IntOf(x.V)
 	case *runtime.Cell:
-		return IntOf(x.Elem)
+		return IntOf(x.Value())
 	case *runtime.UConst:
 		return IntOf(MustNativeConst(x))
 	case int64:

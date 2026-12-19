@@ -320,9 +320,9 @@ func typeOfValue(e *Env, v runtime.Value) *runtime.TypeDef {
 	case *runtime.Cell:
 		// the slot's declared type is authoritative: `var v I` keeps the
 		// interface typedef even when the slot currently holds nil.
-		et := typeOfValue(e, x.Elem)
-		if x.Typ != nil {
-			et = x.Typ
+		et := typeOfValue(e, x.Value())
+		if td := x.DeclaredTyp(); td != nil {
+			et = td
 		}
 		return e.pointerTd(et)
 	case *runtime.FieldRef:
@@ -2478,8 +2478,8 @@ func (v *RValue) declTd() *runtime.TypeDef {
 	}
 	switch x := v.ref.(type) {
 	case *runtime.Cell:
-		if x.Typ != nil {
-			return x.Typ
+		if td := x.DeclaredTyp(); td != nil {
+			return td
 		}
 	case *runtime.FieldRef:
 		if s := structOf(x.Base); s != nil && s.Def != nil {

@@ -432,7 +432,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 		}
 		val := GoValueOf(wb.rv.Elem())
 		if cell, ok := ref.(*runtime.Cell); ok {
-			if n, ok := cell.Elem.(*runtime.Named); ok {
+			if n, ok := cell.Value().(*runtime.Named); ok {
 				// a declared cell keeps its tag through the round trip
 				vv := runtime.Unwrap(val)
 				if iv, ok := vv.(int64); ok {

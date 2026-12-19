@@ -379,7 +379,7 @@ func (c *compiler) selPkgMemberOpTyp(x *ast.SelectorExpr, ref *runtime.ImportRef
 			// an initialized source package binds members into
 			// Cells; bound packages keep the value directly.
 			if cell, isCell := v.(*runtime.Cell); isCell && cell != nil {
-				v = cell.Elem
+				v = cell.Value()
 			}
 			if n, ok := v.(*runtime.Named); ok && n.Typ != nil {
 				if sel := qualTypSel(p, n.Typ); sel != "" {

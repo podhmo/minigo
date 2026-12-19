@@ -276,7 +276,7 @@ func (v *VM) resolveArgHints(cf *frame, hints []bytecode.ArgHint) []*runtime.Typ
 		case bytecode.HintGlobalTyp:
 			if old, ok := cf.fn.Pkg.Globals.Get(consts[h.A].(string)); ok {
 				if c, isCell := old.(*runtime.Cell); isCell {
-					statics[i] = c.Typ
+					statics[i] = c.DeclaredTyp()
 				}
 			}
 		case bytecode.HintDeferredTyp:

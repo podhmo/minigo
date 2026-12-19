@@ -257,7 +257,7 @@ func unsafeStringArg(v runtime.Value) (string, bool) {
 	case *runtime.Named:
 		return unsafeStringArg(x.V)
 	case *runtime.Cell:
-		return unsafeStringArg(x.Elem)
+		return unsafeStringArg(x.Value())
 	}
 	return "", false
 }
@@ -303,7 +303,7 @@ func unsafeFieldOffset(hooks minireflect.Hooks, base runtime.Value, name string)
 		}
 		return int64(off), nil
 	case *runtime.Cell:
-		return unsafeFieldOffset(hooks, x.Elem, name)
+		return unsafeFieldOffset(hooks, x.Value(), name)
 	case *runtime.Named:
 		return unsafeFieldOffset(hooks, x.V, name)
 	case *runtime.Struct:
@@ -349,7 +349,7 @@ func sizeDeclTyp(v runtime.Value) *runtime.TypeDef {
 		// typedef), it never answers the pointee's layout itself.
 		var elem *runtime.TypeDef
 		if c, ok := v.(*runtime.Cell); ok {
-			elem = c.Typ
+			elem = c.DeclaredTyp()
 		}
 		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: elem}
 	}

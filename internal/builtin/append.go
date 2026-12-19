@@ -34,7 +34,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	case *runtime.Slice:
 		s = x
 	case *runtime.Cell:
-		s, _ = x.Elem.(*runtime.Slice)
+		s, _ = x.Value().(*runtime.Slice)
 	case *runtime.IfaceNil:
 		rtyp = x.Typ
 	case *runtime.TypedNil:

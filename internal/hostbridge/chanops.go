@@ -93,7 +93,7 @@ func ChanOf(h *ChanHooks, x runtime.Value) (reflect.Value, *runtime.TypeDef, pro
 	case *runtime.Chan:
 		return RVOf(c.C), h.ElemTypedef(c.Typ), process.Wake{}
 	case *runtime.Cell:
-		return ChanOf(h, c.Elem)
+		return ChanOf(h, c.Value())
 	case *runtime.Named:
 		return ChanOf(h, c.V)
 	case *runtime.IfaceNil:

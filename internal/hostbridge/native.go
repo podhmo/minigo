@@ -116,7 +116,7 @@ func GoNativeWalk(v runtime.Value, w *runtime.Walk) any {
 		}
 		return GoNativeWalk(x.V, w)
 	case *runtime.Cell:
-		return GoNativeWalk(x.Elem, w)
+		return GoNativeWalk(x.Value(), w)
 	case *runtime.Struct:
 		return fmt.Sprintf("%s%+v", x.Def.Name, x.Fields)
 	case *runtime.GoValue:

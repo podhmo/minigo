@@ -235,7 +235,7 @@ func jsonStringOpt(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 	if td.Kind == runtime.KindPointer {
 		var ep runtime.Value
 		if pc, ok := prior.(*runtime.Cell); ok {
-			ep = pc.Elem
+			ep = pc.Value()
 		}
 		return &runtime.Cell{Elem: jsonStringOpt(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx)}
 	}
@@ -294,7 +294,7 @@ func jsonStringOpt(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				return prior
 			}
 			if cell != nil {
-				return cell.Elem
+				return cell.Value()
 			}
 			return prior
 		}
@@ -422,7 +422,7 @@ func jsonStringLit(v runtime.Value) (string, bool) {
 	}
 	switch x := runtime.Unwrap(v).(type) {
 	case *runtime.Cell:
-		return jsonStringLit(x.Elem)
+		return jsonStringLit(x.Value())
 	case bool:
 		return strconv.FormatBool(x), true
 	case int64:

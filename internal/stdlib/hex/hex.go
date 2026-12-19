@@ -22,7 +22,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 		for {
 			switch x := flat.(type) {
 			case *runtime.Cell:
-				flat = x.Elem
+				flat = x.Value()
 			case *runtime.Named:
 				flat = x.V
 			default:

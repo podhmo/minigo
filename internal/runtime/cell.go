@@ -8,14 +8,14 @@ type Cell struct {
 	Elem Value
 	// Typ is the declared type of the slot when one is known (`var x T`,
 	// a typed parameter, a named result, new(T)): stores into the cell
-	// coerce incoming values to it, so `x = v` gets the same assignability
-	// check as `var x T = v`.
+	// coerce incoming values to it, giving `x = v` declaration-like checks.
 	Typ *TypeDef
 	// ReadOnly marks a constant binding: stores through the cell trap.
 	ReadOnly bool
-	// Preinit marks a package-variable cell materialized early by an
-	// address-of operation during package initialization. The variable's
-	// own initializer reuses the cell so the already-published address
-	// keeps denoting that variable.
+	// Preinit marks a package-variable cell materialized early during
+	// package initialization; the variable's initializer reuses the cell
+	// so an already-published address keeps denoting that variable.
 	Preinit bool
+	// Lazy is the pending type/zero resolution of a preinit cell.
+	Lazy *CellLazyState
 }

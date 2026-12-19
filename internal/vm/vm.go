@@ -152,10 +152,12 @@ type VM struct {
 // coerce. `x = v` then enforces the same assignability as `var x T = v`,
 // and a named basic type keeps its tag across plain assignment.
 func (v *VM) assignCell(f *frame, c *runtime.Cell, val runtime.Value) {
+	c.Prepare()
 	if c.ReadOnly {
 		f.trap("cannot assign to constant")
 	}
 	val = v.retypeStore(f, c.Elem, c.Typ, val)
+	c.MarkStore()
 	if !overwriteArray(c, val) {
 		c.Elem = valueCopy(val)
 	}
@@ -291,6 +293,7 @@ func (v *VM) assignRef(f *frame, ref, val runtime.Value) {
 		v.setField(f, r.Base, r.Name, val)
 		return
 	case *runtime.Cell:
+		r.Prepare()
 		if !r.ReadOnly && overwriteArray(r, val) {
 			return
 		}
@@ -352,6 +355,7 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 		ur = n.V
 	}
 	if c, ok := ur.(*runtime.Cell); ok {
+		c.Prepare()
 		if c.ReadOnly {
 			f.trap("cannot assign to constant")
 		}
