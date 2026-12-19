@@ -57,7 +57,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [x] **source replacements cannot be refreshed after a source signature edit** ([#1454](https://github.com/podhmo/minigo/pull/1454)): load-time validation of an inherited old replacement can fail before `ReplaceSourceFunc` has a chance to install the new one. Separate registration from load-time validation or add an explicit removal/refresh API.
 
-- [ ] **Investigate intermittent `TestConcurrencyBlocking` failure under the full test suite**: the test failed twice during `make test` while passing repeatedly when the root package was run alone. Capture the failing case output under the same parallel package load and determine whether this is a scheduler/synctest infrastructure flake or a real goroutine-model regression. Observed while validating [#1455](https://github.com/podhmo/minigo/pull/1455).
+- [x] **Investigate intermittent `TestConcurrencyBlocking` failure under the full test suite**: reproduced as `GoroutineCountRises` returning 0; the assertion depended on a net process-wide `runtime.NumGoroutine` delta, which unrelated test goroutines can mask under parallel package load. Rewritten as `SpawnedGoroutineRuns` with explicit goroutine startup synchronization. Observed while validating [#1455](https://github.com/podhmo/minigo/pull/1455).
 
 - [-] **full race-suite scheduling can truncate difffuzz output** ([#1555](https://github.com/podhmo/minigo/issues/1555), [#1450](https://github.com/podhmo/minigo/pull/1450)): the confirmed `host_nilptr_through_any` failure came from a typed nil being restored with another package's `*T` type. The separately reported `gob_roundtrip` truncation before the final decoded map still needs a reproduction and diagnosis.
 
