@@ -70,9 +70,9 @@ flags:
        minigo --version
 
 Print the minigo build version. Release binaries report their module
-version (for example v0.1.0); local development builds report devel
-with the VCS revision when available. The output also includes the Go
-toolchain version and platform that built the binary.
+version (for example v0.1.0); local builds report a VCS pseudo-version
+when available, or devel with the VCS revision. The output also includes
+the Go toolchain version and platform that built the binary.
 
 flags:
   -h, --help   show this help

@@ -17,6 +17,7 @@ func TestFormatCLIVersion(t *testing.T) {
 		want string
 	}{
 		{"release", cliVersion{version: "v0.1.0"}, "minigo version v0.1.0" + suffix},
+		{"local pseudo-version", cliVersion{version: "v0.0.0-20261219000000-0123456789ab"}, "minigo version v0.0.0-20261219000000-0123456789ab" + suffix},
 		{"devel", cliVersion{version: "(devel)"}, "minigo version devel" + suffix},
 		{"revision", cliVersion{version: "(devel)", revision: "0123456789abcdef"}, "minigo version devel+0123456789ab" + suffix},
 		{"dirty", cliVersion{version: "(devel)", revision: "0123456789abcdef", modified: true}, "minigo version devel+0123456789ab-dirty" + suffix},
