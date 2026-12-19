@@ -153,7 +153,6 @@ jobs:
     - uses: actions/checkout@v7
 
     - name: Set up Go and restore the cache
-      # also holds the go1.27.0 toolchain check-toolchains downloads
       uses: ./.github/actions/go-env
       with:
         cache: go-e2e
@@ -161,8 +160,8 @@ jobs:
     - name: E2E Test
       run: make -C examples/convert-define e2e
 
-    - name: Check toolchains
-      run: make -C examples/convert-define check-toolchains
+    - name: Check toolchain floor
+      run: make -C examples/convert-define check-toolchain
 
     - name: Save Go cache
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'

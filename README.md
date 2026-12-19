@@ -48,6 +48,12 @@ success and `os.Exit(0)` exit 0, a script panic exits 2, a runtime trap exits
 3, and `os.Exit(N)` exits N. Other run failures exit 1; usage errors also exit
 2. `minigo test` follows `go test` and exits 1 for a non-PASS result.
 
+## Support
+
+For v0.1.x, the CI matrix is the authoritative support matrix. Platforms or
+toolchains not continuously exercised in CI are best-effort. CLI use and
+embedding share the same support matrix.
+
 ## Agent and operator guide
 
 [`skills/minigo-agent-guide/`](https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide)

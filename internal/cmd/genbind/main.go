@@ -6,7 +6,7 @@
 // Regenerate after editing the table — under the toolchain go.mod's go
 // directive names, so emitted `q.<name>` references always compile:
 //
-//	GOTOOLCHAIN=go1.26.0 go run ./internal/cmd/genbind
+//	GOTOOLCHAIN=go1.27.0 go run ./internal/cmd/genbind
 package main
 
 import (
@@ -158,7 +158,7 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 	if sp.Dir != "" {
 		b.WriteString("\n\t\"github.com/podhmo/minigo/internal/stdlib\"\n")
 	}
-	b.WriteString("\n\t\"github.com/podhmo/minigo/runtime\"\n)\n\n")
+	b.WriteString("\n\t\"github.com/podhmo/minigo/internal/runtime\"\n)\n\n")
 	fmt.Fprintf(&b, "// %sGenEntries is the generated half of %q's bound table:\n// pure-signature members; custom adapters stay handwritten.\n", fn, sp.Path)
 	fmt.Fprintf(&b, "func %sGenEntries() map[string]runtime.Value {\n\treturn map[string]runtime.Value{\n", fn)
 	for _, n := range funcs {

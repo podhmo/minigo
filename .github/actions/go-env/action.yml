@@ -1,8 +1,8 @@
 name: Go environment
 description: >
-  Install the go.mod Go release and restore the newest Go build/module
-  cache whose key starts with `cache`. Saving is left to the job (main
-  pushes only), see .github/workflows/go.yml.
+  Install the go.mod release and restore the newest Go build/module cache
+  whose key starts with `cache`. Saving is left to the job (main pushes
+  only), see .github/workflows/go.yml.
 inputs:
   cache:
     description: cache key prefix, e.g. go-test

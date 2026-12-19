@@ -23,6 +23,7 @@ func bytesGenEntries() map[string]runtime.Value {
 		"ContainsRune":    stdlib.WrapBind("bytes.ContainsRune", bytes.ContainsRune),
 		"Count":           stdlib.WrapBind("bytes.Count", bytes.Count),
 		"Cut":             stdlib.WrapBind("bytes.Cut", bytes.Cut),
+		"CutLast":         stdlib.WrapBind("bytes.CutLast", bytes.CutLast),
 		"CutPrefix":       stdlib.WrapBind("bytes.CutPrefix", bytes.CutPrefix),
 		"CutSuffix":       stdlib.WrapBind("bytes.CutSuffix", bytes.CutSuffix),
 		"Equal":           stdlib.WrapBind("bytes.Equal", bytes.Equal),
