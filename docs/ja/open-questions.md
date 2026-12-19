@@ -14,7 +14,7 @@
 - `net/netip` は policy として bound-only と宣言し、`--src` は非対応と明記する（bound path は既に動く）
 - source mode に一般的な `unsafe.Pointer` モデルを入れる。ただし pointer reinterpret cast の interpreter model が必要になり、かなり大きい
 
-判断: podhmo に確認が必要。`--src net/netip` は source init で再現する。bound `netip` は引き続き parity path。
+判断: v0.1.0 では `net/netip` を bound-only とし、`--src net/netip` は unsupported として明記する。`unique.Make` / `abi.TypeFor` / `unsafe.Pointer` をどこまで model するかという architectural decision 自体は post-v0.1.0 に延期し、podhmo に確認が必要。`--src net/netip` は source init で再現する。bound `netip` は引き続き parity path。
 
 ## readfile-mem: どの slice model で os.ReadFile のメモリ差を埋めるか？
 
@@ -23,7 +23,7 @@ script の `[]byte` は 1 要素ごとに 16 バイトの `runtime.Value` を持
 - host の `[]byte` を backing にした compact `[]byte`。script が書き込んだときだけ要素 cell を materialize する。index / len / cap / append / copy / range / spread に対応するため、多数の `.Elems` 参照箇所に lazy element ops が必要
 - 結果を `*runtime.GoValue` に box し、`string(b)` に fast path を入れる。ただし boxing だけでは `b...`、`copy`、`[]byte(b)`、`slices.*` が壊れ、個別の special case が増え続ける
 
-判断: podhmo に確認が必要。局所的な修正ではなく memory model のトレードオフ。
+判断: v0.1.0 では slice model を変えず、README の performance note と `strings.Builder` / `io.Copy` workaround を release contract とする。memory model のトレードオフは post-v0.1.0 に延期し、podhmo に確認が必要。局所的な修正ではない。
 
 PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階導入する方向を推している。まず read-only compact byte slice を用意し、write 時に materialize し、その後に append / copy / write を native 化する段階案。ただしこれは推奨であって決定ではない。`.Elems` 直接参照は test を除く `.go` ファイルで約 363 箇所あるため、アクセサへの機械的置換コストもトレードオフに含める。
 
@@ -37,7 +37,7 @@ PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階�
 - 静的解析の入口を 1 つに保ち、`minigo vet --deep` にする
 - gopls/editor に任せ、vet は minigo 固有の host boundary の間違いに絞る
 
-判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F1 が小さな CLI 追加になるか、新しい public command になるかが変わる。
+判断: v0.1.0 には含めず、additive feature として post-v0.1.0 に延期する。コマンド形と public contract は podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F1 が小さな CLI 追加になるか、新しい public command になるかが変わる。
 
 ## perf-gate: どの性能契約を CI で強制するか？
 
@@ -49,7 +49,7 @@ repository には benchmark があるが、継続的な performance gate はな�
 - 小さな benchmark set を CI で実行し、閾値を超えた悪化を PR にコメントするが fail はしない
 - CI performance check は入れず、個別 optimization PR に測定を添える運用を続ける
 
-判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の P5 がこの判断待ち。
+判断: v0.1.0 の release contract には含めず、operational な post-v0.1.0 work として延期する。CI コストと noise 許容値は podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の P5 がこの判断待ち。
 
 ## typed-call-api: `RunResult.As` のある今、`CallAs[T]` は必要か？必要なら変換 contract をどうするか？
 
@@ -61,7 +61,7 @@ repository には benchmark があるが、継続的な performance gate はな�
 - scalar / simple conversion だけの薄い generic helper に限定し、制限を明記する
 - reflection ベースの deep conversion を正式 contract にし、`CallAs[T]` と `Result.As` で共有する
 
-判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
+判断: v0.1.0 では `CallAs[T]` を追加せず、既存の `RunResult.As` conversion contract と examples を正式側とする。deep conversion を正式 contract に広げるかどうかは post-v0.1.0 に延期し、podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
 ## 解決済み（参照用）
 

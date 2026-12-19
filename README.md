@@ -208,6 +208,9 @@ internals (e.g. `reflect`'s `internal/abi` init).
 - **`unsafe.Pointer` reinterpretation** — anything that needs
   `unsafe.Pointer`/`SliceHeader` tricks traps (e.g. go-toml's
   `internal/danger`, `reflect`'s `internal/abi` internals)
+- **source-interpreted `net/netip`** — the bound `netip` package works,
+  but `--src net/netip` is unsupported: its `unique.Make`-based
+  initialization depends on compiler intrinsics and unsafe reinterpretation
 - **script-declared types inside host code** — a host function that takes
   `any` (text/template's `Execute` data, say) cannot see a type the
   script declares, because reflect cannot mint one: a `type N int` value
