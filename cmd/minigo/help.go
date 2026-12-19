@@ -13,6 +13,13 @@ unless it returns nothing. A list of .go files runs like
 'go run a.go b.go': the named files form one package. Arguments after
 -- become the script's os.Args[1:]; os.Args[0] is <ref>.
 
+Exit status:
+  0 success, including os.Exit(0)
+  1 any other run failure
+  2 script panic (usage errors also exit 2)
+  3 runtime trap
+  N os.Exit(N)
+
 Executable-script prologue:
   ///usr/bin/env minigo "$0" -- "$@"; exit
 The first line is a Go comment, but a shell fallback can execute it.

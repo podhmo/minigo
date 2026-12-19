@@ -92,7 +92,11 @@ func main() {
 		msg := fmt.Sprintf("%v", err)
 		fmt.Fprintf(os.Stderr, "minigo: %s\n", msg)
 		fmt.Fprint(os.Stderr, errorGuidance(msg))
-		os.Exit(1)
+		code := 1
+		if cmd == "run" {
+			code = runExitCode(err)
+		}
+		os.Exit(code)
 	}
 }
 

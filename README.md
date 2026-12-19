@@ -43,6 +43,11 @@ for a DSL tool built on special forms. [docs/public-api.md](docs/public-api.md)
 defines which packages are product/support APIs, experimental `x/` APIs, or
 unstable implementation surfaces.
 
+For `minigo run` and the shorthand form, the CLI propagates script exits:
+success and `os.Exit(0)` exit 0, a script panic exits 2, a runtime trap exits
+3, and `os.Exit(N)` exits N. Other run failures exit 1; usage errors also exit
+2. `minigo test` follows `go test` and exits 1 for a non-PASS result.
+
 ## Agent and operator guide
 
 [`skills/minigo-agent-guide/`](https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide)
