@@ -1,8 +1,10 @@
 # Open questions（未決事項）
 
-作業セッションだけでは決められなかった判断を置く場所。1 項目 1 問とし、何がブロックされているか、選択肢、誰が決めるかを書く。判断が付いた項目は open な問いとして残さず、参照用の「解決済み」に畳む。
+作業セッションだけでは決められなかった判断を置く場所。1 項目 1 問とし、何がブロックされているか、選択肢、誰が決めるかを書く。判断が付いた項目と明示的に延期が決まった項目は open な問いとして残さず、参照用の「判断済み」に畳む。
 
-## src-netip: bound-mode-only の stdlib package は `--src` で動かせるか？
+## 判断済み（参照用）
+
+### src-netip: bound-mode-only の stdlib package は `--src` で動かせるか？
 
 `net/netip` を `ModeSource` で読むと package init が unsafe 依存の interning 経路に入り、member call は `cannot use interface value as EmptyInterface` 系の trap になる。中心にあるのは `unique.Make` ベースの interning で、その実装は compiler intrinsic の `abi.TypeFor` と `unsafe.Pointer` による reinterpretation に依存する。
 
@@ -14,20 +16,20 @@
 - `net/netip` は policy として bound-only と宣言し、`--src` は非対応と明記する（bound path は既に動く）
 - source mode に一般的な `unsafe.Pointer` モデルを入れる。ただし pointer reinterpret cast の interpreter model が必要になり、かなり大きい
 
-判断: v0.1.0 では `net/netip` を bound-only とし、`--src net/netip` は unsupported として明記する。`unique.Make` / `abi.TypeFor` / `unsafe.Pointer` をどこまで model するかという architectural decision 自体は post-v0.1.0 に延期し、podhmo に確認が必要。`--src net/netip` は source init で再現する。bound `netip` は引き続き parity path。
+**判断済み: v0.1.0 では `net/netip` を bound-only とし、`--src net/netip` は unsupported として明記する。post-v0.1.0 の調査課題とし、限定的 intrinsic / policy 固定 / general unsafe model のどれにするかは今は決めない。** `--src net/netip` は source init で再現する。bound `netip` は引き続き parity path。
 
-## readfile-mem: どの slice model で os.ReadFile のメモリ差を埋めるか？
+### readfile-mem: どの slice model で os.ReadFile のメモリ差を埋めるか？
 
 script の `[]byte` は 1 要素ごとに 16 バイトの `runtime.Value` を持つため、32 MB の `os.ReadFile` は RSS が約 560 MB まで膨らむ（issue #950）。再計測でも、20×1MB の `os.ReadFile` + `string(b)` 合計が minigo で約 170ms、`go run` で約 6ms だった（TODO.md の記録）。候補は 2 つあり、どちらにも実コストがある。
 
 - host の `[]byte` を backing にした compact `[]byte`。script が書き込んだときだけ要素 cell を materialize する。index / len / cap / append / copy / range / spread に対応するため、多数の `.Elems` 参照箇所に lazy element ops が必要
 - 結果を `*runtime.GoValue` に box し、`string(b)` に fast path を入れる。ただし boxing だけでは `b...`、`copy`、`[]byte(b)`、`slices.*` が壊れ、個別の special case が増え続ける
 
-判断: v0.1.0 では slice model を変えず、README の performance note と `strings.Builder` / `io.Copy` workaround を release contract とする。memory model のトレードオフは post-v0.1.0 に延期し、podhmo に確認が必要。局所的な修正ではない。
+**判断済み: v0.1.0 では slice model を変えず、README の performance note と `strings.Builder` / `io.Copy` workaround を release contract とする。post-v0.1.0 は計測と memory model design investigation から始める。** compact/lazy slice と `GoValue` fast path はその調査で比較する。局所的な修正ではない。
 
 PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階導入する方向を推している。まず read-only compact byte slice を用意し、write 時に materialize し、その後に append / copy / write を native 化する段階案。ただしこれは推奨であって決定ではない。`.Elems` 直接参照は test を除く `.go` ファイルで約 363 箇所あるため、アクセサへの機械的置換コストもトレードオフに含める。
 
-## check-command: deep trap 列挙は `minigo check` にするか `vet --deep` にするか？
+### check-command: deep trap 列挙は `minigo check` にするか `vet --deep` にするか？
 
 `minigo vet` は既に未登録 stub call と performance hint を出すが、関数本体を eager compile まではしない。deep checker なら、対象 package だけを strict lazy compilation で compile し、埋め込まれた `OpTrap` の位置を `file:line:col` として列挙できる。`WithStrictLazyCompile` は既にあるので、欠けているのはコンパイル能力ではなく公開コマンド形と報告 contract。import 先までは eager load しない。価値自体はあると考えているが、コマンド形と public contract が未決定。
 
@@ -37,9 +39,9 @@ PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階�
 - 静的解析の入口を 1 つに保ち、`minigo vet --deep` にする
 - gopls/editor に任せ、vet は minigo 固有の host boundary の間違いに絞る
 
-判断: v0.1.0 には含めず、additive feature として post-v0.1.0 に延期する。コマンド形と public contract は podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F1 が小さな CLI 追加になるか、新しい public command になるかが変わる。
+**判断済み: v0.1.0 には含めない。post-v0.1.0 は「どの問題を解くのか」の整理と prototype 調査が先で、最終形は `minigo vet --deep` 寄りだが確定ではない。** `docs/sketch/ja/improvement-ideas.md` の F1 はこの問題整理から再評価する。
 
-## perf-gate: どの性能契約を CI で強制するか？
+### perf-gate: どの性能契約を CI で強制するか？
 
 repository には benchmark があるが、継続的な performance gate はない。PR #1438 の案は、小さな代表 benchmark suite を `benchstat` で比較し、起動時間だけは product pitch の中心なので hard gate にするもの。ただし CI コストと noise 許容値は未決定。
 
@@ -49,9 +51,9 @@ repository には benchmark があるが、継続的な performance gate はな�
 - 小さな benchmark set を CI で実行し、閾値を超えた悪化を PR にコメントするが fail はしない
 - CI performance check は入れず、個別 optimization PR に測定を添える運用を続ける
 
-判断: v0.1.0 の release contract には含めず、operational な post-v0.1.0 work として延期する。CI コストと noise 許容値は podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の P5 がこの判断待ち。
+**判断済み: v0.1.0 の release contract には含めない。CI gate 作成は TODO の課題として残し、代表 benchmark と noise 特性の調査後に hard gate / informational report / 現行運用を選ぶ。** `docs/sketch/ja/improvement-ideas.md` の P5 はこの調査で再評価する。
 
-## typed-call-api: `RunResult.As` のある今、`CallAs[T]` は必要か？必要なら変換 contract をどうするか？
+### typed-call-api: `RunResult.As` のある今、`CallAs[T]` は必要か？必要なら変換 contract をどうするか？
 
 `Engine.Call` は `runtime.Unwrap(r)` を返す。さらに `RunResult` / `Result.As` は既に public API としてあり、scalar は reflect assign、script struct/slice/map は field name や index で host 側へ decode する。したがって当初の「scalar を受け取りやすくする helper」だけなら `RunResult.As` がほぼ答えている。残る問いは、generic な `CallAs[T]` を追加する意味があるか、追加するなら `Result.As` と同じ deep conversion contract を正式に背負うかである。
 
@@ -61,9 +63,7 @@ repository には benchmark があるが、継続的な performance gate はな�
 - scalar / simple conversion だけの薄い generic helper に限定し、制限を明記する
 - reflection ベースの deep conversion を正式 contract にし、`CallAs[T]` と `Result.As` で共有する
 
-判断: v0.1.0 では `CallAs[T]` を追加せず、既存の `RunResult.As` conversion contract と examples を正式側とする。deep conversion を正式 contract に広げるかどうかは post-v0.1.0 に延期し、podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
-
-## 解決済み（参照用）
+**判断済み: v0.1.0 では `CallAs[T]` を追加せず、既存の `RunResult.As` conversion contract と examples を正式側とする。post-v0.1.0 は利用例を集めてから、追加なし / shallow helper / deep conversion contract を再判断する。** `docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
 ### exit-codes: panic / trap / `os.Exit` の process contract をどうするか？
 
