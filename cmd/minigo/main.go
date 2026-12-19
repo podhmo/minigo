@@ -6,6 +6,7 @@
 //	minigo repl                       # interactive session
 //	minigo vet <ref> [--special import/path.Sym]...  # list unregistered stub calls
 //	minigo gen-intrinsics -output <dir> <pkg>...     # emit a Bind table
+//	minigo version                                   # print build version
 //	minigo help [command]                            # usage (also -h)
 package main
 
@@ -69,6 +70,9 @@ func main() {
 		err = runTest(ctx, args[1:])
 	case "vet":
 		err = vet(ctx, args[1:])
+	case "version", "-version", "--version":
+		cmd = "version"
+		err = version(args[1:])
 	case "gen-intrinsics":
 		err = genIntrinsics(ctx, args[1:])
 	default:
