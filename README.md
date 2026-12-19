@@ -31,11 +31,25 @@ v, err := e.Run(ctx, "./script", "Main") // dir, file, or import path + entry fu
   run on host goroutines — enough for typical scripts to work, not a
   faithful model of Go's concurrency; see `TODO.md` for the gaps
 
-A `minigo` CLI is included (`./cmd/minigo`): `minigo run <ref> [--entry F]`,
-`minigo test <dir>`, `minigo repl`, `minigo vet <ref>`,
-`minigo gen-intrinsics`, or the `minigo <ref> [func]` shorthand (`minigo help [command]` or `-h` prints
-usage). See `docs/sketch/plan-minigo-vm.md` for the
-design, `TODO.md` for current coverage and remaining gaps, and
+## Installation
+
+Install the CLI:
+
+```sh
+go install github.com/podhmo/minigo/cmd/minigo@latest
+minigo help
+```
+
+Use the embedding library from inside a consumer module:
+
+```sh
+go get github.com/podhmo/minigo@latest
+```
+
+A `minigo` CLI is included (`./cmd/minigo`). `minigo help` prints the
+command inventory and `minigo help <command>` prints details. See
+`docs/sketch/plan-minigo-vm.md` for the design, `TODO.md` for current
+coverage and remaining gaps, and
 [`examples/task-run`](https://github.com/podhmo/minigo/tree/main/examples/task-run)
 for an embedding example and
 [`examples/convert-define`](https://github.com/podhmo/minigo/tree/main/examples/convert-define)
