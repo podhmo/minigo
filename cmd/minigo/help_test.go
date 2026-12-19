@@ -16,7 +16,7 @@ func TestHelpTopics(t *testing.T) {
 		got = append(got, k)
 	}
 	sort.Strings(got)
-	want := []string{"", "discovery", "env", "examples", "gen-intrinsics", "repl", "run", "test", "vet"}
+	want := []string{"", "discovery", "env", "examples", "gen-intrinsics", "repl", "run", "test", "version", "vet"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("help topics mismatch (-want +got):\n%s", diff)
 	}
@@ -47,6 +47,8 @@ func TestSubcommandArgs(t *testing.T) {
 		{"repl -h", func() error { return replArgs([]string{"-h"}) }, "help"},
 		{"repl x", func() error { return replArgs([]string{"x"}) }, "usage"},
 		{"repl", func() error { return replArgs(nil) }, ""},
+		{"version -h", func() error { return version([]string{"-h"}) }, "help"},
+		{"version x", func() error { return version([]string{"x"}) }, "usage"},
 		{"test -h", func() error { return runTest(ctx, []string{"-h"}) }, "help"},
 		{"test two dirs", func() error { return runTest(ctx, []string{"a", "b"}) }, "usage"},
 		{"test unknown flag", func() error { return runTest(ctx, []string{"-nope"}) }, "usage"},

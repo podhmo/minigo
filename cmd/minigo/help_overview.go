@@ -11,6 +11,7 @@ usage:
   minigo test [dir] [flags]                               run internal script tests
   minigo vet <ref> [--special import/path.Sym]...         check stub registration
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
+  minigo version                                          print build version
   minigo help [topic]                                     command details
 
 <ref> is a package directory (., ./dir, /abs/dir) or an import path

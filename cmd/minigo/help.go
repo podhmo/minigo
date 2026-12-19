@@ -66,6 +66,12 @@ flags:
                               app would via RegisterSpecial (repeatable)
   -h, --help                  show this help
 `,
+	"version": `usage: minigo version
+       minigo --version
+
+flags:
+  -h, --help   show this help
+`,
 	"gen-intrinsics": `usage: minigo gen-intrinsics -output <dir> <ref>...
 
 Emit a Go file per package under <dir> with a Bind(*minigo.Engine)
