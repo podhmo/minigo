@@ -40,7 +40,7 @@ func TestConcurrencyBlocking(t *testing.T) {
 			{"GlobalSiteShared", int64(800)},
 			{"TimeAfterSelect", int64(5)},
 			{"SleepSelect", int64(3)},
-			{"GoroutineCountRises", int64(1)},
+			{"SpawnedGoroutineRuns", int64(1)},
 			{"LazyInitFromGoroutine", int64(1)},
 			{"RecvClosedZero", int64(9)},
 			{"DeferRunsInGoroutine", int64(6)},

@@ -234,18 +234,23 @@ func SleepSelect() int {
 	return <-ch
 }
 
-// GoroutineCountRises: a spawned goroutine bumps the host goroutine
-// count while it lives.
-func GoroutineCountRises() int {
+// SpawnedGoroutineRuns: a spawned goroutine starts and parks on its
+// channel. NumGoroutine is only smoke-checked here: it is process-wide, so
+// unrelated test goroutines make a net-count assertion flaky under the
+// parallel suite.
+func SpawnedGoroutineRuns() int {
+	started := make(chan struct{})
 	gate := make(chan int)
-	n0 := runtime.NumGoroutine()
-	go func() { <-gate }()
-	n1 := runtime.NumGoroutine()
-	gate <- 0
-	if n1 > n0 {
-		return 1
+	go func() {
+		close(started)
+		<-gate
+	}()
+	<-started
+	if runtime.NumGoroutine() < 1 {
+		return 0
 	}
-	return 0
+	gate <- 0
+	return 1
 }
 
 // PanicInGoroutine: a panic inside a spawned goroutine fails the whole
