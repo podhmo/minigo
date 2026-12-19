@@ -48,20 +48,11 @@ success and `os.Exit(0)` exit 0, a script panic exits 2, a runtime trap exits
 3, and `os.Exit(N)` exits N. Other run failures exit 1; usage errors also exit
 2. `minigo test` follows `go test` and exits 1 for a non-PASS result.
 
-## Support matrix
+## Support
 
-| dimension | v0.1.x contract |
-| --- | --- |
-| Host toolchain | Go 1.26 or newer; no upper version cap |
-| Continuously tested reference | ubuntu-latest on Linux/amd64 with Go 1.26.0 |
-| Supported OS | Linux |
-| macOS and Windows | best-effort: minigo is pure Go, but CI does not cover these platforms |
-| CLI and embedding | the same support matrix |
-
-Other Linux distributions and architectures are expected to work through Go's
-portability, but only the CI reference above is continuously tested. The
-best-effort platforms may still receive fixes; their regressions are not
-v0.1.x release blockers.
+For v0.1.x, the CI matrix is the authoritative support matrix. Platforms or
+toolchains not continuously exercised in CI are best-effort. CLI use and
+embedding share the same support matrix.
 
 ## Agent and operator guide
 
