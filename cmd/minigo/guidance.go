@@ -1,6 +1,27 @@
 package main
 
-import "strings"
+import (
+	"errors"
+	"strings"
+
+	"github.com/podhmo/minigo/internal/runtime"
+)
+
+func runExitCode(err error) int {
+	var exitReq *runtime.ExitRequest
+	var trap *runtime.Trap
+	var panicErr *runtime.Panic
+	switch {
+	case errors.As(err, &exitReq):
+		return exitReq.Code
+	case errors.As(err, &trap):
+		return 3
+	case errors.As(err, &panicErr):
+		return 2
+	default:
+		return 1
+	}
+}
 
 func errorGuidance(msg string) string {
 	switch {

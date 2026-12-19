@@ -67,7 +67,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/mrand":         {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/net":           {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/netip":         {"internal/runtime", "internal/stdlib"},
-	"internal/stdlib/os":            {"internal/bind", "internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/vm"},
+	"internal/stdlib/os":            {"internal/bind", "internal/hostbridge", "internal/runtime", "internal/stdlib"},
 	"internal/stdlib/osexec":        {"internal/bind", "internal/runtime", "internal/stdlib", "internal/stdlib/context"},
 	"internal/stdlib/path":          {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/png":           {"internal/runtime", "internal/stdlib"},

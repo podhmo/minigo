@@ -78,3 +78,11 @@ func (t *Trap) Error() string {
 	}
 	return fmt.Sprintf("runtime trap: %s\nTraceback (most recent call first):\n%s", t.Reason, renderFrames(t.Frames, t.FrameInfo, t.TracebackMode))
 }
+
+// ExitRequest is the error for a script's os.Exit(code): like a real
+// process exit it skips every pending defer, cannot be recovered by the
+// script, and stops the process's other goroutines. Engine calls return
+// it for a nonzero code and a nil error for code 0.
+type ExitRequest struct{ Code int }
+
+func (e *ExitRequest) Error() string { return fmt.Sprintf("exit status %d", e.Code) }

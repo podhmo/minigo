@@ -27,21 +27,6 @@ script の `[]byte` は 1 要素ごとに 16 バイトの `runtime.Value` を持
 
 PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階導入する方向を推している。まず read-only compact byte slice を用意し、write 時に materialize し、その後に append / copy / write を native 化する段階案。ただしこれは推奨であって決定ではない。`.Elems` 直接参照は test を除く `.go` ファイルで約 363 箇所あるため、アクセサへの機械的置換コストもトレードオフに含める。
 
-## exit-codes: panic / trap / `os.Exit` の process contract をどうするか？
-
-`cmd/minigo` は現在、script panic、runtime trap、`os.Exit(N)` のどれでも exit 1。`os.Exit(3)` はメッセージに `exit status 3` を残すが、CLI の exit code として N は伝わらない。compiled Go binary は未回収 panic で exit 2、`os.Exit(N)` なら N になる。一方 `go run` は child status を表示して自分自身は exit 1 になるため、difffuzz は exit code 比較に compiled oracle binary を使っている。CLI の usage error は既に exit 2。
-
-`minigo test` 側は別に決定済みで、非 PASS（FAIL/PANIC/TRAP）なら `go test` に合わせて exit 1。ここで決めるべきなのは `run` / shorthand 実行の contract である。
-
-選択肢:
-
-- すべての run failure を exit 1 のままにする（現状維持）
-- script panic だけ compiled Go binary に合わせて exit 2 にする
-- panic は exit 2、minigo runtime trap は exit 3 に分け、CI で script のバグと interpreter の未対応面を区別できるようにする
-- 上記に加えて `os.Exit(N)` の N を CLI exit code として返し、compiled Go に近づける
-
-判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の U4 がこの判断待ち。
-
 ## check-command: deep trap 列挙は `minigo check` にするか `vet --deep` にするか？
 
 `minigo vet` は既に未登録 stub call と performance hint を出すが、関数本体を eager compile まではしない。deep checker なら、対象 package だけを strict lazy compilation で compile し、埋め込まれた `OpTrap` の位置を `file:line:col` として列挙できる。`WithStrictLazyCompile` は既にあるので、欠けているのはコンパイル能力ではなく公開コマンド形と報告 contract。import 先までは eager load しない。価値自体はあると考えているが、コマンド形と public contract が未決定。
@@ -79,6 +64,10 @@ repository には benchmark があるが、継続的な performance gate はな�
 判断: podhmo に確認が必要。`docs/sketch/ja/improvement-ideas.md` の F5 はこの形で再評価する。
 
 ## 解決済み（参照用）
+
+### exit-codes: panic / trap / `os.Exit` の process contract をどうするか？
+
+**解決済み: `minigo run` / shorthand は script panic を exit 2、runtime trap を exit 3、`os.Exit(N)` を exit N で返す。** `os.Exit(0)` は成功であり、その他の run failure は exit 1。usage error は従来通り exit 2 なので、script panic と usage error は status だけでは区別しない。`minigo test` は別 contract のままで、非 PASS（FAIL/PANIC/TRAP）は `go test` に合わせて exit 1。
 
 ### package-boundary: v0.1.0 の公開 package/support API の範囲をどこにするか？
 

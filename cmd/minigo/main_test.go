@@ -201,3 +201,67 @@ func TestRunWithoutGoOnPath(t *testing.T) {
 		t.Errorf("helper output missing hi:\n%s", got)
 	}
 }
+
+const (
+	exitContractHelperEnv = "MINIGO_TEST_EXIT_CONTRACT_HELPER"
+	exitContractScriptEnv = "MINIGO_TEST_EXIT_CONTRACT_SCRIPT"
+	exitContractModeEnv   = "MINIGO_TEST_EXIT_CONTRACT_MODE"
+)
+
+func TestExitContractHelper(t *testing.T) {
+	if os.Getenv(exitContractHelperEnv) != "1" {
+		return
+	}
+	args := []string{"minigo"}
+	if os.Getenv(exitContractModeEnv) != "shorthand" {
+		args = append(args, "run")
+	}
+	os.Args = append(args, os.Getenv(exitContractScriptEnv))
+	main()
+}
+
+func TestRunExitContract(t *testing.T) {
+	cases := []struct {
+		name    string
+		src     string
+		mode    string
+		want    int
+		wantErr string
+	}{
+		{"panic", "package main\nfunc main() { panic(\"boom\") }\n", "", 2, "panic: boom"},
+		{"shorthand-panic", "package main\nfunc main() { panic(\"boom\") }\n", "shorthand", 2, "panic: boom"},
+		{"trap", "package main\nimport \"fmt\"\nfunc main() { fmt.Missing() }\n", "", 3, "runtime trap: undefined: fmt.Missing"},
+		{"exit3", "package main\nimport \"os\"\nfunc main() { os.Exit(3) }\n", "", 3, "exit status 3"},
+		{"exit0", "package main\nimport \"os\"\nfunc main() { os.Exit(0) }\n", "", 0, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			script := filepath.Join(dir, "main.go")
+			if err := os.WriteFile(script, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			cmd := exec.Command(os.Args[0], "-test.run=^TestExitContractHelper$")
+			cmd.Env = append(os.Environ(),
+				exitContractHelperEnv+"=1",
+				exitContractScriptEnv+"="+script,
+				exitContractModeEnv+"="+tc.mode,
+			)
+			out, err := cmd.CombinedOutput()
+			code := 0
+			if err != nil {
+				exitErr, ok := err.(*exec.ExitError)
+				if !ok {
+					t.Fatalf("helper process: %v\n%s", err, out)
+				}
+				code = exitErr.ExitCode()
+			}
+			if code != tc.want {
+				t.Errorf("exit code = %d, want %d\n%s", code, tc.want, out)
+			}
+			if tc.wantErr != "" && !strings.Contains(string(out), tc.wantErr) {
+				t.Errorf("helper output missing %q:\n%s", tc.wantErr, out)
+			}
+		})
+	}
+}

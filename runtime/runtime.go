@@ -23,6 +23,7 @@ type CompiledChunk = rt.CompiledChunk
 type Closure = rt.Closure
 type ContentKeyer = rt.ContentKeyer
 type DerefRef = rt.DerefRef
+type ExitRequest = rt.ExitRequest
 type FieldRef = rt.FieldRef
 type Function = rt.Function
 type GoValue = rt.GoValue

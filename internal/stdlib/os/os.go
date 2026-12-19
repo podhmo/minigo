@@ -15,7 +15,6 @@ import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
-	"github.com/podhmo/minigo/internal/vm"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
@@ -31,7 +30,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			// os.Exit unwinds past every defer straight out of the
 			// interpreter — ExitRequest ends the run at the Call
 			// boundary: 0 cleanly, N as `exit status N`.
-			panic(&vm.ExitRequest{Code: int(stdlib.IntOf(a[0]))})
+			panic(&runtime.ExitRequest{Code: int(stdlib.IntOf(a[0]))})
 		}),
 		"Stat":     h.Fn1("os.Stat", func(a []any) (any, error) { return fsOp2(env, "os.Stat", a, os.Stat) }),
 		"Lstat":    h.Fn1("os.Lstat", func(a []any) (any, error) { return fsOp2(env, "os.Lstat", a, os.Lstat) }),
