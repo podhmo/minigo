@@ -214,6 +214,12 @@ internals (e.g. `reflect`'s `internal/abi` init).
   template engine itself still cannot check them (the mismatch error
   comes from the func call) or see a named result's type (`%T` of a
   `func(int) Level` result prints `int`)
+- **some statically invalid comparisons** — `==`/`switch` trap many
+  named-type mismatches, but interface method result types can still be
+  opaque. For example, `f.Tag == s` with `f` from
+  `reflect.TypeOf(T{}).Field(0)` and `var s string` evaluates in minigo
+  where gc rejects the `reflect.StructTag`/`string` comparison; full
+  interface-method result typing is post-v0.1 work ([#724](https://github.com/podhmo/minigo/issues/724))
 - **sharing backing arrays with host maps and slices** — a host map or
   slice the embedder hands in (`http.Header`, `url.Values`, `net.IP`) is
   written in place (`h["X"] = v`, `h["X"][0] = v`, `ip[0] = 9`), but a
