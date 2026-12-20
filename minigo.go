@@ -225,9 +225,9 @@ func WithPackageModes(modes map[string]PackageMode) Option {
 // WithAllowedRoots restricts scripts to the given directories: entry points
 // and imported source packages must live inside one of the roots (see
 // [resolve.BuildConfig.AllowedRoots]). Script file access is confined to
-// the roots after host-style symlink resolution (including ".." after a
-// symlink); capabilities that escape them (environment, argv, os/exec)
-// are not bound.
+// the paths resolved at engine creation. Later symlink changes cannot
+// expand that scope. Script paths resolve ".." after symlinks. Host
+// capabilities that escape the roots (environment, argv, os/exec) are omitted.
 func WithAllowedRoots(roots ...string) Option {
 	return func(e *Engine) { e.cfg.AllowedRoots = roots }
 }
@@ -351,6 +351,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 	for _, o := range opts {
 		o(e)
 	}
+	e.cfg = e.cfg.PinAllowedRoots()
 	if e.cwd == "" {
 		if abs, err := filepath.Abs(startDir); err == nil {
 			e.cwd = abs

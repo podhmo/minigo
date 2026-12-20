@@ -374,7 +374,7 @@ var FileBudgets = map[string]int{
 	"internal/vm/vm.go":                              933,
 	"intrinsics.go":                                  236,
 	"member.go":                                      33,
-	"minigo.go":                                      1796,
+	"minigo.go":                                      1797,
 	"minigo_reflect.go":                              24,
 	"minigo_vm.go":                                   55,
 	"native.go":                                      97,

@@ -5327,6 +5327,7 @@ func Read(p string) string {
 	if err != nil { return err.Error() }
 	return v
 }
+func Load(p string) bool { _, err := os.ReadFile(p); return err == nil }
 func Move(a, b string) bool { return os.Rename(a,b) == nil }
 func Delete(p string) bool { return os.Remove(p) == nil }
 func DeleteAll(p string) bool { return os.RemoveAll(p) == nil }
@@ -5401,5 +5402,29 @@ func TestAllowedRootsMissingRootEntries(t *testing.T) {
 	}
 	if got, err := e.RunFile(context.Background(), fname, "Move", src, dst); err != nil || got != true {
 		t.Fatalf("Move to missing root: %v, %v", got, err)
+	}
+}
+
+func TestAllowedRootsRemainFixedAfterRename(t *testing.T) {
+	src, outside := t.TempDir(), t.TempDir()
+	dst := filepath.Join(t.TempDir(), "pending")
+	mustWriteFile(t, filepath.Join(outside, "existing"), "outside")
+	testSymlink(t, outside, filepath.Join(src, "link"))
+	fname := writeOsEntryTaskfile(t, src)
+	e := minigo.NewEngine(src, testAssets, minigo.WithAllowedRoots(src, dst))
+	if got, err := e.RunFile(context.Background(), fname, "Move", "link", dst); err != nil || got != true {
+		t.Fatalf("Move: %v, %v", got, err)
+	}
+	for _, dir := range []string{dst, outside} {
+		if _, err := e.RunFile(context.Background(), fname, "Load", filepath.Join(dir, "existing")); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+			t.Errorf("Load from %q: expected policy rejection, got %v", dir, err)
+		}
+		path := filepath.Join(dir, "new")
+		if _, err := e.RunFile(context.Background(), fname, "Write", path); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+			t.Errorf("Write(%q): expected policy rejection, got %v", path, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(outside, "new")); !os.IsNotExist(err) {
+		t.Fatalf("unexpected outside file: %v", err)
 	}
 }
