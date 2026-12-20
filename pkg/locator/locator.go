@@ -168,11 +168,11 @@ func (l *Locator) FindPackageDirFrom(fromDir, importPath string) (string, error)
 	return l.resolveImport(importPath, 0)
 }
 
-// ErrBrokenConfig tags a module-graph failure that is a configuration
-// problem rather than a resolution miss — a replace cycle, or a
-// replace whose target cannot be spelled at all. Callers that mark
-// misses for soft lookups (resolve.ErrUnresolved) must keep these
-// loud: a "found but broken" graph is not a "names nothing" answer.
+// ErrBrokenConfig tags a configuration failure rather than a resolution
+// miss — a replace cycle, a replace whose target cannot be spelled at all,
+// or a Go source root/cache whose location is unavailable. Callers that mark
+// misses for soft lookups (resolve.ErrUnresolved) must keep these loud: a
+// broken configuration is not a "names nothing" answer.
 var ErrBrokenConfig = errors.New("locator: broken module configuration")
 
 // ErrNestedModule tags an import-path resolution that reached a directory

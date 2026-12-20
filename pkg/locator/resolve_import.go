@@ -113,7 +113,7 @@ func (l *Locator) resolveImport(importPath string, depth int) (string, error) {
 				return "", fmt.Errorf("import path %q resolved inside module %q but the directory %s does not exist", importPath, best+"@"+l.requires[best], candidatePath)
 			}
 		} else if l.goModCacheErr != nil {
-			return "", fmt.Errorf("import path %q resolved inside module %q, but the module cache location could not be determined: %w", importPath, best, l.goModCacheErr)
+			return "", brokenConfig{fmt.Errorf("import path %q resolved inside module %q, but the module cache location could not be determined: %w", importPath, best, l.goModCacheErr)}
 		}
 	}
 
@@ -124,7 +124,7 @@ func (l *Locator) resolveImport(importPath string, depth int) (string, error) {
 			return candidatePath, nil
 		}
 	} else if l.UseGoModuleResolver && l.goRootErr != nil && looksLikeStdlibImport(importPath) {
-		return "", fmt.Errorf("import path %q could not be resolved: standard-library source is unavailable because GOROOT could not be determined: %w", importPath, l.goRootErr)
+		return "", brokenConfig{fmt.Errorf("import path %q could not be resolved: standard-library source is unavailable because GOROOT could not be determined: %w", importPath, l.goRootErr)}
 	}
 
 	if l.modulePath != "" {
