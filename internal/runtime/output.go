@@ -2,18 +2,13 @@ package runtime
 
 import "io"
 
-// TaskOutputWriter is the optional output-writer surface for embedders
-// that need execution attribution. Output paths that know the calling
-// script goroutine use WriteTask instead of Write; a nil task is the
-// root script goroutine. Output reached through host code without caller
-// context still uses Write.
+// TaskOutputWriter is the optional output-writer surface for execution attribution.
 type TaskOutputWriter interface {
 	io.Writer
 	WriteTask(task *Task, p []byte) (int, error)
 }
 
-// CallerTask returns the caller's script task, tolerating a nil caller in
-// direct host invocations of intrinsics.
+// CallerTask returns the caller's script task, tolerating a nil caller.
 func CallerTask(v VMCaller) *Task {
 	if v == nil {
 		return nil
@@ -21,13 +16,18 @@ func CallerTask(v VMCaller) *Task {
 	return v.Task()
 }
 
-// WriterForTask adapts w so writes carry task when w implements
-// TaskOutputWriter. It returns w unchanged otherwise.
+// WriterForTask adapts task-aware output; non-task-aware facade targets stay unwrapped.
 func WriterForTask(w io.Writer, task *Task) io.Writer {
 	if w == nil {
 		return nil
 	}
-	if _, ok := w.(TaskOutputWriter); !ok {
+	if target, ok := w.(interface {
+		TaskOutputTarget() (TaskOutputWriter, bool)
+	}); ok {
+		if _, ok := target.TaskOutputTarget(); !ok {
+			return w
+		}
+	} else if _, ok := w.(TaskOutputWriter); !ok {
 		return w
 	}
 	return taskOutputWriter{w: w, task: task}

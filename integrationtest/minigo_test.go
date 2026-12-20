@@ -3020,6 +3020,38 @@ func TestWithOutputTaskAttribution(t *testing.T) {
 	}
 }
 
+type writeStringErrorWriter struct{}
+
+func (writeStringErrorWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (writeStringErrorWriter) WriteString(string) (int, error) {
+	return 0, errors.New("write string failed")
+}
+
+func TestStdoutIOWriteStringPreservesWriterError(t *testing.T) {
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(writeStringErrorWriter{}))
+	got := run(t, e, "../testdata/intrins", "IoWriteStringError")
+	if diff := cmp.Diff("write string failed", got); diff != "" {
+		t.Fatalf("IoWriteStringError mismatch (-want +got):\n%s", diff)
+	}
+}
+
+type readFromErrorWriter struct{}
+
+func (readFromErrorWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (readFromErrorWriter) ReadFrom(io.Reader) (int64, error) {
+	return 0, errors.New("read from failed")
+}
+
+func TestStdoutIOCopyPreservesReadFromError(t *testing.T) {
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(readFromErrorWriter{}))
+	got := run(t, e, "../testdata/intrins", "IoCopyReadFromError")
+	if diff := cmp.Diff("read from failed", got); diff != "" {
+		t.Fatalf("IoCopyReadFromError mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestWithOutputReflectWrite(t *testing.T) {
 	// os.Stdout via the reflect method expression must reach the
 	// engine's configured output like a plain Write — the facade

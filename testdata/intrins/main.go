@@ -125,6 +125,26 @@ func StdoutWriteString() int {
 	return 0
 }
 
+// IoWriteStringError reports whether io.WriteString preserves os.Stdout's
+// ordinary WriteString fast path.
+func IoWriteStringError() string {
+	_, err := io.WriteString(os.Stdout, "hello 42\n")
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// IoCopyReadFromError reports whether io.Copy preserves os.Stdout's ordinary
+// ReadFrom path.
+func IoCopyReadFromError() string {
+	_, err := io.Copy(os.Stdout, io.LimitReader(strings.NewReader("hello 42\n"), 8))
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
 func StdoutWriteStringErr() string {
 	_, err := os.Stdout.WriteString("hello 42\n")
 	if err != nil {
