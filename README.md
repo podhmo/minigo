@@ -257,25 +257,11 @@ Smaller gaps shift as work lands — see `TODO.md` for the live list.
 Speed is a non-goal, but one pattern is worth knowing: script `[]byte`
 values use a compact byte backing, so `os.ReadFile` no longer allocates
 one boxed value per byte. Element-wise script loops still run at
-interpreter speed. When a large file is only used as text, copying it
-into a `strings.Builder` keeps the data movement on the host and is
-still the faster pattern:
-
-```go
-f, err := os.Open(path)
-if err != nil {
-	return err
-}
-defer f.Close()
-var sb strings.Builder
-if _, err := io.Copy(&sb, f); err != nil {
-	return err
-}
-text := sb.String()
-```
-
-The same holds for `bytes.Buffer`, `bufio`, `fmt.Fprint*` and the other
-`io` helpers when both ends are host values.
+interpreter speed. When a large file is only used as text, `os.ReadFile`
+followed by `string(b)` is the direct fast path; streaming through
+`io.Copy`, `strings.Builder`, `bytes.Buffer` or `bufio` remains useful
+when the input should be consumed incrementally rather than held as one
+file-sized byte slice.
 
 To see where a slow script spends its time, profile it:
 
