@@ -9,6 +9,7 @@ core true x meemmoe abcd 394 id true
 clear "c\x00\x00arx"
 clone "" true null true
 appendseq z zb 2 8
+appendseqstream aqr 3 8 32
 callbacks 1 "\x01\x02"
 vclear 1 true
 hostcopy ab zb

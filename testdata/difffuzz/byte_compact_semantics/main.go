@@ -81,6 +81,24 @@ func main() {
 	aseq[0] = 'z'
 	fmt.Println("appendseq", string(aseed), string(aseq), len(aseq), cap(aseq))
 
+	mseed := make([]byte, 1, 8)
+	mseed[0] = 'a'
+	mfull := mseed[:cap(mseed)]
+	mb, mc := byte('b'), byte('c')
+	mout := slices.AppendSeq(mseed, func(yield func(byte) bool) {
+		if !yield(mb) {
+			return
+		}
+		mfull[1] = 'q'
+		if !yield(mc) {
+			return
+		}
+		mfull[2] = 'r'
+	})
+	var nseed []byte
+	nout := slices.AppendSeq(nseed, slices.Values([]byte{'x'}))
+	fmt.Println("appendseqstream", string(mout), len(mout), cap(mout), cap(nout))
+
 	cb := []byte{1, 2}
 	idx := slices.IndexFunc(cb, func(x byte) bool {
 		if x == 1 {

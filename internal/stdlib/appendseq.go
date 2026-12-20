@@ -11,9 +11,24 @@ func slicesAppendSeq() *runtime.BuiltinFunc {
 		if len(args) != 2 {
 			return nil, fmt.Errorf("slices.AppendSeq needs 2 args, got %d", len(args))
 		}
-		s, st, _, ok := SeqSliceArg(vc, args[0])
+		s, st, et, ok := SeqSliceArg(vc, args[0])
 		if !ok {
 			return nil, fmt.Errorf("slices.AppendSeq: first arg must be a slice")
+		}
+		var bs []byte
+		compact := runtime.ByteTyp(et)
+		if s != nil {
+			bs, compact = s.Bytes()
+		}
+		if compact {
+			out, n, err := appendCompactSeq(vc, args[1], bs, st)
+			if err != nil {
+				return nil, err
+			}
+			if n == 0 {
+				return args[0], nil
+			}
+			return RetagSlice(args[0], out), nil
 		}
 		el, err := SeqElems(vc, args[1])
 		if err != nil {
@@ -21,19 +36,6 @@ func slicesAppendSeq() *runtime.BuiltinFunc {
 		}
 		if len(el) == 0 {
 			return args[0], nil
-		}
-		if s != nil {
-			if bs, ok := s.Bytes(); ok {
-				add := make([]byte, len(el))
-				for i, e := range el {
-					b, ok := runtime.ByteOf(e)
-					if !ok {
-						return nil, fmt.Errorf("slices.AppendSeq: element %d is not a byte", i)
-					}
-					add[i] = b
-				}
-				return RetagSlice(args[0], AppendBytes(bs, add, st, true)), nil
-			}
 		}
 		// AppendSeq is append over a seq: the result shares the
 		// backing while spare capacity suffices, and a grown array
