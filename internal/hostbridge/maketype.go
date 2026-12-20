@@ -104,12 +104,6 @@ func argSize(v any) int64 {
 	return 0
 }
 
-// Int64Of reads a builtin argument's int64 value after constant and
-// box unwrapping — the helper make(len)/append/clear positions share.
-func Int64Of(v any) int64 {
-	return int64(IntOf(v))
-}
-
 // IntOf reads a builtin argument's native int value: Named peels,
 // UConst materializes at its default type, boxed host scalars unwrap,
 // and a defined numeric type still carries its integer value.
