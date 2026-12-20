@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 
 	intbind "github.com/podhmo/minigo/internal/bind"
-	"github.com/podhmo/minigo/internal/pathspelling"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -55,11 +54,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		if !filepath.IsAbs(pat) {
 			// Go returns matches in the shape of the pattern: keep
 			// relative patterns relative to the virtual cwd.
-			for i, p := range m {
-				if rel, ok := pathspelling.Rel(env.Cwd(), p); ok {
-					m[i] = rel
-				}
-			}
+			relativizeGlobMatches(env, m)
 		}
 		return stdlib.RetErr2(m, nil)
 	}, filepath.Glob)

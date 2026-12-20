@@ -2112,6 +2112,37 @@ func GlobIt() string {
 	}
 }
 
+func TestGlobParentRelativeWildcardStaysRelative(t *testing.T) {
+	parent := t.TempDir()
+	root := filepath.Join(parent, "project")
+	if err := os.Mkdir(root, 0755); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(parent, "notes.txt"), "x")
+	script := `package main
+
+import "path/filepath"
+
+func GlobIt() string {
+	m, err := filepath.Glob("../*.txt")
+	if err != nil || len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+`
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets)
+	got, err := e.RunFile(context.Background(), fname, "GlobIt")
+	if err != nil {
+		t.Fatalf("GlobIt: %v", err)
+	}
+	want := spelledPath("..", "notes.txt")
+	if got != want {
+		t.Fatalf("GlobIt = %q, want %q", got, want)
+	}
+}
+
 func TestHostStubPackage(t *testing.T) {
 	e := newEngine(t)
 	// the in-repo stub path resolves to intrinsics, never the stub bodies
