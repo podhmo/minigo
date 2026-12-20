@@ -295,7 +295,7 @@ func Env(ee hostEnv) *runtime.Env {
 			if cap < n || cap > maxSliceElems {
 				panic(runtime.MakeslicePanic("cap"))
 			}
-			if appendByteSliceTyp(td) {
+			if runtime.ByteSliceTyp(td) {
 				return runtime.NewByteSlice(make([]byte, n, cap), td), nil
 			}
 			// the spare capacity holds zeros too: `s[:cap(s)]` and

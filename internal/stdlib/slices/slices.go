@@ -278,20 +278,6 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 	}), stdlib.SlicesHostUse, &stdlib.FirstSliceRead)))
 }
 
-func sliceBytesOf(s *runtime.Slice) ([]byte, bool) {
-	if s == nil {
-		return nil, false
-	}
-	return s.Bytes()
-}
-
-func scriptCompactBytes(v runtime.Value) ([]byte, bool) {
-	if s, ok := stdlib.SliceOf(v); ok {
-		return s.Bytes()
-	}
-	return nil, false
-}
-
 // slicesCompare is gslices.Compare (elements ordered with cmp.Compare)
 // and gslices.CompareFunc (elements ordered by the script callback): the
 // first non-zero element comparison decides, then the shorter slice is
@@ -399,24 +385,13 @@ func slicesReplace() *runtime.BuiltinFunc {
 		if len(args) < 3 {
 			return nil, fmt.Errorf("%s(slice, i, j, elems...) needs at least 3 args, got %d", name, len(args))
 		}
-		s, err := stdlib.SliceParam(name, args[0])
+		edit, err := sliceEditOperands(vc, name, args, 3)
 		if err != nil {
 			return nil, err
 		}
-		typ := stdlib.SliceParamTyp(s, args[0])
-		vs, err := stdlib.ElemOperands(vc, name, typ, args[3:])
-		if err != nil {
-			return nil, err
-		}
-		if bs, ok := sliceBytesOf(s); ok {
-			vsb := make([]byte, len(vs))
-			for i, e := range vs {
-				b, ok := runtime.ByteOf(e)
-				if !ok {
-					return nil, fmt.Errorf("%s: element %d is not a byte", name, i)
-				}
-				vsb[i] = b
-			}
+		s, typ, vs := edit.s, edit.typ, edit.elems
+		bs, vsb, compact := edit.base, edit.elemBytes, edit.compact
+		if compact {
 			out := gslices.Replace(bs, stdlib.IntOf(args[1]), stdlib.IntOf(args[2]), vsb...)
 			return stdlib.RetagSlice(args[0], runtime.NewByteSlice(out, typ)), nil
 		}
@@ -565,24 +540,13 @@ func slicesInsert() *runtime.BuiltinFunc {
 		if len(args) < 2 {
 			return nil, fmt.Errorf("%s(slice, i, elems...) needs at least 2 args, got %d", name, len(args))
 		}
-		s, err := stdlib.SliceParam(name, args[0])
+		edit, err := sliceEditOperands(vc, name, args, 2)
 		if err != nil {
 			return nil, err
 		}
-		typ := stdlib.SliceParamTyp(s, args[0])
-		vs, err := stdlib.ElemOperands(vc, name, typ, args[2:])
-		if err != nil {
-			return nil, err
-		}
-		if bs, ok := sliceBytesOf(s); ok {
-			vsb := make([]byte, len(vs))
-			for i, e := range vs {
-				b, ok := runtime.ByteOf(e)
-				if !ok {
-					return nil, fmt.Errorf("%s: element %d is not a byte", name, i)
-				}
-				vsb[i] = b
-			}
+		s, typ, vs := edit.s, edit.typ, edit.elems
+		bs, vsb, compact := edit.base, edit.elemBytes, edit.compact
+		if compact {
 			out := gslices.Insert(bs, stdlib.IntOf(args[1]), vsb...)
 			if len(vs) == 0 {
 				return args[0], nil

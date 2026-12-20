@@ -83,12 +83,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 				}
 				return nil, fmt.Errorf("sort.SliceStable: first arg must be a slice")
 			}
-			less := args[1]
-			lf := func(i, j int) bool {
-				r := hostbridge.CallOrPanic(v, less, []runtime.Value{int64(i), int64(j)})
-				b, _ := r.(bool)
-				return b
-			}
+			lf := stdlib.IndexLessFunc(v, args[1])
 			if bs, ok := s.Bytes(); ok {
 				gsort.SliceStable(bs, lf)
 			} else {

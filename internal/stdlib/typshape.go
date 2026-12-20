@@ -12,18 +12,7 @@ import (
 // byteSliceTyp reports whether td's element type is byte/uint8 — the one
 // slice fmt renders as text rather than a bracketed list.
 func ByteSliceTyp(td *runtime.TypeDef) bool {
-	if td == nil {
-		return false
-	}
-	if td.Elem != nil {
-		return TypedefSpelling(td.Elem) == "uint8"
-	}
-	at, ok := runtime.TypeExpr(td).(*ast.ArrayType)
-	if !ok {
-		return false
-	}
-	id, ok := at.Elt.(*ast.Ident)
-	return ok && (id.Name == "byte" || id.Name == "uint8")
+	return runtime.ByteSliceTyp(td)
 }
 
 // elemTyp wraps a composite element's type AST so leaf rendering can

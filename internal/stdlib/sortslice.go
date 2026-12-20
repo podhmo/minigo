@@ -701,6 +701,16 @@ func SortInPlace(name string) *runtime.BuiltinFunc {
 	}}
 }
 
+// IndexLessFunc adapts sort.Slice-style script less(i, j) into the
+// predicate the host sort implementations take.
+func IndexLessFunc(vc runtime.VMCaller, less runtime.Value) func(i, j int) bool {
+	return func(i, j int) bool {
+		r := hostbridge.CallOrPanic(vc, less, []runtime.Value{int64(i), int64(j)})
+		b, _ := r.(bool)
+		return b
+	}
+}
+
 func NumOf(v runtime.Value) (float64, bool) {
 	switch n := v.(type) {
 	case *runtime.Named:
@@ -753,12 +763,7 @@ func SortSlice(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 		}
 		return nil, fmt.Errorf("sort.Slice: first arg must be a slice")
 	}
-	less := args[1]
-	lf := func(i, j int) bool {
-		r := hostbridge.CallOrPanic(v, less, []runtime.Value{int64(i), int64(j)})
-		b, _ := r.(bool)
-		return b
-	}
+	lf := IndexLessFunc(v, args[1])
 	if bs, ok := s.Bytes(); ok {
 		sort.Slice(bs, lf)
 	} else {

@@ -1047,6 +1047,14 @@ func (e *Env) makeMapN(vc runtime.VMCaller, arg runtime.Value, n int) (runtime.V
 	return e.boxValue(&RValue{e: e, vc: vc, val: vc.NewMap(t.td), td: t.td}), nil
 }
 
+func (e *Env) boxSliceResult(vc runtime.VMCaller, s *RValue, out *runtime.Slice) runtime.Value {
+	var val runtime.Value = out
+	if n, ok := s.get().(*runtime.Named); ok {
+		val = &runtime.Named{Typ: n.Typ, V: out}
+	}
+	return e.boxValue(&RValue{e: e, vc: vc, val: val, td: s.td})
+}
+
 func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if len(args) < 1 {
 		return nil, fmt.Errorf("reflect.Append needs at least 1 arg, got %d", len(args))
@@ -1126,11 +1134,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	} else {
 		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
 	}
-	var val runtime.Value = out
-	if n, ok := s.get().(*runtime.Named); ok {
-		val = &runtime.Named{Typ: n.Typ, V: out}
-	}
-	return e.boxValue(&RValue{e: e, vc: vc, val: val, td: s.td}), nil
+	return e.boxSliceResult(vc, s, out), nil
 }
 
 func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -1189,11 +1193,7 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 		}
 		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
 	}
-	var val runtime.Value = out
-	if n, ok := s.get().(*runtime.Named); ok {
-		val = &runtime.Named{Typ: n.Typ, V: out}
-	}
-	return e.boxValue(&RValue{e: e, vc: vc, val: val, td: s.td}), nil
+	return e.boxSliceResult(vc, s, out), nil
 }
 
 func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {

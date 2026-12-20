@@ -1218,6 +1218,17 @@ func (v *RValue) Len() int {
 	return 0
 }
 
+func (v *RValue) headerSlice(method string) *runtime.Slice {
+	if s, ok := v.get().(*runtime.Slice); ok {
+		return s
+	}
+	if tn, isNil := v.get().(*runtime.TypedNil); isNil && v.Kind() == reflect.Slice {
+		return runtime.NewSlice(nil, tn.Typ)
+	}
+	trap("call of reflect.Value.%s on %s Value", method, v.kindStr())
+	return nil
+}
+
 func (v *RValue) SetLen(n int) {
 	// Shrinking shares the backing, growing past capacity panics. Script
 	// slices carry cap in their Go backing.
@@ -1236,16 +1247,7 @@ func (v *RValue) SetLen(n int) {
 			}
 		}
 	}
-	s, ok := v.get().(*runtime.Slice)
-	if !ok {
-		if tn, isNil := v.get().(*runtime.TypedNil); isNil && v.Kind() == reflect.Slice {
-			s = runtime.NewSlice(nil, tn.Typ)
-			ok = true
-		}
-		if !ok {
-			trap("call of reflect.Value.SetLen on %s Value", v.kindStr())
-		}
-	}
+	s := v.headerSlice("SetLen")
 	if n < 0 || int64(n) > s.Cap() {
 		trap("slice length out of range in SetLen")
 	}
@@ -1270,16 +1272,7 @@ func (v *RValue) SetCap(n int) {
 			trap("slice capacity out of range in SetCap")
 		}
 	}
-	s, ok := v.get().(*runtime.Slice)
-	if !ok {
-		if tn, isNil := v.get().(*runtime.TypedNil); isNil && v.Kind() == reflect.Slice {
-			s = runtime.NewSlice(nil, tn.Typ)
-			ok = true
-		}
-		if !ok {
-			trap("call of reflect.Value.SetCap on %s Value", v.kindStr())
-		}
-	}
+	s := v.headerSlice("SetCap")
 	if int64(n) < s.Len() || int64(n) > s.Cap() {
 		trap("slice capacity out of range in SetCap")
 	}
@@ -1523,17 +1516,7 @@ func (v *RValue) Grow(n int) {
 	}
 	if bs, ok := sl.Bytes(); ok {
 		if need := len(bs) + n; need > cap(bs) {
-			newcap := nextSliceCap(need, cap(bs))
-			if esize, noscan, ok := v.e.elemLayout(sl.Typ); ok {
-				if esize == 0 {
-					newcap = need
-				} else {
-					if uintptr(newcap) > maxAlloc/esize {
-						plain("growslice: len out of range")
-					}
-					newcap = int(roundupSize(uintptr(newcap)*esize, noscan) / esize)
-				}
-			}
+			newcap := v.roundedGrowCap(need, cap(bs), sl.Typ)
 			grown := make([]byte, len(bs), newcap)
 			copy(grown, bs)
 			v.set(runtime.NewByteSlice(grown, sl.Typ))
@@ -1541,19 +1524,7 @@ func (v *RValue) Grow(n int) {
 		return
 	}
 	if need := len(sl.Elems()) + n; need > cap(sl.Elems()) {
-		newcap := nextSliceCap(need, cap(sl.Elems()))
-		if esize, noscan, ok := v.e.elemLayout(sl.Typ); ok {
-			if esize == 0 {
-				// zero-sized elements share zerobase: the runtime
-				// reports cap == newLen.
-				newcap = need
-			} else {
-				if uintptr(newcap) > maxAlloc/esize {
-					plain("growslice: len out of range")
-				}
-				newcap = int(roundupSize(uintptr(newcap)*esize, noscan) / esize)
-			}
-		}
+		newcap := v.roundedGrowCap(need, cap(sl.Elems()), sl.Typ)
 		grown := make([]runtime.Value, len(sl.Elems()), newcap)
 		copy(grown, sl.Elems())
 		// the spare capacity holds element zeros, as Go's growslice
@@ -1566,6 +1537,22 @@ func (v *RValue) Grow(n int) {
 		}
 		v.set(runtime.NewSlice(grown, sl.Typ))
 	}
+}
+
+func (v *RValue) roundedGrowCap(need, oldcap int, td *runtime.TypeDef) int {
+	newcap := nextSliceCap(need, oldcap)
+	if esize, noscan, ok := v.e.elemLayout(td); ok {
+		if esize == 0 {
+			// zero-sized elements share zerobase: the runtime reports
+			// cap == newLen.
+			return need
+		}
+		if uintptr(newcap) > maxAlloc/esize {
+			plain("growslice: len out of range")
+		}
+		newcap = int(roundupSize(uintptr(newcap)*esize, noscan) / esize)
+	}
+	return newcap
 }
 
 // nextSliceCap mirrors the runtime's nextslicecap: a need past double

@@ -2,7 +2,6 @@ package builtin
 
 import (
 	"fmt"
-	"go/ast"
 	"slices"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -52,7 +51,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		rtyp = s.Typ
 	}
 	compact := s != nil && s.CompactBytes()
-	if !compact && s == nil && appendByteSliceTyp(rtyp) {
+	if !compact && s == nil && runtime.ByteSliceTyp(rtyp) {
 		compact = true
 	}
 	// a trailing `xs...` operand rides as one lazy marker when its
@@ -285,32 +284,4 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return runtime.Tag(tag, res), nil // append keeps the declared type
 	}
 	return res, nil
-}
-
-func appendByteSliceTyp(td *runtime.TypeDef) bool {
-	if td == nil {
-		return false
-	}
-	if td.Elem != nil {
-		return appendByteTyp(td.Elem)
-	}
-	at, ok := runtime.TypeExpr(td).(*ast.ArrayType)
-	if !ok {
-		return false
-	}
-	id, ok := at.Elt.(*ast.Ident)
-	return ok && (id.Name == "byte" || id.Name == "uint8")
-}
-
-func appendByteTyp(td *runtime.TypeDef) bool {
-	if td == nil {
-		return false
-	}
-	if td.Name == "byte" || td.Name == "uint8" {
-		return true
-	}
-	if id, ok := runtime.TypeExpr(td).(*ast.Ident); ok {
-		return id.Name == "byte" || id.Name == "uint8"
-	}
-	return false
 }

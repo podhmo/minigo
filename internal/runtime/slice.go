@@ -202,27 +202,3 @@ func (s *Slice) hostReslice(lo, hi, max int64, three bool) reflect.Value {
 // capacity. A virtual slice resliced to length and capacity 0 reports
 // false; it is then an ordinary empty slice.
 func (s *Slice) Virtual() bool { return s.N > 0 || s.CapN > 0 }
-
-// Len reports the slice's length: N for a [Slice.Virtual] slice,
-// len(Elems) otherwise.
-func (s *Slice) Len() int64 {
-	if s.Virtual() {
-		return s.N
-	}
-	if s.byteCompact {
-		return int64(len(s.bytes))
-	}
-	return int64(len(s.elems))
-}
-
-// Cap reports the slice's capacity: CapN for a [Slice.Virtual] slice,
-// cap(Elems) otherwise.
-func (s *Slice) Cap() int64 {
-	if s.Virtual() {
-		return s.CapN
-	}
-	if s.byteCompact {
-		return int64(cap(s.bytes))
-	}
-	return int64(cap(s.elems))
-}
