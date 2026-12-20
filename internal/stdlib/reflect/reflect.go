@@ -48,6 +48,20 @@ func deepEql(a, b runtime.Value, twin func(a, b *runtime.TypeDef) bool) bool {
 	return deepEqlSeen(a, b, map[devisit]bool{}, twin)
 }
 
+func compactBytesEqual(a, b *runtime.Slice) (equal, compact bool) {
+	ab, aok := a.Bytes()
+	bb, bok := b.Bytes()
+	if !aok || !bok {
+		return false, false
+	}
+	// DeepEqual keeps nil and empty slices distinct. Arrays have no nil
+	// header state, so the distinction applies only to slice typedefs.
+	if !runtime.ArrayTypedef(a.Typ) && (ab == nil) != (bb == nil) {
+		return false, true
+	}
+	return stdbytes.Equal(ab, bb), true
+}
+
 func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runtime.TypeDef) bool) bool {
 	for {
 		// a boxed host named basic (a FileMode from os.Stat) meets
@@ -141,6 +155,9 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			return true
 		}
 		seen[v] = true
+		if equal, compact := compactBytesEqual(av, bs); compact {
+			return equal
+		}
 		for i := int64(0); i < av.Len(); i++ {
 			if !deepEqlSeen(av.Elem(i), bs.Elem(i), seen, twin) {
 				return false
@@ -200,10 +217,8 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 	}
 	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
 		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {
-			ab, aok := as.Bytes()
-			bb, bok := bs.Bytes()
-			if aok && bok {
-				return stdbytes.Equal(ab, bb)
+			if equal, compact := compactBytesEqual(as, bs); compact {
+				return equal
 			}
 		}
 	}

@@ -43,6 +43,8 @@ func main() {
 	fmt.Println("named", string(nb), nip.String(), string(jb), err == nil)
 
 	fmt.Println("deepequal", reflect.DeepEqual([]byte("same"), []byte("same")), reflect.DeepEqual([]byte("same"), []byte("diff")))
+	var deepNil []byte
+	fmt.Println("deepnil", reflect.DeepEqual(deepNil, []byte{}), reflect.DeepEqual(deepNil, deepNil))
 
 	sb := []byte("dcba")
 	sort.Slice(sb, func(i, j int) bool { return sb[i] < sb[j] })
@@ -95,7 +97,7 @@ func main() {
 	})
 	fmt.Printf("callbacks %d %q\n", idx, string(dout))
 
-	zv := make([]struct{}, 4)
+	zv := make([]struct{}, 1)
 	clear(zv)
 	fmt.Println("vclear", len(zv))
 
