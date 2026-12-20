@@ -18,6 +18,7 @@ hostcopy ab zb
 gostring []main.Code{Code!}
 reflectappend z zb 8 false x 8
 setbytes false true
+setbytesdefined true main.Code code
 shadowstring a 1
 shadowuint 7 1
 ptrs aZYd aZYd true

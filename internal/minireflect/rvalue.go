@@ -2632,7 +2632,16 @@ func (v *RValue) SetBytes(x []byte) {
 		v.set(&runtime.TypedNil{Typ: td})
 		return
 	}
-	v.set(runtime.NewByteSlice(runtime.CloneBytes(x), td))
+	et := v.e.peelAlias(v.e.elemOf(td))
+	if runtime.ByteTyp(et) {
+		v.set(runtime.NewByteSlice(runtime.CloneBytes(x), td))
+		return
+	}
+	elems := make([]runtime.Value, len(x))
+	for i, b := range x {
+		elems[i] = runtime.Tag(et, int64(b))
+	}
+	v.set(runtime.NewSlice(elems, td))
 }
 
 // SetLen is not part of reflect.Value — kept absent.

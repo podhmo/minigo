@@ -14,6 +14,7 @@ type namedBytes []byte
 type Code uint8
 
 func (c Code) GoString() string { return "Code!" }
+func (c Code) String() string   { return "code" }
 
 func main() {
 	b := []byte("abcdef")
@@ -155,6 +156,12 @@ func main() {
 	emptyAfterSet := setb == nil
 	setv.SetBytes(nil)
 	fmt.Println("setbytes", emptyAfterSet, setb == nil)
+
+	var definedBytes []Code
+	reflect.ValueOf(&definedBytes).Elem().SetBytes([]byte{42})
+	var anyCode any = definedBytes[0]
+	_, codeOK := anyCode.(Code)
+	fmt.Printf("setbytesdefined %v %T %v\n", codeOK, definedBytes[0], definedBytes[0])
 
 	{
 		type byte string
