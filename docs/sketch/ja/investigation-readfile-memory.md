@@ -36,6 +36,8 @@ benchmark は `strings.Repeat("0123456789abcdef\n", 64*1024)` で作った約 1.
 
 first-class compact byte slice そのものは全面実装しなかった。`.Elems` 依存が大きく、検証用の partial implementation では逆に「読める操作だけ速いが意味が違う」結果を測る可能性が高いため、今回は既存 host-slice 機構に乗る `GoValue` を compact host-backed byte slice の低コスト proxy として使った。backing が host のままなので性能上限と aliasing/capacity/type identity の漏れ分類には有効だったが、script type metadata の置き場所は本物の compact 表現とは違う。この節の性能数値は観測値、設計評価は観測からの推論である。
 
+捨て prototype の patch 自体は[この gist](https://gist.github.com/podhmo/087e3f4b7ca027904e5a0ef85dc8042f)に保存した（production 向けではなく、漏れ分類の証跡）。13 files / +246/-20 行で、host array pointer に unsafe (`reflect.NewAt`) を使う箇所や、arch rule 違反の依存（`internal/stdlib/slices` → `internal/vm`）を含む仮置きがある。
+
 ### 案1: 現状維持 + 利用側 workaround
 
 `os.ReadFile` の結果を script slice にせず、`io.Copy` や `strings.Builder` など host 側で streaming する。観測では 30–43ms、140.85MB だった。compiled Go や box 実験には及ばないが、現行の eager `ReadFile` + `string` よりは十分に速い。
