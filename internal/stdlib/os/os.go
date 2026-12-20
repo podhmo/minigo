@@ -57,7 +57,13 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			if err != nil {
 				return nil, err
 			}
-			return stdlib.ErrVal(stdlib.ScriptPathErr(os.MkdirAll(p, fs.FileMode(stdlib.IntOf(a[1]))), sp, p)), nil
+			mode := fs.FileMode(stdlib.IntOf(a[1]))
+			if len(env.AllowedRoots()) != 0 {
+				err = mkdirAllChecked(env, p, mode)
+			} else {
+				err = os.MkdirAll(p, mode)
+			}
+			return stdlib.ErrVal(stdlib.ScriptPathErr(err, sp, p)), nil
 		}),
 		"Remove":    h.Fn1("os.Remove", func(a []any) (any, error) { return fsErrOp(env, "os.Remove", a, os.Remove) }),
 		"RemoveAll": h.Fn1("os.RemoveAll", func(a []any) (any, error) { return fsErrOp(env, "os.RemoveAll", a, os.RemoveAll) }),
