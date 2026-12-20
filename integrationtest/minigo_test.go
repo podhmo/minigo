@@ -5449,3 +5449,14 @@ func TestAllowedRootsMissingDotSegments(t *testing.T) {
 		})
 	}
 }
+
+func TestAllowedRootsRejectFileDotRoot(t *testing.T) {
+	src, base := t.TempDir(), t.TempDir()
+	victim := filepath.Join(base, "file")
+	mustWriteFile(t, victim, "outside")
+	fname := writeOsEntryTaskfile(t, src)
+	e := minigo.NewEngine(src, testAssets, minigo.WithAllowedRoots(src, spelledPath(victim, ".")))
+	if _, err := e.RunFile(context.Background(), fname, "Load", victim); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Fatalf("expected file root rejection, got %v", err)
+	}
+}
