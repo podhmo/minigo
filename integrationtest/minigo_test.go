@@ -1801,6 +1801,267 @@ func WriteIt() error {
 	}
 }
 
+func spelledPath(parts ...string) string {
+	return strings.Join(parts, string(filepath.Separator))
+}
+
+func mustMkdirAll(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(path, 0755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustWriteFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.WriteFile(path, []byte(content), 0644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func testSymlink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+}
+
+func writeTaskfile(t *testing.T, root, script string) string {
+	t.Helper()
+	fname := filepath.Join(root, "taskfile.go")
+	if err := os.WriteFile(fname, []byte(script), 0644); err != nil {
+		t.Fatal(err)
+	}
+	return fname
+}
+
+func TestAllowedRootsMkdirAllRecursiveResolution(t *testing.T) {
+	tests := []struct {
+		name    string
+		arrange func(t *testing.T, base string) (root, spelled, check string)
+		reject  bool
+	}{
+		{
+			name: "reject through missing dotdot",
+			arrange: func(t *testing.T, root string) (string, string, string) {
+				outside := t.TempDir()
+				subdir := filepath.Join(outside, "sub")
+				mustMkdirAll(t, subdir)
+				testSymlink(t, subdir, filepath.Join(root, "link"))
+				testSymlink(t, root, filepath.Join(outside, "back"))
+				return root, spelledPath(filepath.Join(root, "link"), "..", "missing", "..", "back", "new"), filepath.Join(outside, "missing")
+			},
+			reject: true,
+		},
+		{
+			name: "reject escape through created dotdot",
+			arrange: func(t *testing.T, parent string) (string, string, string) {
+				root := filepath.Join(parent, "root")
+				if err := os.Mkdir(root, 0755); err != nil {
+					t.Fatal(err)
+				}
+				return root, spelledPath(filepath.Join(root, "missing"), "..", "..", "escape"), filepath.Join(parent, "escape")
+			},
+			reject: true,
+		},
+		{
+			name: "reject symlink after created dotdot",
+			arrange: func(t *testing.T, root string) (string, string, string) {
+				outside := t.TempDir()
+				testSymlink(t, outside, filepath.Join(root, "linkout"))
+				return root, spelledPath(filepath.Join(root, "missing"), "..", "linkout", "new"), filepath.Join(outside, "new")
+			},
+			reject: true,
+		},
+		{
+			name: "allow inside through created dotdot",
+			arrange: func(t *testing.T, root string) (string, string, string) {
+				return root, spelledPath(filepath.Join(root, "missing"), "..", "deep", "new"), filepath.Join(root, "deep", "new")
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			root, spelled, check := tc.arrange(t, t.TempDir())
+			script := fmt.Sprintf(`package main
+
+import "os"
+
+func MakeIt() string {
+	if err := os.MkdirAll(%q, 0755); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+`, spelled)
+			fname := writeTaskfile(t, root, script)
+			e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+			got, err := e.RunFile(context.Background(), fname, "MakeIt")
+			msg, _ := got.(string)
+			if !tc.reject {
+				if err != nil || msg != "" {
+					t.Fatalf("MakeIt result = %v, %v", got, err)
+				}
+				if st, statErr := os.Stat(check); statErr != nil || !st.IsDir() {
+					t.Fatalf("inside target stat = %v, %v", st, statErr)
+				}
+				return
+			}
+			rejected := err != nil && strings.Contains(err.Error(), "outside the allowed roots")
+			if err == nil {
+				rejected = strings.Contains(msg, "outside the allowed roots")
+			}
+			if !rejected {
+				t.Fatalf("MakeIt result = %v, %v; want outside-root rejection", got, err)
+			}
+			if _, statErr := os.Stat(check); !os.IsNotExist(statErr) {
+				t.Fatalf("outside target exists or stat failed: %v", statErr)
+			}
+		})
+	}
+}
+
+func TestAllowedRootsRejectWalkEscapeThroughLexicalDescendant(t *testing.T) {
+	root := t.TempDir()
+	outsideA := t.TempDir()
+	outsideB := t.TempDir()
+	realdir := filepath.Join(root, "real")
+	mustMkdirAll(t, realdir)
+	mustWriteFile(t, filepath.Join(realdir, "x"), "inside")
+	mustMkdirAll(t, filepath.Join(outsideA, "sub"))
+	mustWriteFile(t, filepath.Join(outsideB, "x"), "outside")
+	for link, target := range map[string]string{
+		filepath.Join(root, "link"):     filepath.Join(outsideA, "sub"),
+		filepath.Join(outsideA, "back"): realdir,
+		filepath.Join(root, "back"):     outsideB,
+	} {
+		testSymlink(t, target, link)
+	}
+
+	spelled := spelledPath(filepath.Join(root, "link"), "..", "back", ".")
+	script := fmt.Sprintf(`package main
+
+import (
+	"os"
+	"path/filepath"
+)
+
+func WalkIt() string {
+	err := filepath.Walk(%q, func(path string, info os.FileInfo, err error) error {
+		return err
+	})
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+`, spelled)
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	got, err := e.RunFile(context.Background(), fname, "WalkIt")
+	if err != nil {
+		t.Fatalf("WalkIt: %v", err)
+	}
+	if msg, _ := got.(string); !strings.Contains(msg, "outside the allowed roots") {
+		t.Fatalf("WalkIt error = %q, want outside-root rejection", got)
+	}
+}
+
+func TestAllowedRootsRejectRelativeSymlinkTargetAtKernelParent(t *testing.T) {
+	root := t.TempDir()
+	deep := filepath.Join(root, "a", "b")
+	mustMkdirAll(t, deep)
+	mustMkdirAll(t, filepath.Join(root, "c"))
+	testSymlink(t, filepath.Join(root, "c"), filepath.Join(deep, "link"))
+
+	spelled := spelledPath(filepath.Join(deep, "link"), "..", "newlink")
+	script := fmt.Sprintf(`package main
+
+import "os"
+
+func LinkIt() error {
+	return os.Symlink("../../victim", %q)
+}
+`, spelled)
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	if _, err := e.RunFile(context.Background(), fname, "LinkIt"); err == nil ||
+		!strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Fatalf("expected outside-root rejection, got %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(root, "newlink")); !os.IsNotExist(err) {
+		t.Fatalf("escaped symlink exists or stat failed: %v", err)
+	}
+}
+
+func TestCreateTempPreservesSymlinkDotdotSpelling(t *testing.T) {
+	root := t.TempDir()
+	realdir := filepath.Join(root, "realdir")
+	subdir := filepath.Join(realdir, "sub")
+	mustMkdirAll(t, subdir)
+	mustMkdirAll(t, filepath.Join(realdir, "x"))
+	testSymlink(t, subdir, filepath.Join(root, "link"))
+
+	dir := spelledPath("link", "..", "x")
+	script := fmt.Sprintf(`package main
+
+import "os"
+
+func TempName() string {
+	f, err := os.CreateTemp(%q, "f")
+	if err != nil {
+		return err.Error()
+	}
+	defer f.Close()
+	return f.Name()
+}
+`, dir)
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets)
+	got, err := e.RunFile(context.Background(), fname, "TempName")
+	if err != nil {
+		t.Fatalf("TempName: %v", err)
+	}
+	wantPrefix := dir + string(filepath.Separator) + "f"
+	if name, _ := got.(string); !strings.HasPrefix(name, wantPrefix) {
+		t.Fatalf("TempName = %q, want prefix %q", got, wantPrefix)
+	}
+}
+
+func TestGlobPreservesRelativeSymlinkDotdotSpelling(t *testing.T) {
+	root := t.TempDir()
+	realdir := filepath.Join(root, "realdir")
+	subdir := filepath.Join(realdir, "sub")
+	mustMkdirAll(t, subdir)
+	xdir := filepath.Join(realdir, "x")
+	mustMkdirAll(t, xdir)
+	mustWriteFile(t, filepath.Join(xdir, "file"), "real")
+	testSymlink(t, subdir, filepath.Join(root, "link"))
+
+	pattern := spelledPath("link", "..", "x") + string(filepath.Separator) + "file"
+	script := fmt.Sprintf(`package main
+
+import "path/filepath"
+
+func GlobIt() string {
+	m, err := filepath.Glob(%q)
+	if err != nil || len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+`, pattern)
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets)
+	got, err := e.RunFile(context.Background(), fname, "GlobIt")
+	if err != nil {
+		t.Fatalf("GlobIt: %v", err)
+	}
+	if got != pattern {
+		t.Fatalf("GlobIt = %q, want %q", got, pattern)
+	}
+}
+
 func TestHostStubPackage(t *testing.T) {
 	e := newEngine(t)
 	// the in-repo stub path resolves to intrinsics, never the stub bodies
