@@ -39,7 +39,7 @@ var Rules = map[string][]string{
 	"internal/skillsverify":         {},
 	"internal/source":               {"internal/index", "internal/runtime", "internal/semantics", "syntax"},
 	"internal/spike":                {},
-	"internal/stdlib":               {"internal/builtin", "internal/hostbridge", "internal/runtime", "internal/vm"},
+	"internal/stdlib":               {"internal/builtin", "internal/hostbridge", "internal/pathspelling", "internal/runtime", "internal/vm"},
 	"internal/stdlib/atomic":        {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/base64":        {"internal/runtime", "internal/stdlib", "internal/stdlib/io"},
 	"internal/stdlib/bufio":         {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/stdlib/io"},

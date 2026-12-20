@@ -5,12 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/podhmo/minigo/internal/pathspelling"
 )
 
 // scriptPathOf maps a host path back to the script's spelling: ap is
 // the engine's resolved form (fsPath) of the script path sp, so ap
 // itself reads back as sp verbatim and a descendant of ap joins onto sp
-// (filepath.Join cleans, like the host's own joins from sp would).
+// without cleaning dot-dot elements in sp.
 // Other paths pass through.
 //
 // A proper ancestor of ap (MkdirAll failing on an intermediate
@@ -27,7 +29,7 @@ func ScriptPathOf(sp, ap, p string) string {
 		return filepath.Clean(sp)
 	}
 	if rest, ok := cutPathPrefix(p, ap); ok {
-		return filepath.Join(sp, rest)
+		return pathspelling.Join(sp, rest)
 	}
 	if rest, ok := cutPathPrefix(ap, p); ok {
 		t := sp
