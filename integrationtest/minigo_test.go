@@ -2965,6 +2965,60 @@ func TestWithOutputBuiltinPrint(t *testing.T) {
 	}
 }
 
+type outputWriteRecord struct {
+	text      string
+	task      *runtime.Task
+	taskAware bool
+}
+
+type taskRecordingWriter struct {
+	records []outputWriteRecord
+}
+
+var _ minigo.TaskOutputWriter = (*taskRecordingWriter)(nil)
+
+func (w *taskRecordingWriter) Write(p []byte) (int, error) {
+	w.records = append(w.records, outputWriteRecord{text: string(p)})
+	return len(p), nil
+}
+
+func (w *taskRecordingWriter) WriteTask(task *runtime.Task, p []byte) (int, error) {
+	w.records = append(w.records, outputWriteRecord{text: string(p), task: task, taskAware: true})
+	return len(p), nil
+}
+
+func TestWithOutputTaskAttribution(t *testing.T) {
+	w := &taskRecordingWriter{}
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(w))
+	run(t, e, "../testdata/intrins", "OutputAttribution")
+	wantTexts := []string{
+		"child-fmt\n",
+		"child-file\n",
+		"child-builtin\n",
+		"root-fmt\n",
+		"root-file\n",
+		"root-builtin\n",
+	}
+	if len(w.records) != len(wantTexts) {
+		t.Fatalf("output write count = %d, want %d: %#v", len(w.records), len(wantTexts), w.records)
+	}
+	for i, want := range wantTexts {
+		rec := w.records[i]
+		if rec.text != want || !rec.taskAware {
+			t.Fatalf("output record %d = %#v, want task-aware %q", i, rec, want)
+		}
+		if i < 3 && rec.task == nil {
+			t.Fatalf("child output record %d has no task: %#v", i, rec)
+		}
+		if i >= 3 && rec.task != nil {
+			t.Fatalf("root output record %d has task: %#v", i, rec)
+		}
+	}
+	if w.records[0].task != w.records[1].task || w.records[1].task != w.records[2].task {
+		t.Fatalf("child output task mismatch: %#v", w.records[:3])
+	}
+}
+
 func TestWithOutputReflectWrite(t *testing.T) {
 	// os.Stdout via the reflect method expression must reach the
 	// engine's configured output like a plain Write — the facade

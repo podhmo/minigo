@@ -445,6 +445,9 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 // uncacheable path an absent type-level Method forces.
 func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *runtime.BuiltinFunc {
 	call := func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		if replacement, ok := taskOutputMethod(hv, name, vc); ok {
+			return callReflectFunc(name, hostbridge.RVOf(replacement), vc, args)
+		}
 		return callReflectFunc(name, m, vc, args)
 	}
 	if slot != nil && slot.opaque != "" {

@@ -101,6 +101,23 @@ func BuiltinPrints() int {
 	return 0
 }
 
+// OutputAttribution writes the same output surfaces first from a spawned
+// script goroutine and then from the root goroutine.
+func OutputAttribution() int {
+	done := make(chan bool)
+	go func() {
+		fmt.Println("child-fmt")
+		os.Stdout.WriteString("child-file\n")
+		print("child-builtin\n")
+		done <- true
+	}()
+	<-done
+	fmt.Println("root-fmt")
+	os.Stdout.WriteString("root-file\n")
+	print("root-builtin\n")
+	return 0
+}
+
 // StdoutWriteString drives the engine output through os.Stdout's string fast path.
 func StdoutWriteString() int {
 	os.Stdout.WriteString("hello 42\n")

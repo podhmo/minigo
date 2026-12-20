@@ -17,7 +17,7 @@ e := minigo.NewEngine(startDir, opts...)
 | `WithPackageModes(map)` | import path ごとの応答方式 | `ModeSource` = bound 登録があってもソース解釈を強制、`ModeDeny` = import を明確に失敗させる、未指定は `ModeAuto`（bound 優先→source フォールバック） |
 | `WithAllowedRoots(roots...)` | resolver とスクリプトのファイルアクセスを roots 内に制限 | サンドボックス化。roots 外へ出る host capability（環境変数・argv・os/exec 等）は外れる |
 | `WithHostPolicy(allow)` | bound ホストシンボルの可視性フィルタ | スクリプトに見せたくない stdlib 機能の遮断 |
-| `WithOutput(w)` | print/println/fmt.Print 系の出力先 | 既定は `io.Discard` なので、出力を見たい埋め込みでは必須 |
+| `WithOutput(w)` | print/println/fmt.Print 系の出力先。`TaskOutputWriter` なら既知の caller task 付きで受け取る | 既定は `io.Discard` なので、出力を見たい埋め込みでは必須 |
 | `WithArgs(argv)` | スクリプトから見える `os.Args` | nil ならホストプロセスの argv |
 | `WithWorkingDir(dir)` | エンジンの仮想 cwd を上書き | ホストプロセスは chdir せず、script の os/path/filepath 系だけに効かせる |
 
