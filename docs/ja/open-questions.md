@@ -4,6 +4,36 @@
 
 ## 判断済み（参照用）
 
+### stderr-stream: engine-controlled stderr API は今必要か？
+
+v0.1.0 では script-visible `os.Stderr` は real `*os.File` で、direct write と `fmt.Fprint(os.Stderr, ...)` は host process stderr に出る。一方、`Engine.BoundOf("os").Globals.Set("Stderr", facade)` で差し替える workaround はあり、zuru の検証では direct write、`fmt.Fprint`、さらに `cmd.Stderr = os.Stderr` とした child process output まで capture できた。facade は `*os.File` embed、`Write` / `WriteString` / `ReadFrom` override、`APIType` / `UnwrapHost` という小さい形で、少なくとも basic write surface では動く。builtin `print` / `println` がこの facade を通らない問題は独立した bug として issue [#1566](https://github.com/podhmo/minigo/issues/1566) で追う。
+
+**判断済み: 現時点では engine-controlled stderr API は追加しない。** zuru が必要とする basic surface は embedder-side facade で成立しており、facade が real `*os.File` でないことによる実害はまだ観測されていない。stdout/stderr の対称性と facade 複製を避けられる点は upstream の design benefit だが、現時点では blocker ではない。実害、複数 embedder での重複、または #1566 の contract を stdout/stderr 分離へ redesign する判断が出た時点で、`WithError` や engine-owned stderr facade を再検討する。証拠: [zuru の output interception surface 検証](https://github.com/podhmo/zuru/blob/89ce5720f233fa94e85026646eb3076bd78b7360/docs/sketch/ja/2026-12-19-output-interception-surface.md)、issue [#1567](https://github.com/podhmo/minigo/issues/1567)。
+
+### output-attribution: output byte stream に execution identity を載せる API は今必要か？
+
+execution identity 自体は既に一部 public である。`runtime.VMCaller.Task()` は script goroutineの `runtime.Task` を返し、zuru は host intrinsic の中で dependency task へ attribution できている。欠けているのは identity の存在ではなく、それを output path に通すことである。`WithOutput` は `io.Writer` だけを受け取り、`fmt.Println` や direct `os.Stdout` write がその writer に届く時点では caller/task が分からない。特に direct `os.Stdout` write は host object の method 内で発生するため、`fmt` binding だけを caller-aware にしても解決しない。
+
+embedder-side の完全な workaround はない。構造化 output が必要な箇所では `task.Log` のような `VMCaller` を受け取る host intrinsic を使うか、attribution を諦めるかになる。process-global writer や goroutine 推測では parallel execution に耐えない。
+
+**判断済み: 今すぐ API shape や implementation は決めないが、これは concrete use case のない延期ではない。** zuru では parallel `Lint` / `Build` などの ordinary output を failure diagnosis、UI grouping、agent reasoning で task に結び付けたいという具体例があり、minigo 側にも concurrent script execution で captured output が execution unit を失う一般問題がある。したがって issue は upstream design question として残し、writer factory / output event hook / task-local output binding / no API を、zuru の task 概念をそのまま押し付けずに比較する。初期 zuru contract では `task.Log` だけが attribution を持ち、ordinary output は run-level とする。証拠: issue [#1568](https://github.com/podhmo/minigo/issues/1568)、[zuru の output interception surface 検証](https://github.com/podhmo/zuru/blob/89ce5720f233fa94e85026646eb3076bd78b7360/docs/sketch/ja/2026-12-19-output-interception-surface.md)。
+
+### load-init-tracing: logical package load/init tracing hook は今必要か？
+
+現行 public API でも初期の logical load trace はかなり構成できる。`Engine.WithResolver` の wrapper は実際に source load された package を `Locate` / `LocateDir` / `LocateFiles` として観測でき、`Engine.BoundPackages` は host-bound import の exact classification に使える。user-written dependency は static import scan と join する。zuru はこの組み合わせで user source、host-bound、host-internal source load、ambiguous origin を分類する prototype を通した。
+
+残る gap は、cache 済み package の trigger 分類、lazy load を起こした task attribution、package init start/end event である。`ImportRef.Load` は `context.Background()` で loader を呼ぶため、resolver wrapper から trigger task は復元できない。`WithInitMode` は initialization semantics の option であり、tracing hook ではない。
+
+**判断済み: 現時点では upstream hook を追加しない。** zuru の初期 run-level `load.package` はこれらの gap を保証しないことで成立し、lazy/init attribution は debugging 精度の改善候補であって foundation の blocker ではない。unexplained load cost、init failure、init 中の副作用が concrete operational pain になった時点で、raw resolver event ではなく logical lifecycle event として API を設計する。証拠: issue [#1569](https://github.com/podhmo/minigo/issues/1569)、[zuru の load classification 検証](https://github.com/podhmo/zuru/blob/89ce5720f233fa94e85026646eb3076bd78b7360/docs/sketch/ja/2026-12-19-load-classification.md)、[minigo InitMode の検証](https://github.com/podhmo/zuru/blob/89ce5720f233fa94e85026646eb3076bd78b7360/docs/sketch/ja/2026-12-19-init-mode.md)。
+
+### fs-effect-hook: filesystem effect interception hook は今必要か？
+
+filesystem mutation の selected observation は embedder-side で可能である。`Engine.BoundSymbols("os")` は v0.1.0 で 92 symbols を返し、zuru の検証では high-value filesystem mutator 14 個 (`Chmod`, `Create`, `CreateTemp`, `Link`, `Mkdir`, `MkdirAll`, `MkdirTemp`, `OpenFile`, `Remove`, `RemoveAll`, `Rename`, `Symlink`, `Truncate`, `WriteFile`) と environment/process-state mutator 4 個 (`Chdir`, `Clearenv`, `Setenv`, `Unsetenv`) を enumerate できた。`BoundOf("os").Globals.Set` で `os.WriteFile` を差し替えると、source-interpreted helper package 経由の call でも observe でき、実 mutation と event 記録を両立できた。
+
+ただしこれは complete coverage ではない。patch していない package-level API、`OpenFile` / `Create` が返す file handle の mutating method、host-internal code、subprocess 内部の mutation は残る。特に `os.OpenFile` + returned handle `WriteString` は file を作りながら event に出ないことが確認済みである。
+
+**判断済み: 現行 selected coverage を implementation blocker にはしないが、returned-handle coverage は hypothetical completeness ではなく concrete design tradeoff として残す。** trusted dry-run を agent が review する用途では、`os.Create` / `os.OpenFile` + returned handle write という普通の pattern を説明できないことは実害である。ただし complete coverage は file object facade、source-interpreted package、host-internal operation、subprocess 内部まで広がる大きい upstream scope なので、即時 requirement にはしない。zuru は interim として high-value package-level mutator の explicit coverage と coverage 外の明示を続け、issue では central effect hook、file object facade、embedder-side enumeration のどれが正しい境界かを security sandbox とは別の observability/policy boundary として比較する。証拠: issue [#1570](https://github.com/podhmo/minigo/issues/1570)、[zuru の file effect coverage 検証](https://github.com/podhmo/zuru/blob/89ce5720f233fa94e85026646eb3076bd78b7360/docs/sketch/ja/2026-12-19-file-effect-coverage.md)。
+
 ### src-netip: bound-mode-only の stdlib package は `--src` で動かせるか？
 
 `net/netip` を `ModeSource` で読むと package init が unsafe 依存の interning 経路に入り、member call は `cannot use interface value as EmptyInterface` 系の trap になる。中心にあるのは `unique.Make` ベースの interning で、その実装は compiler intrinsic の `abi.TypeFor` と `unsafe.Pointer` による reinterpretation に依存する。

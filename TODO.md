@@ -79,6 +79,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### Post-v0.1.0 correctness and host integration
 
+- [ ] **route builtin `print`/`println` through the engine output contract** ([#1566](https://github.com/podhmo/minigo/issues/1566)): v0.1.0 documents `WithOutput` as capturing `print`/`println`, and the round-5 design notes describe them as routed through `Engine.out`, but the builtins still write directly to host `os.Stderr`. Reproduced on main `97375a96`: `WithOutput` captured only `fmt.Println` output while builtin writes reached process stderr. Implement the documented behavior or explicitly change the contract, with regression coverage; process-level stderr capture is not an acceptable embedding workaround.
+
 - [ ] **`==`/`switch`: type interface method results** ([#724](https://github.com/podhmo/minigo/issues/724)): interface method results stay opaque, so comparisons such as `f.Tag == s` via `reflect.TypeOf` evaluate where gc rejects the static operand types. Add result typing through interface method sets while preserving untyped-constant and legal-interface comparison behavior.
 
 - [-] **general source-twin → host conversion at the host boundary**: `toReflectValue` + `fillHostStruct` now convert a script struct to a fresh host struct when `runtime.HostNamedIs` matches — concrete `T`/`*T` parameters and host field writes (net/http's `r.pat` in #1082). Still open: `any`/`error`-typed boundaries keep `*struct{...}` projections, so type-switching host helpers (the `os.Is*` case, today covered only by `hostErrTwins` for `*fs.PathError`) still see adapters; the conversion is also a snapshot, not an alias.
