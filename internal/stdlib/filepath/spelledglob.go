@@ -75,37 +75,14 @@ func globDir(dir, pattern string, matches []string) ([]string, error) {
 			return matches, err
 		}
 		if matched {
-			matches = append(matches, pathspelling.Join(dir, name))
+			matches = append(matches, joinGlob(dir, name))
 		}
 	}
 	return matches, nil
 }
 
-func cleanGlobDir(dir string) string {
-	if dir == "" {
-		return "."
-	}
-	volume := filepath.VolumeName(dir)
-	rest := dir[len(volume):]
-	if rest != "" && allPathSeparators(rest) {
-		return dir
-	}
-	for len(dir) > len(volume) && os.IsPathSeparator(dir[len(dir)-1]) {
-		dir = dir[:len(dir)-1]
-	}
-	if dir == "" {
-		return "."
-	}
-	return dir
-}
-
-func allPathSeparators(s string) bool {
-	for i := 0; i < len(s); i++ {
-		if !os.IsPathSeparator(s[i]) {
-			return false
-		}
-	}
-	return true
+func joinGlob(dir, name string) string {
+	return pathspelling.CleanDotSegments(pathspelling.Join(dir, name))
 }
 
 func globHasMeta(path string) bool {

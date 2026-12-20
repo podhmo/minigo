@@ -2078,17 +2078,8 @@ func TempName() string {
 	}
 }
 
-func TestGlobPreservesRelativeSymlinkDotdotSpelling(t *testing.T) {
-	root := t.TempDir()
-	realdir := filepath.Join(root, "realdir")
-	subdir := filepath.Join(realdir, "sub")
-	mustMkdirAll(t, subdir)
-	xdir := filepath.Join(realdir, "x")
-	mustMkdirAll(t, xdir)
-	mustWriteFile(t, filepath.Join(xdir, "file"), "real")
-	testSymlink(t, subdir, filepath.Join(root, "link"))
-
-	pattern := spelledPath("link", "..", "x") + string(filepath.Separator) + "file"
+func runGlobIt(t *testing.T, scriptDir, engineCwd, pattern string) any {
+	t.Helper()
 	script := fmt.Sprintf(`package main
 
 import "path/filepath"
@@ -2101,13 +2092,27 @@ func GlobIt() string {
 	return m[0]
 }
 `, pattern)
-	fname := writeTaskfile(t, root, script)
-	e := minigo.NewEngine(root, testAssets)
+	fname := writeTaskfile(t, scriptDir, script)
+	e := minigo.NewEngine(engineCwd, testAssets)
 	got, err := e.RunFile(context.Background(), fname, "GlobIt")
 	if err != nil {
 		t.Fatalf("GlobIt: %v", err)
 	}
-	if got != pattern {
+	return got
+}
+
+func TestGlobPreservesRelativeSymlinkDotdotSpelling(t *testing.T) {
+	root := t.TempDir()
+	realdir := filepath.Join(root, "realdir")
+	subdir := filepath.Join(realdir, "sub")
+	mustMkdirAll(t, subdir)
+	xdir := filepath.Join(realdir, "x")
+	mustMkdirAll(t, xdir)
+	mustWriteFile(t, filepath.Join(xdir, "file"), "real")
+	testSymlink(t, subdir, filepath.Join(root, "link"))
+
+	pattern := spelledPath("link", "..", "x") + string(filepath.Separator) + "file"
+	if got := runGlobIt(t, root, root, pattern); got != pattern {
 		t.Fatalf("GlobIt = %q, want %q", got, pattern)
 	}
 }
@@ -2119,27 +2124,17 @@ func TestGlobParentRelativeWildcardStaysRelative(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustWriteFile(t, filepath.Join(parent, "notes.txt"), "x")
-	script := `package main
-
-import "path/filepath"
-
-func GlobIt() string {
-	m, err := filepath.Glob("../*.txt")
-	if err != nil || len(m) == 0 {
-		return ""
-	}
-	return m[0]
-}
-`
-	fname := writeTaskfile(t, root, script)
-	e := minigo.NewEngine(root, testAssets)
-	got, err := e.RunFile(context.Background(), fname, "GlobIt")
-	if err != nil {
-		t.Fatalf("GlobIt: %v", err)
-	}
 	want := spelledPath("..", "notes.txt")
-	if got != want {
+	if got := runGlobIt(t, root, root, "../"+`*`+".txt"); got != want {
 		t.Fatalf("GlobIt = %q, want %q", got, want)
+	}
+}
+
+func TestGlobDotWildcardMatchesHostShape(t *testing.T) {
+	root := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, "notes.txt"), "x")
+	if got := runGlobIt(t, root, root, "./"+`*`+".txt"); got != "notes.txt" {
+		t.Fatalf("GlobIt = %q, want %q", got, "notes.txt")
 	}
 }
 
@@ -2154,26 +2149,9 @@ func TestGlobRecursiveWildcardAcrossCwdSymlink(t *testing.T) {
 	testSymlink(t, real, filepath.Join(nested, "link"))
 	cwd := filepath.Join(nested, "link", "a", "b")
 
-	script := `package main
-
-import "path/filepath"
-
-func GlobIt() string {
-	m, err := filepath.Glob("../../../*/notes.txt")
-	if err != nil || len(m) == 0 {
-		return ""
-	}
-	return m[0]
-}
-`
-	fname := writeTaskfile(t, cwdtarget, script)
-	e := minigo.NewEngine(cwd, testAssets)
-	got, err := e.RunFile(context.Background(), fname, "GlobIt")
-	if err != nil {
-		t.Fatalf("GlobIt: %v", err)
-	}
+	pattern := spelledPath("..", "..", "..") + string(filepath.Separator) + "*" + string(filepath.Separator) + "notes.txt"
 	want := spelledPath("..", "..", "..", "real", "notes.txt")
-	if got != want {
+	if got := runGlobIt(t, cwdtarget, cwd, pattern); got != want {
 		t.Fatalf("GlobIt = %q, want %q", got, want)
 	}
 }
