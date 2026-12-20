@@ -5312,14 +5312,9 @@ func TestHostSeqStructElemValues(t *testing.T) {
 	}
 }
 
-func TestAllowedRootsLinkEntries(t *testing.T) {
-	root, outside := t.TempDir(), t.TempDir()
-	target := filepath.Join(outside, "missing")
-	testSymlink(t, target, filepath.Join(root, "link"))
-	testSymlink(t, outside, filepath.Join(root, "out"))
-	inbound := filepath.Join(outside, "in")
-	testSymlink(t, root, inbound)
-	fname := writeTaskfile(t, root, `package main
+func writeOsEntryTaskfile(t *testing.T, root string) string {
+	t.Helper()
+	return writeTaskfile(t, root, `package main
 import "os"
 
 func Inspect(p string) string {
@@ -5337,6 +5332,16 @@ func Delete(p string) bool { return os.Remove(p) == nil }
 func DeleteAll(p string) bool { return os.RemoveAll(p) == nil }
 func Write(p string) error { return os.WriteFile(p, []byte("x"), 0644) }
 `)
+}
+
+func TestAllowedRootsLinkEntries(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	target := filepath.Join(outside, "missing")
+	testSymlink(t, target, filepath.Join(root, "link"))
+	testSymlink(t, outside, filepath.Join(root, "out"))
+	inbound := filepath.Join(outside, "in")
+	testSymlink(t, root, inbound)
+	fname := writeOsEntryTaskfile(t, root)
 	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	deny := func(fn string, args ...runtime.Value) {
 		t.Helper()
@@ -5381,5 +5386,20 @@ func Write(p string) error { return os.WriteFile(p, []byte("x"), 0644) }
 	}
 	if _, err := os.Readlink(inbound); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAllowedRootsMissingRootEntries(t *testing.T) {
+	base := t.TempDir()
+	src := filepath.Join(base, "src")
+	dst := filepath.Join(base, "dst")
+	mustMkdirAll(t, src)
+	fname := writeOsEntryTaskfile(t, src)
+	e := minigo.NewEngine(src, testAssets, minigo.WithAllowedRoots(src, dst))
+	if got, err := e.RunFile(context.Background(), fname, "DeleteAll", dst); err != nil || got != true {
+		t.Fatalf("DeleteAll missing root: %v, %v", got, err)
+	}
+	if got, err := e.RunFile(context.Background(), fname, "Move", src, dst); err != nil || got != true {
+		t.Fatalf("Move to missing root: %v, %v", got, err)
 	}
 }

@@ -31,9 +31,12 @@ func entryPath(env intbind.Env, sp string) (string, error) {
 	}
 	if err := env.CheckPath(pathspelling.Parent(p)); err != nil {
 		// An allowed root itself may have an unauthorized parent.
-		// Only a non-link can be authorized by its own resolved path.
+		// A non-link or not-yet-created entry can be authorized by
+		// its own resolved path; an inbound link cannot because these
+		// operations act on the link entry rather than its target.
 		if env.CheckPath(p) == nil {
-			if info, statErr := os.Lstat(trimmed); statErr == nil && info.Mode()&os.ModeSymlink == 0 {
+			info, statErr := os.Lstat(trimmed)
+			if os.IsNotExist(statErr) || (statErr == nil && info.Mode()&os.ModeSymlink == 0) {
 				return p, nil
 			}
 		}
