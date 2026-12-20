@@ -3052,6 +3052,27 @@ func TestStdoutIOCopyPreservesReadFromError(t *testing.T) {
 	}
 }
 
+func TestWithOutputCompositeWritersDoNotCaptureCreationTask(t *testing.T) {
+	w := &taskRecordingWriter{}
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(w))
+	run(t, e, "../testdata/intrins", "OutputCompositeAttribution")
+	want := map[string]bool{"child-multi\n": false, "child-tee\n": false}
+	for _, rec := range w.records {
+		if _, ok := want[rec.text]; !ok {
+			continue
+		}
+		want[rec.text] = true
+		if rec.taskAware && rec.task == nil {
+			t.Fatalf("composite output captured root task attribution: %#v", rec)
+		}
+	}
+	for text, seen := range want {
+		if !seen {
+			t.Fatalf("composite output %q was not recorded: %#v", text, w.records)
+		}
+	}
+}
+
 func TestWithOutputReflectWrite(t *testing.T) {
 	// os.Stdout via the reflect method expression must reach the
 	// engine's configured output like a plain Write — the facade

@@ -145,6 +145,21 @@ func IoCopyReadFromError() string {
 	return ""
 }
 
+// OutputCompositeAttribution writes through composite io values created on
+// the root goroutine. They must not capture root attribution for child writes.
+func OutputCompositeAttribution() int {
+	mw := io.MultiWriter(os.Stdout)
+	tee := io.TeeReader(strings.NewReader("child-tee\n"), os.Stdout)
+	done := make(chan bool)
+	go func() {
+		mw.Write([]byte("child-multi\n"))
+		io.Copy(io.Discard, tee)
+		done <- true
+	}()
+	<-done
+	return 0
+}
+
 func StdoutWriteStringErr() string {
 	_, err := os.Stdout.WriteString("hello 42\n")
 	if err != nil {
