@@ -405,7 +405,7 @@ var FileBudgets = map[string]int{
 	"resolve/lang.go":                                104,
 	"resolve/repo.go":                                201,
 	"resolve/resolve.go":                             298,
-	"resolve/symlink.go":                             44,
+	"resolve/symlink.go":                             51,
 	"runfiles_validate.go":                           54,
 	"runtime/runtime.go":                             154,
 	"selfbind.go":                                    99,

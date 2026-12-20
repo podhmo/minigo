@@ -1620,6 +1620,20 @@ func GlobStar() string {
 			t.Fatalf("%s: expected outside-root rejection, got %v", tc.fn, err)
 		}
 	}
+	// A write follows a dangling link and would create the outside target.
+	target := filepath.Join(outside, "new.txt")
+	link := filepath.Join(root, "dangling")
+	testSymlink(t, target, link)
+	if _, err := e.RunFile(context.Background(), fname, "WriteInside", "dangling"); err == nil ||
+		!strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Fatalf("dangling link: expected outside-root rejection, got %v", err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("unexpected outside target: %v", err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
 	// a glob whose matches escape through an in-root symlink must fail:
 	// the pattern itself sits inside the roots, but expansion follows the
 	// link, so each match is re-checked per call
@@ -1633,6 +1647,13 @@ func GlobStar() string {
 	// never as out-of-root match names
 	if got, err := e.RunFile(context.Background(), fname, "GlobStar"); err != nil || got != "caught" {
 		t.Fatalf("GlobStar: expected script-caught rejection, got %v, %v", got, err)
+	}
+	// Reject the directory traversal even when the final name is absent.
+	if err := os.Remove(filepath.Join(outside, "e.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := e.RunFile(context.Background(), fname, "GlobStar"); err != nil || got != "caught" {
+		t.Fatalf("GlobStar without matches: got %v, %v", got, err)
 	}
 	os.Remove(filepath.Join(root, "link"))
 

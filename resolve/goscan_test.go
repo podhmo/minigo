@@ -167,3 +167,27 @@ func TestGoScanResolverWithGOROOT(t *testing.T) {
 		t.Errorf("standard mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestCheckPathSymlinkResolution(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	t.Chdir(root)
+	cfg := resolve.BuildConfig{AllowedRoots: []string{root}}
+	for link, target := range map[string]string{
+		"dir":   outside,
+		"file":  filepath.Join(outside, "new"),
+		"local": "missing",
+	} {
+		if err := os.Symlink(target, link); err != nil {
+			t.Skip(err)
+		}
+	}
+	for _, path := range []string{"dir/../new", filepath.Join(root, "file")} {
+		if cfg.CheckPath(path) == nil {
+			t.Errorf("allowed outside path %q", path)
+		}
+	}
+	if err := cfg.CheckPath("local"); err != nil {
+		t.Fatal(err)
+	}
+}

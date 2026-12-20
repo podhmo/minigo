@@ -14,11 +14,11 @@ import (
 // caller's spelling. filepath.Join inside the host glob cleans dot-dot
 // before the kernel has resolved earlier symlinks; recursive wildcard
 // directories would then be read from the wrong place.
-func spelledGlob(pattern string) ([]string, error) {
-	return spelledGlobDepth(pattern, 0)
+func spelledGlob(pattern string, check func(string) error) ([]string, error) {
+	return spelledGlobDepth(pattern, 0, check)
 }
 
-func spelledGlobDepth(pattern string, depth int) ([]string, error) {
+func spelledGlobDepth(pattern string, depth int, check func(string) error) ([]string, error) {
 	const pathSeparatorsLimit = 10000
 	if depth == pathSeparatorsLimit {
 		return nil, filepath.ErrBadPattern
@@ -37,18 +37,18 @@ func spelledGlobDepth(pattern string, depth int) ([]string, error) {
 	dir = cleanGlobDir(dir)
 	volumeLen := len(filepath.VolumeName(dir))
 	if !globHasMeta(dir[volumeLen:]) {
-		return globDir(dir, file, nil)
+		return globDir(check, dir, file, nil)
 	}
 	if dir == pattern {
 		return nil, filepath.ErrBadPattern
 	}
-	dirs, err := spelledGlobDepth(dir, depth+1)
+	dirs, err := spelledGlobDepth(dir, depth+1, check)
 	if err != nil {
 		return nil, err
 	}
 	var matches []string
 	for _, dir := range dirs {
-		matches, err = globDir(dir, file, matches)
+		matches, err = globDir(check, dir, file, matches)
 		if err != nil {
 			return nil, err
 		}
@@ -56,7 +56,11 @@ func spelledGlobDepth(pattern string, depth int) ([]string, error) {
 	return matches, nil
 }
 
-func globDir(dir, pattern string, matches []string) ([]string, error) {
+func globDir(check func(string) error, dir, pattern string, matches []string) ([]string, error) {
+	// Wildcards can expand to outbound links even when no file matches.
+	if err := check(dir); err != nil {
+		return nil, err
+	}
 	info, err := os.Stat(dir)
 	if err != nil || !info.IsDir() {
 		return matches, nil
