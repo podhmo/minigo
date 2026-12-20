@@ -71,33 +71,6 @@ func (cfg BuildConfig) CheckPath(path string) error {
 	return cfg.CheckDir(path)
 }
 
-// resolveSymlinkNearest absolutizes path and resolves symlinks as far as
-// the filesystem allows: the path itself when it exists, otherwise the
-// longest existing ancestor is resolved and the remaining tail re-joined.
-func resolveSymlinkNearest(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		return resolved, nil
-	}
-	var tail []string
-	dir := abs
-	for {
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return abs, nil // reached the filesystem root unresolved
-		}
-		tail = append([]string{filepath.Base(dir)}, tail...)
-		dir = parent
-		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			parts := append([]string{resolved}, tail...)
-			return filepath.Join(parts...), nil
-		}
-	}
-}
-
 // PackageMeta is a package's name and file list, read before any file is
 // fully parsed.
 type PackageMeta struct {

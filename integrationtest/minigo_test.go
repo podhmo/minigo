@@ -1722,6 +1722,85 @@ func ReadIt() string {
 	}
 }
 
+func TestUnrestrictedFSPathKeepsSymlinkDotdotSemantics(t *testing.T) {
+	root := t.TempDir()
+	realdir := filepath.Join(root, "realdir")
+	subdir := filepath.Join(realdir, "sub")
+	if err := os.MkdirAll(subdir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	realTarget := filepath.Join(realdir, "target")
+	if err := os.WriteFile(realTarget, []byte("real"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	lexicalTarget := filepath.Join(root, "target")
+	if err := os.WriteFile(lexicalTarget, []byte("lexical"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(subdir, filepath.Join(root, "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	spelled := filepath.Join(root, "link") + string(filepath.Separator) + ".." + string(filepath.Separator) + "target"
+	script := fmt.Sprintf(`package main
+
+import "os"
+
+func TruncateIt() error {
+	return os.Truncate(%q, 0)
+}
+`, spelled)
+	fname := filepath.Join(root, "taskfile.go")
+	if err := os.WriteFile(fname, []byte(script), 0644); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(root, testAssets)
+	if _, err := e.RunFile(context.Background(), fname, "TruncateIt"); err != nil {
+		t.Fatalf("TruncateIt: %v", err)
+	}
+	if b, err := os.ReadFile(realTarget); err != nil || len(b) != 0 {
+		t.Fatalf("kernel-resolved target content = %q, err %v; want empty", b, err)
+	}
+	if b, err := os.ReadFile(lexicalTarget); err != nil || string(b) != "lexical" {
+		t.Fatalf("lexically-resolved target content = %q, err %v; want lexical", b, err)
+	}
+}
+
+func TestAllowedRootsRejectSymlinkDotdotEscape(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	subdir := filepath.Join(outside, "sub")
+	if err := os.MkdirAll(subdir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(outside, "new.txt")
+	if err := os.Symlink(subdir, filepath.Join(root, "link")); err != nil {
+		t.Skipf("symlinks unavailable: %v", err)
+	}
+
+	spelled := filepath.Join(root, "link") + string(filepath.Separator) + ".." + string(filepath.Separator) + filepath.Base(target)
+	script := fmt.Sprintf(`package main
+
+import "os"
+
+func WriteIt() error {
+	return os.WriteFile(%q, []byte("escape"), 0644)
+}
+`, spelled)
+	fname := filepath.Join(root, "taskfile.go")
+	if err := os.WriteFile(fname, []byte(script), 0644); err != nil {
+		t.Fatal(err)
+	}
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	if _, err := e.RunFile(context.Background(), fname, "WriteIt"); err == nil ||
+		!strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Fatalf("expected outside-root rejection, got %v", err)
+	}
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("outside target exists or stat failed: %v", err)
+	}
+}
+
 func TestHostStubPackage(t *testing.T) {
 	e := newEngine(t)
 	// the in-repo stub path resolves to intrinsics, never the stub bodies
