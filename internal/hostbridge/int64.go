@@ -16,8 +16,10 @@ func Int64Of(v any) int64 {
 	case *runtime.Cell:
 		return Int64Of(x.Value())
 	case *runtime.UConst:
-		if i, ok := constant.Int64Val(constant.ToInt(x.V)); ok {
-			return i
+		if !x.Wrap {
+			if i, ok := constant.Int64Val(constant.ToInt(x.V)); ok {
+				return i
+			}
 		}
 		return Int64Of(MustNativeConst(x))
 	case int64:
