@@ -99,6 +99,12 @@ func main() {
 	nout := slices.AppendSeq(nseed, slices.Values([]byte{'x'}))
 	fmt.Println("appendseqstream", string(mout), len(mout), cap(mout), cap(nout))
 
+	var useed []byte
+	uout := slices.AppendSeq(useed, func(yield func(byte) bool) {
+		yield(65)
+	})
+	fmt.Println("appendseqconst", string(uout), len(uout), cap(uout))
+
 	cb := []byte{1, 2}
 	idx := slices.IndexFunc(cb, func(x byte) bool {
 		if x == 1 {

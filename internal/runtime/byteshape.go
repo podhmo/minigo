@@ -1,6 +1,9 @@
 package runtime
 
-import "go/ast"
+import (
+	"go/ast"
+	"go/constant"
+)
 
 // ByteTyp reports whether td is exactly the predeclared byte/uint8
 // element type — a user-defined byte-kind type must keep its element tag.
@@ -39,25 +42,27 @@ func ByteSliceTyp(td *TypeDef) bool {
 	return ok && (id.Name == "byte" || id.Name == "uint8")
 }
 
-// CloneBytes copies a byte backing while preserving the nil/empty
-// distinction and capping the clone at its length.
-func CloneBytes(x []byte) []byte {
-	if x == nil {
-		return nil
+// ByteOf converts a byte-family element value to its byte. ok is false
+// when the value is not an in-range integer.
+func ByteOf(v Value) (byte, bool) {
+	var n int64
+	switch x := Unwrap(v).(type) {
+	case int64:
+		n = x
+	case *UConst:
+		if x.V.Kind() != constant.Int {
+			return 0, false
+		}
+		iv, ok := constant.Int64Val(x.V)
+		if !ok {
+			return 0, false
+		}
+		n = iv
+	default:
+		return 0, false
 	}
-	// append([]byte{}, x...) deliberately avoids x[:0:0]: cloning a
-	// zero-length subslice through that form keeps the original backing
-	// array live through the shared data pointer (go.dev/issue/68488).
-	return append([]byte{}, x...)
-}
-
-// CloneBytesFull copies a byte backing including spare capacity, so the
-// clone's len and cap both match the source header.
-func CloneBytesFull(x []byte) []byte {
-	if x == nil {
-		return nil
+	if n < 0 || n > 255 {
+		return 0, false
 	}
-	full := make([]byte, cap(x))
-	copy(full, x[:cap(x)])
-	return full[:len(x)]
+	return byte(n), true
 }

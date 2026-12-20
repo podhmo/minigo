@@ -104,16 +104,6 @@ func (s *Slice) Bytes() ([]byte, bool) {
 	return s.bytes, s.byteCompact
 }
 
-// ByteOf converts a byte-family element value to its byte. ok is false
-// when the value is not an in-range integer.
-func ByteOf(v Value) (byte, bool) {
-	n, ok := Unwrap(v).(int64)
-	if !ok || n < 0 || n > 255 {
-		return 0, false
-	}
-	return byte(n), true
-}
-
 // SameElemSlot reports whether a[ai] and b[bi] are the same backing-array
 // slot. ok is false when either index is outside its slice. Mixed
 // representations cannot share a backing array.
