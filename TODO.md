@@ -79,7 +79,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### Post-v0.1.0 correctness and host integration
 
-- [ ] **route builtin `print`/`println` through the engine output contract** ([#1566](https://github.com/podhmo/minigo/issues/1566)): v0.1.0 documents `WithOutput` as capturing `print`/`println`, and the round-5 design notes describe them as routed through `Engine.out`, but the builtins still write directly to host `os.Stderr`. Reproduced on main `97375a96`: `WithOutput` captured only `fmt.Println` output while builtin writes reached process stderr. Implement the documented behavior or explicitly change the contract, with regression coverage; process-level stderr capture is not an acceptable embedding workaround.
+- [x] **route builtin `print`/`println` through the engine output contract** ([#1566](https://github.com/podhmo/minigo/issues/1566)): v0.1.0 documents `WithOutput` as capturing `print`/`println`, and the round-5 design notes describe them as routed through `Engine.out`, but the builtins still write directly to host `os.Stderr`. Reproduced on main `97375a96`: `WithOutput` captured only `fmt.Println` output while builtin writes reached process stderr. Implement the documented behavior or explicitly change the contract, with regression coverage; process-level stderr capture is not an acceptable embedding workaround.
 
 - [ ] **`==`/`switch`: type interface method results** ([#724](https://github.com/podhmo/minigo/issues/724)): interface method results stay opaque, so comparisons such as `f.Tag == s` via `reflect.TypeOf` evaluate where gc rejects the static operand types. Add result typing through interface method sets while preserving untyped-constant and legal-interface comparison behavior.
 
