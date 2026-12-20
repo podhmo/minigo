@@ -225,8 +225,9 @@ func WithPackageModes(modes map[string]PackageMode) Option {
 // WithAllowedRoots restricts scripts to the given directories: entry points
 // and imported source packages must live inside one of the roots (see
 // [resolve.BuildConfig.AllowedRoots]). Script file access is confined to
-// the roots, and host capabilities that escape them (environment, argv,
-// os/exec) are not bound.
+// the paths resolved at engine creation. Later symlink changes cannot
+// expand that scope. Script paths resolve ".." after symlinks. Host
+// capabilities that escape the roots (environment, argv, os/exec) are omitted.
 func WithAllowedRoots(roots ...string) Option {
 	return func(e *Engine) { e.cfg.AllowedRoots = roots }
 }
@@ -300,19 +301,18 @@ func (e *Engine) WorkingDir() string { return e.cwd }
 // AllowedRoots (per-call — the restricted-mode policy lives here, not in
 // symbol gating, so file APIs are available but confined).
 func (e *Engine) fsPath(p string) (string, error) {
-	// "" and a trailing separator are meaningful to the os calls below:
-	// os.Stat("") must fail ENOENT, and lstat("d/f/") must fail ENOTDIR
-	// — resolving them through filepath.Join would drop both signals.
+	// Keep the spelling meaningful to the host os calls: os.Stat("")
+	// must fail ENOENT, lstat("d/f/") must fail ENOTDIR, and ".." after
+	// a symlink resolves after the link rather than lexically before it.
 	if p == "" {
 		return "", nil
 	}
-	trail := strings.HasSuffix(p, string(filepath.Separator))
 	if !filepath.IsAbs(p) {
-		p = filepath.Join(e.cwd, p)
-	}
-	p = filepath.Clean(p)
-	if trail && p != string(filepath.Separator) {
-		p += string(filepath.Separator)
+		if e.cwd == string(filepath.Separator) {
+			p = e.cwd + p
+		} else {
+			p = e.cwd + string(filepath.Separator) + p
+		}
 	}
 	if err := e.cfg.CheckPath(p); err != nil {
 		return "", err
@@ -351,6 +351,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 	for _, o := range opts {
 		o(e)
 	}
+	e.cfg = e.cfg.PinAllowedRoots()
 	if e.cwd == "" {
 		if abs, err := filepath.Abs(startDir); err == nil {
 			e.cwd = abs

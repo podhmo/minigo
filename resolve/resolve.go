@@ -38,13 +38,13 @@ type BuildConfig struct {
 	// may hand out: a located package directory must live inside one of the
 	// roots (or be the root itself).
 	AllowedRoots []string
+	pinnedRoots  []string
 }
 
 // CheckDir reports an error when dir lies outside every AllowedRoots
-// entry; it always succeeds when AllowedRoots is empty. Symlinks on both
-// sides are resolved first, so a symlink inside a root pointing outside it
-// fails the check. dir need not exist: its nearest existing ancestor is
-// resolved instead.
+// entry. An empty allowlist is unrestricted. The candidate is resolved
+// on each call, using its nearest existing ancestor if necessary.
+// Roots are resolved once when pinned, otherwise per call.
 func (cfg BuildConfig) CheckDir(dir string) error {
 	if len(cfg.AllowedRoots) == 0 {
 		return nil
@@ -53,11 +53,7 @@ func (cfg BuildConfig) CheckDir(dir string) error {
 	if err != nil {
 		return err
 	}
-	for _, root := range cfg.AllowedRoots {
-		r, err := resolveSymlinkNearest(root)
-		if err != nil {
-			continue
-		}
+	for _, r := range cfg.pinned().pinnedRoots {
 		if abs == r || strings.HasPrefix(abs, r+string(filepath.Separator)) {
 			return nil
 		}
@@ -69,33 +65,6 @@ func (cfg BuildConfig) CheckDir(dir string) error {
 // such as a write target.
 func (cfg BuildConfig) CheckPath(path string) error {
 	return cfg.CheckDir(path)
-}
-
-// resolveSymlinkNearest absolutizes path and resolves symlinks as far as
-// the filesystem allows: the path itself when it exists, otherwise the
-// longest existing ancestor is resolved and the remaining tail re-joined.
-func resolveSymlinkNearest(path string) (string, error) {
-	abs, err := filepath.Abs(path)
-	if err != nil {
-		return "", err
-	}
-	if resolved, err := filepath.EvalSymlinks(abs); err == nil {
-		return resolved, nil
-	}
-	var tail []string
-	dir := abs
-	for {
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return abs, nil // reached the filesystem root unresolved
-		}
-		tail = append([]string{filepath.Base(dir)}, tail...)
-		dir = parent
-		if resolved, err := filepath.EvalSymlinks(dir); err == nil {
-			parts := append([]string{resolved}, tail...)
-			return filepath.Join(parts...), nil
-		}
-	}
 }
 
 // PackageMeta is a package's name and file list, read before any file is
