@@ -105,6 +105,13 @@ func main() {
 	})
 	fmt.Println("appendseqconst", string(uout), len(uout), cap(uout))
 
+	shiftn := 4
+	var shiftseed []byte
+	shiftout := slices.AppendSeq(shiftseed, func(yield func(byte) bool) {
+		yield((1 << shiftn) / 2)
+	})
+	fmt.Println("appendseqshift", shiftout[0], cap(shiftout))
+
 	cb := []byte{1, 2}
 	idx := slices.IndexFunc(cb, func(x byte) bool {
 		if x == 1 {
