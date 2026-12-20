@@ -216,7 +216,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 	}
 	// a host value unboxes so its concrete value converts like a script
 	// value of the same shape (a []byte arriving boxed becomes a slice).
-	x = hostbridge.UnboxGoValue(x)
+	x = hostbridge.UnboxGoValue(hostbridge.UnboxHostNamedSliceStorage(x, srcTag))
 	if peeled {
 		// a tagged host named string (template.HTML("x")) holds its raw
 		// host payload; it converts as the plain string.
