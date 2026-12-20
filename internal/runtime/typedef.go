@@ -303,20 +303,25 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 		if btd := boundTypedef(binds, t.Name); btd != nil {
 			return typBoundSpellingU(btd, under)
 		}
-		// `any` IS interface{} — spell the expansion so a func(any) any
-		// signature identifies with func(interface{}) interface{}.
-		if t.Name == "any" {
+		// `any` IS interface{} unless a package declaration shadows it —
+		// spell the expansion so a func(any) any signature identifies
+		// with func(interface{}) interface{}.
+		if t.Name == "any" && !pkgDeclaresType(pkg, t.Name) {
 			return "interface{}"
+		}
+		if pkg != nil && pkgDeclaresType(pkg, t.Name) {
+			// A package declaration shadows even a predeclared name
+			// (`type byte struct{}`). A package-level alias remains
+			// transparent; a declared type keeps its package identity.
+			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				return typSpelling(x, actx, under)
+			}
+			return pkg.Path + "." + t.Name
 		}
 		if predeclaredTypeName(t.Name) {
 			return canonBasicName(t.Name)
 		}
 		if pkg != nil {
-			// a package-level alias is transparent: map[Symbol]bool with
-			// `type Symbol = string` IS map[string]bool (x/tools' imports).
-			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
-				return typSpelling(x, actx, under)
-			}
 			return pkg.Path + "." + t.Name
 		}
 		return canonBasicName(t.Name)
@@ -526,12 +531,20 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			}
 			return s
 		}
-		// Go's Type.String expands the any alias — func(any) any
-		// displays as func(interface {}) interface {}.
-		if t.Name == "any" {
+		// Go's Type.String expands the any alias unless a package
+		// declaration shadows it — func(any) any displays as
+		// func(interface {}) interface {}.
+		if t.Name == "any" && !pkgDeclaresType(pkg, t.Name) {
 			return "interface {}"
 		}
-		if predeclaredTypeName(t.Name) {
+		if pkg != nil && pkgDeclaresType(pkg, t.Name) {
+			// Type.String follows a package-level alias to its target;
+			// only a declared type keeps its own name below.
+			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				return TypGoSpelling(x, actx)
+			}
+		}
+		if predeclaredTypeName(t.Name) && !pkgDeclaresType(pkg, t.Name) {
 			return canonBasicName(t.Name)
 		}
 		if pkg != nil && file != nil && !pkgDeclaresType(pkg, t.Name) {

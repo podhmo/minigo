@@ -132,17 +132,13 @@ func UnboxGoValue(x runtime.Value) runtime.Value {
 	case string:
 		return h
 	case []byte:
-		el := make([]runtime.Value, len(h))
-		for i, b := range h {
-			el[i] = runtime.ByteValue(b)
-		}
-		return &runtime.Slice{Elems: el, Typ: AnonSliceTyp("byte")}
+		return runtime.NewByteSlice(h, AnonSliceTyp("byte"))
 	case []rune:
 		el := make([]runtime.Value, len(h))
 		for i, r := range h {
 			el[i] = NamedBasicElem("rune", int64(r))
 		}
-		return &runtime.Slice{Elems: el, Typ: AnonSliceTyp("rune")}
+		return runtime.NewSlice(el, AnonSliceTyp("rune"))
 	}
 	return x
 }

@@ -367,8 +367,8 @@ func (m *Marshal) dirEntriesOf(vc runtime.MemberCaller, rs []runtime.Value, serr
 		}
 		return nil, fmt.Errorf("script ReadDir returned %T, want []fs.DirEntry", v.V)
 	case *runtime.Slice:
-		out := make([]fs.DirEntry, 0, len(v.Elems))
-		for _, e := range v.Elems {
+		out := make([]fs.DirEntry, 0, len(v.Elems()))
+		for _, e := range v.Elems() {
 			out = append(out, &scriptDirEntry{scriptIface: &scriptIface{vc: vc, recv: e, m: m}})
 		}
 		return out, serr
@@ -638,11 +638,7 @@ func (m *Marshal) fileModeOut(rs []runtime.Value, i int) fs.FileMode {
 // byteSliceArg boxes a host []byte as a script slice of byte-tagged
 // elements — the shape a script `[]byte` parameter receives.
 func byteSliceArg(p []byte) *runtime.Slice {
-	el := make([]runtime.Value, len(p))
-	for i, b := range p {
-		el[i] = runtime.ByteValue(b)
-	}
-	return &runtime.Slice{Elems: el, Typ: &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("byte")}}}
+	return runtime.NewByteSlice(p, &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("byte")}})
 }
 
 // backBytes mirrors a script callee's writes to the boxed slice back
@@ -653,8 +649,12 @@ func backBytes(dst []byte, src runtime.Value, n int) {
 	if !ok {
 		return
 	}
-	for i := 0; i < n && i < len(sl.Elems) && i < len(dst); i++ {
-		if b, ok := runtime.Unwrap(sl.Elems[i]).(int64); ok {
+	if bs, ok := sl.Bytes(); ok {
+		copy(dst[:min(n, len(dst))], bs)
+		return
+	}
+	for i := 0; i < n && i < int(sl.Len()) && i < len(dst); i++ {
+		if b, ok := runtime.Unwrap(sl.Elem(int64(i))).(int64); ok {
 			dst[i] = byte(b)
 		}
 	}

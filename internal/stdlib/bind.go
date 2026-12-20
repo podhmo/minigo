@@ -160,6 +160,21 @@ func toNative(v runtime.Value, pt reflect.Type) (reflect.Value, error) {
 			return reflect.Zero(pt), nil
 		}
 	}
+	if sv, ok := runtime.Unwrap(v).(*runtime.Slice); ok && sv.CompactBytes() && (pt.Kind() == reflect.Slice || pt.Kind() == reflect.Array) && pt.Elem().Kind() == reflect.Uint8 {
+		bs, _ := sv.Bytes()
+		if pt.Kind() == reflect.Slice {
+			av := reflect.ValueOf(bs)
+			if av.Type().AssignableTo(pt) {
+				return av, nil
+			}
+			return av.Convert(pt), nil
+		}
+		if len(bs) == pt.Len() {
+			out := reflect.New(pt).Elem()
+			reflect.Copy(out, reflect.ValueOf(bs))
+			return out, nil
+		}
+	}
 	x := hostbridge.GoNative(v)
 	if x == nil {
 		return reflect.Zero(pt), nil
@@ -332,7 +347,7 @@ func StrsSlice(ss []string) runtime.Value {
 	for i, s := range ss {
 		el[i] = s
 	}
-	return &runtime.Slice{Elems: el, Typ: hostbridge.AnonSliceTyp("string")}
+	return runtime.NewSlice(el, hostbridge.AnonSliceTyp("string"))
 }
 
 // BytesSliceOf lifts a [][]byte result into []any so ScriptVal turns each
@@ -359,7 +374,7 @@ func RuneSlice(rs []rune) any {
 	for i, r := range rs {
 		out[i] = runtime.Tag(runtime.BasicTypedef("rune"), int64(r))
 	}
-	return &runtime.Slice{Elems: out, Typ: hostbridge.AnonSliceTyp("rune")}
+	return runtime.NewSlice(out, hostbridge.AnonSliceTyp("rune"))
 }
 
 // Helpers is the slice of the engine's host binding helpers a moved
@@ -445,8 +460,8 @@ func StrSlice(v any) []string {
 		return StrSlice(n.V)
 	}
 	if s, ok := v.(*runtime.Slice); ok {
-		out := make([]string, len(s.Elems))
-		for i, e := range s.Elems {
+		out := make([]string, len(s.Elems()))
+		for i, e := range s.Elems() {
 			out[i] = Str(e)
 		}
 		return out

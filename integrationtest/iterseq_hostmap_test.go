@@ -52,7 +52,7 @@ func TestHostMapValuesNaN(t *testing.T) {
 	if !ok {
 		t.Fatalf("got %v (%T), want *runtime.Slice", v, v)
 	}
-	if diff := cmp.Diff(2, len(s.Elems)); diff != "" {
+	if diff := cmp.Diff(2, len(s.Elems())); diff != "" {
 		t.Fatalf("values count (-want +got):\n%s", diff)
 	}
 }

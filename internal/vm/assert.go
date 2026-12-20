@@ -24,6 +24,7 @@ import (
 	"go/token"
 	"sort"
 	"strings"
+	"unsafe"
 	"weak"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -2199,8 +2200,11 @@ func (v *VM) unsafePtrAddrOf(x runtime.Value) (uint64, bool) {
 		// wrapper's — each `&s[i]` builds a fresh wrapper, so its own
 		// Go address would mint a different value every evaluation.
 		if sl := r.Slice(); sl != nil {
-			if i, ok := runtime.Unwrap(r.Key).(int64); ok && i >= 0 && i < int64(len(sl.Elems)) {
-				return uint64(hostbridge.RVOf(sl.Elems).Index(int(i)).Addr().Pointer()), true
+			if i, ok := runtime.Unwrap(r.Key).(int64); ok && i >= 0 && i < sl.Len() {
+				if bs, ok := sl.Bytes(); ok {
+					return uint64(uintptr(unsafe.Pointer(&bs[i]))), true
+				}
+				return uint64(hostbridge.RVOf(sl.Elems()).Index(int(i)).Addr().Pointer()), true
 			}
 		}
 		return 0, false

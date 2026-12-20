@@ -84,7 +84,7 @@ func scriptValue(vc runtime.VMCaller, td *runtime.TypeDef, m mode, seen map[*run
 		for i := range el {
 			el[i] = convertOr(vc, et, scriptValue(vc, et, m, seen))
 		}
-		return &runtime.Slice{Elems: el, Typ: td}
+		return runtime.NewSlice(el, td)
 	case runtime.KindMap:
 		return scriptMap(vc, td, u, m, seen)
 	default:

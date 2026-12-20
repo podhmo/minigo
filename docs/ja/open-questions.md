@@ -55,7 +55,7 @@ script の `[]byte` は 1 要素ごとに 16 バイトの `runtime.Value` を持
 - host の `[]byte` を backing にした compact `[]byte`。script が書き込んだときだけ要素 cell を materialize する。index / len / cap / append / copy / range / spread に対応するため、多数の `.Elems` 参照箇所に lazy element ops が必要
 - 結果を `*runtime.GoValue` に box し、`string(b)` に fast path を入れる。ただし boxing だけでは `b...`、`copy`、`[]byte(b)`、`slices.*` が壊れ、個別の special case が増え続ける
 
-**判断済み: v0.1.0 では slice model を変えず、README の performance note と `strings.Builder` / `io.Copy` workaround を release contract とする。post-v0.1.0 は計測と memory model design investigation から始める。** compact/lazy slice と `GoValue` fast path はその調査で比較する。局所的な修正ではない。
+**解決済み: `GoValue` boxing ではなく、`*runtime.Slice` が compact `[]byte` backing を持つ first-class 表現を採用した。** backing は write-through で共有し、sub-slice、append within capacity、array pointer conversion、host slice projection の aliasing を保つ。2026-12-21 の再計測では、約 1.11MB × 20 回の `os.ReadFile` + `string(b)` が 243–278ms / 404MB から 14–18ms / 43MB へ下がった。調査経緯と残る interpreter loop コストは [`../sketch/ja/investigation-readfile-memory.md`](../sketch/ja/investigation-readfile-memory.md) を見る。
 
 PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階導入する方向を推している。まず read-only compact byte slice を用意し、write 時に materialize し、その後に append / copy / write を native 化する段階案。ただしこれは推奨であって決定ではない。`.Elems` 直接参照は test を除く `.go` ファイルで約 363 箇所あるため、アクセサへの機械的置換コストもトレードオフに含める。
 

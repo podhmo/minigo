@@ -11,9 +11,5 @@ var byteSliceTyp = &TypeDef{Kind: KindSlice, Anon: &ast.ArrayType{Elt: ast.NewId
 // unsafe.StringData's backing) produce this one shape so DeepEqual and
 // friends see identical values no matter which path built them.
 func BytesOf(s string) *Slice {
-	el := make([]Value, len(s))
-	for i := 0; i < len(s); i++ {
-		el[i] = ByteValue(s[i])
-	}
-	return &Slice{Elems: el, Typ: byteSliceTyp}
+	return NewByteSlice([]byte(s), byteSliceTyp)
 }

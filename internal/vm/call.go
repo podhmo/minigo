@@ -38,7 +38,7 @@ func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
 	// runtime argument already has its type — so a pack of plain values
 	// (the common `f(x, y)`) skips the element-type lookup entirely.
 	first := -1
-	for i, e := range pack.Elems {
+	for i, e := range pack.Elems() {
 		if varPackConverts(e) {
 			first = i
 			break
@@ -59,15 +59,15 @@ func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
 	// materialization memo coerceConcrete fills (`sum(i, 2, 3)` converts
 	// the same chunk constants on every call).
 	direct := et.Kind != runtime.KindInterface && et.Kind != runtime.KindAlias && et.HostNew == nil
-	for i, e := range pack.Elems[first:] {
+	for i, e := range pack.Elems()[first:] {
 		if u, ok := e.(*runtime.UConst); ok && direct {
 			if r, hit := runtime.UConstMemo(u, et); hit {
-				pack.Elems[first+i] = r
+				pack.SetElem(int64(first+i), r)
 				continue
 			}
 		}
 		if varPackConverts(e) {
-			pack.Elems[first+i] = v.coerce(f, e, et)
+			pack.SetElem(int64(first+i), v.coerce(f, e, et))
 		}
 	}
 }
@@ -803,7 +803,7 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 						rest = runtime.NIL
 					}
 				} else {
-					pack := &runtime.Slice{Elems: append([]runtime.Value{}, args[i:]...)}
+					pack := runtime.NewSlice(append([]runtime.Value{}, args[i:]...), nil)
 					fr.vpack = pack
 					rest = pack
 				}
@@ -871,9 +871,9 @@ func expandSpread(args []runtime.Value) []runtime.Value {
 	if !ok || sp.S.Virtual() {
 		return args
 	}
-	out := make([]runtime.Value, 0, n-1+len(sp.S.Elems))
+	out := make([]runtime.Value, 0, n-1+len(sp.S.Elems()))
 	out = append(out, args[:n-1]...)
-	return append(out, sp.S.Elems...)
+	return append(out, sp.S.Elems()...)
 }
 
 func firstArg(args []runtime.Value) runtime.Value {
@@ -983,11 +983,7 @@ func (v *VM) popArgsBuf(f *frame, argc int, mode int, pos token.Pos, args []runt
 			// append counts it as a spread for gc's growth rule, not
 			// as individual element args.
 			args = args[:argc-1]
-			elems := make([]runtime.Value, len(str))
-			for i := 0; i < len(str); i++ {
-				elems[i] = int64(str[i])
-			}
-			args = append(args, &runtime.Spread{S: &runtime.Slice{Elems: elems}})
+			args = append(args, &runtime.Spread{S: runtime.NewByteSlice([]byte(str), nil)})
 			return args, nil
 		}
 		if _, isNil := last.(runtime.Nil); isNil {

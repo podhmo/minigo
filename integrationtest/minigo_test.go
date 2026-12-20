@@ -161,7 +161,7 @@ func TestCallArgs(t *testing.T) {
 		{"Any", []runtime.Value{int8(5)}, "int8"},
 		// callers that boxed slices by hand keep working — script
 		// values pass the boundary unchanged.
-		{"Len", []runtime.Value{&runtime.Slice{Elems: []runtime.Value{"a", "b"}}}, int64(2)},
+		{"Len", []runtime.Value{runtime.NewSlice([]runtime.Value{"a", "b"}, nil)}, int64(2)},
 		// an unnamed host map arrives as a *runtime.Map snapshot:
 		// index, len, range, and index-assign all work, nested maps too.
 		{"MapGet", []runtime.Value{map[string]int{"k": 7}}, int64(7)},
@@ -3553,6 +3553,23 @@ func TestResultAs(t *testing.T) {
 	}
 	if n != 304 {
 		t.Fatalf("As: got %d", n)
+	}
+}
+
+func TestResultAsCompactBytesDefinedElem(t *testing.T) {
+	type octet uint8
+
+	e := newEngine(t)
+	r, err := e.RunResult(context.Background(), "../testdata/decltypes", "CompactBytes")
+	if err != nil {
+		t.Fatalf("RunResult: %v", err)
+	}
+	var out []octet
+	if err := r.As(&out); err != nil {
+		t.Fatalf("As: %v", err)
+	}
+	if diff := cmp.Diff([]octet{'a', 'b', 'c'}, out); diff != "" {
+		t.Fatalf("As mismatch (-want +got):\n%s", diff)
 	}
 }
 

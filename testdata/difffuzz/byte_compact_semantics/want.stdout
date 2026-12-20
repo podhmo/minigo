@@ -1,0 +1,25 @@
+alias aZcdef Zcd ZcQ 3 8
+full aZcdef ZcdR 4 8
+slices aXbcdd add 2 16 2 2
+named aZcd 1.9.3.4 "aGVsbG8=" true
+deepequal true false
+deepnil false true
+sort abcd abcd
+core true x meemmoe abcd 394 id true
+clear "c\x00\x00arx"
+clone "" true null true
+appendseq z zb 2 8
+appendseqstream aqr 3 8 32
+appendseqconst A 1 32
+appendseqshift 8 32
+callbacks 1 "\x01\x02"
+vclear 1 true
+hostcopy ab zb
+gostring []main.Code{Code!}
+reflectappend z zb 8 false x 8
+setbytes false true
+setbytesdefined true main.Code code
+shadowstring a 1
+shadowuint 7 1
+ptrs aZYd aZYd true
+reflectarraycap 3 3

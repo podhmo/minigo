@@ -100,16 +100,20 @@ var (
 
 // Forwarding functions keep the facade callable as ordinary functions while
 // the implementation stays in internal/runtime.
-func DeepUnwrap(v Value) any                              { return rt.DeepUnwrap(v) }
-func ErrorOf(v Value) error                               { return rt.ErrorOf(v) }
-func HostScalarOf(td *TypeDef, v Value) (any, bool)       { return rt.HostScalarOf(td, v) }
-func HostStructTagged(v Value) bool                       { return rt.HostStructTagged(v) }
-func IsNilIface(v Value) bool                             { return rt.IsNilIface(v) }
-func PanicPrintString(p *Panic) string                    { return rt.PanicPrintString(p) }
-func SetRef(v, val Value) bool                            { return rt.SetRef(v, val) }
-func TrapDrainsDefers(tr *Trap) bool                      { return rt.TrapDrainsDefers(tr) }
-func UnwrapKey(v Value) any                               { return rt.UnwrapKey(v) }
-func NewMap(td *TypeDef, ifaceKey bool) *Map              { return rt.NewMap(td, ifaceKey) }
+func DeepUnwrap(v Value) any                        { return rt.DeepUnwrap(v) }
+func ErrorOf(v Value) error                         { return rt.ErrorOf(v) }
+func HostScalarOf(td *TypeDef, v Value) (any, bool) { return rt.HostScalarOf(td, v) }
+func HostStructTagged(v Value) bool                 { return rt.HostStructTagged(v) }
+func IsNilIface(v Value) bool                       { return rt.IsNilIface(v) }
+func PanicPrintString(p *Panic) string              { return rt.PanicPrintString(p) }
+func SetRef(v, val Value) bool                      { return rt.SetRef(v, val) }
+func TrapDrainsDefers(tr *Trap) bool                { return rt.TrapDrainsDefers(tr) }
+func UnwrapKey(v Value) any                         { return rt.UnwrapKey(v) }
+func NewMap(td *TypeDef, ifaceKey bool) *Map        { return rt.NewMap(td, ifaceKey) }
+func NewSlice(elems []Value, typ *TypeDef) *Slice   { return rt.NewSlice(elems, typ) }
+func NewHostSlice(elems []Value, typ *TypeDef, host reflect.Value) *Slice {
+	return rt.NewHostSlice(elems, typ, host)
+}
 func ByteValue(b byte) *Named                             { return rt.ByteValue(b) }
 func Tag(td *TypeDef, v Value) *Named                     { return rt.Tag(td, v) }
 func BoundsPanic(i any, n int) *Panic                     { return rt.BoundsPanic(i, n) }

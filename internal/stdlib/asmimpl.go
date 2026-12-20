@@ -186,7 +186,7 @@ func wordElems(v runtime.Value) []runtime.Value {
 	v = runtime.Unwrap(v)
 	switch s := v.(type) {
 	case *runtime.Slice:
-		return s.Elems
+		return s.Elems()
 	case *runtime.TypedNil:
 		return nil
 	}

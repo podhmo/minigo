@@ -34,8 +34,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 		if !ok {
 			return fmt.Errorf("dst must be a []byte, got %T", flat)
 		}
-		if len(s.Elems) < len(b) {
-			return fmt.Errorf("dst has %d bytes, need %d", len(s.Elems), len(b))
+		if len(s.Elems()) < len(b) {
+			return fmt.Errorf("dst has %d bytes, need %d", len(s.Elems()), len(b))
 		}
 		for i, by := range b {
 			s.SetElem(int64(i), runtime.ByteValue(by))

@@ -711,3 +711,6 @@ func ConstTyped() int {
 }
 
 func main() {}
+
+// CompactBytes returns a compact byte-backed slice for host decoding.
+func CompactBytes() []byte { return []byte("abc") }

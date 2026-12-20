@@ -86,20 +86,25 @@ func passThroughSnapshot(v runtime.Value, mat Materialize, memo map[runtime.Valu
 		cp := *x
 		cp.Host = reflect.Value{}
 		memo[v] = &cp
-		n, c := len(x.Elems), cap(x.Elems)
-		cp.Elems = make([]runtime.Value, n, c)
+		if bs, ok := x.Bytes(); ok {
+			cp = *runtime.NewByteSlice(runtime.CloneBytesFull(bs), x.Typ)
+			return &cp
+		}
+		n, c := len(x.Elems()), cap(x.Elems())
+		elems := make([]runtime.Value, n, c)
 		if c > n {
-			cp.Elems = cp.Elems[:c]
-			xe := x.Elems[:c]
+			elems = elems[:c]
+			xe := x.Elems()[:c]
 			for i, e := range xe {
-				cp.Elems[i] = passThroughSnapshot(e, mat, memo)
+				elems[i] = passThroughSnapshot(e, mat, memo)
 			}
-			cp.Elems = cp.Elems[:n]
+			elems = elems[:n]
 		} else {
-			for i, e := range x.Elems {
-				cp.Elems[i] = passThroughSnapshot(e, mat, memo)
+			for i, e := range x.Elems() {
+				elems[i] = passThroughSnapshot(e, mat, memo)
 			}
 		}
+		cp.SetElems(elems)
 		return &cp
 	case *runtime.Map:
 		cp := runtime.NewMap(x.Typ, x.IfaceKey)

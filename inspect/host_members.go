@@ -63,5 +63,5 @@ func reflectFields(n int, at func(i int) reflect.Type) *runtime.Slice {
 	for i := 0; i < n; i++ {
 		xs[i] = &runtime.GoValue{V: &Field{Type: NewHostType(at(i))}}
 	}
-	return &runtime.Slice{Elems: xs}
+	return runtime.NewSlice(xs, nil)
 }

@@ -32,14 +32,14 @@ func (w *Walk) Container(v Value, each func(Value) any, key func(Value) any) (an
 		xs := make([]any, n)
 		w.Register(x, xs)
 		if x.Virtual() {
-			zero := each(x.Zero)
+			zero := each(x.ZeroValue())
 			for i := range xs {
 				xs[i] = zero
 			}
 			return xs, true
 		}
-		for i, e := range x.Elems {
-			xs[i] = each(e)
+		for i := range xs {
+			xs[i] = each(x.Elem(int64(i)))
 		}
 		return xs, true
 	case *Map:

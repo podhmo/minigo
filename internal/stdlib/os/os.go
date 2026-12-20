@@ -113,7 +113,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 				el[i] = &runtime.GoValue{V: en}
 			}
 			return &runtime.Tuple{Elems: []runtime.Value{
-				&runtime.Slice{Elems: el, Typ: hostbridge.HostSliceTypOf(reflect.TypeFor[fs.DirEntry]())},
+				runtime.NewSlice(el, hostbridge.HostSliceTypOf(reflect.TypeFor[fs.DirEntry]())),
 				stdlib.ErrVal(err)}}, nil
 		}, os.ReadDir),
 		// Getwd/Chdir operate on the engine's virtual cwd (see WithWorkingDir):

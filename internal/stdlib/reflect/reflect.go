@@ -8,6 +8,7 @@ package stdreflect
 // DeepEqual stays a VM-side script implementation (deepEql).
 
 import (
+	stdbytes "bytes"
 	"errors"
 	"reflect"
 
@@ -45,6 +46,20 @@ type devisit struct{ a, b runtime.Value }
 
 func deepEql(a, b runtime.Value, twin func(a, b *runtime.TypeDef) bool) bool {
 	return deepEqlSeen(a, b, map[devisit]bool{}, twin)
+}
+
+func compactBytesEqual(a, b *runtime.Slice) (equal, compact bool) {
+	ab, aok := a.Bytes()
+	bb, bok := b.Bytes()
+	if !aok || !bok {
+		return false, false
+	}
+	// DeepEqual keeps nil and empty slices distinct. Arrays have no nil
+	// header state, so the distinction applies only to slice typedefs.
+	if !runtime.ArrayTypedef(a.Typ) && (ab == nil) != (bb == nil) {
+		return false, true
+	}
+	return stdbytes.Equal(ab, bb), true
 }
 
 func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runtime.TypeDef) bool) bool {
@@ -129,10 +144,16 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		bs, ok := b.(*runtime.Slice)
 		// both arrays and slices are runtime.Slice — the typedef's
 		// spelling carries the kind and element type ([]T != [N]T).
-		if !ok || len(av.Elems) != len(bs.Elems) || !runtime.TypIdenticalStrict(av.Typ, bs.Typ) {
+		if !ok || av.Len() != bs.Len() || !runtime.TypIdenticalStrict(av.Typ, bs.Typ) {
 			return false
 		}
 		if av == bs {
+			return true
+		}
+		if av.Virtual() || bs.Virtual() {
+			// Length and element type already match; a zero-size element
+			// type has exactly one value, so comparing it millions of
+			// times cannot change the answer.
 			return true
 		}
 		v := devisit{av, bs}
@@ -140,8 +161,11 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			return true
 		}
 		seen[v] = true
-		for i := range av.Elems {
-			if !deepEqlSeen(av.Elems[i], bs.Elems[i], seen, twin) {
+		if equal, compact := compactBytesEqual(av, bs); compact {
+			return equal
+		}
+		for i := int64(0); i < av.Len(); i++ {
+			if !deepEqlSeen(av.Elem(i), bs.Elem(i), seen, twin) {
 				return false
 			}
 		}
@@ -196,6 +220,13 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			}
 		}
 		return true
+	}
+	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
+		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {
+			if equal, compact := compactBytesEqual(as, bs); compact {
+				return equal
+			}
+		}
 	}
 	return reflect.DeepEqual(hostbridge.GoNative(a), hostbridge.GoNative(b))
 }

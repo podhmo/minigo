@@ -85,17 +85,20 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 		}},
 		"SliceData": &runtime.BuiltinFunc{Name: "unsafe.SliceData", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			sl, ok := runtime.Unwrap(args[0]).(*runtime.Slice)
-			if !ok || sl.Len() == 0 && cap(sl.Elems) == 0 {
+			if !ok || sl.Len() == 0 && sl.Cap() == 0 {
 				return runtime.NIL, nil
 			}
 			return &runtime.IndexRef{Base: sl, Key: int64(0)}, nil
 		}},
 		"String": &runtime.BuiltinFunc{Name: "unsafe.String", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			elems, err := stdlib.UnsafeElems(args[0], args[1])
+			view, err := stdlib.UnsafeSlice(args[0], args[1], nil)
 			if err != nil {
 				return nil, err
 			}
-			return string(stdlib.ByteSlice(&runtime.Slice{Elems: elems})), nil
+			if view == nil {
+				return "", nil
+			}
+			return string(stdlib.ByteSlice(view)), nil
 		}},
 		"Slice": &runtime.BuiltinFunc{Name: "unsafe.Slice", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			n := int(stdlib.Int64Of(hostbridge.GoNative(args[1])))
@@ -108,17 +111,20 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 				}
 				return nil, errors.New("unsafe: ptr is nil and len is not zero")
 			}
-			elems, err := stdlib.UnsafeElems(args[0], args[1])
-			if err != nil {
-				return nil, err
-			}
 			var typ *runtime.TypeDef
 			if ref, ok := runtime.Unwrap(args[0]).(*runtime.IndexRef); ok {
 				if sl := ref.Slice(); sl != nil {
 					typ = sliceTypFromPtr(sl.Typ)
 				}
 			}
-			return &runtime.Slice{Elems: elems, Typ: typ}, nil
+			view, err := stdlib.UnsafeSlice(args[0], args[1], typ)
+			if err != nil {
+				return nil, err
+			}
+			if view == nil {
+				return &runtime.TypedNil{Typ: typ}, nil
+			}
+			return view, nil
 		}},
 	})
 }

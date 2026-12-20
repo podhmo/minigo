@@ -318,10 +318,7 @@ func SeqSliceArg(vc runtime.ElemTyper, v runtime.Value) (s *runtime.Slice, st, e
 // none and reads its zero.
 
 func SliceElemAt(s *runtime.Slice, i int) runtime.Value {
-	if s.Virtual() {
-		return s.Zero
-	}
-	return s.Elems[i]
+	return s.Elem(int64(i))
 }
 
 // SliceLen is len(s) for a possibly nil slice.
@@ -353,7 +350,7 @@ func PackCollected(el []runtime.Value, st *runtime.TypeDef) runtime.Value {
 	if len(el) == 0 && st != nil {
 		return &runtime.TypedNil{Typ: st}
 	}
-	return &runtime.Slice{Elems: el, Typ: st}
+	return runtime.NewSlice(el, st)
 }
 
 // MapKeyOperand is the stored form of key k in a map typed mt.
@@ -429,47 +426,7 @@ func SlicesSeqHelpers(typedSeq func(*runtime.BuiltinFunc, ...*runtime.TypeDef) r
 		sort.Slice(el, func(i, j int) bool { return LessScript(el[i], el[j]) })
 		return PackCollected(el, st), nil
 	}}
-	slicesPkg["AppendSeq"] = &runtime.BuiltinFunc{Name: "slices.AppendSeq", SyncCallbacks: true, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		if len(args) != 2 {
-			return nil, fmt.Errorf("slices.AppendSeq needs 2 args, got %d", len(args))
-		}
-		s, st, _, ok := SeqSliceArg(vc, args[0])
-		if !ok {
-			return nil, fmt.Errorf("slices.AppendSeq: first arg must be a slice")
-		}
-		el, err := SeqElems(vc, args[1])
-		if err != nil {
-			return nil, fmt.Errorf("slices.AppendSeq: %w", err)
-		}
-		if len(el) == 0 {
-			return args[0], nil
-		}
-		// AppendSeq is append over a seq: the result shares the
-		// backing while spare capacity suffices, and a grown array
-		// copies every moved element (gc's growslice memcpy). The
-		// appended elements are copied in either case — gc stores
-		// element copies, not references to the yielded values.
-		var base []runtime.Value
-		if s != nil && !s.Virtual() {
-			base = s.Elems
-		} else {
-			for i, n := 0, SliceLen(s); i < n; i++ {
-				base = append(base, SliceElemAt(s, i))
-			}
-		}
-		add := make([]runtime.Value, len(el))
-		for i, e := range el {
-			add[i] = runtime.Copy(e)
-		}
-		grown := append(base, add...)
-		if cap(grown) > cap(base) {
-			for i := range base {
-				grown[i] = vc.Copy(grown[i])
-			}
-			FillHoles(vc, st, grown[len(grown):cap(grown)])
-		}
-		return RetagSlice(args[0], &runtime.Slice{Elems: grown, Typ: st}), nil
-	}}
+	slicesPkg["AppendSeq"] = slicesAppendSeq()
 	sortedBy := func(name string, sorter func([]runtime.Value, func(a, b runtime.Value) int)) *runtime.BuiltinFunc {
 		return &runtime.BuiltinFunc{Name: name, SyncCallbacks: true, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 2 {
@@ -508,7 +465,7 @@ func SlicesSeqHelpers(typedSeq func(*runtime.BuiltinFunc, ...*runtime.TypeDef) r
 			buf := make([]runtime.Value, 1)
 			for i, l := 0, SliceLen(s); i < l; i += n {
 				end := min(i+n, l)
-				buf[0] = RetagSlice(orig, &runtime.Slice{Elems: s.Elems[i:end:end], Typ: st})
+				buf[0] = RetagSlice(orig, s.Reslice(int64(i), int64(end), int64(end), st, true))
 				if !yield(buf) {
 					return nil
 				}
@@ -532,7 +489,7 @@ func MapsSeqHelpers(typedSeq func(*runtime.BuiltinFunc, ...*runtime.TypeDef) run
 		if !ok {
 			rv, hkt, _, hok := HostMapSeqArg(args[0])
 			if !hok {
-				return SeqFn("maps.Keys", SliceSource(MapKeys(hostbridge.GoNative(args[0])).Elems)), nil
+				return SeqFn("maps.Keys", SliceSource(MapKeys(hostbridge.GoNative(args[0])).Elems())), nil
 			}
 			return typedSeq(SeqFn("maps.Keys", HostMapSource(rv, MapSeqKeys)), hkt), nil
 		}
@@ -546,7 +503,7 @@ func MapsSeqHelpers(typedSeq func(*runtime.BuiltinFunc, ...*runtime.TypeDef) run
 		if !ok {
 			rv, _, hvt, hok := HostMapSeqArg(args[0])
 			if !hok {
-				return SeqFn("maps.Values", SliceSource(MapValues(hostbridge.GoNative(args[0])).Elems)), nil
+				return SeqFn("maps.Values", SliceSource(MapValues(hostbridge.GoNative(args[0])).Elems())), nil
 			}
 			return typedSeq(SeqFn("maps.Values", HostMapSource(rv, MapSeqValues)), hvt), nil
 		}
@@ -682,7 +639,11 @@ func SortInPlace(name string) *runtime.BuiltinFunc {
 		}
 		switch s := s.(type) {
 		case *runtime.Slice:
-			SortScript(s.Elems)
+			if bs, ok := s.Bytes(); ok {
+				slices.Sort(bs)
+			} else {
+				SortScript(s.Elems())
+			}
 			s.CommitHost()
 		case *runtime.TypedNil:
 			// sorting a nil slice is a no-op in Go; nil pointers and
@@ -695,6 +656,16 @@ func SortInPlace(name string) *runtime.BuiltinFunc {
 		}
 		return runtime.NIL, nil
 	}}
+}
+
+// IndexLessFunc adapts sort.Slice-style script less(i, j) into the
+// predicate the host sort implementations take.
+func IndexLessFunc(vc runtime.VMCaller, less runtime.Value) func(i, j int) bool {
+	return func(i, j int) bool {
+		r := hostbridge.CallOrPanic(vc, less, []runtime.Value{int64(i), int64(j)})
+		b, _ := r.(bool)
+		return b
+	}
 }
 
 func NumOf(v runtime.Value) (float64, bool) {
@@ -749,12 +720,12 @@ func SortSlice(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 		}
 		return nil, fmt.Errorf("sort.Slice: first arg must be a slice")
 	}
-	less := args[1]
-	sort.Slice(s.Elems, func(i, j int) bool {
-		r := hostbridge.CallOrPanic(v, less, []runtime.Value{int64(i), int64(j)})
-		b, _ := r.(bool)
-		return b
-	})
+	lf := IndexLessFunc(v, args[1])
+	if bs, ok := s.Bytes(); ok {
+		sort.Slice(bs, lf)
+	} else {
+		sort.Slice(s.Elems(), lf)
+	}
 	return runtime.NIL, nil
 }
 
@@ -778,10 +749,17 @@ func SortByCmpFunc(name string) *runtime.BuiltinFunc {
 			n, _ := runtime.Unwrap(r).(int64)
 			return int(n)
 		}
-		if name == "slices.SortFunc" {
-			slices.SortFunc(s.Elems, cf)
+		if bs, ok := s.Bytes(); ok {
+			bcf := func(a, b byte) int { return cf(runtime.ByteValue(a), runtime.ByteValue(b)) }
+			if name == "slices.SortFunc" {
+				slices.SortFunc(bs, bcf)
+			} else {
+				slices.SortStableFunc(bs, bcf)
+			}
+		} else if name == "slices.SortFunc" {
+			slices.SortFunc(s.Elems(), cf)
 		} else {
-			slices.SortStableFunc(s.Elems, cf)
+			slices.SortStableFunc(s.Elems(), cf)
 		}
 		s.CommitHost()
 		return runtime.NIL, nil
@@ -822,10 +800,10 @@ func PackSlice(vc runtime.VMCaller, s *runtime.Slice, kept []runtime.Value) *run
 	for i, e := range kept {
 		s.SetElem(int64(i), e)
 	}
-	for i := len(kept); i < len(s.Elems); i++ {
+	for i := len(kept); i < int(s.Len()); i++ {
 		s.SetElem(int64(i), runtime.Copy(zero))
 	}
-	out := &runtime.Slice{Elems: s.Elems[:len(kept)], Typ: s.Typ}
+	out := s.Reslice(0, int64(len(kept)), s.Cap(), s.Typ, false)
 	// alias the shared backing only when every kept element actually
 	// landed there — a slot that refused the store (an interface slot
 	// holding a script composite, say) still shows its old value, so
@@ -843,7 +821,7 @@ func PackSlice(vc runtime.VMCaller, s *runtime.Slice, kept []runtime.Value) *run
 
 func SeqElems(vc runtime.ScriptCaller, v runtime.Value) ([]runtime.Value, error) {
 	if s, ok := SliceOf(v); ok {
-		return append([]runtime.Value{}, s.Elems...), nil
+		return append([]runtime.Value{}, s.Elems()...), nil
 	}
 	if src := NativeSeq(v); src != nil && src.Collect != nil {
 		// an intrinsic seq over a known source (maps.Keys/Values of a
@@ -874,7 +852,7 @@ func ScriptSliceArg(vc runtime.ElemTyper, v runtime.Value) ([]runtime.Value, *ru
 		if typ != nil {
 			et, _ = vc.ElemOf(typ)
 		}
-		return x.Elems, et, true
+		return x.Elems(), et, true
 	case *runtime.TypedNil:
 		if NilSliceArg(x) {
 			return nil, nil, true
@@ -928,7 +906,7 @@ func ScriptElems(v any) []runtime.Value {
 	}
 	switch s := v.(type) {
 	case *runtime.Slice:
-		return s.Elems
+		return s.Elems()
 	case []any:
 		el := make([]runtime.Value, len(s))
 		for i, x := range s {
@@ -1156,14 +1134,15 @@ func SlicesCompactFunc() *runtime.BuiltinFunc {
 		if err != nil {
 			return nil, err
 		}
-		if s == nil || len(s.Elems) < 2 {
+		if s == nil || s.Len() < 2 {
 			return args[0], nil
 		}
-		kept := make([]runtime.Value, 1, len(s.Elems))
-		kept[0] = s.Elems[0]
-		for i := 1; i < len(s.Elems); i++ {
-			if !hostbridge.CallBool(vc, args[1], s.Elems[i], s.Elems[i-1]) {
-				kept = append(kept, s.Elems[i])
+		kept := make([]runtime.Value, 1, s.Len())
+		kept[0] = s.Elem(0)
+		for i := int64(1); i < s.Len(); i++ {
+			cur, prev := s.Elem(i), s.Elem(i-1)
+			if !hostbridge.CallBool(vc, args[1], cur, prev) {
+				kept = append(kept, cur)
 			}
 		}
 		return RetagSlice(args[0], PackSlice(vc, s, kept)), nil
@@ -1583,8 +1562,8 @@ func AnySlice(v any) []any {
 		return AnySlice(n.V)
 	}
 	if s, ok := v.(*runtime.Slice); ok {
-		out := make([]any, len(s.Elems))
-		for i, e := range s.Elems {
+		out := make([]any, len(s.Elems()))
+		for i, e := range s.Elems() {
 			out[i] = hostbridge.GoNative(e)
 		}
 		return out
@@ -1610,7 +1589,7 @@ func SliceElems(s *runtime.Slice) []runtime.Value {
 	if s == nil {
 		return nil
 	}
-	return s.Elems
+	return s.Elems()
 }
 
 // CallInt invokes a script callable and unwraps the int result.
@@ -1725,10 +1704,10 @@ func MapKeys(v any) *runtime.Slice {
 	}
 	if m, ok := v.(*runtime.Map); ok {
 		display, _ := m.SnapshotKeys()
-		return &runtime.Slice{Elems: display}
+		return runtime.NewSlice(display, nil)
 	}
 	if m, ok := v.(map[any]any); ok {
-		return &runtime.Slice{Elems: slices.Collect(maps.Keys(m))}
+		return runtime.NewSlice(slices.Collect(maps.Keys(m)), nil)
 	}
 	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Map {
 		// a boxed host named map (http.Header, url.Values)
@@ -1736,7 +1715,7 @@ func MapKeys(v any) *runtime.Slice {
 		for it := rv.MapRange(); it.Next(); {
 			el = append(el, ScriptVal(it.Key().Interface()))
 		}
-		return &runtime.Slice{Elems: el}
+		return runtime.NewSlice(el, nil)
 	}
 	return &runtime.Slice{}
 }
@@ -1750,10 +1729,10 @@ func MapValues(v any) *runtime.Slice {
 		for i := range el {
 			_, el[i] = m.At(i)
 		}
-		return &runtime.Slice{Elems: el}
+		return runtime.NewSlice(el, nil)
 	}
 	if m, ok := v.(map[any]any); ok {
-		return &runtime.Slice{Elems: slices.Collect(maps.Values(m))}
+		return runtime.NewSlice(slices.Collect(maps.Values(m)), nil)
 	}
 	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Map {
 		// a boxed host named map (http.Header, url.Values)
@@ -1761,7 +1740,7 @@ func MapValues(v any) *runtime.Slice {
 		for it := rv.MapRange(); it.Next(); {
 			el = append(el, ScriptVal(it.Value().Interface()))
 		}
-		return &runtime.Slice{Elems: el}
+		return runtime.NewSlice(el, nil)
 	}
 	return &runtime.Slice{}
 }

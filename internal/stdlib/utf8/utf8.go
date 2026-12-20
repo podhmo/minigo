@@ -27,6 +27,7 @@ func Install(bind stdlib.Bind) {
 			return nil, fmt.Errorf("utf8.EncodeRune needs 2 args, got %d", len(args))
 		}
 		var elems []runtime.Value
+		var sl *runtime.Slice
 		var styp *runtime.TypeDef
 		switch x := runtime.Unwrap(args[0]).(type) {
 		case runtime.Nil:
@@ -41,7 +42,8 @@ func Install(bind stdlib.Bind) {
 			if !ok {
 				return nil, fmt.Errorf("utf8.EncodeRune on %T", args[0])
 			}
-			elems, styp = s.Elems, s.Typ
+			elems, styp = s.Elems(), s.Typ
+			sl = s
 		}
 		var buf [stdutf8.UTFMax]byte
 		n := stdutf8.EncodeRune(buf[:], rune(hostbridge.Int64Of(hostbridge.GoNative(args[1]))))
@@ -62,7 +64,9 @@ func Install(bind stdlib.Bind) {
 					a = cv
 				}
 			}
-			elems[i] = a
+			if sl != nil {
+				sl.SetElem(int64(i), a)
+			}
 		}
 		return int64(n), nil
 	}, Target: stdutf8.EncodeRune}
@@ -75,6 +79,7 @@ func Install(bind stdlib.Bind) {
 		// sharing Go's append preserves (b[:2] sees the rune and the
 		// writes through the result).
 		var elems []runtime.Value
+		var sl *runtime.Slice
 		var styp *runtime.TypeDef
 		switch x := runtime.Unwrap(args[0]).(type) {
 		case runtime.Nil:
@@ -89,13 +94,18 @@ func Install(bind stdlib.Bind) {
 			if !ok {
 				return nil, fmt.Errorf("utf8.AppendRune on %T", args[0])
 			}
-			elems, styp = s.Elems, s.Typ
+			elems, styp = s.Elems(), s.Typ
+			sl = s
 		}
 		var buf [stdutf8.UTFMax]byte
 		n := stdutf8.EncodeRune(buf[:], rune(hostbridge.Int64Of(hostbridge.GoNative(args[1]))))
 		var et *runtime.TypeDef
 		if styp != nil {
 			et = vc.TypeOf(vc.ElemZero(styp))
+		}
+		if sl != nil && sl.CompactBytes() {
+			old, _ := sl.Bytes()
+			return stdlib.AppendBytes(old, buf[:n], hostbridge.AnonSliceTyp("byte"), false), nil
 		}
 		add := make([]runtime.Value, n)
 		for i, b := range buf[:n] {
@@ -109,7 +119,7 @@ func Install(bind stdlib.Bind) {
 			}
 			add[i] = a
 		}
-		return &runtime.Slice{Elems: append(elems, add...), Typ: hostbridge.AnonSliceTyp("byte")}, nil
+		return runtime.NewSlice(append(elems, add...), hostbridge.AnonSliceTyp("byte")), nil
 	}, Target: stdutf8.AppendRune}
 	bind("unicode/utf8", tbl)
 }

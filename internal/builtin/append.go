@@ -45,8 +45,14 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	}
 	var elems []runtime.Value
 	if s != nil {
-		elems = s.Elems
+		if !s.CompactBytes() {
+			elems = s.Elems()
+		}
 		rtyp = s.Typ
+	}
+	compact := s != nil && s.CompactBytes()
+	if !compact && s == nil && runtime.ByteSliceTyp(rtyp) {
+		compact = true
 	}
 	// a trailing `xs...` operand rides as one lazy marker when its
 	// slice is virtual — a real spread was already expanded into
@@ -56,6 +62,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	// element args, which can take the 32-byte stack-buffer cap.
 	var spread *runtime.Slice
 	var spreadElems []runtime.Value
+	var spreadBytes []byte
 	hadSpread := false
 	if len(args) > 0 {
 		if sp, ok := args[len(args)-1].(*runtime.Spread); ok {
@@ -63,10 +70,18 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			hadSpread = true
 			if sp.S.Virtual() {
 				spread = sp.S
+			} else if bs, ok := sp.S.Bytes(); ok {
+				spreadBytes = bs
 			} else {
-				spreadElems = sp.S.Elems
+				spreadElems = sp.S.Elems()
 			}
 		}
+	}
+	if !compact && len(spreadBytes) > 0 {
+		for _, b := range spreadBytes {
+			spreadElems = append(spreadElems, runtime.ByteValue(b))
+		}
+		spreadBytes = nil
 	}
 	// an untyped-constant element converts through the declared
 	// element type — append(b, 'i') on []byte is Go's constant
@@ -139,7 +154,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		}
 		add = append(add, v.Copy(a))
 	}
-	if s == nil && len(add) == 0 && rtyp != nil && spread == nil {
+	if s == nil && len(add) == 0 && len(spreadBytes) == 0 && rtyp != nil && spread == nil {
 		// appending nothing to a nil slice keeps the nil — Go's
 		// append(nilSlice) is still nil, not an empty slice.
 		res := runtime.Value(&runtime.TypedNil{Typ: rtyp})
@@ -158,11 +173,11 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			// a real dst keeps its element COUNT in the virtual
 			// result — every element is the type's single
 			// zero-size value, so the logical length suffices.
-			dstLen, dstCap, zero = s.Len(), s.Cap(), s.Zero
+			dstLen, dstCap, zero = s.Len(), s.Cap(), s.ZeroValue()
 		}
 		if spread != nil {
 			if zero == nil {
-				zero = spread.Zero
+				zero = spread.ZeroValue()
 			}
 			if rtyp == nil {
 				rtyp = spread.Typ
@@ -182,7 +197,27 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if nn > nc {
 			nc = nn
 		}
-		res := &runtime.Slice{N: nn, CapN: nc, Zero: zero, Typ: rtyp}
+		res := runtime.NewVirtualSlice(nn, nc, zero, rtyp)
+		if tag != nil {
+			return runtime.Tag(tag, res), nil
+		}
+		return res, nil
+	}
+	if compact {
+		var old []byte
+		if s != nil {
+			old, _ = s.Bytes()
+		}
+		addBytes := make([]byte, 0, len(add)+len(spreadBytes))
+		for _, e := range add {
+			b, ok := runtime.ByteOf(e)
+			if !ok {
+				return nil, fmt.Errorf("cannot append %T to []byte", e)
+			}
+			addBytes = append(addBytes, b)
+		}
+		addBytes = append(addBytes, spreadBytes...)
+		res := runtime.AppendByteSlice(old, addBytes, rtyp, hadSpread)
 		if tag != nil {
 			return runtime.Tag(tag, res), nil
 		}
@@ -234,7 +269,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			}
 		}
 	}
-	res := &runtime.Slice{Elems: elems2, Typ: rtyp}
+	res := runtime.NewSlice(elems2, rtyp)
 	if tag != nil {
 		return runtime.Tag(tag, res), nil // append keeps the declared type
 	}

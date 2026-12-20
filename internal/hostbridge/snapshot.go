@@ -118,7 +118,7 @@ func snapshotValue(x any, visiting map[uintptr]struct{}) runtime.Value {
 					el[i] = GoValueOf(ev)
 				}
 			}
-			return &runtime.Slice{Elems: el, Typ: td}
+			return runtime.NewSlice(el, td)
 		}
 	}
 	return detachSliceHost(GoValueOf(rv))
@@ -137,6 +137,9 @@ func detachSliceHost(v runtime.Value) runtime.Value {
 	if s, ok := v.(*runtime.Slice); ok && s.Host.IsValid() {
 		d := *s
 		d.Host = reflect.Value{}
+		if bs, ok := s.Bytes(); ok {
+			d = *runtime.NewByteSlice(runtime.CloneBytesFull(bs), s.Typ)
+		}
 		return &d
 	}
 	return v

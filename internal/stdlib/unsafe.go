@@ -10,6 +10,19 @@ import (
 
 // UnsafeElems resolves unsafe.String/Slice's (ptr, len) to the n
 func UnsafeElems(p, nv runtime.Value) ([]runtime.Value, error) {
+	view, err := unsafeSliceView(p, nv, nil)
+	if err != nil || view == nil {
+		return nil, err
+	}
+	return view.Elems(), nil
+}
+
+// UnsafeSlice resolves unsafe.Slice's (ptr, len) to a sharing sub-slice.
+func UnsafeSlice(p, nv runtime.Value, typ *runtime.TypeDef) (*runtime.Slice, error) {
+	return unsafeSliceView(p, nv, typ)
+}
+
+func unsafeSliceView(p, nv runtime.Value, typ *runtime.TypeDef) (*runtime.Slice, error) {
 	n := int(Int64Of(hostbridge.GoNative(nv)))
 	if p == nil || p == runtime.NIL {
 		if n == 0 {
@@ -34,8 +47,11 @@ func UnsafeElems(p, nv runtime.Value) ([]runtime.Value, error) {
 	}
 	sl := ref.Slice()
 	i, _ := runtime.Unwrap(ref.Key).(int64)
-	if sl == nil || int(i)+n > cap(sl.Elems) {
+	if sl == nil || int(i)+n > int(sl.Cap()) {
 		return nil, errors.New("unsafe: pointer range out of bounds")
 	}
-	return sl.Elems[i : int(i)+n : int(i)+n], nil
+	if typ == nil {
+		typ = sl.Typ
+	}
+	return sl.Reslice(i, int64(int(i)+n), int64(int(i)+n), typ, true), nil
 }

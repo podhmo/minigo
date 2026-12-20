@@ -1289,9 +1289,9 @@ func (v *VM) index(f *frame, base, idx runtime.Value) runtime.Value {
 			if l := b.Len(); i < 0 || i >= l {
 				panic(runtime.BoundsPanic(i, int(l)))
 			}
-			return v.elemRead(f, b.Typ, b.Zero)
+			return v.elemRead(f, b.Typ, b.ZeroValue())
 		}
-		return v.elemRead(f, b.Typ, b.Elems[i])
+		return v.elemRead(f, b.Typ, b.Elem(i))
 	case *runtime.Map:
 		val, found := b.Get(v.mapKeyOperand(f, b.Typ, rawIdx))
 		if !found {
@@ -2466,7 +2466,7 @@ func (v *VM) refThrough(f *frame, base runtime.Value) (runtime.Value, bool) {
 			// and silently lose the write. The element's own shape
 			// counts too: m[k].a[i].x writes through when a is
 			// [N]*S (a pointer element) even though a itself is a copy.
-			x := cb.Elems[i]
+			x := cb.Elems()[i]
 			return x, shared || runtime.SharedElem(x)
 		}
 		x := v.index(f, bv, b.Key)
@@ -2532,20 +2532,20 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 				if r := hostbridge.SliceBoundsReason(l, h, m, b.Cap(), true, word); r != "" {
 					panic(runtime.SliceBoundsPanic(r))
 				}
-				return &runtime.Slice{N: h.I - l.I, CapN: m.I - l.I, Zero: b.Zero, Typ: sliceTypOf(b.Typ)}
+				return runtime.NewVirtualSlice(h.I-l.I, m.I-l.I, b.ZeroValue(), sliceTypOf(b.Typ))
 			}
 			if r := hostbridge.SliceBoundsReason(l, h, boundOperand{}, b.Cap(), false, word); r != "" {
 				panic(runtime.SliceBoundsPanic(r))
 			}
-			return &runtime.Slice{N: h.I - l.I, CapN: b.Cap() - l.I, Zero: b.Zero, Typ: sliceTypOf(b.Typ)}
+			return runtime.NewVirtualSlice(h.I-l.I, b.Cap()-l.I, b.ZeroValue(), sliceTypOf(b.Typ))
 		}
-		n := int64(len(b.Elems))
+		n := b.Len()
 		l, h := v.bounds(f, lo, hi, n)
 		_, isArr := v.arrayLen(f, b.Typ)
-		word, cp := "capacity", int64(cap(b.Elems))
+		word, cp := "capacity", b.Cap()
 		if isArr {
 			// an array-typed value reports "with length" like gc — the
-			// native b.Elems[...] panic says "capacity" regardless.
+			// native b.Elems()[...] panic says "capacity" regardless.
 			word, cp = "length", n
 		}
 		if three {
@@ -2557,14 +2557,14 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 					panic(runtime.SliceBoundsPanic(r))
 				}
 			}
-			return &runtime.Slice{Elems: b.Elems[l.I:h.I:m.I], Typ: sliceTypOf(b.Typ), Host: b.HostReslice3(l.I, h.I, m.I)}
+			return b.Reslice(l.I, h.I, m.I, sliceTypOf(b.Typ), true)
 		}
 		if isArr || l.Unsigned || h.Unsigned {
 			if r := hostbridge.SliceBoundsReason(l, h, boundOperand{}, cp, false, word); r != "" {
 				panic(runtime.SliceBoundsPanic(r))
 			}
 		}
-		return &runtime.Slice{Elems: b.Elems[l.I:h.I], Typ: sliceTypOf(b.Typ), Host: b.HostReslice(l.I, h.I)}
+		return b.Reslice(l.I, h.I, cp, sliceTypOf(b.Typ), false)
 	case string:
 		if three {
 			// a 3-index slice on a string is a compile reject in Go —
@@ -2740,15 +2740,24 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 	switch td.Kind {
 	case runtime.KindSlice:
 		s := &runtime.Slice{Typ: td}
+		newBacking := func(size int64) {
+			et := v.elemTypedef(f, td)
+			if runtime.TypIdenticalStrict(et, runtime.BasicTypedef("byte")) {
+				nb := runtime.NewByteSlice(make([]byte, size), td)
+				*s = *nb
+				return
+			}
+			s.SetElems(make([]runtime.Value, size))
+		}
 		if an, isArr := v.arrayLen(f, td); isArr {
 			// an array literal keeps its declared length: unlisted
 			// elements are the element zero; overruns and out-of-range
 			// indexes are a compile reject — surfaced as a trap here.
 			et := v.elemTypedef(f, td)
 			zv := v.zeroValue(f, et)
-			s.Elems = make([]runtime.Value, an)
-			for i := range s.Elems {
-				s.Elems[i] = valueCopy(zv)
+			newBacking(an)
+			for i := int64(0); i < s.Len(); i++ {
+				s.SetElem(i, valueCopy(zv))
 			}
 			if kv {
 				last := int64(-1)
@@ -2761,14 +2770,14 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 					if ival < 0 || ival >= an {
 						f.trap("array index %d out of bounds [0:%d]", ival, an)
 					}
-					s.Elems[ival] = v.coerce(f, raw[i*2+1], et)
+					s.SetElem(ival, v.coerce(f, raw[i*2+1], et))
 				}
 			} else {
 				if int64(n) > an {
 					f.trap("index %d out of bounds [0:%d] in array literal", an, an)
 				}
 				for i := range raw {
-					s.Elems[i] = v.coerce(f, raw[i], et)
+					s.SetElem(int64(i), v.coerce(f, raw[i], et))
 				}
 			}
 			return s
@@ -2790,10 +2799,10 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 					max = ival
 				}
 			}
-			s.Elems = make([]runtime.Value, max+1)
+			newBacking(max + 1)
 			zv := v.zeroValue(f, v.elemTypedef(f, td))
-			for i := range s.Elems {
-				s.Elems[i] = valueCopy(zv)
+			for i := int64(0); i < s.Len(); i++ {
+				s.SetElem(i, valueCopy(zv))
 			}
 			// keyed values coerce like positional ones — otherwise an
 			// untyped constant element keeps its UConst box, which reads
@@ -2801,7 +2810,7 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			// coerced element a positional literal produces.
 			et := v.elemTypedef(f, td)
 			for i := 0; i < n; i++ {
-				s.Elems[idx[i]] = v.coerce(f, raw[i*2+1], et)
+				s.SetElem(idx[i], v.coerce(f, raw[i*2+1], et))
 			}
 		} else {
 			// elements coerce to the declared element type — `[]any{x}`
@@ -2810,14 +2819,22 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			for i := range raw {
 				raw[i] = v.coerce(f, raw[i], et)
 			}
-			s.Elems = raw
+			if runtime.TypIdenticalStrict(et, runtime.BasicTypedef("byte")) {
+				nb := runtime.NewByteSlice(make([]byte, len(raw)), td)
+				*s = *nb
+				for i, e := range raw {
+					s.SetElem(int64(i), e)
+				}
+			} else {
+				s.SetElems(raw)
+			}
 		}
 		if at, ok := td.Anon.(*ast.ArrayType); ok {
 			if _, isEll := at.Len.(*ast.Ellipsis); isEll {
 				// `[...]T` takes its length from the element count —
 				// fold it so the typedef spells the concrete [N]T like
 				// Go's inferred length.
-				runtime.FoldArrayLen(td.Pkg, at, int64(len(s.Elems)))
+				runtime.FoldArrayLen(td.Pkg, at, int64(len(s.Elems())))
 			}
 		}
 		return s
@@ -3353,17 +3370,22 @@ func lenConstShaped(e ast.Expr) bool {
 // `b := a` on arrays owns a distinct backing array, and nested arrays
 // copy recursively.
 func (v *VM) copyArray(f *frame, s *runtime.Slice, td *runtime.TypeDef) *runtime.Slice {
-	el := make([]runtime.Value, len(s.Elems))
+	if bs, ok := s.Bytes(); ok {
+		cp := runtime.CloneBytes(bs)
+		cp = cp[:len(cp):len(cp)]
+		return runtime.NewByteSlice(cp, s.Typ)
+	}
+	el := make([]runtime.Value, len(s.Elems()))
 	et := v.elemTypedef(f, td)
 	_, nested := v.arrayLen(f, et)
-	for i, e := range s.Elems {
+	for i, e := range s.Elems() {
 		if inner, ok := e.(*runtime.Slice); ok && nested {
 			el[i] = v.copyArray(f, inner, et)
 			continue
 		}
 		el[i] = e
 	}
-	return &runtime.Slice{Elems: el, Typ: s.Typ}
+	return runtime.NewSlice(el, s.Typ)
 }
 
 // maskInt applies integer-width wraparound for a conversion into a

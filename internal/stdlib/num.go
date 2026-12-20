@@ -121,8 +121,11 @@ func ByteSlice(v any) []byte {
 		}
 		return out
 	case *runtime.Slice:
-		out := make([]byte, len(x.Elems))
-		for i, e := range x.Elems {
+		if bs, ok := x.Bytes(); ok {
+			return bs
+		}
+		out := make([]byte, len(x.Elems()))
+		for i, e := range x.Elems() {
 			// byte elements are Named{byte, int64} or raw int64 — read
 			// them directly instead of a hostbridge.GoNative walk per element.
 			if n, ok := e.(*runtime.Named); ok && (n.Typ == nil || n.Typ.HostScalar == nil) {
@@ -143,4 +146,10 @@ func ByteSlice(v any) []byte {
 		return rv.Bytes()
 	}
 	return nil
+}
+
+// AppendBytes appends add to a compact byte backing with Go's sharing and
+// growslice-capacity rules for one-byte elements.
+func AppendBytes(old, add []byte, typ *runtime.TypeDef, hadSpread bool) *runtime.Slice {
+	return runtime.AppendByteSlice(old, add, typ, hadSpread)
 }

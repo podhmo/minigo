@@ -771,10 +771,10 @@ func (r *IndexRef) Get() (Value, bool) {
 	}
 	s := r.sliceOf()
 	i, ok := Unwrap(r.Key).(int64)
-	if s == nil || !ok || i < 0 || i >= int64(len(s.Elems)) {
+	if s == nil || !ok || i < 0 || i >= s.Len() {
 		return nil, false
 	}
-	return s.Elems[i], true
+	return s.Elem(i), true
 }
 
 // Set writes the element value as is (no copy; see [SetRef]). A map key
@@ -791,7 +791,7 @@ func (r *IndexRef) Set(v Value) bool {
 	}
 	s := r.sliceOf()
 	i, ok := Unwrap(r.Key).(int64)
-	if s == nil || !ok || i < 0 || i >= int64(len(s.Elems)) {
+	if s == nil || !ok || i < 0 || i >= s.Len() {
 		return false
 	}
 	s.SetElem(i, v)
@@ -837,11 +837,16 @@ func Copy(v Value) Value {
 		// arrays copy on assignment like structs — nested arrays copy
 		// recursively. Plain slices share their backing (Go semantics).
 		if arrayTypedef(x.Typ) {
-			el := make([]Value, len(x.Elems))
-			for i, e := range x.Elems {
-				el[i] = Copy(e)
+			if x.byteCompact {
+				cp := x.CloneBacking()
+				cp.Typ = x.Typ
+				return cp
 			}
-			return &Slice{Elems: el, Typ: x.Typ}
+			el := make([]Value, x.Len())
+			for i := range el {
+				el[i] = Copy(x.Elem(int64(i)))
+			}
+			return &Slice{elems: el, Typ: x.Typ}
 		}
 		return v
 	case *GoValue:
@@ -974,13 +979,13 @@ func CanonicalKey(v Value) Value {
 		if !arrayTypedef(x.Typ) {
 			panic(&Panic{Value: &RuntimeError{Msg: "hash of unhashable type " + msgTypeName(x.Typ)}})
 		}
-		for _, e := range x.Elems {
+		for _, e := range x.Elems() {
 			if unhashableKey(e) {
 				panic(&Panic{Value: &RuntimeError{Msg: "hash of unhashable type " + msgTypeName(x.Typ)}})
 			}
 		}
 		var sb strings.Builder
-		writeArrayElems(&sb, x.Elems)
+		writeArrayElems(&sb, x.Elems())
 		return mapKey{typ: typeTagOf(x.Typ), repr: sb.String()}
 	case *Map:
 		panic(&Panic{Value: &RuntimeError{Msg: "hash of unhashable type " + msgTypeName(x.Typ)}})
@@ -1296,7 +1301,7 @@ func writeKeyElem(sb *strings.Builder, v Value) {
 		if !arrayTypedef(x.Typ) {
 			panic(&Panic{Value: &RuntimeError{Msg: "hash of unhashable type " + msgTypeName(x.Typ)}})
 		}
-		writeArrayElems(sb, x.Elems)
+		writeArrayElems(sb, x.Elems())
 	case float64:
 		if x != x { // NaN
 			sb.WriteString(fmt.Sprintf("NaN#%d", nextKeyNonce()))
@@ -1818,56 +1823,6 @@ func anonTag(p *Package, e ast.Expr) string {
 // order.
 type Tuple struct{ Elems []Value }
 
-// Slice is a slice or array value; it is an array when [ArrayTypedef]
-// reports true for Typ. Use [Slice.Len] and [Slice.Cap] rather than
-// len(Elems): a slice of zero-size elements may be [Slice.Virtual].
-type Slice struct {
-	Elems []Value
-	// N is the logical length of a virtual slice, whose zero-size
-	// elements are not stored: make([]struct{}, n) allocates nothing for
-	// any n, like Go's zerobase ($GOROOT/test/fixedbugs/issue29190.go).
-	// Index reads yield Zero and element writes are unobservable (a
-	// zero-size type has a single value). CapN is the logical capacity
-	// and can exceed N — a cap-preserving reslice (s[:0]) or a
-	// within-capacity append keeps it — so virtual-ness is a property
-	// of the representation, not of N: N > 0 || CapN > 0.
-	N, CapN int64
-	Zero    Value
-	// Typ is the declared slice type when one is known (a named literal or
-	// a `var s S` bind): element stores re-coerce and named slice types
-	// keep their identity on rebinds.
-	Typ *TypeDef
-	// Host, when valid, is the host slice or array this Slice was
-	// unboxed from (`buf.Bytes()`, an unnamed host slice field or map
-	// element): element stores through SetElem write its backing, like
-	// Go's shared array.
-	Host reflect.Value
-}
-
-// Virtual reports whether the slice holds zero-size elements that are not
-// stored: Elems is empty while N and CapN carry the logical length and
-// capacity. A virtual slice resliced to length and capacity 0 reports
-// false; it is then an ordinary empty slice.
-func (s *Slice) Virtual() bool { return s.N > 0 || s.CapN > 0 }
-
-// Len reports the slice's length: N for a [Slice.Virtual] slice,
-// len(Elems) otherwise.
-func (s *Slice) Len() int64 {
-	if s.Virtual() {
-		return s.N
-	}
-	return int64(len(s.Elems))
-}
-
-// Cap reports the slice's capacity: CapN for a [Slice.Virtual] slice,
-// cap(Elems) otherwise.
-func (s *Slice) Cap() int64 {
-	if s.Virtual() {
-		return s.CapN
-	}
-	return int64(cap(s.Elems))
-}
-
 // Spread is the single argument passed for a trailing `xs...` when xs is
 // a [Slice.Virtual] slice, which cannot expand into one argument per
 // element. append and variadic-parameter binding expand it to the
@@ -1899,7 +1854,7 @@ func IsZeroSizeValue(v Value) bool {
 	case *Slice:
 		// a zero-length value is only zero-size when its typedef says
 		// array — an empty []T slice is a header, not zerobase.
-		if len(x.Elems) != 0 {
+		if x.Len() != 0 {
 			return false
 		}
 		td := x.Typ
@@ -3137,8 +3092,11 @@ type Closure struct {
 
 // Iterator is the state of a range loop in progress.
 type Iterator struct {
-	Kind   byte // 's' slice, 'm' map, 'i' int, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
-	Elems  []Value
+	Kind  byte // 's' slice, 'm' map, 'i' int, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
+	Elems []Value
+	// Slice is a shallow header copy for a compact-backed slice range:
+	// length is fixed here while element reads stay live in the backing.
+	Slice  *Slice
 	Keys   []Value // map keys
 	Idx    int
 	Limit  int // for integer ranges

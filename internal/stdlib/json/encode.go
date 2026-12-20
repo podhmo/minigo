@@ -188,15 +188,20 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		// count too ([]MyByte), while an [N]byte array stays
 		// element-wise. An element type implementing a marshaler
 		// demotes the slice to the element-wise path like gc.
-		if x.Typ != nil && !stdlib.IsArrayTyp(x.Typ) && jsonSliceIsByte(c, x.Typ) && !jsonElemMarshals(c, x.Elems) {
-			out := make([]byte, len(x.Elems))
-			for i, e := range x.Elems {
+		if x.Typ != nil && !stdlib.IsArrayTyp(x.Typ) && jsonSliceIsByte(c, x.Typ) {
+			if bs, ok := x.Bytes(); ok {
+				return bs
+			}
+		}
+		if x.Typ != nil && !stdlib.IsArrayTyp(x.Typ) && jsonSliceIsByte(c, x.Typ) && !jsonElemMarshals(c, x.Elems()) {
+			out := make([]byte, len(x.Elems()))
+			for i, e := range x.Elems() {
 				u, _ := runtime.Unwrap(e).(int64)
 				out[i] = byte(u)
 			}
 			return out
 		}
-		out := make([]any, len(x.Elems))
+		out := make([]any, len(x.Elems()))
 		// slice elements marshal through their backing array, which
 		// gc always treats as addressable; array elements keep the
 		// array's own addressability, and interface-held elements
@@ -208,7 +213,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		if jsonIfaceElem(c, x.Typ) {
 			eaddr = false
 		}
-		for i, e := range x.Elems {
+		for i, e := range x.Elems() {
 			out[i] = goJSONSeen(c, e, seen, eaddr)
 		}
 		return out

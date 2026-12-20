@@ -21,7 +21,6 @@ package vm
 import (
 	"fmt"
 	"slices"
-	"sync"
 	"unicode/utf8"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -31,27 +30,6 @@ import (
 
 func (v *VM) newIterator(f *frame, coll runtime.Value) *runtime.Iterator {
 	return v.itFrom(f, coll, false)
-}
-
-// iterPool recycles range iterators: a loop that runs to completion
-// hands its Iterator back (OpRangeNext's exit branch); a loop left by
-// break, goto or panic abandons its iterator to the GC instead. The
-// local cell holding the dead iterator is never read again — OpIterInit
-// overwrites it when the loop is re-entered — so handing the object to
-// a later loop is invisible. 'f' (range-over-func) iterators are
-// allocated from the pool but never returned: an escaped yield closure
-// can reference them past the loop's end.
-var iterPool = sync.Pool{New: func() any { return &runtime.Iterator{} }}
-
-func mkIter(it runtime.Iterator) *runtime.Iterator {
-	p := iterPool.Get().(*runtime.Iterator)
-	*p = it
-	return p
-}
-
-func freeIter(it *runtime.Iterator) {
-	*it = runtime.Iterator{}
-	iterPool.Put(it)
 }
 
 // itFrom builds the iterator for coll. viaPtr is set once the operand
@@ -72,14 +50,17 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 		if c.Virtual() {
 			// a virtual zero-size slice iterates its logical length,
 			// vending the shared element value.
-			return mkIter(runtime.Iterator{Kind: 's', Limit: int(c.Len()), Zero: c.Zero})
+			return mkIter(runtime.Iterator{Kind: 's', Limit: int(c.Len()), Zero: c.ZeroValue()})
 		}
-		elems := c.Elems
+		if c.CompactBytes() {
+			return compactSliceIterator(c, viaPtr)
+		}
+		elems := c.Elems()
 		if !viaPtr && runtime.ArrayTypedef(c.Typ) {
 			// `range a` evaluates the array once — the loop reads a
 			// snapshot, so writes to a's elements stay invisible.
-			elems = make([]runtime.Value, len(c.Elems))
-			for i, e := range c.Elems {
+			elems = make([]runtime.Value, len(c.Elems()))
+			for i, e := range c.Elems() {
 				elems[i] = runtime.Copy(e)
 			}
 		}
@@ -185,6 +166,14 @@ func (v *VM) iterNext(f *frame, it *runtime.Iterator, nvars int, elemRead bool) 
 				return false
 			}
 			push(int64(it.Idx), it.Zero)
+			it.Idx++
+			return true
+		}
+		if it.Slice != nil {
+			if it.Idx >= it.Limit {
+				return false
+			}
+			push(int64(it.Idx), it.Slice.Elem(int64(it.Idx)))
 			it.Idx++
 			return true
 		}

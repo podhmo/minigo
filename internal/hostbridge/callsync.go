@@ -100,8 +100,8 @@ func (m *Marshal) pullProjected(e *projEntry, vc runtime.VMCaller, seen map[runt
 		if rv.Kind() != reflect.Slice {
 			return
 		}
-		for i := 0; i < rv.Len() && i < len(s.Elems); i++ {
-			m.pullElem(s.Elems[i], true, nil, s, rv.Index(i), vc, seen, i)
+		for i := 0; i < rv.Len() && int64(i) < s.Len(); i++ {
+			m.pullElem(s.Elem(int64(i)), true, nil, s, rv.Index(i), vc, seen, i)
 		}
 	}
 }
@@ -184,6 +184,6 @@ func (m *Marshal) pullElem(cur runtime.Value, has bool, sk runtime.Value, parent
 			m.registerProjected(nv, ev.Interface())
 		}
 	case *runtime.Slice:
-		p.Elems[idxs[0]] = retagElem(cur, nv)
+		p.SetElem(int64(idxs[0]), retagElem(cur, nv))
 	}
 }

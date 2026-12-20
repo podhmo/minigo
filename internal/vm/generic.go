@@ -918,8 +918,8 @@ func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
 		// the first element's own typedef is kept as Elem evidence —
 		// elements of a function-local named type resolve nowhere else.
 		var ev *runtime.TypeDef
-		if len(xv.Elems) > 0 {
-			ev = v.argTypedef(xv.Elems[0])
+		if len(xv.Elems()) > 0 {
+			ev = v.argTypedef(xv.Elems()[0])
 		}
 		if xv.Typ != nil {
 			// a resolvable static element type wins over the first

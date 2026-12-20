@@ -158,7 +158,7 @@ func TestConversions(t *testing.T) {
 		// typed Go but can be host-injected — it must trap, not skip.
 		for _, fn := range []string{"AnyToString", "AnyToStringRune"} {
 			_, err := e.Run(context.Background(), "../testdata/conversions", fn,
-				&runtime.Slice{Elems: []runtime.Value{"x"}})
+				runtime.NewSlice([]runtime.Value{"x"}, nil))
 			if err == nil || !strings.Contains(err.Error(), "cannot convert") {
 				t.Errorf("%s: expected conversion trap, got %v", fn, err)
 			}
