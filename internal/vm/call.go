@@ -62,12 +62,12 @@ func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
 	for i, e := range pack.Elems()[first:] {
 		if u, ok := e.(*runtime.UConst); ok && direct {
 			if r, hit := runtime.UConstMemo(u, et); hit {
-				pack.Elems()[first+i] = r
+				pack.SetElem(int64(first+i), r)
 				continue
 			}
 		}
 		if varPackConverts(e) {
-			pack.Elems()[first+i] = v.coerce(f, e, et)
+			pack.SetElem(int64(first+i), v.coerce(f, e, et))
 		}
 	}
 }
@@ -983,11 +983,7 @@ func (v *VM) popArgsBuf(f *frame, argc int, mode int, pos token.Pos, args []runt
 			// append counts it as a spread for gc's growth rule, not
 			// as individual element args.
 			args = args[:argc-1]
-			elems := make([]runtime.Value, len(str))
-			for i := 0; i < len(str); i++ {
-				elems[i] = int64(str[i])
-			}
-			args = append(args, &runtime.Spread{S: runtime.NewSlice(elems, nil)})
+			args = append(args, &runtime.Spread{S: runtime.NewByteSlice([]byte(str), nil)})
 			return args, nil
 		}
 		if _, isNil := last.(runtime.Nil); isNil {

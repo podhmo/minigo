@@ -14,7 +14,19 @@ import "reflect"
 // SetElem writes element i: the script view takes v, and a host
 // backing, when present, takes v converted to the element type.
 func (s *Slice) SetElem(i int64, v Value) {
-	s.elems[i] = v
+	if s.byteCompact {
+		if b, ok := ByteOf(v); ok {
+			s.bytes[i] = b
+		} else {
+			// A malformed host-produced byte slice can carry a non-byte
+			// payload once it leaves the typed coercion path. Keep that
+			// value rather than silently zeroing it.
+			s.materialize()
+			s.elems[i] = v
+		}
+	} else {
+		s.elems[i] = v
+	}
 	if !s.Host.IsValid() {
 		return
 	}
@@ -35,7 +47,7 @@ func (s *Slice) SetElem(i int64, v Value) {
 // check that — a slot the value could not convert into keeps its old
 // contents, so aliasing would hand back stale elements.
 func (s *Slice) CommitHost() bool {
-	return s.CommitHostRange(int64(len(s.elems)))
+	return s.CommitHostRange(s.Len())
 }
 
 // CommitHostRange commits Elems[:hi] the way CommitHost does.
@@ -50,7 +62,7 @@ func (s *Slice) CommitHostRange(hi int64) bool {
 			ok = false
 			continue
 		}
-		if ev, conv := hostScalarOf(s.elems[i], dst.Type()); conv {
+		if ev, conv := hostScalarOf(s.Elem(i), dst.Type()); conv {
 			dst.Set(ev)
 		} else {
 			ok = false

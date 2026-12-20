@@ -30,6 +30,9 @@ func BorrowBytes(v runtime.Value) ([]byte, func()) {
 	}
 	switch x := u.(type) {
 	case *runtime.Slice:
+		if bs, ok := x.Bytes(); ok {
+			return bs, func() {}
+		}
 		bs := ByteSlice(x)
 		return bs, func() {
 			for i := range bs {

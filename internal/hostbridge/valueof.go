@@ -424,11 +424,7 @@ func GoValueOf(rv reflect.Value) runtime.Value {
 		if v == nil {
 			return &runtime.TypedNil{Typ: AnonSliceTyp("byte")}
 		}
-		el := make([]runtime.Value, len(v))
-		for i, b := range v {
-			el[i] = runtime.ByteValue(b)
-		}
-		return runtime.NewHostSlice(el, AnonSliceTyp("byte"), reflect.ValueOf(v))
+		return runtime.NewHostByteSlice(v, AnonSliceTyp("byte"), reflect.ValueOf(v))
 	case []string:
 		if v == nil {
 			return &runtime.TypedNil{Typ: AnonSliceTyp("string")}

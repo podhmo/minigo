@@ -86,6 +86,12 @@ func passThroughSnapshot(v runtime.Value, mat Materialize, memo map[runtime.Valu
 		cp := *x
 		cp.Host = reflect.Value{}
 		memo[v] = &cp
+		if bs, ok := x.Bytes(); ok {
+			full := make([]byte, cap(bs))
+			copy(full, bs[:cap(bs)])
+			cp = *runtime.NewByteSlice(full[:len(bs)], x.Typ)
+			return &cp
+		}
 		n, c := len(x.Elems()), cap(x.Elems())
 		elems := make([]runtime.Value, n, c)
 		if c > n {

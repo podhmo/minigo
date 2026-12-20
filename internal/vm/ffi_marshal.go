@@ -352,6 +352,9 @@ func templateCallableNout(m *runtime.Function) int {
 // must all unwrap to an in-range int64; anything else reports false so
 // the caller falls back to the generic loop (issue #362).
 func scriptBytes(x *runtime.Slice) ([]byte, bool) {
+	if bs, ok := x.Bytes(); ok {
+		return bs, true
+	}
 	bs := make([]byte, len(x.Elems()))
 	for i, e := range x.Elems() {
 		n, ok := runtime.Unwrap(e).(int64)

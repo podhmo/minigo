@@ -354,6 +354,9 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			}
 			switch fam {
 			case 'b':
+				if bs, ok := sx.Bytes(); ok {
+					return string(bs), nil
+				}
 				bs := make([]byte, 0, len(sx.Elems()))
 				for _, e := range sx.Elems() {
 					i, ok := runtime.Unwrap(e).(int64)
@@ -596,6 +599,21 @@ func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtim
 		if sl := s.Len(); sl < n {
 			panic(runtime.SliceToArrayPanic(sl, n))
 		}
+		if et := v.elemTypedef(v.topFrame(), td); runtime.TypIdenticalStrict(et, runtime.BasicTypedef("byte")) {
+			out := make([]byte, n)
+			if bs, ok := s.Bytes(); ok {
+				copy(out, bs[:n])
+			} else {
+				for i := int64(0); i < n; i++ {
+					b, ok := runtime.ByteOf(s.Elem(i))
+					if !ok {
+						return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
+					}
+					out[i] = b
+				}
+			}
+			return runtime.NewByteSlice(out, td), nil
+		}
 		out := v.zeroElems(v.topFrame(), td, n)
 		if s.Virtual() {
 			// the elements are all the single zero-size value Zero vends.
@@ -603,7 +621,9 @@ func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtim
 				out[i] = v.Copy(s.Zero)
 			}
 		} else {
-			copy(out, s.Elems()[:n])
+			for i := int64(0); i < n; i++ {
+				out[i] = s.Elem(i)
+			}
 		}
 		return runtime.NewSlice(out, td), nil
 	}
@@ -632,6 +652,9 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 		et := v.elemTypedef(v.topFrame(), td)
 		switch v.elemFamily(et) {
 		case 'b':
+			if runtime.TypIdenticalStrict(et, runtime.BasicTypedef("byte")) {
+				return runtime.NewByteSlice([]byte(s), td), nil
+			}
 			el := make([]runtime.Value, 0, len(s))
 			// each distinct byte coerces once: the coerced value is an
 			// immutable tagged scalar, so equal bytes can share it.
@@ -669,15 +692,15 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 			if sl := s.Len(); sl < an {
 				panic(runtime.SliceToArrayPanic(sl, an))
 			}
-			el := s.Elems()[:an]
 			if s.Virtual() {
 				// every element is the single zero-size value Zero vends.
-				el = make([]runtime.Value, an)
+				el := make([]runtime.Value, an)
 				for i := range el {
 					el[i] = v.Copy(s.Zero)
 				}
+				return v.copyArray(v.topFrame(), runtime.NewSlice(el, td), td), nil
 			}
-			return v.copyArray(v.topFrame(), runtime.NewSlice(el, td), td), nil
+			return v.copyArray(v.topFrame(), s.Reslice(0, an, an, td, true), td), nil
 		}
 		if s.Typ != nil && !v.convShapeEq(s.Typ, td) && !v.hostElemTwin(v.topFrame(), s.Typ, td) {
 			// a host-unboxed slice spells its element bare
@@ -720,16 +743,16 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 				if sl := s.Len(); sl < an {
 					panic(runtime.SliceToArrayPanic(sl, an))
 				}
-				el := s.Elems()[:an]
 				if s.Virtual() {
 					// zero-size elements share one address in Go too — a
 					// materialized view of the single value reads the same.
-					el = make([]runtime.Value, an)
+					el := make([]runtime.Value, an)
 					for i := range el {
 						el[i] = v.Copy(s.Zero)
 					}
+					return &runtime.Cell{Elem: runtime.NewSlice(el, et)}, nil
 				}
-				return &runtime.Cell{Elem: runtime.NewSlice(el, et)}, nil
+				return &runtime.Cell{Elem: s.Reslice(0, an, an, et, true)}, nil
 			}
 		}
 	}

@@ -137,6 +137,9 @@ func detachSliceHost(v runtime.Value) runtime.Value {
 	if s, ok := v.(*runtime.Slice); ok && s.Host.IsValid() {
 		d := *s
 		d.Host = reflect.Value{}
+		if bs, ok := s.Bytes(); ok {
+			d = *runtime.NewByteSlice(append([]byte(nil), bs...), s.Typ)
+		}
 		return &d
 	}
 	return v

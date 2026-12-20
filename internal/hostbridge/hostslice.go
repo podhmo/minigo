@@ -78,8 +78,8 @@ func (m *Marshal) StoreHostSlice(vc runtime.VMCaller, host, snap runtime.Value) 
 		return nil
 	}
 	et := rv.Type().Elem()
-	for i := 0; i < len(s.Elems()) && i < rv.Len(); i++ {
-		ev, err := m.ToReflect(s.Elems()[i], et, vc)
+	for i := 0; i < int(s.Len()) && i < rv.Len(); i++ {
+		ev, err := m.ToReflect(s.Elem(int64(i)), et, vc)
 		if err != nil {
 			return err
 		}
@@ -101,7 +101,15 @@ func (m *Marshal) ReboxHostSlice(vc runtime.VMCaller, host, snap, res runtime.Va
 	if !ok || !snOK || !resOK || rs.Typ != sn.Typ || rs.Virtual() {
 		return res
 	}
-	if len(rs.Elems()) > 0 {
+	if rb, rok := rs.Bytes(); rok && len(rb) > 0 {
+		if sb, sok := sn.Bytes(); sok {
+			for off := range sb {
+				if &sb[off] == &rb[0] && off+len(rb) <= rv.Len() {
+					return hostSliceLike(host, rv.Slice(off, off+len(rb)))
+				}
+			}
+		}
+	} else if len(rs.Elems()) > 0 {
 		for off := range sn.Elems() {
 			if &sn.Elems()[off] == &rs.Elems()[0] && off+len(rs.Elems()) <= rv.Len() {
 				return hostSliceLike(host, rv.Slice(off, off+len(rs.Elems())))

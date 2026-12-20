@@ -109,17 +109,13 @@ func Env(ee hostEnv) *runtime.Env {
 			// declared untyped const arrives as a *UConst — materialize
 			// it like the literal Go folds at compile time.
 			if s, ok := hostbridge.ConstNative(runtime.Unwrap(args[1])).(string); ok {
-				elems := make([]runtime.Value, len(s))
-				for i := 0; i < len(s); i++ {
-					elems[i] = int64(s[i])
-				}
 				var typ *runtime.TypeDef
 				if dst != nil {
 					// a nil-slice dst copies 0 elements — keep Typ
 					// propagation only when there is a real dst.
 					typ = dst.Typ
 				}
-				src = runtime.NewSlice(elems, typ)
+				src = runtime.NewByteSlice([]byte(s), typ)
 				ok2 = true
 			}
 		}
@@ -162,6 +158,29 @@ func Env(ee hostEnv) *runtime.Env {
 				dst.SetElem(i, v.Copy(src.Zero))
 			}
 			return int64(n), nil
+		}
+		db, dstBytes := dst.Bytes()
+		sb, srcBytes := src.Bytes()
+		if dstBytes || srcBytes {
+			switch {
+			case dstBytes && srcBytes:
+				return int64(copy(db[:n], sb[:n])), nil
+			case dstBytes:
+				tmp := make([]byte, n)
+				for i := int64(0); i < n; i++ {
+					b, ok := runtime.ByteOf(src.Elem(i))
+					if !ok {
+						return nil, fmt.Errorf("copy element %d is not a byte", i)
+					}
+					tmp[i] = b
+				}
+				return int64(copy(db[:n], tmp)), nil
+			default:
+				for i := int64(0); i < n; i++ {
+					dst.SetElem(i, runtime.ByteValue(sb[i]))
+				}
+				return int64(n), nil
+			}
 		}
 		// copy through a snapshot: dst and src may overlap in the same
 		// backing array (e.g. copy(s[2:], s[1:]) shifting a queue), and a
@@ -275,6 +294,9 @@ func Env(ee hostEnv) *runtime.Env {
 			}
 			if cap < n || cap > maxSliceElems {
 				panic(runtime.MakeslicePanic("cap"))
+			}
+			if appendByteSliceTyp(td) {
+				return runtime.NewByteSlice(make([]byte, n, cap), td), nil
 			}
 			// the spare capacity holds zeros too: `s[:cap(s)]` and
 			// reflect's SetLen expose it, and Go zero-fills the whole
@@ -420,9 +442,16 @@ func Env(ee hostEnv) *runtime.Env {
 		case *runtime.Map:
 			m.Clear()
 		case *runtime.Slice:
+			if bs, ok := m.Bytes(); ok {
+				clear(bs)
+				if m.Host.IsValid() {
+					m.CommitHost()
+				}
+				break
+			}
 			zero := v.ElemZero(m.Typ)
-			for i := range m.Elems() {
-				m.SetElem(int64(i), zero)
+			for i := int64(0); i < m.Len(); i++ {
+				m.SetElem(i, zero)
 			}
 		case *runtime.TypedNil, *runtime.IfaceNil, runtime.Nil:
 			// clear of a nil map or slice is a no-op

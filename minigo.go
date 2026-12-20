@@ -804,7 +804,10 @@ func assignReflect(dst reflect.Value, v runtime.Value) error {
 		if dst.Kind() != reflect.Slice {
 			return fmt.Errorf("cannot assign slice to %s", dst.Type())
 		}
-		out := reflect.MakeSlice(dst.Type(), len(x.Elems()), len(x.Elems()))
+		out := reflect.MakeSlice(dst.Type(), int(x.Len()), int(x.Len()))
+		if assignCompactBytes(dst, out, x) {
+			return nil
+		}
 		for i, el := range x.Elems() {
 			if err := assignReflect(out.Index(i), el); err != nil {
 				return err

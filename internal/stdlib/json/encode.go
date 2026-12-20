@@ -188,6 +188,11 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		// count too ([]MyByte), while an [N]byte array stays
 		// element-wise. An element type implementing a marshaler
 		// demotes the slice to the element-wise path like gc.
+		if x.Typ != nil && !stdlib.IsArrayTyp(x.Typ) && jsonSliceIsByte(c, x.Typ) {
+			if bs, ok := x.Bytes(); ok {
+				return bs
+			}
+		}
 		if x.Typ != nil && !stdlib.IsArrayTyp(x.Typ) && jsonSliceIsByte(c, x.Typ) && !jsonElemMarshals(c, x.Elems()) {
 			out := make([]byte, len(x.Elems()))
 			for i, e := range x.Elems() {

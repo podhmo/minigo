@@ -39,14 +39,9 @@ func ScriptVal(v any) runtime.Value {
 		if x == nil {
 			return &runtime.TypedNil{Typ: hostbridge.AnonSliceTyp("byte")}
 		}
-		// a []byte result unmarshals to byte-tagged elements so
-		// `string(b)` and indexing behave like Go source suggests, and
-		// elements compare like a []byte{...} literal's.
-		el := make([]runtime.Value, len(x))
-		for i, b := range x {
-			el[i] = runtime.ByteValue(b)
-		}
-		return runtime.NewSlice(el, hostbridge.AnonSliceTyp("byte"))
+		// a []byte result keeps one byte per element; indexing still
+		// vends the same byte-tagged values a literal would.
+		return runtime.NewByteSlice(x, hostbridge.AnonSliceTyp("byte"))
 	case []string:
 		return StrsSlice(x)
 	case []rune:

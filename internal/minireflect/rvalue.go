@@ -1118,7 +1118,7 @@ func (v *RValue) Clear() {
 		// each element gets a fresh zero — sharing one across slots
 		// would alias struct elements through the same pointer.
 		for i := range sl.Elems() {
-			sl.Elems()[i] = v.e.zeroOf(v.vc, etd)
+			sl.SetElem(int64(i), v.e.zeroOf(v.vc, etd))
 		}
 	case reflect.Map:
 		if m, ok := runtime.Unwrap(v.get()).(*runtime.Map); ok {
@@ -1198,7 +1198,7 @@ func (v *RValue) Len() int {
 	}
 	switch x := v.get().(type) {
 	case *runtime.Slice:
-		return len(x.Elems())
+		return int(x.Len())
 	case *runtime.Map:
 		return x.Len()
 	case string:
@@ -1229,9 +1229,9 @@ func (v *RValue) SetLen(n int) {
 	v.mustBeSettable("SetLen")
 	if n2, isN := v.get().(*runtime.Named); isN {
 		if s, ok := n2.V.(*runtime.Slice); ok {
-			if n >= 0 && n <= cap(s.Elems()) {
+			if n >= 0 && int64(n) <= s.Cap() {
 				// keep the named tag on the resliced header
-				v.set(&runtime.Named{Typ: n2.Typ, V: runtime.NewSlice(s.Elems()[:n], s.Typ)})
+				v.set(&runtime.Named{Typ: n2.Typ, V: s.Reslice(0, int64(n), s.Cap(), s.Typ, false)})
 				return
 			}
 		}
@@ -1246,10 +1246,10 @@ func (v *RValue) SetLen(n int) {
 			trap("call of reflect.Value.SetLen on %s Value", v.kindStr())
 		}
 	}
-	if n < 0 || n > cap(s.Elems()) {
+	if n < 0 || int64(n) > s.Cap() {
 		trap("slice length out of range in SetLen")
 	}
-	v.set(runtime.NewSlice(s.Elems()[:n], s.Typ))
+	v.set(s.Reslice(0, int64(n), s.Cap(), s.Typ, false))
 }
 
 func (v *RValue) SetCap(n int) {
@@ -1263,8 +1263,8 @@ func (v *RValue) SetCap(n int) {
 	v.mustBeSettable("SetCap")
 	if n2, isN := v.get().(*runtime.Named); isN {
 		if s, ok := n2.V.(*runtime.Slice); ok {
-			if n >= len(s.Elems()) && n <= cap(s.Elems()) {
-				v.set(&runtime.Named{Typ: n2.Typ, V: runtime.NewSlice(s.Elems()[:len(s.Elems()):n], s.Typ)})
+			if int64(n) >= s.Len() && int64(n) <= s.Cap() {
+				v.set(&runtime.Named{Typ: n2.Typ, V: s.Reslice(0, s.Len(), int64(n), s.Typ, true)})
 				return
 			}
 			trap("slice capacity out of range in SetCap")
@@ -1280,10 +1280,10 @@ func (v *RValue) SetCap(n int) {
 			trap("call of reflect.Value.SetCap on %s Value", v.kindStr())
 		}
 	}
-	if n < len(s.Elems()) || n > cap(s.Elems()) {
+	if int64(n) < s.Len() || int64(n) > s.Cap() {
 		trap("slice capacity out of range in SetCap")
 	}
-	v.set(runtime.NewSlice(s.Elems()[:len(s.Elems()):n], s.Typ))
+	v.set(s.Reslice(0, s.Len(), int64(n), s.Typ, true))
 }
 
 func (v *RValue) Cap() int {
@@ -1293,7 +1293,7 @@ func (v *RValue) Cap() int {
 	}
 	switch x := v.get().(type) {
 	case *runtime.Slice:
-		return cap(x.Elems())
+		return int(x.Cap())
 	case *runtime.Chan:
 		return cap(x.C)
 	case *runtime.Named:
@@ -1323,7 +1323,7 @@ func (v *RValue) Index(i int) *RValue {
 	}
 	switch x := v.get().(type) {
 	case *runtime.Slice:
-		if i < 0 || i >= len(x.Elems()) {
+		if i < 0 || int64(i) >= x.Len() {
 			if arrayTypeOf(x.Typ) != nil {
 				panic(&runtime.Panic{Value: "reflect: array index out of range"})
 			}
@@ -1343,7 +1343,7 @@ func (v *RValue) Index(i int) *RValue {
 			// the slice variable does not move the element's view.
 			ref = &runtime.IndexRef{Base: x, Key: int64(i)}
 		}
-		return &RValue{e: v.e, vc: v.vc, val: x.Elems()[i],
+		return &RValue{e: v.e, vc: v.vc, val: x.Elem(int64(i)),
 			ref: ref, td: etd, ro: v.ro}
 	case string:
 		if i < 0 || i >= len(x) {
@@ -1393,7 +1393,7 @@ func (v *RValue) Slice(i, j int) *RValue {
 		}
 		// Go bounds a reslice by capacity, not length — s[:1] can
 		// grow back to cap(s).
-		if i < 0 || j > cap(s.Elems()) || i > j {
+		if i < 0 || int64(j) > s.Cap() || i > j {
 			plain("reflect.Value.Slice: slice index out of bounds")
 		}
 		if at := arrayTypeOf(s.Typ); at != nil {
@@ -1404,10 +1404,10 @@ func (v *RValue) Slice(i, j int) *RValue {
 			st := &runtime.TypeDef{Kind: runtime.KindSlice, Elem: v.e.elemOf(s.Typ),
 				Anon: &ast.ArrayType{Elt: at.Elt}}
 			return &RValue{e: v.e, vc: v.vc,
-				val: runtime.NewSlice(s.Elems()[i:j], st), td: st, ro: v.ro}
+				val: s.Reslice(int64(i), int64(j), s.Cap(), st, false), td: st, ro: v.ro}
 		}
 		return &RValue{e: v.e, vc: v.vc,
-			val: runtime.NewSlice(s.Elems()[i:j], s.Typ), td: v.td, ro: v.ro}
+			val: s.Reslice(int64(i), int64(j), s.Cap(), s.Typ, false), td: v.td, ro: v.ro}
 	case *runtime.Named:
 		// named string/slice values view through the underlying like
 		// every other kind-dispatched accessor. An addressable named
@@ -1455,7 +1455,7 @@ func (v *RValue) Slice3(i, j, k int) *RValue {
 		if at := arrayTypeOf(s.Typ); at != nil && v.ref == nil {
 			plain("reflect.Value.Slice3: slice of unaddressable array")
 		}
-		if i < 0 || j < i || j > k || k > cap(s.Elems()) {
+		if i < 0 || j < i || j > k || int64(k) > s.Cap() {
 			plain("reflect.Value.Slice3: slice index out of bounds")
 		}
 		// the three-index Elems[i:j:k] clamps the view's cap to k-i —
@@ -1464,10 +1464,10 @@ func (v *RValue) Slice3(i, j, k int) *RValue {
 			st := &runtime.TypeDef{Kind: runtime.KindSlice, Elem: v.e.elemOf(s.Typ),
 				Anon: &ast.ArrayType{Elt: at.Elt}}
 			return &RValue{e: v.e, vc: v.vc,
-				val: runtime.NewSlice(s.Elems()[i:j:k], st), td: st, ro: v.ro}
+				val: s.Reslice(int64(i), int64(j), int64(k), st, true), td: st, ro: v.ro}
 		}
 		return &RValue{e: v.e, vc: v.vc,
-			val: runtime.NewSlice(s.Elems()[i:j:k], s.Typ), td: v.td, ro: v.ro}
+			val: s.Reslice(int64(i), int64(j), int64(k), s.Typ, true), td: v.td, ro: v.ro}
 	case *runtime.Named:
 		// named slices view through the underlying like Slice — and a
 		// named string traps as a string, not a slice.
@@ -1520,6 +1520,25 @@ func (v *RValue) Grow(n int) {
 	}
 	if len(sl.Elems())+n < 0 {
 		plain("reflect.Value.Grow: slice overflow")
+	}
+	if bs, ok := sl.Bytes(); ok {
+		if need := len(bs) + n; need > cap(bs) {
+			newcap := nextSliceCap(need, cap(bs))
+			if esize, noscan, ok := v.e.elemLayout(sl.Typ); ok {
+				if esize == 0 {
+					newcap = need
+				} else {
+					if uintptr(newcap) > maxAlloc/esize {
+						plain("growslice: len out of range")
+					}
+					newcap = int(roundupSize(uintptr(newcap)*esize, noscan) / esize)
+				}
+			}
+			grown := make([]byte, len(bs), newcap)
+			copy(grown, bs)
+			v.set(runtime.NewByteSlice(grown, sl.Typ))
+		}
+		return
 	}
 	if need := len(sl.Elems()) + n; need > cap(sl.Elems()) {
 		newcap := nextSliceCap(need, cap(sl.Elems()))
@@ -2268,7 +2287,7 @@ func (v *RValue) Bytes() any {
 	if st == nil {
 		st = v.e.compositeTd(runtime.KindSlice, &runtime.TypeDef{Name: "byte"})
 	}
-	return runtime.NewSlice(s.Elems(), st)
+	return runtime.ReheaderSlice(s, st)
 }
 
 func (v *RValue) String() string {
@@ -2613,10 +2632,6 @@ func (v *RValue) SetBytes(x []byte) {
 	if et := v.e.elemOf(v.td); et == nil || v.e.kindOfTd(et) != reflect.Uint8 {
 		plain("reflect.Value.SetBytes of non-byte slice")
 	}
-	elems := make([]runtime.Value, len(x))
-	for i, b := range x {
-		elems[i] = int64(b)
-	}
 	// the written slice takes the slot's declared type — like Go, where
 	// SetBytes stores a value of the field's type. A synthesised
 	// anonymous typedef reads back as "slice" and rejects every []byte
@@ -2626,7 +2641,7 @@ func (v *RValue) SetBytes(x []byte) {
 	if td == nil {
 		td = &runtime.TypeDef{Kind: runtime.KindSlice, Elem: runtime.BasicTypedef("byte")}
 	}
-	v.set(runtime.NewSlice(elems, td))
+	v.set(runtime.NewByteSlice(append([]byte(nil), x...), td))
 }
 
 // SetLen is not part of reflect.Value — kept absent.
@@ -3258,11 +3273,15 @@ func (v *RValue) Convert(t *RType) *RValue {
 				s.Typ = t.td
 				// an alias element (`type B = byte`) is the same type
 				// as its spelling — tag with the peeled typedef so the
-				// elements DeepEqual a plain `[]byte`.
-				if etd := v.e.peelAlias(v.e.elemOf(t.td)); etd != nil {
-					for i, e := range s.Elems() {
-						s.Elems()[i] = runtime.Tag(etd, runtime.Unwrap(e))
+				// elements DeepEqual a plain `[]byte`. A defined byte
+				// element (type Octet byte) cannot ride the compact
+				// representation, whose reads always carry the byte tag.
+				if etd := v.e.peelAlias(v.e.elemOf(t.td)); etd != nil && !runtime.TypIdenticalStrict(etd, runtime.BasicTypedef("byte")) {
+					elems := s.Elems()
+					for i, e := range elems {
+						elems[i] = runtime.Tag(etd, runtime.Unwrap(e))
 					}
+					s = runtime.NewSlice(elems, t.td)
 				}
 			}
 			out = s
@@ -3275,10 +3294,14 @@ func (v *RValue) Convert(t *RType) *RValue {
 			// storage — the result does not alias the source backing.
 			sv := v.sliceView()
 			n := t.Len()
-			if len(sv.Elems()) < n {
-				plain("reflect: cannot convert slice with length %d to array with length %d", len(sv.Elems()), n)
+			if sv.Len() < int64(n) {
+				plain("reflect: cannot convert slice with length %d to array with length %d", sv.Len(), n)
 			}
-			out = runtime.NewSlice(append([]runtime.Value{}, sv.Elems()[:n]...), t.td)
+			if bs, ok := sv.Bytes(); ok {
+				out = runtime.NewByteSlice(append([]byte(nil), bs[:n]...), t.td)
+			} else {
+				out = runtime.NewSlice(append([]runtime.Value{}, sv.Elems()[:n]...), t.td)
+			}
 		} else {
 			out = v.get()
 		}
@@ -3289,10 +3312,10 @@ func (v *RValue) Convert(t *RType) *RValue {
 			// slice like Go's conversion.
 			sv := v.sliceView()
 			n := t.Elem().Len()
-			if len(sv.Elems()) < n {
-				plain("reflect: cannot convert slice with length %d to pointer to array with length %d", len(sv.Elems()), n)
+			if sv.Len() < int64(n) {
+				plain("reflect: cannot convert slice with length %d to pointer to array with length %d", sv.Len(), n)
 			}
-			out = &runtime.Cell{Elem: runtime.NewSlice(sv.Elems()[:n], t.Elem().td)}
+			out = &runtime.Cell{Elem: sv.Reslice(0, int64(n), int64(n), t.Elem().td, true)}
 		} else {
 			out = v.get()
 		}

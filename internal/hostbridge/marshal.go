@@ -583,6 +583,12 @@ func (h *HostMarshal) typedContainer(v runtime.Value, vc runtime.VMCaller) (any,
 	case *runtime.Slice:
 		switch rt.Kind() {
 		case reflect.Slice:
+			if bs, ok := x.Bytes(); ok && rt.Elem().Kind() == reflect.Uint8 {
+				out := reflect.MakeSlice(rt, len(bs), len(bs))
+				reflect.Copy(out, reflect.ValueOf(bs))
+				h.Walk.Register(x, out.Interface())
+				return out.Interface(), true
+			}
 			if out, ok := basicSliceFill(rt, x.Elems()); ok {
 				h.Walk.Register(x, out)
 				return out, true

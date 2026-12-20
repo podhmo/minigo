@@ -1,6 +1,7 @@
 package slices
 
 import (
+	stdbytes "bytes"
 	"fmt"
 	"math"
 	gslices "slices"
@@ -35,12 +36,18 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			case *runtime.Slice:
 				// keep the declared slice type: a clone boxed as []any loses
 				// `[]string` and `sort.Strings(c)` traps on the reuse.
+				if bs, ok := s.Bytes(); ok {
+					return runtime.NewByteSlice(append([]byte(nil), bs...), s.Typ), nil
+				}
 				return runtime.NewSlice(stdlib.CloneElems(s.Elems()), s.Typ), nil
 			case *runtime.Named:
 				if _, ok := s.V.(*runtime.TypedNil); ok {
 					return s, nil
 				}
 				if sl, ok := s.V.(*runtime.Slice); ok {
+					if bs, ok := sl.Bytes(); ok {
+						return runtime.Tag(s.Typ, runtime.NewByteSlice(append([]byte(nil), bs...), sl.Typ)), nil
+					}
 					return runtime.Tag(s.Typ, runtime.NewSlice(stdlib.CloneElems(sl.Elems()), sl.Typ)), nil
 				}
 			}
@@ -61,6 +68,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			}
 			if len(xs) != len(ys) {
 				return false, nil
+			}
+			if xb, xok := scriptCompactBytes(args[0]); xok {
+				if yb, yok := scriptCompactBytes(args[1]); yok {
+					return stdbytes.Equal(xb, yb), nil
+				}
 			}
 			for i := range xs {
 				if !vc.Equal(xt, xs[i], ys[i]) {
@@ -135,6 +147,16 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			var elems []runtime.Value
 			switch s := runtime.Unwrap(args[0]).(type) {
 			case *runtime.Slice:
+				if bs, ok := s.Bytes(); ok {
+					if int64(cap(bs)-len(bs)) >= n {
+						return args[0], nil
+					}
+					full := bs[:cap(bs)]
+					newLen := len(bs) + int(n)
+					grown := make([]byte, newLen, runtime.GrowSliceCap(newLen, len(full), cap(full), 1, true, true))
+					copy(grown, full)
+					return stdlib.RetagSlice(args[0], runtime.NewByteSlice(grown[:len(bs)], s.Typ)), nil
+				}
 				if s.Virtual() || int64(cap(s.Elems())-len(s.Elems())) >= n {
 					return args[0], nil
 				}
@@ -195,6 +217,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			// writing into the original's spare capacity.
 			switch s := runtime.Unwrap(args[0]).(type) {
 			case *runtime.Slice:
+				if bs, ok := s.Bytes(); ok {
+					clipped := bs[:len(bs):len(bs)]
+					return stdlib.RetagSlice(args[0], runtime.NewByteSlice(clipped, s.Typ)), nil
+				}
 				if s.Virtual() {
 					c := *s
 					c.CapN = c.N
@@ -250,6 +276,20 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 		"Insert":  slicesInsert(),
 		"Delete":  slicesDelete(),
 	}), stdlib.SlicesHostUse, &stdlib.FirstSliceRead)))
+}
+
+func sliceBytesOf(s *runtime.Slice) ([]byte, bool) {
+	if s == nil {
+		return nil, false
+	}
+	return s.Bytes()
+}
+
+func scriptCompactBytes(v runtime.Value) ([]byte, bool) {
+	if s, ok := stdlib.SliceOf(v); ok {
+		return s.Bytes()
+	}
+	return nil, false
 }
 
 // slicesCompare is gslices.Compare (elements ordered with cmp.Compare)
@@ -367,6 +407,18 @@ func slicesReplace() *runtime.BuiltinFunc {
 		vs, err := stdlib.ElemOperands(vc, name, typ, args[3:])
 		if err != nil {
 			return nil, err
+		}
+		if bs, ok := sliceBytesOf(s); ok {
+			vsb := make([]byte, len(vs))
+			for i, e := range vs {
+				b, ok := runtime.ByteOf(e)
+				if !ok {
+					return nil, fmt.Errorf("%s: element %d is not a byte", name, i)
+				}
+				vsb[i] = b
+			}
+			out := gslices.Replace(bs, stdlib.IntOf(args[1]), stdlib.IntOf(args[2]), vsb...)
+			return stdlib.RetagSlice(args[0], runtime.NewByteSlice(out, typ)), nil
 		}
 		// a bounds failure panics in the host exactly as it would in Go
 		// (the backing array has the script slice's len and cap); the
@@ -487,7 +539,15 @@ func slicesReverse() *runtime.BuiltinFunc {
 			return nil, err
 		}
 		if s != nil && !s.Virtual() {
-			gslices.Reverse(s.Elems())
+			if bs, ok := s.Bytes(); ok {
+				gslices.Reverse(bs)
+			} else {
+				for i, j := int64(0), s.Len()-1; i < j; i, j = i+1, j-1 {
+					a, b := s.Elem(i), s.Elem(j)
+					s.SetElem(i, b)
+					s.SetElem(j, a)
+				}
+			}
 			s.CommitHost()
 		}
 		return runtime.NIL, nil
@@ -513,6 +573,21 @@ func slicesInsert() *runtime.BuiltinFunc {
 		vs, err := stdlib.ElemOperands(vc, name, typ, args[2:])
 		if err != nil {
 			return nil, err
+		}
+		if bs, ok := sliceBytesOf(s); ok {
+			vsb := make([]byte, len(vs))
+			for i, e := range vs {
+				b, ok := runtime.ByteOf(e)
+				if !ok {
+					return nil, fmt.Errorf("%s: element %d is not a byte", name, i)
+				}
+				vsb[i] = b
+			}
+			out := gslices.Insert(bs, stdlib.IntOf(args[1]), vsb...)
+			if len(vs) == 0 {
+				return args[0], nil
+			}
+			return stdlib.RetagSlice(args[0], runtime.NewByteSlice(out, typ)), nil
 		}
 		base := stdlib.SliceElems(s)
 		out := gslices.Insert(base, stdlib.IntOf(args[1]), vs...)
@@ -546,6 +621,10 @@ func slicesDelete() *runtime.BuiltinFunc {
 		s, err := stdlib.SliceParam(name, args[0])
 		if err != nil {
 			return nil, err
+		}
+		if bs, ok := sliceBytesOf(s); ok {
+			out := gslices.Delete(bs, stdlib.IntOf(args[1]), stdlib.IntOf(args[2]))
+			return stdlib.RetagSlice(args[0], runtime.NewByteSlice(out, stdlib.SliceParamTyp(s, args[0]))), nil
 		}
 		base := stdlib.SliceElems(s)
 		out := gslices.Delete(base, stdlib.IntOf(args[1]), stdlib.IntOf(args[2]))

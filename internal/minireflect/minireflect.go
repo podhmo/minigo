@@ -1104,7 +1104,28 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	}
 	// append into the live backing: spare capacity is reused, so writes
 	// through the result's elements land in the caller's array like Go.
-	out := runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+	var out *runtime.Slice
+	if bs, ok := sl.Bytes(); ok {
+		extra := make([]byte, len(elems))
+		for i, e := range elems {
+			b, ok := runtime.ByteOf(e)
+			if !ok {
+				plain("reflect.Set: value is not assignable to type uint8")
+			}
+			extra[i] = b
+		}
+		newLen := len(bs) + len(extra)
+		if newLen > cap(bs) {
+			grown := make([]byte, newLen, runtime.GrowSliceCap(newLen, len(bs), cap(bs), 1, true, false))
+			copy(grown, bs)
+			copy(grown[len(bs):], extra)
+			out = runtime.NewByteSlice(grown, sl.Typ)
+		} else {
+			out = runtime.NewByteSlice(append(bs, extra...), sl.Typ)
+		}
+	} else {
+		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+	}
 	var val runtime.Value = out
 	if n, ok := s.get().(*runtime.Named); ok {
 		val = &runtime.Named{Typ: n.Typ, V: out}
@@ -1147,11 +1168,27 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 			plain("reflect.AppendSlice: %s != %s", dt.String(), st.String())
 		}
 	}
-	elems := make([]runtime.Value, len(tl.Elems()))
-	for i, el := range tl.Elems() {
-		elems[i] = runtime.Copy(el)
+	var out *runtime.Slice
+	if bs, ok := sl.Bytes(); ok {
+		if tb, tok := tl.Bytes(); tok {
+			newLen := len(bs) + len(tb)
+			if newLen > cap(bs) {
+				grown := make([]byte, newLen, runtime.GrowSliceCap(newLen, len(bs), cap(bs), 1, true, true))
+				copy(grown, bs)
+				copy(grown[len(bs):], tb)
+				out = runtime.NewByteSlice(grown, sl.Typ)
+			} else {
+				out = runtime.NewByteSlice(append(bs, tb...), sl.Typ)
+			}
+		}
 	}
-	out := runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+	if out == nil {
+		elems := make([]runtime.Value, len(tl.Elems()))
+		for i, el := range tl.Elems() {
+			elems[i] = runtime.Copy(el)
+		}
+		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+	}
 	var val runtime.Value = out
 	if n, ok := s.get().(*runtime.Named); ok {
 		val = &runtime.Named{Typ: n.Typ, V: out}
@@ -1187,6 +1224,17 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	// nil and named slices normalize to slice headers like Append —
 	// copying to or from a nil slice copies zero elements.
 	ds := d.sliceView()
+	if db, dok := ds.Bytes(); dok {
+		if sk == reflect.String {
+			str, _ := runtime.Unwrap(s.get()).(string)
+			return int64(copy(db, str)), nil
+		}
+		if sv, ok := runtime.Unwrap(s.get()).(*runtime.Slice); ok {
+			if sb, sok := sv.Bytes(); sok {
+				return int64(copy(db, sb)), nil
+			}
+		}
+	}
 	var ss []runtime.Value
 	switch sv := runtime.Unwrap(s.get()).(type) {
 	case *runtime.Slice:

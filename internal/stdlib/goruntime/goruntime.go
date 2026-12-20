@@ -219,7 +219,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 				n = len(sl.Elems())
 			}
 			for i := 0; i < n; i++ {
-				sl.Elems()[i] = int64(pcs[i])
+				sl.SetElem(int64(i), int64(pcs[i]))
 			}
 			return int64(n), nil
 		}},

@@ -508,7 +508,7 @@ func SlicesSeqHelpers(typedSeq func(*runtime.BuiltinFunc, ...*runtime.TypeDef) r
 			buf := make([]runtime.Value, 1)
 			for i, l := 0, SliceLen(s); i < l; i += n {
 				end := min(i+n, l)
-				buf[0] = RetagSlice(orig, runtime.NewSlice(s.Elems()[i:end:end], st))
+				buf[0] = RetagSlice(orig, s.Reslice(int64(i), int64(end), int64(end), st, true))
 				if !yield(buf) {
 					return nil
 				}
@@ -682,7 +682,11 @@ func SortInPlace(name string) *runtime.BuiltinFunc {
 		}
 		switch s := s.(type) {
 		case *runtime.Slice:
-			SortScript(s.Elems())
+			if bs, ok := s.Bytes(); ok {
+				slices.Sort(bs)
+			} else {
+				SortScript(s.Elems())
+			}
 			s.CommitHost()
 		case *runtime.TypedNil:
 			// sorting a nil slice is a no-op in Go; nil pointers and
@@ -750,11 +754,16 @@ func SortSlice(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 		return nil, fmt.Errorf("sort.Slice: first arg must be a slice")
 	}
 	less := args[1]
-	sort.Slice(s.Elems(), func(i, j int) bool {
+	lf := func(i, j int) bool {
 		r := hostbridge.CallOrPanic(v, less, []runtime.Value{int64(i), int64(j)})
 		b, _ := r.(bool)
 		return b
-	})
+	}
+	if bs, ok := s.Bytes(); ok {
+		sort.Slice(bs, lf)
+	} else {
+		sort.Slice(s.Elems(), lf)
+	}
 	return runtime.NIL, nil
 }
 
@@ -778,7 +787,14 @@ func SortByCmpFunc(name string) *runtime.BuiltinFunc {
 			n, _ := runtime.Unwrap(r).(int64)
 			return int(n)
 		}
-		if name == "slices.SortFunc" {
+		if bs, ok := s.Bytes(); ok {
+			bcf := func(a, b byte) int { return cf(runtime.ByteValue(a), runtime.ByteValue(b)) }
+			if name == "slices.SortFunc" {
+				slices.SortFunc(bs, bcf)
+			} else {
+				slices.SortStableFunc(bs, bcf)
+			}
+		} else if name == "slices.SortFunc" {
 			slices.SortFunc(s.Elems(), cf)
 		} else {
 			slices.SortStableFunc(s.Elems(), cf)
@@ -822,10 +838,10 @@ func PackSlice(vc runtime.VMCaller, s *runtime.Slice, kept []runtime.Value) *run
 	for i, e := range kept {
 		s.SetElem(int64(i), e)
 	}
-	for i := len(kept); i < len(s.Elems()); i++ {
+	for i := len(kept); i < int(s.Len()); i++ {
 		s.SetElem(int64(i), runtime.Copy(zero))
 	}
-	out := runtime.NewSlice(s.Elems()[:len(kept)], s.Typ)
+	out := s.Reslice(0, int64(len(kept)), s.Cap(), s.Typ, false)
 	// alias the shared backing only when every kept element actually
 	// landed there — a slot that refused the store (an interface slot
 	// holding a script composite, say) still shows its old value, so
@@ -1156,14 +1172,15 @@ func SlicesCompactFunc() *runtime.BuiltinFunc {
 		if err != nil {
 			return nil, err
 		}
-		if s == nil || len(s.Elems()) < 2 {
+		if s == nil || s.Len() < 2 {
 			return args[0], nil
 		}
-		kept := make([]runtime.Value, 1, len(s.Elems()))
-		kept[0] = s.Elems()[0]
-		for i := 1; i < len(s.Elems()); i++ {
-			if !hostbridge.CallBool(vc, args[1], s.Elems()[i], s.Elems()[i-1]) {
-				kept = append(kept, s.Elems()[i])
+		kept := make([]runtime.Value, 1, s.Len())
+		kept[0] = s.Elem(0)
+		for i := int64(1); i < s.Len(); i++ {
+			cur, prev := s.Elem(i), s.Elem(i-1)
+			if !hostbridge.CallBool(vc, args[1], cur, prev) {
+				kept = append(kept, cur)
 			}
 		}
 		return RetagSlice(args[0], PackSlice(vc, s, kept)), nil

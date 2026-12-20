@@ -1526,6 +1526,9 @@ func sliceBytes(v *runtime.Slice) ([]byte, bool) {
 	if !stdlib.ByteSliceTyp(v.Typ) {
 		return nil, false
 	}
+	if bs, ok := v.Bytes(); ok {
+		return bs, true
+	}
 	bs := make([]byte, len(v.Elems()))
 	for i, e := range v.Elems() {
 		n, ok := runtime.Unwrap(e).(int64)

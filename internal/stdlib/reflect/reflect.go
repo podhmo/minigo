@@ -8,6 +8,7 @@ package stdreflect
 // DeepEqual stays a VM-side script implementation (deepEql).
 
 import (
+	stdbytes "bytes"
 	"errors"
 	"reflect"
 
@@ -196,6 +197,15 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			}
 		}
 		return true
+	}
+	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
+		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {
+			ab, aok := as.Bytes()
+			bb, bok := bs.Bytes()
+			if aok && bok {
+				return stdbytes.Equal(ab, bb)
+			}
+		}
 	}
 	return reflect.DeepEqual(hostbridge.GoNative(a), hostbridge.GoNative(b))
 }

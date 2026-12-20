@@ -38,8 +38,8 @@ func (w *Walk) Container(v Value, each func(Value) any, key func(Value) any) (an
 			}
 			return xs, true
 		}
-		for i, e := range x.elems {
-			xs[i] = each(e)
+		for i := range xs {
+			xs[i] = each(x.Elem(int64(i)))
 		}
 		return xs, true
 	case *Map:

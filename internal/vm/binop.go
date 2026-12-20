@@ -1736,20 +1736,21 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			ai, aok := runtime.Unwrap(av.Key).(int64)
 			bi, bok := runtime.Unwrap(br.Key).(int64)
 			if as != nil && bs != nil && aok && bok &&
-				ai >= 0 && ai < int64(len(as.Elems())) &&
-				bi >= 0 && bi < int64(len(bs.Elems())) {
+				ai >= 0 && ai < as.Len() &&
+				bi >= 0 && bi < bs.Len() {
 				// zero-size elements share runtime.zerobase:
 				// &x[1] == &x[2] for [N][0]byte or []struct{},
 				// and slice elements share it even across
 				// containers. Distinct ARRAY objects still
 				// fold to different objects (&x1[0] != &x2[0]).
-				if zeroSizeValue(as.Elems()[ai]) && zeroSizeValue(bs.Elems()[bi]) {
+				if zeroSizeValue(as.Elem(ai)) && zeroSizeValue(bs.Elem(bi)) {
 					if as != bs && runtime.ArrayTypedef(as.Typ) && runtime.ArrayTypedef(bs.Typ) {
 						return false
 					}
 					return true
 				}
-				return &as.Elems()[ai] == &bs.Elems()[bi]
+				slot, _ := runtime.SameElemSlot(as, bs, ai, bi)
+				return slot
 			}
 			return refBase(av.Base) == refBase(br.Base) && v.eqlValue(av.Key, br.Key)
 		}
