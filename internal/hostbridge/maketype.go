@@ -77,62 +77,12 @@ func MakeHostType(td *runtime.TypeDef, args []runtime.Value) (runtime.Value, boo
 // argSize reads a make() size argument after constant materialization:
 // a native or a defined numeric value still carrying its integer.
 func argSize(v any) int64 {
-	switch x := v.(type) {
-	case int64:
-		return x
-	case int:
-		return int64(x)
-	case float64:
-		return int64(x)
-	case uint64:
-		return int64(x)
-	case uint, uint8, uint16, uint32, uintptr:
-		return int64(reflect.ValueOf(x).Uint())
-	case *runtime.UConst:
-		// a typed constant `make(net.IP, uint8(4))` unwraps to its
-		// UConst payload; materialize like intOf does.
-		return argSize(MustNativeConst(x))
-	case *runtime.GoValue:
-		return argSize(x.V)
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return rv.Int()
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return int64(rv.Uint())
-	}
-	return 0
+	return Int64Of(v)
 }
 
 // IntOf reads a builtin argument's native int value: Named peels,
 // UConst materializes at its default type, boxed host scalars unwrap,
 // and a defined numeric type still carries its integer value.
 func IntOf(v any) int {
-	switch x := v.(type) {
-	case *runtime.Named:
-		return IntOf(x.V)
-	case *runtime.Cell:
-		return IntOf(x.Value())
-	case *runtime.UConst:
-		return IntOf(MustNativeConst(x))
-	case int64:
-		return int(x)
-	case int:
-		return x
-	case float64:
-		return int(x)
-	case uint64:
-		return int(x)
-	case uint, uint8, uint16, uint32, uintptr:
-		return int(reflect.ValueOf(x).Uint())
-	case *runtime.GoValue:
-		return IntOf(x.V)
-	}
-	switch rv := reflect.ValueOf(v); rv.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return int(rv.Int())
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return int(rv.Uint())
-	}
-	return 0
+	return int(Int64Of(v))
 }
