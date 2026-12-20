@@ -31,7 +31,7 @@ func engineOutput(ee hostEnv) func() io.Writer {
 // "12" with no separator at all.
 func printBuiltin(out func() io.Writer) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 	return func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		w := out()
+		w := runtime.WriterForTask(out(), runtime.CallerTask(v))
 		for _, a := range args {
 			fmt.Fprint(w, hostbridge.Display(materializerOf(v), a))
 		}
@@ -47,7 +47,7 @@ func printlnBuiltin(out func() io.Writer) func(runtime.VMCaller, []runtime.Value
 		for i, a := range args {
 			parts[i] = hostbridge.Display(materializerOf(v), a)
 		}
-		fmt.Fprintln(out(), parts...)
+		fmt.Fprintln(runtime.WriterForTask(out(), runtime.CallerTask(v)), parts...)
 		return runtime.NIL, nil
 	}
 }

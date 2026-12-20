@@ -32,12 +32,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 	// singleton identity — `err == io.EOF` compares GoValues by pointer, so
 	// EOF must be the real host sentinel. Reader/Writer interfaces are
 	// typedefs so script values can declare and satisfy them.
-	// ioCall adapts host io helpers: each spec letter picks how an arg is
-	// adapted — 'r' an io.Reader, 'w' an io.Writer (both through the
-	// caller's VM so script types like http.bodyEOFSignal resolve by
-	// method set), 'v' a value used verbatim (byteSlice/str/intOf see the
-	// raw runtime.Value). A trailing '*' repeats the first spec letter
-	// over every arg for variadic helpers.
+	// ioCall adapts host io helpers: 'r'/'w' adapt a reader/writer through
+	// the caller's VM, uppercase 'W' leaves an escaping writer unbound, and
+	// 'v' is verbatim. A trailing '*' repeats the first spec letter.
 	ioCall := func(name, spec string, f func(a []any) (any, error)) *runtime.BuiltinFunc {
 		return &runtime.BuiltinFunc{Name: name, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			n := len(spec)
@@ -59,12 +56,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 						return nil, err
 					}
 					a[i] = r
-				case 'w':
+				case 'w', 'W':
 					w, err := ad.AsWriterVM(vc, args[i])
 					if err != nil {
 						return nil, err
 					}
 					a[i] = w
+					if c == 'w' {
+						a[i] = runtime.WriterForTask(w, runtime.CallerTask(vc))
+					}
 				default:
 					a[i] = args[i]
 				}
@@ -169,7 +169,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 		"LimitReader": ioCall("io.LimitReader", "rv", func(a []any) (any, error) {
 			return &runtime.GoValue{V: io.LimitReader(a[0].(io.Reader), stdlib.Int64Of(a[1]))}, nil
 		}),
-		"TeeReader": ioCall("io.TeeReader", "rw", func(a []any) (any, error) {
+		"TeeReader": ioCall("io.TeeReader", "rW", func(a []any) (any, error) {
 			return &runtime.GoValue{V: io.TeeReader(a[0].(io.Reader), a[1].(io.Writer))}, nil
 		}),
 		"MultiReader": ioCall("io.MultiReader", "r*", func(a []any) (any, error) {
@@ -179,7 +179,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 			}
 			return &runtime.GoValue{V: io.MultiReader(rs...)}, nil
 		}),
-		"MultiWriter": ioCall("io.MultiWriter", "w*", func(a []any) (any, error) {
+		"MultiWriter": ioCall("io.MultiWriter", "W*", func(a []any) (any, error) {
 			ws := make([]io.Writer, len(a))
 			for i, x := range a {
 				ws[i] = x.(io.Writer)

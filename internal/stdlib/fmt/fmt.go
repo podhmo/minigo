@@ -57,16 +57,16 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 		"Formatter": &runtime.TypeDef{Name: "fmt.Formatter", Kind: runtime.KindInterface, MReqs: []string{"Format"}},
 		"Scanner":   &runtime.TypeDef{Name: "fmt.Scanner", Kind: runtime.KindInterface, MReqs: []string{"Scan"}},
 		"State":     &runtime.TypeDef{Name: "fmt.State", Kind: runtime.KindInterface, MReqs: []string{"Write", "Width", "Precision", "Flag"}},
-		// Print/Fprint/Sprint need the flat script args: gc's operand
-		// spacing reads the reflect Kind, so a named type over string
-		// (json.Number) suppresses the space — the host-shaped args hide
-		// that inside fmtValue.
-		"Print": pffn("fmt.Print", 0, func(_ runtime.VMCaller, a []any, flat []runtime.Value) (any, error) {
-			return stdlib.RetErr(fprintOperands(out(), a, flat))
+		// Print/Fprint/Sprint need the flat script args: gc's operand spacing reads the reflect Kind,
+		// so a named type over string (json.Number) suppresses the space — host-shaped args hide that inside fmtValue.
+		"Print": pffn("fmt.Print", 0, func(v runtime.VMCaller, a []any, flat []runtime.Value) (any, error) {
+			return stdlib.RetErr(fprintOperands(runtime.WriterForTask(out(), runtime.CallerTask(v)), a, flat))
 		}, fmt.Print),
-		"Println": ffn("fmt.Println", -1, 0, func(a []any) (any, error) { return stdlib.RetErr(fmt.Fprintln(out(), a...)) }, fmt.Println),
-		"Printf": ffn("fmt.Printf", 0, 1, func(a []any) (any, error) {
-			return stdlib.RetErr(fmt.Fprintf(out(), stdlib.Str(a[0]), a[1:]...))
+		"Println": vffn("fmt.Println", -1, 0, func(v runtime.VMCaller, a []any) (any, error) {
+			return stdlib.RetErr(fmt.Fprintln(runtime.WriterForTask(out(), runtime.CallerTask(v)), a...))
+		}, fmt.Println),
+		"Printf": vffn("fmt.Printf", 0, 1, func(v runtime.VMCaller, a []any) (any, error) {
+			return stdlib.RetErr(fmt.Fprintf(runtime.WriterForTask(out(), runtime.CallerTask(v)), stdlib.Str(a[0]), a[1:]...))
 		}, fmt.Printf),
 		// Fprint* take an explicit writer — os.Stdout/os.Stderr arrive as
 		// GoValue (unwrapped by fmtArg to the native *os.File).
@@ -75,21 +75,21 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 			if err != nil {
 				return nil, err
 			}
-			return stdlib.RetErr(fprintOperands(w, a[1:], flat[1:]))
+			return stdlib.RetErr(fprintOperands(runtime.WriterForTask(w, runtime.CallerTask(v)), a[1:], flat[1:]))
 		}),
 		"Fprintf": vffn("fmt.Fprintf", 1, 2, func(v runtime.VMCaller, a []any) (any, error) {
 			w, err := ad.AsWriterVM(v, a[0])
 			if err != nil {
 				return nil, err
 			}
-			return stdlib.RetErr(fmt.Fprintf(w, stdlib.Str(a[1]), a[2:]...))
+			return stdlib.RetErr(fmt.Fprintf(runtime.WriterForTask(w, runtime.CallerTask(v)), stdlib.Str(a[1]), a[2:]...))
 		}),
 		"Fprintln": vffn("fmt.Fprintln", -1, 1, func(v runtime.VMCaller, a []any) (any, error) {
 			w, err := ad.AsWriterVM(v, a[0])
 			if err != nil {
 				return nil, err
 			}
-			return stdlib.RetErr(fmt.Fprintln(w, a[1:]...))
+			return stdlib.RetErr(fmt.Fprintln(runtime.WriterForTask(w, runtime.CallerTask(v)), a[1:]...))
 		}),
 		"Sprint": pffn("fmt.Sprint", 0, func(_ runtime.VMCaller, a []any, flat []runtime.Value) (any, error) {
 			var buf bytes.Buffer

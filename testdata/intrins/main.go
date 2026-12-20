@@ -101,9 +101,62 @@ func BuiltinPrints() int {
 	return 0
 }
 
+// OutputAttribution writes the same output surfaces first from a spawned
+// script goroutine and then from the root goroutine.
+func OutputAttribution() int {
+	done := make(chan bool)
+	go func() {
+		fmt.Println("child-fmt")
+		os.Stdout.WriteString("child-file\n")
+		print("child-builtin\n")
+		io.Copy(os.Stdout, strings.NewReader("child-copy\n"))
+		done <- true
+	}()
+	<-done
+	fmt.Println("root-fmt")
+	os.Stdout.WriteString("root-file\n")
+	print("root-builtin\n")
+	return 0
+}
+
 // StdoutWriteString drives the engine output through os.Stdout's string fast path.
 func StdoutWriteString() int {
 	os.Stdout.WriteString("hello 42\n")
+	return 0
+}
+
+// IoWriteStringError reports whether io.WriteString preserves os.Stdout's
+// ordinary WriteString fast path.
+func IoWriteStringError() string {
+	_, err := io.WriteString(os.Stdout, "hello 42\n")
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// IoCopyReadFromError reports whether io.Copy preserves os.Stdout's ordinary
+// ReadFrom path.
+func IoCopyReadFromError() string {
+	_, err := io.Copy(os.Stdout, io.LimitReader(strings.NewReader("hello 42\n"), 8))
+	if err != nil {
+		return err.Error()
+	}
+	return ""
+}
+
+// OutputCompositeAttribution writes through composite io values created on
+// the root goroutine. They must not capture root attribution for child writes.
+func OutputCompositeAttribution() int {
+	mw := io.MultiWriter(os.Stdout)
+	tee := io.TeeReader(strings.NewReader("child-tee\n"), os.Stdout)
+	done := make(chan bool)
+	go func() {
+		mw.Write([]byte("child-multi\n"))
+		io.Copy(io.Discard, tee)
+		done <- true
+	}()
+	<-done
 	return 0
 }
 

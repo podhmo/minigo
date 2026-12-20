@@ -240,8 +240,8 @@ func WithHostPolicy(allow func(importPath, symbol string) bool) Option {
 }
 
 // WithOutput sets the writer that print/println and fmt.Print/Printf/Println
-// write to. The default is [io.Discard], so script output is silent unless
-// an output is set.
+// write to. The default is [io.Discard], so script output is silent unless an
+// output is set. A [TaskOutputWriter] receives the calling script task when known.
 func WithOutput(w io.Writer) Option {
 	return func(e *Engine) { e.out = w }
 }

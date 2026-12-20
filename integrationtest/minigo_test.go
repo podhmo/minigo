@@ -2965,6 +2965,114 @@ func TestWithOutputBuiltinPrint(t *testing.T) {
 	}
 }
 
+type outputWriteRecord struct {
+	text      string
+	task      *runtime.Task
+	taskAware bool
+}
+
+type taskRecordingWriter struct {
+	records []outputWriteRecord
+}
+
+var _ minigo.TaskOutputWriter = (*taskRecordingWriter)(nil)
+
+func (w *taskRecordingWriter) Write(p []byte) (int, error) {
+	w.records = append(w.records, outputWriteRecord{text: string(p)})
+	return len(p), nil
+}
+
+func (w *taskRecordingWriter) WriteTask(task *runtime.Task, p []byte) (int, error) {
+	w.records = append(w.records, outputWriteRecord{text: string(p), task: task, taskAware: true})
+	return len(p), nil
+}
+
+func TestWithOutputTaskAttribution(t *testing.T) {
+	w := &taskRecordingWriter{}
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(w))
+	run(t, e, "../testdata/intrins", "OutputAttribution")
+	wantTexts := []string{
+		"child-fmt\n",
+		"child-file\n",
+		"child-builtin\n",
+		"child-copy\n",
+		"root-fmt\n",
+		"root-file\n",
+		"root-builtin\n",
+	}
+	if len(w.records) != len(wantTexts) {
+		t.Fatalf("output write count = %d, want %d: %#v", len(w.records), len(wantTexts), w.records)
+	}
+	for i, want := range wantTexts {
+		rec := w.records[i]
+		if rec.text != want || !rec.taskAware {
+			t.Fatalf("output record %d = %#v, want task-aware %q", i, rec, want)
+		}
+		if i < 4 && rec.task == nil {
+			t.Fatalf("child output record %d has no task: %#v", i, rec)
+		}
+		if i >= 4 && rec.task != nil {
+			t.Fatalf("root output record %d has task: %#v", i, rec)
+		}
+	}
+	if w.records[0].task != w.records[1].task || w.records[1].task != w.records[2].task || w.records[2].task != w.records[3].task {
+		t.Fatalf("child output task mismatch: %#v", w.records[:4])
+	}
+}
+
+type writeStringErrorWriter struct{}
+
+func (writeStringErrorWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (writeStringErrorWriter) WriteString(string) (int, error) {
+	return 0, errors.New("write string failed")
+}
+
+func TestStdoutIOWriteStringPreservesWriterError(t *testing.T) {
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(writeStringErrorWriter{}))
+	got := run(t, e, "../testdata/intrins", "IoWriteStringError")
+	if diff := cmp.Diff("write string failed", got); diff != "" {
+		t.Fatalf("IoWriteStringError mismatch (-want +got):\n%s", diff)
+	}
+}
+
+type readFromErrorWriter struct{}
+
+func (readFromErrorWriter) Write(p []byte) (int, error) { return len(p), nil }
+
+func (readFromErrorWriter) ReadFrom(io.Reader) (int64, error) {
+	return 0, errors.New("read from failed")
+}
+
+func TestStdoutIOCopyPreservesReadFromError(t *testing.T) {
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(readFromErrorWriter{}))
+	got := run(t, e, "../testdata/intrins", "IoCopyReadFromError")
+	if diff := cmp.Diff("read from failed", got); diff != "" {
+		t.Fatalf("IoCopyReadFromError mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestWithOutputCompositeWritersDoNotCaptureCreationTask(t *testing.T) {
+	w := &taskRecordingWriter{}
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(w))
+	run(t, e, "../testdata/intrins", "OutputCompositeAttribution")
+	want := map[string]bool{"child-multi\n": false, "child-tee\n": false}
+	for _, rec := range w.records {
+		if _, ok := want[rec.text]; !ok {
+			continue
+		}
+		want[rec.text] = true
+		if rec.taskAware && rec.task == nil {
+			t.Fatalf("composite output captured root task attribution: %#v", rec)
+		}
+	}
+	for text, seen := range want {
+		if !seen {
+			t.Fatalf("composite output %q was not recorded: %#v", text, w.records)
+		}
+	}
+}
+
 func TestWithOutputReflectWrite(t *testing.T) {
 	// os.Stdout via the reflect method expression must reach the
 	// engine's configured output like a plain Write — the facade
