@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -45,7 +44,7 @@ func TestDiffRegressions(t *testing.T) {
 
 // TestStrictLazyConformance is the M4-8b conformance job: the whole
 // difffuzz corpus under WithStrictLazyCompile, against the same
-// want.stdout/want.err/want.stderr oracles as TestDiffRegressions —
+// want.stdout/want.err oracles as TestDiffRegressions —
 // output and TRAP equivalence with normal mode (and gc) in one check.
 // A STRICT_PENDING file marks a case that only converges under normal
 // mode: it must still diverge under strict, and matching asks to delete
@@ -59,7 +58,7 @@ func TestStrictLazyConformance(t *testing.T) {
 }
 
 // runDiffCases schedules one corpus set. Cases stay serial when they
-// capture the process-wide stderr writer or mutate the host environment.
+// mutate the host environment.
 func runDiffCases(t *testing.T, dirs []string, pendingFile string, extra []minigo.Option) {
 	for _, f := range dirs {
 		dir := filepath.Dir(f)
@@ -73,16 +72,14 @@ func runDiffCases(t *testing.T, dirs []string, pendingFile string, extra []minig
 }
 
 func diffCaseParallelizable(dir string) bool {
-	if _, err := os.Stat(filepath.Join(dir, "want.stderr")); err == nil {
-		return false
-	}
 	b, err := os.ReadFile(filepath.Join(dir, "main.go"))
 	return err != nil || !bytes.Contains(b, []byte("os.Setenv("))
 }
 
 // runDiffCase runs one difffuzz dir and applies the verdict contract:
-// stdout against want.stdout, stderr against want.stderr when present,
-// an error containing want.err's text when present, and the pending
+// stdout against want.stdout (minigo's output contract merges builtin
+// print/println into WithOutput, so the oracle is the unified script
+// output), an error containing want.err's text when present, and the pending
 // marker's must-still-diverge protocol. want.trapcode optionally pins the
 // runtime.Trap code independently of the human-readable error text. A
 // REQUIRES_NON_ROOT marker skips
@@ -114,40 +111,11 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 		if fact, err := os.ReadFile(filepath.Join(dir, "COMPILE_TIME_FACT")); err == nil {
 			t.Log(strings.TrimSpace(string(fact)))
 		}
-		// A case with a want.stderr file also compares stderr (e.g.
-		// builtin print/println output). Builtins write to os.Stderr
-		// directly, so the run happens with os.Stderr redirected to
-		// a pipe; subtests run serially, so the swap is safe.
-		wantStderr, err := os.ReadFile(filepath.Join(dir, "want.stderr"))
-		captureErr := err == nil
-
 		type outcome struct {
 			stdout string
-			stderr string
 			runErr error
 		}
 		resCh := make(chan outcome, 1)
-		// The os.Stderr swap happens before the run goroutine starts
-		// so it is never racy, and the pipe lives long enough for the
-		// timeout path to close it: an abandoned run then writes to
-		// the restored stderr and the reader drains and exits instead
-		// of leaking on ReadAll.
-		var stderrOld, pipeR, pipeW *os.File
-		var done chan string
-		if captureErr {
-			r, w, err := os.Pipe()
-			if err != nil {
-				t.Fatalf("os.Pipe: %v", err)
-			}
-			pipeR, pipeW = r, w
-			stderrOld = os.Stderr
-			os.Stderr = w
-			done = make(chan string, 1)
-			go func() {
-				b, _ := io.ReadAll(r)
-				done <- string(b)
-			}()
-		}
 		go func() {
 			var buf bytes.Buffer
 			opts := append([]minigo.Option{testAssets}, extra...)
@@ -164,34 +132,18 @@ func runDiffCase(t *testing.T, dir, pendingFile string, extra []minigo.Option) {
 			}
 			e := minigo.NewEngine("..", opts...)
 
-			var runErr error
-			var gotErr string
-			_, runErr = e.Run(context.Background(), filepath.ToSlash(dir), "")
-			if captureErr {
-				pipeW.Close()
-				gotErr = <-done
-				os.Stderr = stderrOld
-				pipeR.Close()
-			}
-			resCh <- outcome{stdout: buf.String(), stderr: gotErr, runErr: runErr}
+			_, runErr := e.Run(context.Background(), filepath.ToSlash(dir), "")
+			resCh <- outcome{stdout: buf.String(), runErr: runErr}
 		}()
 
 		var res outcome
 		select {
 		case res = <-resCh:
 		case <-time.After(runCaseTimeout):
-			if stderrOld != nil {
-				os.Stderr = stderrOld
-				pipeW.Close()
-				pipeR.Close()
-			}
 			t.Fatalf("run did not finish within %s (HANG regression?)", runCaseTimeout)
 		}
 
 		diff := cmp.Diff(string(want), res.stdout)
-		if captureErr && diff == "" {
-			diff = cmp.Diff(string(wantStderr), res.stderr)
-		}
 		errMatch := expectErr && res.runErr != nil &&
 			(!hasWantErr || strings.Contains(res.runErr.Error(), strings.TrimSpace(string(wantErrText))))
 		trapCodeMatch := true
