@@ -178,4 +178,7 @@ func main() {
 	ap := (*[4]byte)(as)
 	ap[2] = 'Y'
 	fmt.Println("ptrs", string(as), string(arr[:]), ep == &as[1])
+
+	rarray := reflect.ValueOf([]byte{1, 2, 3}).Convert(reflect.TypeOf([3]byte{}))
+	fmt.Println("reflectarraycap", rarray.Len(), rarray.Cap())
 }

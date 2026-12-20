@@ -22,6 +22,9 @@ func TestCloneBytesNilEmptyAndBacking(t *testing.T) {
 	if got := CloneBytes([]byte{}); got == nil {
 		t.Fatal("CloneBytes([]byte{}) is nil")
 	}
+	if got := CloneBytes(make([]byte, 3, 8)); cap(got) != len(got) {
+		t.Fatalf("CloneBytes cap = %d, want len %d", cap(got), len(got))
+	}
 
 	weakBacking, clone := cloneEmptyBacking()
 	if clone == nil {

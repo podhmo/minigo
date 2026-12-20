@@ -21,3 +21,4 @@ setbytes false true
 shadowstring a 1
 shadowuint 7 1
 ptrs aZYd aZYd true
+reflectarraycap 3 3
