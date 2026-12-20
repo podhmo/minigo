@@ -308,15 +308,19 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 		if t.Name == "any" {
 			return "interface{}"
 		}
+		if pkg != nil && pkgDeclaresType(pkg, t.Name) {
+			// A package declaration shadows even a predeclared name
+			// (`type byte struct{}`). A package-level alias remains
+			// transparent; a declared type keeps its package identity.
+			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				return typSpelling(x, actx, under)
+			}
+			return pkg.Path + "." + t.Name
+		}
 		if predeclaredTypeName(t.Name) {
 			return canonBasicName(t.Name)
 		}
 		if pkg != nil {
-			// a package-level alias is transparent: map[Symbol]bool with
-			// `type Symbol = string` IS map[string]bool (x/tools' imports).
-			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
-				return typSpelling(x, actx, under)
-			}
 			return pkg.Path + "." + t.Name
 		}
 		return canonBasicName(t.Name)
@@ -531,7 +535,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		if t.Name == "any" {
 			return "interface {}"
 		}
-		if predeclaredTypeName(t.Name) {
+		if predeclaredTypeName(t.Name) && !pkgDeclaresType(pkg, t.Name) {
 			return canonBasicName(t.Name)
 		}
 		if pkg != nil && file != nil && !pkgDeclaresType(pkg, t.Name) {
