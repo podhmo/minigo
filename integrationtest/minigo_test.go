@@ -1835,6 +1835,40 @@ func writeTaskfile(t *testing.T, root, script string) string {
 	return fname
 }
 
+func mkdirAllErrorTaskfile(path string) string {
+	return fmt.Sprintf(`package main
+
+import "os"
+
+func MakeIt() string {
+	if err := os.MkdirAll(%q, 0755); err != nil {
+		return err.Error()
+	}
+	return ""
+}
+`, path)
+}
+
+func walkErrorTaskfile(root string) string {
+	return fmt.Sprintf(`package main
+
+import (
+	"os"
+	"path/filepath"
+)
+
+func WalkIt() string {
+	err := filepath.Walk(%q, func(path string, info os.FileInfo, err error) error {
+		return err
+	})
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+`, root)
+}
+
 func TestAllowedRootsMkdirAllRecursiveResolution(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -1879,21 +1913,21 @@ func TestAllowedRootsMkdirAllRecursiveResolution(t *testing.T) {
 				return root, spelledPath(filepath.Join(root, "missing"), "..", "deep", "new"), filepath.Join(root, "deep", "new")
 			},
 		},
+		{
+			name: "allow reentering the root",
+			arrange: func(t *testing.T, parent string) (string, string, string) {
+				root := filepath.Join(parent, "project")
+				if err := os.Mkdir(root, 0755); err != nil {
+					t.Fatal(err)
+				}
+				return root, spelledPath("..", "project", "cache"), filepath.Join(root, "cache")
+			},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			root, spelled, check := tc.arrange(t, t.TempDir())
-			script := fmt.Sprintf(`package main
-
-import "os"
-
-func MakeIt() string {
-	if err := os.MkdirAll(%q, 0755); err != nil {
-		return err.Error()
-	}
-	return ""
-}
-`, spelled)
+			script := mkdirAllErrorTaskfile(spelled)
 			fname := writeTaskfile(t, root, script)
 			e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 			got, err := e.RunFile(context.Background(), fname, "MakeIt")
@@ -1921,6 +1955,38 @@ func MakeIt() string {
 	}
 }
 
+func TestAllowedRootsMkdirAllReportsBrokenSymlink(t *testing.T) {
+	root := t.TempDir()
+	testSymlink(t, filepath.Join(root, "missing"), filepath.Join(root, "link"))
+	script := mkdirAllErrorTaskfile(filepath.Join(root, "link"))
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	got, err := e.RunFile(context.Background(), fname, "MakeIt")
+	if err != nil {
+		t.Fatalf("MakeIt: %v", err)
+	}
+	if msg, _ := got.(string); !strings.Contains(msg, "file exists") {
+		t.Fatalf("MakeIt error = %q, want file exists", got)
+	}
+}
+
+func TestAllowedRootsWalkIgnoresOutboundChildSymlink(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	mustWriteFile(t, filepath.Join(root, "zfile"), "inside")
+	testSymlink(t, outside, filepath.Join(root, "aalink"))
+	script := walkErrorTaskfile(root)
+	fname := writeTaskfile(t, root, script)
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	got, err := e.RunFile(context.Background(), fname, "WalkIt")
+	if err != nil {
+		t.Fatalf("WalkIt: %v", err)
+	}
+	if msg, _ := got.(string); msg != "" {
+		t.Fatalf("WalkIt error = %q, want success", got)
+	}
+}
+
 func TestAllowedRootsRejectWalkEscapeThroughLexicalDescendant(t *testing.T) {
 	root := t.TempDir()
 	outsideA := t.TempDir()
@@ -1939,23 +2005,7 @@ func TestAllowedRootsRejectWalkEscapeThroughLexicalDescendant(t *testing.T) {
 	}
 
 	spelled := spelledPath(filepath.Join(root, "link"), "..", "back", ".")
-	script := fmt.Sprintf(`package main
-
-import (
-	"os"
-	"path/filepath"
-)
-
-func WalkIt() string {
-	err := filepath.Walk(%q, func(path string, info os.FileInfo, err error) error {
-		return err
-	})
-	if err == nil {
-		return ""
-	}
-	return err.Error()
-}
-`, spelled)
+	script := walkErrorTaskfile(spelled)
 	fname := writeTaskfile(t, root, script)
 	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
 	got, err := e.RunFile(context.Background(), fname, "WalkIt")
