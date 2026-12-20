@@ -9,8 +9,7 @@ import (
 
 // relativizeGlobMatches keeps relative pattern results relative to the
 // virtual cwd. Exact matches can preserve meaningful symlink/../ spelling;
-// wildcard matches are already lexically joined by the host glob, so fall
-// back to filepath.Rel when the spelled prefix is absent.
+// if a host path does not share that spelling, fall back to lexical Rel.
 func relativizeGlobMatches(env intbind.Env, matches []string) {
 	for i, p := range matches {
 		if rel, ok := pathspelling.Rel(env.Cwd(), p); ok {

@@ -2143,6 +2143,41 @@ func GlobIt() string {
 	}
 }
 
+func TestGlobRecursiveWildcardAcrossCwdSymlink(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	cwdtarget := filepath.Join(real, "a", "b")
+	nested := filepath.Join(base, "nested")
+	mustMkdirAll(t, cwdtarget)
+	mustMkdirAll(t, nested)
+	mustWriteFile(t, filepath.Join(real, "notes.txt"), "good")
+	testSymlink(t, real, filepath.Join(nested, "link"))
+	cwd := filepath.Join(nested, "link", "a", "b")
+
+	script := `package main
+
+import "path/filepath"
+
+func GlobIt() string {
+	m, err := filepath.Glob("../../../*/notes.txt")
+	if err != nil || len(m) == 0 {
+		return ""
+	}
+	return m[0]
+}
+`
+	fname := writeTaskfile(t, cwdtarget, script)
+	e := minigo.NewEngine(cwd, testAssets)
+	got, err := e.RunFile(context.Background(), fname, "GlobIt")
+	if err != nil {
+		t.Fatalf("GlobIt: %v", err)
+	}
+	want := spelledPath("..", "..", "..", "real", "notes.txt")
+	if got != want {
+		t.Fatalf("GlobIt = %q, want %q", got, want)
+	}
+}
+
 func TestHostStubPackage(t *testing.T) {
 	e := newEngine(t)
 	// the in-repo stub path resolves to intrinsics, never the stub bodies

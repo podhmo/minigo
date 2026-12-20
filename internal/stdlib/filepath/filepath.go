@@ -38,7 +38,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		if err != nil {
 			return nil, err
 		}
-		m, err := filepath.Glob(ap)
+		m, err := spelledGlob(ap)
 		if err != nil {
 			return stdlib.RetErr2([]string(nil), err)
 		}
