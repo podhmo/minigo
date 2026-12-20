@@ -99,7 +99,7 @@ func main() {
 
 	zv := make([]struct{}, 1)
 	clear(zv)
-	fmt.Println("vclear", len(zv))
+	fmt.Println("vclear", len(zv), reflect.DeepEqual(make([]struct{}, 4), make([]struct{}, 4)))
 
 	buf := bytes.NewBufferString("ab")
 	bp := (*[2]byte)(buf.Bytes())

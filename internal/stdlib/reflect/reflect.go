@@ -150,6 +150,12 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		if av == bs {
 			return true
 		}
+		if av.Virtual() || bs.Virtual() {
+			// Length and element type already match; a zero-size element
+			// type has exactly one value, so comparing it millions of
+			// times cannot change the answer.
+			return true
+		}
 		v := devisit{av, bs}
 		if seen[v] {
 			return true

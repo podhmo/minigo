@@ -10,7 +10,7 @@ clear "c\x00\x00arx"
 clone "" true null true
 appendseq z zb 2 8
 callbacks 1 "\x01\x02"
-vclear 1
+vclear 1 true
 hostcopy ab zb
 gostring []main.Code{Code!}
 reflectappend z zb 8 false x 8
