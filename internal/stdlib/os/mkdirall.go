@@ -20,14 +20,8 @@ func mkdirAllChecked(env intbind.Env, path string, perm fs.FileMode) error {
 	if path == "" {
 		return os.MkdirAll(path, perm)
 	}
-	inside := false
 	for _, prefix := range spelledPrefixes(path) {
 		check := env.CheckPath(prefix)
-		if check == nil {
-			inside = true
-		} else if inside {
-			return check
-		}
 
 		st, err := os.Stat(prefix)
 		if err == nil {
@@ -52,7 +46,7 @@ func mkdirAllChecked(env intbind.Env, path string, perm fs.FileMode) error {
 			}
 		}
 	}
-	return nil
+	return env.CheckPath(path)
 }
 
 var errNotDir = syscall.ENOTDIR
