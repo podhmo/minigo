@@ -31,7 +31,7 @@ func installWalk(tbl map[string]runtime.Value, env intbind.Env) {
 				}
 				dv = &runtime.GoValue{V: d}
 			}
-			return walkCallback(v, cb, root, ap, p, dv, werr)
+			return walkCallback(v, env, cb, root, ap, p, dv, werr)
 		})
 		return stdlib.ErrVal(werr), nil
 	}}
@@ -53,7 +53,7 @@ func installWalk(tbl map[string]runtime.Value, env intbind.Env) {
 				}
 				iv = &runtime.GoValue{V: info}
 			}
-			return walkCallback(v, cb, root, ap, p, iv, werr)
+			return walkCallback(v, env, cb, root, ap, p, iv, werr)
 		})
 		return stdlib.ErrVal(werr), nil
 	}}
@@ -120,7 +120,10 @@ func walkScriptPathErr(err error, root, ap string) error {
 
 // walkCallback passes script-shaped paths and errors through the host
 // walk callback, preserving fs.SkipDir/SkipAll and script error identity.
-func walkCallback(v runtime.MemberCaller, cb runtime.Value, root, ap, p string, entry runtime.Value, werr error) error {
+func walkCallback(v runtime.MemberCaller, env intbind.Env, cb runtime.Value, root, ap, p string, entry runtime.Value, werr error) error {
+	if err := env.CheckPath(p); err != nil {
+		return err
+	}
 	sp := walkScriptPath(root, ap, p)
 	r := hostbridge.CallOrPanic(v, cb, []runtime.Value{sp, entry, stdlib.ErrVal(walkScriptPathErr(werr, root, ap))})
 	return hostbridge.HostErrOf(v, r)
