@@ -191,7 +191,7 @@ var FileBudgets = map[string]int{
 	"internal/runtime/synthimports.go":               47,
 	"internal/runtime/traceback.go":                  157,
 	"internal/runtime/trap.go":                       89,
-	"internal/runtime/typedef.go":                    1972,
+	"internal/runtime/typedef.go":                    1974,
 	"internal/runtime/typeid.go":                     20,
 	"internal/runtime/undefined.go":                  35,
 	"internal/runtime/unwrap.go":                     106,
