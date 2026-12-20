@@ -516,14 +516,14 @@ func overwriteArrayIn(old, val runtime.Value) bool {
 // would swap the inner *Slice header so those views keep reading the
 // stale backing — Go's memory overwrite writes through every level.
 func overwriteArrayElems(dst, src *runtime.Slice) {
-	for i := range dst.Elems() {
-		di, dok := runtime.Unwrap(dst.Elems()[i]).(*runtime.Slice)
-		si, sok := runtime.Unwrap(src.Elems()[i]).(*runtime.Slice)
-		if dok && sok && runtime.ArrayTypedef(di.Typ) && runtime.ArrayTypedef(si.Typ) && len(di.Elems()) == len(si.Elems()) {
+	for i := int64(0); i < dst.Len(); i++ {
+		di, dok := runtime.Unwrap(dst.Elem(i)).(*runtime.Slice)
+		si, sok := runtime.Unwrap(src.Elem(i)).(*runtime.Slice)
+		if dok && sok && runtime.ArrayTypedef(di.Typ) && runtime.ArrayTypedef(si.Typ) && di.Len() == si.Len() {
 			overwriteArrayElems(di, si)
 			continue
 		}
-		dst.SetElem(int64(i), src.Elems()[i])
+		dst.SetElem(i, src.Elem(i))
 	}
 }
 

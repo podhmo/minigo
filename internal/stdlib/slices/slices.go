@@ -37,7 +37,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 				// keep the declared slice type: a clone boxed as []any loses
 				// `[]string` and `sort.Strings(c)` traps on the reuse.
 				if bs, ok := s.Bytes(); ok {
-					return runtime.NewByteSlice(append([]byte(nil), bs...), s.Typ), nil
+					return runtime.NewByteSlice(runtime.CloneBytes(bs), s.Typ), nil
 				}
 				return runtime.NewSlice(stdlib.CloneElems(s.Elems()), s.Typ), nil
 			case *runtime.Named:
@@ -46,7 +46,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 				}
 				if sl, ok := s.V.(*runtime.Slice); ok {
 					if bs, ok := sl.Bytes(); ok {
-						return runtime.Tag(s.Typ, runtime.NewByteSlice(append([]byte(nil), bs...), sl.Typ)), nil
+						return runtime.Tag(s.Typ, runtime.NewByteSlice(runtime.CloneBytes(bs), sl.Typ)), nil
 					}
 					return runtime.Tag(s.Typ, runtime.NewSlice(stdlib.CloneElems(sl.Elems()), sl.Typ)), nil
 				}
@@ -100,7 +100,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 				return nil, fmt.Errorf("slices.DeleteFunc: arg must be a slice")
 			}
 			var out []runtime.Value
-			for _, el := range s.Elems() {
+			for i, n := 0, stdlib.SliceLen(s); i < n; i++ {
+				el := stdlib.SliceElemAt(s, i)
 				r, err := vc.Call(args[1], []runtime.Value{el})
 				if err != nil {
 					return nil, err
@@ -246,8 +247,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			if err != nil {
 				return nil, err
 			}
-			for _, el := range stdlib.SliceElems(s) {
-				if hostbridge.CallBool(vc, args[1], el) {
+			for i, n := 0, stdlib.SliceLen(s); i < n; i++ {
+				if hostbridge.CallBool(vc, args[1], stdlib.SliceElemAt(s, i)) {
 					return true, nil
 				}
 			}
@@ -291,30 +292,27 @@ func slicesCompare(name string, withFunc bool) *runtime.BuiltinFunc {
 		if len(args) != want {
 			return nil, fmt.Errorf("%s needs %d args, got %d", name, want, len(args))
 		}
-		s1, err := stdlib.SliceParam(name, args[0])
+		s1, s2, err := slicePair(name, args)
 		if err != nil {
 			return nil, err
 		}
-		s2, err := stdlib.SliceParam(name, args[1])
-		if err != nil {
-			return nil, err
-		}
-		x, y := stdlib.SliceElems(s1), stdlib.SliceElems(s2)
-		for i, v1 := range x {
-			if i >= len(y) {
+		nx, ny := stdlib.SliceLen(s1), stdlib.SliceLen(s2)
+		for i := 0; i < nx; i++ {
+			if i >= ny {
 				return int64(1), nil
 			}
+			v1, v2 := stdlib.SliceElemAt(s1, i), stdlib.SliceElemAt(s2, i)
 			c := int64(0)
 			if withFunc {
-				c = stdlib.CallInt(vc, args[2], v1, y[i])
+				c = stdlib.CallInt(vc, args[2], v1, v2)
 			} else {
-				c = stdlib.CmpScript(v1, y[i])
+				c = stdlib.CmpScript(v1, v2)
 			}
 			if c != 0 {
 				return c, nil
 			}
 		}
-		if len(x) < len(y) {
+		if nx < ny {
 			return int64(-1), nil
 		}
 		return int64(0), nil
@@ -326,16 +324,13 @@ func slicesCompare(name string, withFunc bool) *runtime.BuiltinFunc {
 func slicesIsSortedFunc() *runtime.BuiltinFunc {
 	const name = "slices.IsSortedFunc"
 	return &runtime.BuiltinFunc{Name: name, SyncCallbacks: true, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		if len(args) != 2 {
-			return nil, fmt.Errorf("%s needs 2 args, got %d", name, len(args))
-		}
-		s, err := stdlib.SliceParam(name, args[0])
+		s, err := twoArgSlice(name, args)
 		if err != nil {
 			return nil, err
 		}
-		x := stdlib.SliceElems(s)
-		for i := len(x) - 1; i > 0; i-- {
-			if stdlib.CallInt(vc, args[1], x[i], x[i-1]) < 0 {
+		n := stdlib.SliceLen(s)
+		for i := n - 1; i > 0; i-- {
+			if stdlib.CallInt(vc, args[1], stdlib.SliceElemAt(s, i), stdlib.SliceElemAt(s, i-1)) < 0 {
 				return false, nil
 			}
 		}
@@ -348,19 +343,17 @@ func slicesIsSortedFunc() *runtime.BuiltinFunc {
 // the better test). An empty slice panics like Go.
 func slicesExtremeFunc(name string, better func(c int64) bool) *runtime.BuiltinFunc {
 	return &runtime.BuiltinFunc{Name: name, SyncCallbacks: true, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		if len(args) != 2 {
-			return nil, fmt.Errorf("%s needs 2 args, got %d", name, len(args))
-		}
-		s, err := stdlib.SliceParam(name, args[0])
+		s, err := twoArgSlice(name, args)
 		if err != nil {
 			return nil, err
 		}
-		x := stdlib.SliceElems(s)
-		if len(x) == 0 {
+		n := stdlib.SliceLen(s)
+		if n == 0 {
 			panic(stdlib.EmptyListPanic(name))
 		}
-		best := x[0]
-		for _, el := range x[1:] {
+		best := stdlib.SliceElemAt(s, 0)
+		for i := 1; i < n; i++ {
+			el := stdlib.SliceElemAt(s, i)
 			if better(stdlib.CallInt(vc, args[1], el, best)) {
 				best = el
 			}
@@ -424,8 +417,8 @@ func slicesIndexFunc() *runtime.BuiltinFunc {
 		if err != nil {
 			return nil, err
 		}
-		for i, el := range stdlib.SliceElems(s) {
-			if hostbridge.CallBool(vc, args[1], el) {
+		for i, n := 0, stdlib.SliceLen(s); i < n; i++ {
+			if hostbridge.CallBool(vc, args[1], stdlib.SliceElemAt(s, i)) {
 				return int64(i), nil
 			}
 		}
@@ -442,20 +435,16 @@ func slicesEqualFunc() *runtime.BuiltinFunc {
 		if len(args) != 3 {
 			return nil, fmt.Errorf("%s needs 3 args, got %d", name, len(args))
 		}
-		s1, err := stdlib.SliceParam(name, args[0])
+		s1, s2, err := slicePair(name, args)
 		if err != nil {
 			return nil, err
 		}
-		s2, err := stdlib.SliceParam(name, args[1])
-		if err != nil {
-			return nil, err
-		}
-		x, y := stdlib.SliceElems(s1), stdlib.SliceElems(s2)
-		if len(x) != len(y) {
+		nx, ny := stdlib.SliceLen(s1), stdlib.SliceLen(s2)
+		if nx != ny {
 			return false, nil
 		}
-		for i := range x {
-			if !hostbridge.CallBool(vc, args[2], x[i], y[i]) {
+		for i := 0; i < nx; i++ {
+			if !hostbridge.CallBool(vc, args[2], stdlib.SliceElemAt(s1, i), stdlib.SliceElemAt(s2, i)) {
 				return false, nil
 			}
 		}
@@ -480,14 +469,15 @@ func slicesBinarySearch(withFunc bool) *runtime.BuiltinFunc {
 		if err != nil {
 			return nil, err
 		}
-		x, target := stdlib.SliceElems(s), args[1]
+		n, target := stdlib.SliceLen(s), args[1]
 		cmpAt := func(i int) int64 {
+			el := stdlib.SliceElemAt(s, i)
 			if withFunc {
-				return stdlib.CallInt(vc, args[2], x[i], target)
+				return stdlib.CallInt(vc, args[2], el, target)
 			}
-			return stdlib.CmpScript(x[i], target)
+			return stdlib.CmpScript(el, target)
 		}
-		i, j := 0, len(x)
+		i, j := 0, n
 		for i < j {
 			m := int(uint(i+j) >> 1)
 			if cmpAt(m) < 0 {
@@ -496,7 +486,7 @@ func slicesBinarySearch(withFunc bool) *runtime.BuiltinFunc {
 				j = m
 			}
 		}
-		found := i < len(x) && cmpAt(i) == 0
+		found := i < n && cmpAt(i) == 0
 		return &runtime.Tuple{Elems: []runtime.Value{int64(i), found}}, nil
 	}}
 }

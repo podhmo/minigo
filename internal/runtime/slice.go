@@ -135,9 +135,9 @@ func SameElemSlot(a, b *Slice, ai, bi int64) (slot bool, ok bool) {
 // rule; scalar compact bytes need no deeper element copies.
 func (s *Slice) CloneBacking() *Slice {
 	cp := *s
+	cp.Host = reflect.Value{}
 	if s.byteCompact {
-		cp.bytes = append([]byte(nil), s.bytes...)
-		cp.bytes = cp.bytes[:len(cp.bytes):len(cp.bytes)]
+		cp.bytes = CloneBytes(s.bytes)
 	} else if s.elems != nil {
 		cp.elems = append([]Value(nil), s.elems...)
 	}

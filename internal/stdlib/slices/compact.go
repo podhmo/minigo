@@ -67,3 +67,22 @@ func byteOperands(name string, vs []runtime.Value) ([]byte, error) {
 	}
 	return out, nil
 }
+
+func twoArgSlice(name string, args []runtime.Value) (*runtime.Slice, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("%s needs 2 args, got %d", name, len(args))
+	}
+	return stdlib.SliceParam(name, args[0])
+}
+
+func slicePair(name string, args []runtime.Value) (a, b *runtime.Slice, err error) {
+	a, err = stdlib.SliceParam(name, args[0])
+	if err != nil {
+		return nil, nil, err
+	}
+	b, err = stdlib.SliceParam(name, args[1])
+	if err != nil {
+		return nil, nil, err
+	}
+	return a, b, nil
+}

@@ -217,17 +217,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			addBytes = append(addBytes, b)
 		}
 		addBytes = append(addBytes, spreadBytes...)
-		newLen := len(old) + len(addBytes)
-		var out []byte
-		if newLen > cap(old) {
-			tc := runtime.GrowSliceCap(newLen, len(old), cap(old), 1, true, hadSpread)
-			out = make([]byte, newLen, tc)
-			copy(out, old)
-			copy(out[len(old):], addBytes)
-		} else {
-			out = append(old, addBytes...)
-		}
-		res := runtime.NewByteSlice(out, rtyp)
+		res := runtime.AppendByteSlice(old, addBytes, rtyp, hadSpread)
 		if tag != nil {
 			return runtime.Tag(tag, res), nil
 		}

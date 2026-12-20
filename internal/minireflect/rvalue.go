@@ -2628,7 +2628,11 @@ func (v *RValue) SetBytes(x []byte) {
 	if td == nil {
 		td = &runtime.TypeDef{Kind: runtime.KindSlice, Elem: runtime.BasicTypedef("byte")}
 	}
-	v.set(runtime.NewByteSlice(append([]byte(nil), x...), td))
+	if x == nil {
+		v.set(&runtime.TypedNil{Typ: td})
+		return
+	}
+	v.set(runtime.NewByteSlice(runtime.CloneBytes(x), td))
 }
 
 // SetLen is not part of reflect.Value — kept absent.
@@ -3285,7 +3289,7 @@ func (v *RValue) Convert(t *RType) *RValue {
 				plain("reflect: cannot convert slice with length %d to array with length %d", sv.Len(), n)
 			}
 			if bs, ok := sv.Bytes(); ok {
-				out = runtime.NewByteSlice(append([]byte(nil), bs[:n]...), t.td)
+				out = runtime.NewByteSlice(runtime.CloneBytes(bs[:n]), t.td)
 			} else {
 				out = runtime.NewSlice(append([]runtime.Value{}, sv.Elems()[:n]...), t.td)
 			}
@@ -3773,11 +3777,11 @@ func valueEqual(a, b any, depth int) bool {
 		return false
 	case *runtime.Slice:
 		if y, ok := b.(*runtime.Slice); ok {
-			if len(x.Elems()) != len(y.Elems()) {
+			if x.Len() != y.Len() {
 				return false
 			}
-			for i := range x.Elems() {
-				if !valueEqual(x.Elems()[i], y.Elems()[i], depth+1) {
+			for i := int64(0); i < x.Len(); i++ {
+				if !valueEqual(x.Elem(i), y.Elem(i), depth+1) {
 					return false
 				}
 			}

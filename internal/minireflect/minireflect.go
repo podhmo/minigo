@@ -1047,6 +1047,20 @@ func (e *Env) makeMapN(vc runtime.VMCaller, arg runtime.Value, n int) (runtime.V
 	return e.boxValue(&RValue{e: e, vc: vc, val: vc.NewMap(t.td), td: t.td}), nil
 }
 
+func byteAppendBase(sl *runtime.Slice) ([]byte, bool) {
+	if bs, ok := sl.Bytes(); ok {
+		return bs, true
+	}
+	// sliceView normalizes a typed nil to an empty eager header. A nil
+	// byte slice appends through the same compact backing rule as a
+	// live one; an empty non-nil eager backing still has an identity to
+	// preserve, so only the nil normalization takes this path.
+	if sl.Len() == 0 && sl.Elems() == nil && runtime.ByteSliceTyp(sl.Typ) {
+		return nil, true
+	}
+	return nil, false
+}
+
 func (e *Env) boxSliceResult(vc runtime.VMCaller, s *RValue, out *runtime.Slice) runtime.Value {
 	var val runtime.Value = out
 	if n, ok := s.get().(*runtime.Named); ok {
@@ -1113,7 +1127,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	// append into the live backing: spare capacity is reused, so writes
 	// through the result's elements land in the caller's array like Go.
 	var out *runtime.Slice
-	if bs, ok := sl.Bytes(); ok {
+	if bs, ok := byteAppendBase(sl); ok {
 		extra := make([]byte, len(elems))
 		for i, e := range elems {
 			b, ok := runtime.ByteOf(e)
@@ -1122,15 +1136,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 			}
 			extra[i] = b
 		}
-		newLen := len(bs) + len(extra)
-		if newLen > cap(bs) {
-			grown := make([]byte, newLen, runtime.GrowSliceCap(newLen, len(bs), cap(bs), 1, true, false))
-			copy(grown, bs)
-			copy(grown[len(bs):], extra)
-			out = runtime.NewByteSlice(grown, sl.Typ)
-		} else {
-			out = runtime.NewByteSlice(append(bs, extra...), sl.Typ)
-		}
+		out = runtime.AppendByteSlice(bs, extra, sl.Typ, false)
 	} else {
 		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
 	}
@@ -1173,18 +1179,20 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 		}
 	}
 	var out *runtime.Slice
-	if bs, ok := sl.Bytes(); ok {
+	if bs, ok := byteAppendBase(sl); ok {
+		add := make([]byte, 0, tl.Len())
 		if tb, tok := tl.Bytes(); tok {
-			newLen := len(bs) + len(tb)
-			if newLen > cap(bs) {
-				grown := make([]byte, newLen, runtime.GrowSliceCap(newLen, len(bs), cap(bs), 1, true, true))
-				copy(grown, bs)
-				copy(grown[len(bs):], tb)
-				out = runtime.NewByteSlice(grown, sl.Typ)
-			} else {
-				out = runtime.NewByteSlice(append(bs, tb...), sl.Typ)
+			add = tb
+		} else {
+			for i := int64(0); i < tl.Len(); i++ {
+				b, ok := runtime.ByteOf(tl.Elem(i))
+				if !ok {
+					plain("reflect.Set: value is not assignable to type uint8")
+				}
+				add = append(add, b)
 			}
 		}
+		out = runtime.AppendByteSlice(bs, add, sl.Typ, true)
 	}
 	if out == nil {
 		elems := make([]runtime.Value, len(tl.Elems()))

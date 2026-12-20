@@ -442,17 +442,7 @@ func Env(ee hostEnv) *runtime.Env {
 		case *runtime.Map:
 			m.Clear()
 		case *runtime.Slice:
-			if bs, ok := m.Bytes(); ok {
-				clear(bs)
-				if m.Host.IsValid() {
-					m.CommitHost()
-				}
-				break
-			}
-			zero := v.ElemZero(m.Typ)
-			for i := int64(0); i < m.Len(); i++ {
-				m.SetElem(i, zero)
-			}
+			clearSlice(v, m)
 		case *runtime.TypedNil, *runtime.IfaceNil, runtime.Nil:
 			// clear of a nil map or slice is a no-op
 		case *runtime.GoValue:

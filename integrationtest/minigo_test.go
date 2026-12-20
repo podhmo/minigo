@@ -3556,6 +3556,23 @@ func TestResultAs(t *testing.T) {
 	}
 }
 
+func TestResultAsCompactBytesDefinedElem(t *testing.T) {
+	type octet uint8
+
+	e := newEngine(t)
+	r, err := e.RunResult(context.Background(), "../testdata/decltypes", "CompactBytes")
+	if err != nil {
+		t.Fatalf("RunResult: %v", err)
+	}
+	var out []octet
+	if err := r.As(&out); err != nil {
+		t.Fatalf("As: %v", err)
+	}
+	if diff := cmp.Diff([]octet{'a', 'b', 'c'}, out); diff != "" {
+		t.Fatalf("As mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // ---- file-level entries + the convert-define shape (plan §12) ----
 
 // spyResolver counts Locate/LocateDir calls to prove laziness claims: a

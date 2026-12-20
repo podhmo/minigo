@@ -10,7 +10,7 @@ import (
 // slice destination without materializing one runtime value per byte.
 func assignCompactBytes(dst, out reflect.Value, x *runtime.Slice) bool {
 	bs, ok := x.Bytes()
-	if !ok || dst.Type().Elem().Kind() != reflect.Uint8 {
+	if !ok || dst.Type().Elem() != reflect.TypeFor[byte]() {
 		return false
 	}
 	reflect.Copy(out, reflect.ValueOf(bs))

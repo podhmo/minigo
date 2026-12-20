@@ -130,7 +130,7 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		bs, ok := b.(*runtime.Slice)
 		// both arrays and slices are runtime.Slice — the typedef's
 		// spelling carries the kind and element type ([]T != [N]T).
-		if !ok || len(av.Elems()) != len(bs.Elems()) || !runtime.TypIdenticalStrict(av.Typ, bs.Typ) {
+		if !ok || av.Len() != bs.Len() || !runtime.TypIdenticalStrict(av.Typ, bs.Typ) {
 			return false
 		}
 		if av == bs {
@@ -141,8 +141,8 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			return true
 		}
 		seen[v] = true
-		for i := range av.Elems() {
-			if !deepEqlSeen(av.Elems()[i], bs.Elems()[i], seen, twin) {
+		for i := int64(0); i < av.Len(); i++ {
+			if !deepEqlSeen(av.Elem(i), bs.Elem(i), seen, twin) {
 				return false
 			}
 		}

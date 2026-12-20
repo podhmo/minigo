@@ -1652,7 +1652,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			// array-typed values compare element-wise; plain slices are
 			// uncomparable and the comparison panics, like Go.
 			if runtime.ArrayTypedef(av.Typ) && runtime.ArrayTypedef(bs.Typ) {
-				if len(av.Elems()) != len(bs.Elems()) {
+				if av.Len() != bs.Len() {
 					return false
 				}
 				// an uncomparable element type panics on the array
@@ -1663,8 +1663,8 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 				if v.uncomparableTypDeep(et) {
 					panic(runtime.ComparingUncomparablePanic(spelledTyp(av.Typ)))
 				}
-				for i := range av.Elems() {
-					if !v.slotEql(et, av.Elems()[i], bs.Elems()[i]) {
+				for i := int64(0); i < av.Len(); i++ {
+					if !v.slotEql(et, av.Elem(i), bs.Elem(i)) {
 						return false
 					}
 				}

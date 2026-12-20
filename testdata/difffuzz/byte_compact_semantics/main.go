@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -10,6 +11,9 @@ import (
 )
 
 type namedBytes []byte
+type Code uint8
+
+func (c Code) GoString() string { return "Code!" }
 
 func main() {
 	b := []byte("abcdef")
@@ -62,6 +66,62 @@ func main() {
 	clear(cl[1:3])
 	fmt.Println("core", nilb == nil, string(one), string(ov), string(spread), sum, string(asserted), assertOK)
 	fmt.Printf("clear %q\n", string(cl))
+
+	emptyClone := slices.Clone([]byte{})
+	jempty, emptyErr := json.Marshal(emptyClone)
+	var nilBytes []byte
+	jnil, nilErr := json.Marshal(slices.Clone(nilBytes))
+	fmt.Println("clone", string(jempty), emptyErr == nil, string(jnil), nilErr == nil)
+
+	aseed := make([]byte, 1, 8)
+	aseed[0] = 'a'
+	aseq := slices.AppendSeq(aseed, slices.Values([]byte{'b'}))
+	aseq[0] = 'z'
+	fmt.Println("appendseq", string(aseed), string(aseq), len(aseq), cap(aseq))
+
+	cb := []byte{1, 2}
+	idx := slices.IndexFunc(cb, func(x byte) bool {
+		if x == 1 {
+			cb[1] = 9
+		}
+		return x == 9
+	})
+	df := []byte{1, 2, 3}
+	dout := slices.DeleteFunc(df, func(x byte) bool {
+		if x == 1 {
+			df[2] = 9
+		}
+		return x == 9
+	})
+	fmt.Printf("callbacks %d %q\n", idx, string(dout))
+
+	zv := make([]struct{}, 4)
+	clear(zv)
+	fmt.Println("vclear", len(zv))
+
+	buf := bytes.NewBufferString("ab")
+	bp := (*[2]byte)(buf.Bytes())
+	acopy := *bp
+	acopy[0] = 'z'
+	fmt.Println("hostcopy", buf.String(), string(acopy[:]))
+
+	fmt.Printf("gostring %#v\n", slices.Collect(slices.Values([]Code{1})))
+
+	rbase := make([]byte, 1, 8)
+	rbase[0] = 'a'
+	rdst := reflect.ValueOf(&rbase).Elem()
+	rapp := reflect.AppendSlice(rdst, reflect.ValueOf([]byte{'b'})).Interface().([]byte)
+	rapp[0] = 'z'
+	var rnil []byte
+	rout := reflect.AppendSlice(reflect.ValueOf(&rnil).Elem(), reflect.ValueOf([]byte{'x'})).Interface().([]byte)
+	fmt.Println("reflectappend", string(rbase), string(rapp), cap(rapp), rout == nil, string(rout), cap(rout))
+
+	var setb []byte
+	setv := reflect.ValueOf(&setb).Elem()
+	setv.SetBytes([]byte{})
+	emptyAfterSet := setb == nil
+	setv.SetBytes(nil)
+	fmt.Println("setbytes", emptyAfterSet, setb == nil)
 
 	arr := [4]byte{'a', 'b', 'c', 'd'}
 	as := arr[:]

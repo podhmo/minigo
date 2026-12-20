@@ -151,15 +151,5 @@ func ByteSlice(v any) []byte {
 // AppendBytes appends add to a compact byte backing with Go's sharing and
 // growslice-capacity rules for one-byte elements.
 func AppendBytes(old, add []byte, typ *runtime.TypeDef, hadSpread bool) *runtime.Slice {
-	newLen := len(old) + len(add)
-	var out []byte
-	if newLen > cap(old) {
-		tc := runtime.GrowSliceCap(newLen, len(old), cap(old), 1, true, hadSpread)
-		out = make([]byte, newLen, tc)
-		copy(out, old)
-		copy(out[len(old):], add)
-	} else {
-		out = append(old, add...)
-	}
-	return runtime.NewByteSlice(out, typ)
+	return runtime.AppendByteSlice(old, add, typ, hadSpread)
 }

@@ -26,3 +26,19 @@ func (s *Slice) measure(length bool) int64 {
 	}
 	return int64(cap(s.elems))
 }
+
+// AppendByteSlice appends byte backing using growslice's capacity rule.
+// Within capacity the returned backing aliases old, like Go append.
+func AppendByteSlice(old, add []byte, typ *TypeDef, hadSpread bool) *Slice {
+	newLen := len(old) + len(add)
+	var out []byte
+	if newLen > cap(old) {
+		tc := GrowSliceCap(newLen, len(old), cap(old), 1, true, hadSpread)
+		out = make([]byte, newLen, tc)
+		copy(out, old)
+		copy(out[len(old):], add)
+	} else {
+		out = append(old, add...)
+	}
+	return NewByteSlice(out, typ)
+}

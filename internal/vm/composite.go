@@ -3371,7 +3371,7 @@ func lenConstShaped(e ast.Expr) bool {
 // copy recursively.
 func (v *VM) copyArray(f *frame, s *runtime.Slice, td *runtime.TypeDef) *runtime.Slice {
 	if bs, ok := s.Bytes(); ok {
-		cp := append([]byte(nil), bs...)
+		cp := runtime.CloneBytes(bs)
 		cp = cp[:len(cp):len(cp)]
 		return runtime.NewByteSlice(cp, s.Typ)
 	}
