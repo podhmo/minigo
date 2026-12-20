@@ -15,5 +15,5 @@ func BytesOf(s string) *Slice {
 	for i := 0; i < len(s); i++ {
 		el[i] = ByteValue(s[i])
 	}
-	return &Slice{Elems: el, Typ: byteSliceTyp}
+	return NewSlice(el, byteSliceTyp)
 }

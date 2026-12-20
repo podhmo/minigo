@@ -447,7 +447,7 @@ func jsonIsEmpty(v any, td *runtime.TypeDef) bool {
 	case string:
 		return x == ""
 	case *runtime.Slice:
-		return len(x.Elems) == 0
+		return len(x.Elems()) == 0
 	case *runtime.Map:
 		return len(x.Pairs) == 0
 	case runtime.Nil, *runtime.IfaceNil, *runtime.TypedNil:
@@ -1419,7 +1419,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			for i, by := range b {
 				el[i] = runtime.ByteValue(by)
 			}
-			return &runtime.Slice{Elems: el, Typ: td}
+			return runtime.NewSlice(el, td)
 		}
 		arr, ok := dec.([]*jsonDom)
 		if !ok {
@@ -1436,7 +1436,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			if !ok {
 				var pe []runtime.Value
 				if ps, ok := prior.(*runtime.Slice); ok {
-					pe = ps.Elems
+					pe = ps.Elems()
 				}
 				if len(pe) > len(arr) {
 					n = int64(len(pe))
@@ -1447,7 +1447,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			el := make([]runtime.Value, n)
 			var pe []runtime.Value
 			if ps, ok := prior.(*runtime.Slice); ok {
-				pe = ps.Elems
+				pe = ps.Elems()
 			}
 			for i := range el {
 				if i < len(arr) {
@@ -1460,12 +1460,12 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 					el[i] = c.ElemZero(td)
 				}
 			}
-			return &runtime.Slice{Elems: el, Typ: td}
+			return runtime.NewSlice(el, td)
 		}
 		el := make([]runtime.Value, len(arr))
 		var pe []runtime.Value
 		if ps, ok := prior.(*runtime.Slice); ok {
-			pe = ps.Elems
+			pe = ps.Elems()
 		}
 		for i := range arr {
 			ectx.path = append(ectx.path, strconv.Itoa(i))
@@ -1474,7 +1474,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			ectx.path = ectx.path[:len(ectx.path)-1]
 			ectx.poss = ectx.poss[:len(ectx.poss)-1]
 		}
-		return &runtime.Slice{Elems: el, Typ: td}
+		return runtime.NewSlice(el, td)
 	case runtime.KindMap:
 		ms, ok := dec.([]jsonMember)
 		if !ok {

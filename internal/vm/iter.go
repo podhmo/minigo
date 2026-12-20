@@ -74,12 +74,12 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 			// vending the shared element value.
 			return mkIter(runtime.Iterator{Kind: 's', Limit: int(c.Len()), Zero: c.Zero})
 		}
-		elems := c.Elems
+		elems := c.Elems()
 		if !viaPtr && runtime.ArrayTypedef(c.Typ) {
 			// `range a` evaluates the array once — the loop reads a
 			// snapshot, so writes to a's elements stay invisible.
-			elems = make([]runtime.Value, len(c.Elems))
-			for i, e := range c.Elems {
+			elems = make([]runtime.Value, len(c.Elems()))
+			for i, e := range c.Elems() {
 				elems[i] = runtime.Copy(e)
 			}
 		}

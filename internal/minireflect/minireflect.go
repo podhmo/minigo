@@ -849,9 +849,9 @@ func (e *Env) makeFunc(vc runtime.VMCaller, args []runtime.Value) (runtime.Value
 					produced.checkCallArgs(args, true)
 				}
 			}
-			inSlice := &runtime.Slice{Elems: make([]runtime.Value, len(args))}
+			inSlice := runtime.NewSlice(make([]runtime.Value, len(args)), nil)
 			for i, rv := range args {
-				inSlice.Elems[i] = &runtime.GoValue{V: rv}
+				inSlice.SetElem(int64(i), &runtime.GoValue{V: rv})
 			}
 			r, err := callVc.Call(callee, []runtime.Value{inSlice})
 			if err != nil {
@@ -868,7 +868,7 @@ func (e *Env) makeFunc(vc runtime.VMCaller, args []runtime.Value) (runtime.Value
 				if !ok || outs == nil {
 					return nil, fmt.Errorf("reflect.MakeFunc: callback returned %T, not []reflect.Value", r)
 				}
-				outElems = outs.Elems
+				outElems = outs.Elems()
 			}
 			// Go checks the callback's outputs against the produced
 			// func's signature as the call returns: the count must
@@ -949,7 +949,7 @@ func (e *Env) packVariadic(vc runtime.VMCaller, sliceT *RType, tail []*RValue, s
 			if spread.Virtual() {
 				trap("MakeFunc: cannot pass a zero-size-element slice to a host-typed signature")
 			}
-			xs = append(xs, spread.Elems...)
+			xs = append(xs, spread.Elems()...)
 		} else {
 			for _, rv := range tail {
 				xs = append(xs, rv.ifaceVal())
@@ -979,7 +979,7 @@ func (e *Env) packVariadic(vc runtime.VMCaller, sliceT *RType, tail []*RValue, s
 		for i, rv := range tail {
 			elems[i] = normVal(rv.ifaceVal())
 		}
-		val = &runtime.Slice{Elems: elems, Typ: sliceT.td}
+		val = runtime.NewSlice(elems, sliceT.td)
 	}
 	return e.wrap(vc, val, nil, sliceT.td)
 }
@@ -1013,7 +1013,7 @@ func (e *Env) makeSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Valu
 	for i := range elems {
 		elems[i] = e.zeroOf(vc, et)
 	}
-	return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.Slice{Elems: elems, Typ: t.td}, td: t.td}), nil
+	return e.boxValue(&RValue{e: e, vc: vc, val: runtime.NewSlice(elems, t.td), td: t.td}), nil
 }
 
 func (e *Env) makeMap(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -1104,7 +1104,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	}
 	// append into the live backing: spare capacity is reused, so writes
 	// through the result's elements land in the caller's array like Go.
-	out := &runtime.Slice{Elems: append(sl.Elems, elems...), Typ: sl.Typ}
+	out := runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
 	var val runtime.Value = out
 	if n, ok := s.get().(*runtime.Named); ok {
 		val = &runtime.Named{Typ: n.Typ, V: out}
@@ -1147,11 +1147,11 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 			plain("reflect.AppendSlice: %s != %s", dt.String(), st.String())
 		}
 	}
-	elems := make([]runtime.Value, len(tl.Elems))
-	for i, el := range tl.Elems {
+	elems := make([]runtime.Value, len(tl.Elems()))
+	for i, el := range tl.Elems() {
 		elems[i] = runtime.Copy(el)
 	}
-	out := &runtime.Slice{Elems: append(sl.Elems, elems...), Typ: sl.Typ}
+	out := runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
 	var val runtime.Value = out
 	if n, ok := s.get().(*runtime.Named); ok {
 		val = &runtime.Named{Typ: n.Typ, V: out}
@@ -1198,7 +1198,7 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 				plain("reflect.Copy: %s != %s", dt.String(), st.String())
 			}
 		}
-		ss = sv.Elems
+		ss = sv.Elems()
 	case *runtime.TypedNil:
 		// a nil slice source copies zero elements.
 		ss = []runtime.Value{}
@@ -1214,12 +1214,12 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 		return nil, fmt.Errorf("reflect.Copy on non-slice")
 	}
 	n := len(ss)
-	if len(ds.Elems) < n {
-		n = len(ds.Elems)
+	if len(ds.Elems()) < n {
+		n = len(ds.Elems())
 	}
 	// each element is assigned by value — struct elements deep-copy.
 	for i := 0; i < n; i++ {
-		ds.Elems[i] = runtime.Copy(ss[i])
+		ds.SetElem(int64(i), runtime.Copy(ss[i]))
 	}
 	return int64(n), nil
 }

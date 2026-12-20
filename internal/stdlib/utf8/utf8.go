@@ -41,7 +41,7 @@ func Install(bind stdlib.Bind) {
 			if !ok {
 				return nil, fmt.Errorf("utf8.EncodeRune on %T", args[0])
 			}
-			elems, styp = s.Elems, s.Typ
+			elems, styp = s.Elems(), s.Typ
 		}
 		var buf [stdutf8.UTFMax]byte
 		n := stdutf8.EncodeRune(buf[:], rune(hostbridge.Int64Of(hostbridge.GoNative(args[1]))))
@@ -89,7 +89,7 @@ func Install(bind stdlib.Bind) {
 			if !ok {
 				return nil, fmt.Errorf("utf8.AppendRune on %T", args[0])
 			}
-			elems, styp = s.Elems, s.Typ
+			elems, styp = s.Elems(), s.Typ
 		}
 		var buf [stdutf8.UTFMax]byte
 		n := stdutf8.EncodeRune(buf[:], rune(hostbridge.Int64Of(hostbridge.GoNative(args[1]))))
@@ -109,7 +109,7 @@ func Install(bind stdlib.Bind) {
 			}
 			add[i] = a
 		}
-		return &runtime.Slice{Elems: append(elems, add...), Typ: hostbridge.AnonSliceTyp("byte")}, nil
+		return runtime.NewSlice(append(elems, add...), hostbridge.AnonSliceTyp("byte")), nil
 	}, Target: stdutf8.AppendRune}
 	bind("unicode/utf8", tbl)
 }

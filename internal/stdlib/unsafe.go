@@ -34,8 +34,8 @@ func UnsafeElems(p, nv runtime.Value) ([]runtime.Value, error) {
 	}
 	sl := ref.Slice()
 	i, _ := runtime.Unwrap(ref.Key).(int64)
-	if sl == nil || int(i)+n > cap(sl.Elems) {
+	if sl == nil || int(i)+n > cap(sl.Elems()) {
 		return nil, errors.New("unsafe: pointer range out of bounds")
 	}
-	return sl.Elems[i : int(i)+n : int(i)+n], nil
+	return sl.Elems()[i : int(i)+n : int(i)+n], nil
 }

@@ -440,7 +440,7 @@ func boxFields(fs []*Field) *runtime.Slice {
 	for i, f := range fs {
 		xs[i] = &runtime.GoValue{V: f}
 	}
-	return &runtime.Slice{Elems: xs}
+	return runtime.NewSlice(xs, nil)
 }
 
 // unboxFields reverses boxFields for host callers — elements that are
@@ -449,8 +449,8 @@ func unboxFields(s *runtime.Slice) []*Field {
 	if s == nil {
 		return nil
 	}
-	out := make([]*Field, len(s.Elems))
-	for i, e := range s.Elems {
+	out := make([]*Field, len(s.Elems()))
+	for i, e := range s.Elems() {
 		if gv, ok := e.(*runtime.GoValue); ok {
 			out[i], _ = gv.V.(*Field)
 		}

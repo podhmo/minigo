@@ -45,7 +45,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	}
 	var elems []runtime.Value
 	if s != nil {
-		elems = s.Elems
+		elems = s.Elems()
 		rtyp = s.Typ
 	}
 	// a trailing `xs...` operand rides as one lazy marker when its
@@ -64,7 +64,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if sp.S.Virtual() {
 				spread = sp.S
 			} else {
-				spreadElems = sp.S.Elems
+				spreadElems = sp.S.Elems()
 			}
 		}
 	}
@@ -234,7 +234,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			}
 		}
 	}
-	res := &runtime.Slice{Elems: elems2, Typ: rtyp}
+	res := runtime.NewSlice(elems2, rtyp)
 	if tag != nil {
 		return runtime.Tag(tag, res), nil // append keeps the declared type
 	}

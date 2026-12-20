@@ -302,8 +302,8 @@ func copyBackBytes(dst []byte, src runtime.Value, n int) {
 	if !ok {
 		return
 	}
-	for i := 0; i < n && i < len(sl.Elems) && i < len(dst); i++ {
-		dst[i] = byte(stdlib.Int64Of(sl.Elems[i]))
+	for i := 0; i < n && i < len(sl.Elems()) && i < len(dst); i++ {
+		dst[i] = byte(stdlib.Int64Of(sl.Elems()[i]))
 	}
 }
 

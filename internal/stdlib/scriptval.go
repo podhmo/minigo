@@ -46,7 +46,7 @@ func ScriptVal(v any) runtime.Value {
 		for i, b := range x {
 			el[i] = runtime.ByteValue(b)
 		}
-		return &runtime.Slice{Elems: el, Typ: hostbridge.AnonSliceTyp("byte")}
+		return runtime.NewSlice(el, hostbridge.AnonSliceTyp("byte"))
 	case []string:
 		return StrsSlice(x)
 	case []rune:
@@ -65,7 +65,7 @@ func ScriptVal(v any) runtime.Value {
 		for i, e := range x {
 			el[i] = ScriptVal(e)
 		}
-		return &runtime.Slice{Elems: el, Typ: hostbridge.AnonSliceTyp("any")}
+		return runtime.NewSlice(el, hostbridge.AnonSliceTyp("any"))
 	case map[any]any:
 		if x == nil {
 			return &runtime.TypedNil{Typ: &runtime.TypeDef{Kind: runtime.KindMap,

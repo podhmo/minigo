@@ -82,16 +82,16 @@ func Lift(x runtime.Value, td *runtime.TypeDef, h *ArgAsHooks, depth int) runtim
 			// lift them to the declared element type.
 			if et := h.ElemOf(utd); et != nil && !s.Virtual() && (HostGenericTyp(s.Typ) || s.Host.IsValid()) {
 				// an array parameter takes only a value of its length
-				if n, isArr := h.ArrayLen(utd); isArr && n != int64(len(s.Elems)) {
+				if n, isArr := h.ArrayLen(utd); isArr && n != int64(len(s.Elems())) {
 					h.Trap("cannot use %s as %s", h.TypeNameOf(x), h.TdName(td))
 				}
-				elems := make([]runtime.Value, len(s.Elems))
-				for i, e := range s.Elems {
+				elems := make([]runtime.Value, len(s.Elems()))
+				for i, e := range s.Elems() {
 					elems[i] = Lift(e, et, h, depth+1)
 				}
 				// keep Host: element stores through SetElem still write
 				// the shared host backing (`buf.Bytes()` round-trip).
-				x = &runtime.Slice{Elems: elems, Host: s.Host}
+				x = runtime.NewHostSlice(elems, nil, s.Host)
 			}
 		}
 	case runtime.KindMap:

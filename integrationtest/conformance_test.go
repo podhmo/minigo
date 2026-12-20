@@ -33,8 +33,8 @@ func norm2(v runtime.Value) any {
 		}
 		return out
 	case *runtime.Slice:
-		out := make([]any, len(x.Elems))
-		for i, e := range x.Elems {
+		out := make([]any, len(x.Elems()))
+		for i, e := range x.Elems() {
 			out[i] = norm2(e)
 		}
 		return out

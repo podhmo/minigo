@@ -35,13 +35,13 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			case *runtime.Slice:
 				// keep the declared slice type: a clone boxed as []any loses
 				// `[]string` and `sort.Strings(c)` traps on the reuse.
-				return &runtime.Slice{Elems: stdlib.CloneElems(s.Elems), Typ: s.Typ}, nil
+				return runtime.NewSlice(stdlib.CloneElems(s.Elems()), s.Typ), nil
 			case *runtime.Named:
 				if _, ok := s.V.(*runtime.TypedNil); ok {
 					return s, nil
 				}
 				if sl, ok := s.V.(*runtime.Slice); ok {
-					return runtime.Tag(s.Typ, &runtime.Slice{Elems: stdlib.CloneElems(sl.Elems), Typ: sl.Typ}), nil
+					return runtime.Tag(s.Typ, runtime.NewSlice(stdlib.CloneElems(sl.Elems()), sl.Typ)), nil
 				}
 			}
 			return nil, fmt.Errorf("slices.Clone: arg must be a slice")
@@ -88,7 +88,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 				return nil, fmt.Errorf("slices.DeleteFunc: arg must be a slice")
 			}
 			var out []runtime.Value
-			for _, el := range s.Elems {
+			for _, el := range s.Elems() {
 				r, err := vc.Call(args[1], []runtime.Value{el})
 				if err != nil {
 					return nil, err
@@ -112,7 +112,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			}
 			_, et, _ := stdlib.ScriptSliceArg(vc, args[0])
 			var out []runtime.Value
-			for i, el := range s.Elems {
+			for i, el := range s.Elems() {
 				if i > 0 && vc.Equal(et, out[len(out)-1], el) {
 					continue
 				}
@@ -135,10 +135,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			var elems []runtime.Value
 			switch s := runtime.Unwrap(args[0]).(type) {
 			case *runtime.Slice:
-				if s.Virtual() || int64(cap(s.Elems)-len(s.Elems)) >= n {
+				if s.Virtual() || int64(cap(s.Elems())-len(s.Elems())) >= n {
 					return args[0], nil
 				}
-				td, elems = s.Typ, s.Elems
+				td, elems = s.Typ, s.Elems()
 			case *runtime.TypedNil:
 				if n == 0 {
 					return args[0], nil
@@ -184,7 +184,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			for i, all := len(full), grown[:cap(grown)]; i < len(all); i++ {
 				all[i] = runtime.Copy(zero)
 			}
-			return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: grown[:len(elems)], Typ: td}), nil
+			return stdlib.RetagSlice(args[0], runtime.NewSlice(grown[:len(elems)], td)), nil
 		}},
 		"Clip": &runtime.BuiltinFunc{Name: "slices.Clip", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 1 {
@@ -200,7 +200,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 					c.CapN = c.N
 					return stdlib.RetagSlice(args[0], &c), nil
 				}
-				return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: s.Elems[:len(s.Elems):len(s.Elems)], Typ: s.Typ}), nil
+				return stdlib.RetagSlice(args[0], runtime.NewSlice(s.Elems()[:len(s.Elems()):len(s.Elems())], s.Typ)), nil
 			case *runtime.TypedNil:
 				return args[0], nil
 			}
@@ -381,7 +381,7 @@ func slicesReplace() *runtime.BuiltinFunc {
 		if len(out) < len(base) {
 			stdlib.FillHoles(vc, typ, base[len(out):])
 		}
-		return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: out, Typ: typ}), nil
+		return stdlib.RetagSlice(args[0], runtime.NewSlice(out, typ)), nil
 	}}
 }
 
@@ -487,7 +487,7 @@ func slicesReverse() *runtime.BuiltinFunc {
 			return nil, err
 		}
 		if s != nil && !s.Virtual() {
-			gslices.Reverse(s.Elems)
+			gslices.Reverse(s.Elems())
 			s.CommitHost()
 		}
 		return runtime.NIL, nil
@@ -529,7 +529,7 @@ func slicesInsert() *runtime.BuiltinFunc {
 		}
 		// a grown array's spare capacity holds holes where Go has zeros.
 		stdlib.FillHoles(vc, typ, out[len(out):cap(out)])
-		return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: out, Typ: typ}), nil
+		return stdlib.RetagSlice(args[0], runtime.NewSlice(out, typ)), nil
 	}}
 }
 
@@ -556,7 +556,7 @@ func slicesDelete() *runtime.BuiltinFunc {
 		if len(out) < len(base) {
 			stdlib.FillHoles(vc, typ, base[len(out):])
 		}
-		return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: out, Typ: typ}), nil
+		return stdlib.RetagSlice(args[0], runtime.NewSlice(out, typ)), nil
 	}}
 }
 
@@ -586,7 +586,7 @@ func slicesRepeat() *runtime.BuiltinFunc {
 				out = append(out, runtime.Copy(v))
 			}
 		}
-		return stdlib.RetagSlice(args[0], &runtime.Slice{Elems: out, Typ: stdlib.SliceParamTyp(s, args[0])}), nil
+		return stdlib.RetagSlice(args[0], runtime.NewSlice(out, stdlib.SliceParamTyp(s, args[0]))), nil
 	}}
 }
 
@@ -626,6 +626,6 @@ func slicesConcat() *runtime.BuiltinFunc {
 				out = append(out, runtime.Copy(v))
 			}
 		}
-		return stdlib.RetagSlice(first, &runtime.Slice{Elems: out, Typ: typ}), nil
+		return stdlib.RetagSlice(first, runtime.NewSlice(out, typ)), nil
 	}}
 }

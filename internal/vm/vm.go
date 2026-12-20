@@ -503,7 +503,7 @@ func overwriteArrayIn(old, val runtime.Value) bool {
 		return false
 	}
 	sa, ok := runtime.Unwrap(runtime.Copy(val)).(*runtime.Slice)
-	if !ok || sa.Virtual() || !runtime.ArrayTypedef(sa.Typ) || len(sa.Elems) != len(da.Elems) {
+	if !ok || sa.Virtual() || !runtime.ArrayTypedef(sa.Typ) || len(sa.Elems()) != len(da.Elems()) {
 		return false
 	}
 	overwriteArrayElems(da, sa)
@@ -512,18 +512,18 @@ func overwriteArrayIn(old, val runtime.Value) bool {
 
 // overwriteArrayElems copies one array's elements into another's
 // backing. Array-typed elements recurse: `x[0][:]` slices into the
-// inner array's backing, and a wholesale `copy(dst.Elems, src.Elems)`
+// inner array's backing, and a wholesale `copy(dst.Elems(), src.Elems())`
 // would swap the inner *Slice header so those views keep reading the
 // stale backing — Go's memory overwrite writes through every level.
 func overwriteArrayElems(dst, src *runtime.Slice) {
-	for i := range dst.Elems {
-		di, dok := runtime.Unwrap(dst.Elems[i]).(*runtime.Slice)
-		si, sok := runtime.Unwrap(src.Elems[i]).(*runtime.Slice)
-		if dok && sok && runtime.ArrayTypedef(di.Typ) && runtime.ArrayTypedef(si.Typ) && len(di.Elems) == len(si.Elems) {
+	for i := range dst.Elems() {
+		di, dok := runtime.Unwrap(dst.Elems()[i]).(*runtime.Slice)
+		si, sok := runtime.Unwrap(src.Elems()[i]).(*runtime.Slice)
+		if dok && sok && runtime.ArrayTypedef(di.Typ) && runtime.ArrayTypedef(si.Typ) && len(di.Elems()) == len(si.Elems()) {
 			overwriteArrayElems(di, si)
 			continue
 		}
-		dst.SetElem(int64(i), src.Elems[i])
+		dst.SetElem(int64(i), src.Elems()[i])
 	}
 }
 
@@ -666,7 +666,7 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 		for i := range el {
 			el[i] = valueCopy(zv)
 		}
-		return v.wrapZero(orig, &runtime.Slice{Elems: el, Typ: td})
+		return v.wrapZero(orig, runtime.NewSlice(el, td))
 	}
 	z := runtime.Zero(td)
 	s, ok := z.(*runtime.Struct)

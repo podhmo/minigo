@@ -353,7 +353,7 @@ func (r *REPL) rememberResult(v runtime.Value) {
 		return
 	}
 	if t, ok := v.(*runtime.Tuple); ok {
-		v = &runtime.Slice{Elems: slices.Clone(t.Elems)}
+		v = runtime.NewSlice(slices.Clone(t.Elems), nil)
 	}
 	for i := len(resultNames) - 1; i > 0; i-- {
 		if prev, ok := r.pkg.Globals.Get(resultNames[i-1]); ok {

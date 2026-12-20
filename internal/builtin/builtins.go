@@ -109,15 +109,17 @@ func Env(ee hostEnv) *runtime.Env {
 			// declared untyped const arrives as a *UConst — materialize
 			// it like the literal Go folds at compile time.
 			if s, ok := hostbridge.ConstNative(runtime.Unwrap(args[1])).(string); ok {
-				src = &runtime.Slice{Elems: make([]runtime.Value, len(s))}
+				elems := make([]runtime.Value, len(s))
+				for i := 0; i < len(s); i++ {
+					elems[i] = int64(s[i])
+				}
+				var typ *runtime.TypeDef
 				if dst != nil {
 					// a nil-slice dst copies 0 elements — keep Typ
 					// propagation only when there is a real dst.
-					src.Typ = dst.Typ
+					typ = dst.Typ
 				}
-				for i := 0; i < len(s); i++ {
-					src.Elems[i] = int64(s[i])
-				}
+				src = runtime.NewSlice(elems, typ)
 				ok2 = true
 			}
 		}
@@ -130,7 +132,7 @@ func Env(ee hostEnv) *runtime.Env {
 			// like memmove.
 			var el []runtime.Value
 			if src != nil {
-				el = src.Elems
+				el = src.Elems()
 				if src.Virtual() {
 					el = slices.Repeat([]runtime.Value{src.Zero}, int(src.Len()))
 				}
@@ -166,7 +168,7 @@ func Env(ee hostEnv) *runtime.Env {
 		// forward element loop would cascade-write the source.
 		tmp := make([]runtime.Value, n)
 		for i := int64(0); i < n; i++ {
-			tmp[i] = v.Copy(src.Elems[i])
+			tmp[i] = v.Copy(src.Elems()[i])
 		}
 		for i := int64(0); i < n; i++ {
 			dst.SetElem(i, tmp[i])
@@ -281,7 +283,7 @@ func Env(ee hostEnv) *runtime.Env {
 			for i, all := 0, el[:cap]; i < len(all); i++ {
 				all[i] = v.Copy(zero)
 			}
-			return &runtime.Slice{Elems: el, Typ: td}, nil
+			return runtime.NewSlice(el, td), nil
 		case runtime.KindMap:
 			return v.NewMap(td), nil
 		case runtime.KindChan:
@@ -419,7 +421,7 @@ func Env(ee hostEnv) *runtime.Env {
 			m.Clear()
 		case *runtime.Slice:
 			zero := v.ElemZero(m.Typ)
-			for i := range m.Elems {
+			for i := range m.Elems() {
 				m.SetElem(int64(i), zero)
 			}
 		case *runtime.TypedNil, *runtime.IfaceNil, runtime.Nil:

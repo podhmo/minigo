@@ -27,7 +27,7 @@ func (m *Marshal) registerProjected(v runtime.Value, out any) {
 	}
 	var reg *sliceReg
 	if ss, ok := v.(*runtime.Slice); ok && rv.Kind() == reflect.Slice {
-		reg = &sliceReg{base: rv.Pointer(), elemSize: rv.Type().Elem().Size(), n: len(ss.Elems), v: ss}
+		reg = &sliceReg{base: rv.Pointer(), elemSize: rv.Type().Elem().Size(), n: len(ss.Elems()), v: ss}
 	}
 	if rv.Pointer() == 0 {
 		return
@@ -134,7 +134,7 @@ func (m *Marshal) projectedVal(rv reflect.Value) *projEntry {
 				// address — `{{f (slice . 0 1)}}` — but the script value it
 				// stands for must have the projection's length, else the
 				// callback would see the range it was not given.
-				if ss, ok := e.sv.(*runtime.Slice); ok && rv.Len() != len(ss.Elems) {
+				if ss, ok := e.sv.(*runtime.Slice); ok && rv.Len() != len(ss.Elems()) {
 					continue
 				}
 				s.used[p] = true
@@ -156,7 +156,7 @@ func (m *Marshal) projectedVal(rv reflect.Value) *projEntry {
 				continue
 			}
 			s.used[r.base] = true
-			return &projEntry{sv: &runtime.Slice{Elems: r.v.Elems[idx : idx+rv.Len()], Typ: r.v.Typ}, rv: rv}
+			return &projEntry{sv: runtime.NewSlice(r.v.Elems()[idx:idx+rv.Len()], r.v.Typ), rv: rv}
 		}
 		return nil
 	})

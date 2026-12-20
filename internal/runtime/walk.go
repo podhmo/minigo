@@ -38,7 +38,7 @@ func (w *Walk) Container(v Value, each func(Value) any, key func(Value) any) (an
 			}
 			return xs, true
 		}
-		for i, e := range x.Elems {
+		for i, e := range x.elems {
 			xs[i] = each(e)
 		}
 		return xs, true

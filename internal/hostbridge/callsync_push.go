@@ -75,22 +75,22 @@ func (m *Marshal) syncProjectedSeen(e *projEntry, vc runtime.VMCaller, seen map[
 			return
 		}
 		ert := rv.Type().Elem()
-		for i := 0; i < rv.Len() && i < len(s.Elems); i++ {
-			ev, reused := m.projectedReflectValue(s.Elems[i], ert)
+		for i := 0; i < rv.Len() && i < len(s.Elems()); i++ {
+			ev, reused := m.projectedReflectValue(s.Elems()[i], ert)
 			if reused {
-				if isContainerVal(s.Elems[i]) {
-					m.refreshProjectedEntry(m.projectedForScript(s.Elems[i]), vc, seen)
+				if isContainerVal(s.Elems()[i]) {
+					m.refreshProjectedEntry(m.projectedForScript(s.Elems()[i]), vc, seen)
 				}
 			} else {
 				var err error
-				ev, err = m.ToReflect(s.Elems[i], ert, vc)
+				ev, err = m.ToReflect(s.Elems()[i], ert, vc)
 				if err != nil {
 					continue
 				}
 			}
 			if el := rv.Index(i); el.CanSet() {
 				el.Set(ev)
-				m.registerProjected(s.Elems[i], el.Interface())
+				m.registerProjected(s.Elems()[i], el.Interface())
 			}
 		}
 	}

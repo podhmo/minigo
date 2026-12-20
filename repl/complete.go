@@ -674,10 +674,10 @@ func (r *REPL) resolveExpr(x ast.Expr) (runtime.Value, bool) {
 			v = runtime.Unwrap(dv)
 		}
 		s, ok := v.(*runtime.Slice)
-		if !ok || i < 0 || i >= len(s.Elems) {
+		if !ok || i < 0 || i >= len(s.Elems()) {
 			return nil, false
 		}
-		return s.Elems[i], true
+		return s.Elems()[i], true
 	case *ast.CompositeLit:
 		tv, ok := r.resolveExpr(e.Type)
 		if !ok {

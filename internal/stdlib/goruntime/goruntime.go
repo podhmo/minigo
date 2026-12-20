@@ -215,11 +215,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			}
 			pcs = pcs[skip:]
 			n := len(pcs)
-			if len(sl.Elems) < n {
-				n = len(sl.Elems)
+			if len(sl.Elems()) < n {
+				n = len(sl.Elems())
 			}
 			for i := 0; i < n; i++ {
-				sl.Elems[i] = int64(pcs[i])
+				sl.Elems()[i] = int64(pcs[i])
 			}
 			return int64(n), nil
 		}},
@@ -229,7 +229,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 				return nil, fmt.Errorf("runtime.CallersFrames: pcs is %T", args[0])
 			}
 			sites := []runtime.CallSite{}
-			for _, e := range sl.Elems {
+			for _, e := range sl.Elems() {
 				if s, ok := vc.CallerFrame(uintptr(stdlib.Int64Of(hostbridge.GoNative(e)))); ok {
 					sites = append(sites, s)
 				}

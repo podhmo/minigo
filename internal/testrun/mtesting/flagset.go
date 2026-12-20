@@ -106,8 +106,8 @@ func stringsArgs(v runtime.Value) []string {
 	if !ok {
 		return nil
 	}
-	out := make([]string, len(s.Elems))
-	for i, e := range s.Elems {
+	out := make([]string, len(s.Elems()))
+	for i, e := range s.Elems() {
 		out[i] = stdlib.Str(e)
 	}
 	return out

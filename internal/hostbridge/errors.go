@@ -443,8 +443,8 @@ func (e *ScriptError) errKids() []error {
 	}
 	switch x := runtime.Unwrap(r).(type) {
 	case *runtime.Slice:
-		kids := make([]error, 0, len(x.Elems))
-		for _, elem := range x.Elems {
+		kids := make([]error, 0, len(x.Elems()))
+		for _, elem := range x.Elems() {
 			if ke := HostErrOf(e.C, elem); ke != nil {
 				kids = append(kids, ke)
 			}

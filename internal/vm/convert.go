@@ -354,8 +354,8 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			}
 			switch fam {
 			case 'b':
-				bs := make([]byte, 0, len(sx.Elems))
-				for _, e := range sx.Elems {
+				bs := make([]byte, 0, len(sx.Elems()))
+				for _, e := range sx.Elems() {
 					i, ok := runtime.Unwrap(e).(int64)
 					if !ok {
 						return nil, fmt.Errorf("cannot convert %s to string", tn)
@@ -364,8 +364,8 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 				}
 				return string(bs), nil
 			case 'r':
-				rs := make([]rune, 0, len(sx.Elems))
-				for _, e := range sx.Elems {
+				rs := make([]rune, 0, len(sx.Elems()))
+				for _, e := range sx.Elems() {
 					i, ok := runtime.Unwrap(e).(int64)
 					if !ok {
 						return nil, fmt.Errorf("cannot convert %s to string", tn)
@@ -581,7 +581,7 @@ func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtim
 			if n > 0 {
 				panic(runtime.SliceToArrayPanic(0, n))
 			}
-			return &runtime.Slice{Elems: v.zeroElems(v.topFrame(), td, n), Typ: td}, nil
+			return runtime.NewSlice(v.zeroElems(v.topFrame(), td, n), td), nil
 		}
 		return nil, fmt.Errorf("cannot convert %s to %s", tdName(tn.Typ), tdName(td))
 	}
@@ -603,9 +603,9 @@ func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtim
 				out[i] = v.Copy(s.Zero)
 			}
 		} else {
-			copy(out, s.Elems[:n])
+			copy(out, s.Elems()[:n])
 		}
-		return &runtime.Slice{Elems: out, Typ: td}, nil
+		return runtime.NewSlice(out, td), nil
 	}
 	return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 }
@@ -645,7 +645,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 				}
 				el = append(el, tab[b])
 			}
-			return &runtime.Slice{Elems: el, Typ: td}, nil
+			return runtime.NewSlice(el, td), nil
 		case 'r':
 			el := make([]runtime.Value, 0, len(s))
 			var ascii [utf8.RuneSelf]runtime.Value // shared like the byte table
@@ -659,7 +659,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 				}
 				el = append(el, ascii[r])
 			}
-			return &runtime.Slice{Elems: el, Typ: td}, nil
+			return runtime.NewSlice(el, td), nil
 		}
 		return nil, fmt.Errorf("cannot convert string to %s", tdName(td))
 	case *runtime.Slice:
@@ -669,7 +669,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 			if sl := s.Len(); sl < an {
 				panic(runtime.SliceToArrayPanic(sl, an))
 			}
-			el := s.Elems[:an]
+			el := s.Elems()[:an]
 			if s.Virtual() {
 				// every element is the single zero-size value Zero vends.
 				el = make([]runtime.Value, an)
@@ -677,7 +677,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 					el[i] = v.Copy(s.Zero)
 				}
 			}
-			return v.copyArray(v.topFrame(), &runtime.Slice{Elems: el, Typ: td}, td), nil
+			return v.copyArray(v.topFrame(), runtime.NewSlice(el, td), td), nil
 		}
 		if s.Typ != nil && !v.convShapeEq(s.Typ, td) && !v.hostElemTwin(v.topFrame(), s.Typ, td) {
 			// a host-unboxed slice spells its element bare
@@ -687,7 +687,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 		// Go shares the backing array on a conversion: re-tag, no copy.
 		// A virtual slice keeps its logical counters, and a host-backed
 		// slice keeps the host view so element stores still reach it.
-		return &runtime.Slice{Elems: s.Elems, N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: td, Host: s.Host}, nil
+		return runtime.ReheaderSlice(s, td), nil
 	}
 	return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 }
@@ -720,7 +720,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 				if sl := s.Len(); sl < an {
 					panic(runtime.SliceToArrayPanic(sl, an))
 				}
-				el := s.Elems[:an]
+				el := s.Elems()[:an]
 				if s.Virtual() {
 					// zero-size elements share one address in Go too — a
 					// materialized view of the single value reads the same.
@@ -729,7 +729,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 						el[i] = v.Copy(s.Zero)
 					}
 				}
-				return &runtime.Cell{Elem: &runtime.Slice{Elems: el, Typ: et}}, nil
+				return &runtime.Cell{Elem: runtime.NewSlice(el, et)}, nil
 			}
 		}
 	}

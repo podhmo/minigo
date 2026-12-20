@@ -1652,7 +1652,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			// array-typed values compare element-wise; plain slices are
 			// uncomparable and the comparison panics, like Go.
 			if runtime.ArrayTypedef(av.Typ) && runtime.ArrayTypedef(bs.Typ) {
-				if len(av.Elems) != len(bs.Elems) {
+				if len(av.Elems()) != len(bs.Elems()) {
 					return false
 				}
 				// an uncomparable element type panics on the array
@@ -1663,8 +1663,8 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 				if v.uncomparableTypDeep(et) {
 					panic(runtime.ComparingUncomparablePanic(spelledTyp(av.Typ)))
 				}
-				for i := range av.Elems {
-					if !v.slotEql(et, av.Elems[i], bs.Elems[i]) {
+				for i := range av.Elems() {
+					if !v.slotEql(et, av.Elems()[i], bs.Elems()[i]) {
 						return false
 					}
 				}
@@ -1736,20 +1736,20 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			ai, aok := runtime.Unwrap(av.Key).(int64)
 			bi, bok := runtime.Unwrap(br.Key).(int64)
 			if as != nil && bs != nil && aok && bok &&
-				ai >= 0 && ai < int64(len(as.Elems)) &&
-				bi >= 0 && bi < int64(len(bs.Elems)) {
+				ai >= 0 && ai < int64(len(as.Elems())) &&
+				bi >= 0 && bi < int64(len(bs.Elems())) {
 				// zero-size elements share runtime.zerobase:
 				// &x[1] == &x[2] for [N][0]byte or []struct{},
 				// and slice elements share it even across
 				// containers. Distinct ARRAY objects still
 				// fold to different objects (&x1[0] != &x2[0]).
-				if zeroSizeValue(as.Elems[ai]) && zeroSizeValue(bs.Elems[bi]) {
+				if zeroSizeValue(as.Elems()[ai]) && zeroSizeValue(bs.Elems()[bi]) {
 					if as != bs && runtime.ArrayTypedef(as.Typ) && runtime.ArrayTypedef(bs.Typ) {
 						return false
 					}
 					return true
 				}
-				return &as.Elems[ai] == &bs.Elems[bi]
+				return &as.Elems()[ai] == &bs.Elems()[bi]
 			}
 			return refBase(av.Base) == refBase(br.Base) && v.eqlValue(av.Key, br.Key)
 		}

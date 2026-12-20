@@ -121,8 +121,8 @@ func ByteSlice(v any) []byte {
 		}
 		return out
 	case *runtime.Slice:
-		out := make([]byte, len(x.Elems))
-		for i, e := range x.Elems {
+		out := make([]byte, len(x.Elems()))
+		for i, e := range x.Elems() {
 			// byte elements are Named{byte, int64} or raw int64 — read
 			// them directly instead of a hostbridge.GoNative walk per element.
 			if n, ok := e.(*runtime.Named); ok && (n.Typ == nil || n.Typ.HostScalar == nil) {

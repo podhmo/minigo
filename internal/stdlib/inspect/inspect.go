@@ -814,7 +814,7 @@ func boxedSlice[T any](xs []T) *runtime.Slice {
 // %T on it reads the element's qualified name ([]ast.Stmt), not a
 // bare element spelling or interface{}.
 func hostSlice[T any](xs []runtime.Value) *runtime.Slice {
-	return &runtime.Slice{Elems: xs, Typ: hostbridge.HostSliceTypOf(reflect.TypeFor[T]())}
+	return runtime.NewSlice(xs, hostbridge.HostSliceTypOf(reflect.TypeFor[T]()))
 }
 
 func goView[T any](v runtime.Value, what string) (*T, error) {

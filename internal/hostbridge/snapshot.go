@@ -118,7 +118,7 @@ func snapshotValue(x any, visiting map[uintptr]struct{}) runtime.Value {
 					el[i] = GoValueOf(ev)
 				}
 			}
-			return &runtime.Slice{Elems: el, Typ: td}
+			return runtime.NewSlice(el, td)
 		}
 	}
 	return detachSliceHost(GoValueOf(rv))

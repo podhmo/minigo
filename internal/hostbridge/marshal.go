@@ -281,9 +281,9 @@ func (m *Marshal) toReflectValueDepth(v runtime.Value, t reflect.Type, vc runtim
 			}
 		}
 		if t.Kind() == reflect.Slice {
-			out.Set(reflect.MakeSlice(t, len(x.Elems), len(x.Elems)))
+			out.Set(reflect.MakeSlice(t, len(x.Elems()), len(x.Elems())))
 		}
-		for i, e := range x.Elems {
+		for i, e := range x.Elems() {
 			if i >= out.Len() {
 				break
 			}
@@ -490,7 +490,7 @@ func (m *Marshal) DeepHost(v runtime.Value, vc runtime.VMCaller, h *HostMarshal)
 			m.refreshProjectedContainer(v, old, vc)
 			return old
 		}
-		if sv, ok := v.(*runtime.Slice); ok && sv.Host.IsValid() && sv.Host.Len() == len(sv.Elems) {
+		if sv, ok := v.(*runtime.Slice); ok && sv.Host.IsValid() && sv.Host.Len() == len(sv.Elems()) {
 			// an unboxed host slice crosses back as its own backing —
 			// `buf.Bytes()` in a FuncMap arg shares the buffer, so the
 			// callee's element writes reach it like gc's would.
@@ -583,17 +583,17 @@ func (h *HostMarshal) typedContainer(v runtime.Value, vc runtime.VMCaller) (any,
 	case *runtime.Slice:
 		switch rt.Kind() {
 		case reflect.Slice:
-			if out, ok := basicSliceFill(rt, x.Elems); ok {
+			if out, ok := basicSliceFill(rt, x.Elems()); ok {
 				h.Walk.Register(x, out)
 				return out, true
 			}
-			out := reflect.MakeSlice(rt, len(x.Elems), len(x.Elems))
+			out := reflect.MakeSlice(rt, len(x.Elems()), len(x.Elems()))
 			if rt.Elem().Kind() == reflect.Interface {
 				// only an `any` element can lead back to this slice, and
 				// an `any` slot accepts every element: no fallback later.
 				h.Walk.Register(x, out.Interface())
 			}
-			for i, e := range x.Elems {
+			for i, e := range x.Elems() {
 				if !h.setHost(out.Index(i), e, vc) {
 					return nil, false
 				}
@@ -601,11 +601,11 @@ func (h *HostMarshal) typedContainer(v runtime.Value, vc runtime.VMCaller) (any,
 			h.Walk.Register(x, out.Interface())
 			return out.Interface(), true
 		case reflect.Array:
-			if rt.Len() != len(x.Elems) {
+			if rt.Len() != len(x.Elems()) {
 				return nil, false
 			}
 			out := reflect.New(rt).Elem()
-			for i, e := range x.Elems {
+			for i, e := range x.Elems() {
 				if !h.setHost(out.Index(i), e, vc) {
 					return nil, false
 				}

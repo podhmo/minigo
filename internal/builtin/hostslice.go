@@ -49,7 +49,7 @@ func spreadElems(args []runtime.Value) ([]runtime.Value, error) {
 		// a huge zero-size-element slice carries only its length
 		return nil, fmt.Errorf("append of a %d-element virtual slice to a host slice", sp.S.Len())
 	}
-	return append(slices.Clone(args[:n-1]), sp.S.Elems...), nil
+	return append(slices.Clone(args[:n-1]), sp.S.Elems()...), nil
 }
 
 // appendHostSlice is append on a boxed host slice: the host slice grows

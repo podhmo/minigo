@@ -264,7 +264,7 @@ func embedFS(env EmbedEnv, v runtime.VMCaller, td *runtime.TypeDef, dir string, 
 		}
 		elems = append(elems, fv)
 	}
-	fsv.Fields[fi] = &runtime.Cell{Elem: &runtime.Slice{Elems: elems, Typ: sliceTd}, Typ: sliceTd}
+	fsv.Fields[fi] = &runtime.Cell{Elem: runtime.NewSlice(elems, sliceTd), Typ: sliceTd}
 	return fsv, nil
 }
 

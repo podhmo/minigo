@@ -1313,7 +1313,7 @@ func ptrSpelling(c runtime.MemberCaller, x runtime.Value) string {
 			fv := &fmtValue{c: c, x: t}
 			return badVerb('p', stdlib.TypedefSpelling(t.Typ), fv.renderList(t, 'v', zs))
 		}
-		if len(t.Elems) == 0 {
+		if len(t.Elems()) == 0 {
 			return "0x0"
 		}
 		return fmt.Sprintf("%p", t)
@@ -1526,8 +1526,8 @@ func sliceBytes(v *runtime.Slice) ([]byte, bool) {
 	if !stdlib.ByteSliceTyp(v.Typ) {
 		return nil, false
 	}
-	bs := make([]byte, len(v.Elems))
-	for i, e := range v.Elems {
+	bs := make([]byte, len(v.Elems()))
+	for i, e := range v.Elems() {
 		n, ok := runtime.Unwrap(e).(int64)
 		if !ok || n < 0 || n > 255 {
 			return nil, false
@@ -2825,8 +2825,8 @@ func hostIface(rv reflect.Value) (any, bool) {
 func (s *fmtValue) renderList(v *runtime.Slice, verb rune, f fmt.State) string {
 	et := stdlib.SliceElemTyp(v.Typ)
 	ev := elemVerb(verb)
-	parts := make([]string, len(v.Elems))
-	for i, e := range v.Elems {
+	parts := make([]string, len(v.Elems()))
+	for i, e := range v.Elems() {
 		parts[i] = (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: e, et: et, depth: s.depth + 1}).render(ev, nested(f))
 	}
 	if f.Flag('#') && verb == 'v' && !suppressMethods(f) {
@@ -3065,7 +3065,7 @@ func fmtsortKeyElems(a, b runtime.Value) ([]runtime.Value, []runtime.Value, bool
 		if !ok {
 			return nil, nil, false
 		}
-		return av.Elems, bv.Elems, true
+		return av.Elems(), bv.Elems(), true
 	case *runtime.Struct:
 		bv, ok := b.(*runtime.Struct)
 		if !ok {

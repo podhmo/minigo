@@ -96,8 +96,8 @@ func mapElemSnaps(a runtime.Value, rv reflect.Value) []*runtime.Map {
 	}
 	snaps := make([]*runtime.Map, rv2.Len())
 	for i := range snaps {
-		if i < len(ss.Elems) {
-			if sm, ok := runtime.Unwrap(ss.Elems[i]).(*runtime.Map); ok {
+		if i < len(ss.Elems()) {
+			if sm, ok := runtime.Unwrap(ss.Elems()[i]).(*runtime.Map); ok {
 				snaps[i] = sm.Clone()
 			}
 		}
@@ -357,18 +357,18 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 				// the generic element loop.
 				if rv.Type().Elem().Kind() == reflect.Uint8 && (rv.Kind() == reflect.Slice || rv.CanAddr()) {
 					bs := rv.Bytes()
-					for i := 0; i < len(bs) && i < len(ss.Elems); i++ {
-						if p, ok := scalarPayload(ss.Elems[i]).(int64); ok && p == int64(bs[i]) {
+					for i := 0; i < len(bs) && i < len(ss.Elems()); i++ {
+						if p, ok := scalarPayload(ss.Elems()[i]).(int64); ok && p == int64(bs[i]) {
 							continue // unchanged: keep the element (and its tag)
 						}
-						ss.Elems[i] = retagElem(ss.Elems[i], runtime.ByteValue(bs[i]))
+						ss.Elems()[i] = retagElem(ss.Elems()[i], runtime.ByteValue(bs[i]))
 					}
 					handled = true
 					continue
 				}
-				for i := 0; i < rv.Len() && i < len(ss.Elems); i++ {
+				for i := 0; i < rv.Len() && i < len(ss.Elems()); i++ {
 					ev := rv.Index(i)
-					if unchangedScalar(ss.Elems[i], ev) {
+					if unchangedScalar(ss.Elems()[i], ev) {
 						continue // keep the element (and its tag) as is
 					}
 					if ev.Kind() == reflect.Interface && !ev.IsNil() {
@@ -382,7 +382,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 						}
 					}
 					if ev.Kind() == reflect.Map {
-						if _, ok := runtime.Unwrap(ss.Elems[i]).(*runtime.Map); ok {
+						if _, ok := runtime.Unwrap(ss.Elems()[i]).(*runtime.Map); ok {
 							// a map element crossed as a host copy: left
 							// alone, the script map is still the caller's
 							// value — swapping in the copy's GoValue box
@@ -404,14 +404,14 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 								if i < len(wb.mapSnaps) && wb.mapSnaps[i] != nil {
 									isnap = wb.mapSnaps[i]
 								}
-								mb.mapWriteBack(h, vc, runtime.Unwrap(ss.Elems[i]).(*runtime.Map), isnap, ev, map[writeBackEdge]bool{})
+								mb.mapWriteBack(h, vc, runtime.Unwrap(ss.Elems()[i]).(*runtime.Map), isnap, ev, map[writeBackEdge]bool{})
 								continue
 							}
-							ss.Elems[i] = retagElem(ss.Elems[i], SnapshotOf(ev.Interface()))
+							ss.Elems()[i] = retagElem(ss.Elems()[i], SnapshotOf(ev.Interface()))
 							continue
 						}
 					}
-					ss.Elems[i] = retagElem(ss.Elems[i], GoValueOf(ev))
+					ss.Elems()[i] = retagElem(ss.Elems()[i], GoValueOf(ev))
 				}
 				handled = true
 			}

@@ -159,9 +159,9 @@ func TestGeneratedBindExtras(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hex bound load: %v", err)
 	}
-	dst := &runtime.Slice{Elems: []runtime.Value{
+	dst := runtime.NewSlice([]runtime.Value{
 		runtime.ByteValue(0), runtime.ByteValue(0),
-		runtime.ByteValue(0), runtime.ByteValue(0)}}
+		runtime.ByteValue(0), runtime.ByteValue(0)}, nil)
 	n, err := be.Call(ctx, hp, "Encode", dst, []any{int64(0xde), int64(0xad)})
 	if err != nil {
 		t.Fatalf("Encode: %v", err)
@@ -174,8 +174,8 @@ func TestGeneratedBindExtras(t *testing.T) {
 	}
 
 	// a named []byte dst unwraps to its inner slice for writeback.
-	named := &runtime.Named{V: &runtime.Slice{Elems: []runtime.Value{
-		runtime.ByteValue(0), runtime.ByteValue(0)}}}
+	named := &runtime.Named{V: runtime.NewSlice([]runtime.Value{
+		runtime.ByteValue(0), runtime.ByteValue(0)}, nil)}
 	if _, err := be.Call(ctx, hp, "Encode", named, []any{int64('a')}); err != nil {
 		t.Fatalf("Encode into a named []byte: %v", err)
 	}
@@ -185,8 +185,8 @@ func TestGeneratedBindExtras(t *testing.T) {
 
 	// a malformed src decodes a prefix only: n counts it, the buffer
 	// keeps its tail, and the error arrives as a script value.
-	ddst := &runtime.Slice{Elems: []runtime.Value{
-		runtime.ByteValue(0), runtime.ByteValue(0), runtime.ByteValue(0xff)}}
+	ddst := runtime.NewSlice([]runtime.Value{
+		runtime.ByteValue(0), runtime.ByteValue(0), runtime.ByteValue(0xff)}, nil)
 	d, err := be.Call(ctx, hp, "Decode", ddst, []any{int64('6'), int64('1'), int64('z'), int64('z')})
 	if err != nil {
 		t.Fatalf("Decode: %v", err)

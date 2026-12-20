@@ -46,7 +46,7 @@ func TestDeepUnwrap(t *testing.T) {
 		},
 		{
 			"Slice",
-			&Slice{Elems: []Value{int64(1), &Named{Typ: &TypeDef{Name: "I"}, V: int64(2)}}},
+			&Slice{elems: []Value{int64(1), &Named{Typ: &TypeDef{Name: "I"}, V: int64(2)}}},
 			[]any{int64(1), int64(2)},
 		},
 		{
@@ -59,7 +59,7 @@ func TestDeepUnwrap(t *testing.T) {
 			func() Value {
 				m := &Map{}
 				m.Insert("a", &UConst{V: constant.MakeInt64(1)})
-				m.Insert("b", &Slice{Elems: []Value{"x"}})
+				m.Insert("b", &Slice{elems: []Value{"x"}})
 				return m
 			}(),
 			map[any]any{"a": int64(1), "b": []any{"x"}},
@@ -69,7 +69,7 @@ func TestDeepUnwrap(t *testing.T) {
 			func() Value {
 				m := NewMap(nil, false)
 				m.Insert("k", &GoValue{V: "host"})
-				return &Tuple{Elems: []Value{&Slice{Elems: []Value{m}}}}
+				return &Tuple{Elems: []Value{&Slice{elems: []Value{m}}}}
 			}(),
 			[]any{[]any{map[any]any{"k": "host"}}},
 		},
@@ -113,7 +113,7 @@ func TestDeepUnwrapCycles(t *testing.T) {
 	t.Run("map-slice mutual cycle", func(t *testing.T) {
 		s := &Slice{}
 		m := &Map{}
-		s.Elems = append(s.Elems, m)
+		s.elems = append(s.elems, m)
 		m.Insert("s", s)
 		got, ok := DeepUnwrap(m).(map[any]any)
 		if !ok {
@@ -134,8 +134,8 @@ func TestDeepUnwrapCycles(t *testing.T) {
 	})
 
 	t.Run("shared subtree is not a cycle", func(t *testing.T) {
-		shared := &Slice{Elems: []Value{int64(1)}}
-		got, ok := DeepUnwrap(&Slice{Elems: []Value{shared, shared}}).([]any)
+		shared := &Slice{elems: []Value{int64(1)}}
+		got, ok := DeepUnwrap(&Slice{elems: []Value{shared, shared}}).([]any)
 		if !ok {
 			t.Fatalf("got %T, want []any", got)
 		}
@@ -171,7 +171,7 @@ func TestDeepUnwrapMapKeys(t *testing.T) {
 	}
 
 	t.Run("script array key stays boxed", func(t *testing.T) {
-		arrKey := &Slice{Elems: []Value{int64(1)}, Typ: arrayTD}
+		arrKey := &Slice{elems: []Value{int64(1)}, Typ: arrayTD}
 		m := &Map{}
 		m.Insert(arrKey, "x")
 		got, ok := DeepUnwrap(m).(map[any]any)
@@ -199,7 +199,7 @@ func TestDeepUnwrapMapKeys(t *testing.T) {
 	})
 
 	t.Run("nested map value", func(t *testing.T) {
-		arrKey := &Slice{Elems: []Value{int64(7)}, Typ: arrayTD}
+		arrKey := &Slice{elems: []Value{int64(7)}, Typ: arrayTD}
 		inner := &Map{}
 		inner.Insert(arrKey, "v")
 		outer := &Map{}
