@@ -496,6 +496,19 @@ func TestUnavailableGoSourceLocationsAreBrokenConfig(t *testing.T) {
 	}
 }
 
+func TestSyntheticPathsAreNotStdlibImports(t *testing.T) {
+	l := &Locator{UseGoModuleResolver: true, goRootErr: errors.New("GOROOT unavailable")}
+	for _, importPath := range []string{"<dir>/tmp/plugin", "<file>/tmp/main.go"} {
+		_, err := l.FindPackageDir(importPath)
+		if err == nil {
+			t.Fatalf("FindPackageDir(%q): want error, got nil", importPath)
+		}
+		if errors.Is(err, ErrBrokenConfig) {
+			t.Errorf("FindPackageDir(%q): synthetic path must stay a resolution miss, got %v", importPath, err)
+		}
+	}
+}
+
 // TODO: Add tests for getReplaceDirectives specifically if complex parsing logic needs unit testing.
 // For now, its behavior is indirectly tested via TestFindPackageDirWithReplace.
 

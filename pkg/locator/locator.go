@@ -216,7 +216,11 @@ func (l *Locator) findInVendor(fromDir, importPath string) (string, bool) {
 
 // looksLikeStdlibImport uses the same first-element heuristic as the Go
 // toolchain: standard-library paths do not have a dot in their first element.
+// Synthetic and filesystem paths are not import paths at all.
 func looksLikeStdlibImport(importPath string) bool {
+	if importPath == "" || strings.HasPrefix(importPath, ".") || strings.HasPrefix(importPath, "<") || filepath.IsAbs(importPath) {
+		return false
+	}
 	first, _, _ := strings.Cut(importPath, "/")
 	return !strings.Contains(first, ".")
 }
