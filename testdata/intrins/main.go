@@ -93,6 +93,14 @@ func Prints() int {
 	return 0
 }
 
+// BuiltinPrints writes the predeclared print/println builtins to the
+// engine's configured output too.
+func BuiltinPrints() int {
+	print("builtin-print")
+	println("builtin-println")
+	return 0
+}
+
 // StdoutWriteString drives the engine output through os.Stdout's string fast path.
 func StdoutWriteString() int {
 	os.Stdout.WriteString("hello 42\n")

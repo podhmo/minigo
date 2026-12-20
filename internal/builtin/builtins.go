@@ -6,7 +6,6 @@ import (
 	"go/constant"
 	"go/token"
 	"math"
-	"os"
 	"reflect"
 	"slices"
 	"time"
@@ -45,9 +44,9 @@ func appendElemSize(v runtime.VMCaller, rtyp *runtime.TypeDef, elemTyp func() *r
 
 // Env returns the predeclared universe: builtin functions and builtin
 // type names (as *TypeDef values so `int(x)` is a normal conversion
-// call). ee resolves the go:embed builtin's paths (the engine supplies
-// its binding env).
-func Env(ee source.EmbedEnv) *runtime.Env {
+// call). ee resolves the go:embed builtin's paths and print/println's
+// output (the engine supplies its binding env).
+func Env(ee hostEnv) *runtime.Env {
 	env := runtime.NewEnv()
 
 	bf := func(name string, fn func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error)) {
@@ -435,23 +434,11 @@ func Env(ee source.EmbedEnv) *runtime.Env {
 		}
 		return runtime.NIL, nil
 	})
-	// print/println write to stderr like Go's builtins do; gc's print
-	// concatenates operands with no separator at all (print(1, 2)
-	// writes "12"), while println always spaces them.
-	bf("print", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		for _, a := range args {
-			fmt.Fprint(os.Stderr, hostbridge.Display(materializerOf(v), a))
-		}
-		return runtime.NIL, nil
-	})
-	bf("println", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		parts := make([]any, len(args))
-		for i, a := range args {
-			parts[i] = hostbridge.Display(materializerOf(v), a)
-		}
-		fmt.Fprintln(os.Stderr, parts...)
-		return runtime.NIL, nil
-	})
+	// print/println write to the engine's configured output, like
+	// fmt.Print* does.
+	out := engineOutput(ee)
+	bf("print", printBuiltin(out))
+	bf("println", printlnBuiltin(out))
 
 	// builtin type names
 	for _, n := range []string{

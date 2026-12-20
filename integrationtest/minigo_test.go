@@ -2956,6 +2956,15 @@ func TestWithOutput(t *testing.T) {
 	}
 }
 
+func TestWithOutputBuiltinPrint(t *testing.T) {
+	var buf strings.Builder
+	e := minigo.NewEngine("..", testAssets, minigo.WithOutput(&buf))
+	run(t, e, "../testdata/intrins", "BuiltinPrints")
+	if diff := cmp.Diff("builtin-printbuiltin-println\n", buf.String()); diff != "" {
+		t.Fatalf("builtin output mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestWithOutputReflectWrite(t *testing.T) {
 	// os.Stdout via the reflect method expression must reach the
 	// engine's configured output like a plain Write — the facade
