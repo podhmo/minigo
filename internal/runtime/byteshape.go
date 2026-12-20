@@ -9,6 +9,12 @@ func ByteTyp(td *TypeDef) bool {
 		return false
 	}
 	if td.Name != "" {
+		// A declaration can shadow the predeclared name (`type byte
+		// string`). Only the universe-scope typedef has no declaration
+		// site or package identity.
+		if td.Spec != nil || td.Pkg != nil || td.File != nil || td.Local {
+			return false
+		}
 		return TypIdenticalStrict(td, BasicTypedef("byte"))
 	}
 	if id, ok := TypeExpr(td).(*ast.Ident); ok {

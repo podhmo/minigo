@@ -125,6 +125,21 @@ func main() {
 	setv.SetBytes(nil)
 	fmt.Println("setbytes", emptyAfterSet, setb == nil)
 
+	{
+		type byte string
+		var x []byte
+		v := reflect.ValueOf(&x).Elem()
+		out := reflect.Append(v, reflect.ValueOf(byte("a"))).Interface().([]byte)
+		fmt.Println("shadowstring", out[0], len(out))
+	}
+	{
+		type byte uint8
+		var x []byte
+		v := reflect.ValueOf(&x).Elem()
+		out := reflect.Append(v, reflect.ValueOf(byte(7))).Interface().([]byte)
+		fmt.Println("shadowuint", out[0], len(out))
+	}
+
 	arr := [4]byte{'a', 'b', 'c', 'd'}
 	as := arr[:]
 	ep := &as[1]

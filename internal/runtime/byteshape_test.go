@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"go/ast"
 	stdruntime "runtime"
 	"testing"
 	"weak"
@@ -30,5 +31,20 @@ func TestCloneBytesNilEmptyAndBacking(t *testing.T) {
 	stdruntime.GC()
 	if weakBacking.Value() != nil {
 		t.Fatal("CloneBytes(empty non-nil) retained the source backing array")
+	}
+}
+
+func TestByteTypRejectsShadowedDeclarations(t *testing.T) {
+	if !ByteTyp(BasicTypedef("byte")) {
+		t.Fatal("predeclared byte is not a byte type")
+	}
+	for _, td := range []*TypeDef{
+		{Name: "byte", Kind: KindNamedBasic, Spec: &ast.TypeSpec{}},
+		{Name: "byte", Kind: KindNamedBasic, Pkg: &Package{}},
+		{Name: "byte", Kind: KindNamedBasic, Local: true},
+	} {
+		if ByteTyp(td) {
+			t.Fatalf("shadowed byte declaration %v is a predeclared byte type", td)
+		}
 	}
 }

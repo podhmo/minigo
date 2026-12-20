@@ -1047,7 +1047,7 @@ func (e *Env) makeMapN(vc runtime.VMCaller, arg runtime.Value, n int) (runtime.V
 	return e.boxValue(&RValue{e: e, vc: vc, val: vc.NewMap(t.td), td: t.td}), nil
 }
 
-func byteAppendBase(sl *runtime.Slice) ([]byte, bool) {
+func byteAppendBase(sl *runtime.Slice, elem *runtime.TypeDef) ([]byte, bool) {
 	if bs, ok := sl.Bytes(); ok {
 		return bs, true
 	}
@@ -1055,7 +1055,7 @@ func byteAppendBase(sl *runtime.Slice) ([]byte, bool) {
 	// byte slice appends through the same compact backing rule as a
 	// live one; an empty non-nil eager backing still has an identity to
 	// preserve, so only the nil normalization takes this path.
-	if sl.Len() == 0 && sl.Elems() == nil && runtime.ByteSliceTyp(sl.Typ) {
+	if sl.Len() == 0 && sl.Elems() == nil && runtime.ByteTyp(elem) {
 		return nil, true
 	}
 	return nil, false
@@ -1115,7 +1115,8 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	// Go's internal grow assigns each arg to the slice's element type —
 	// a mismatched arg dies as 'reflect.Set: value of type X is not
 	// assignable to type Y' before anything is appended.
-	if etd := e.elemOf(s.td); etd != nil {
+	etd := e.elemOf(s.td)
+	if etd != nil {
 		et := e.rtypeOf(etd)
 		for _, xv := range xvs {
 			xt := xv.Type()
@@ -1127,7 +1128,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	// append into the live backing: spare capacity is reused, so writes
 	// through the result's elements land in the caller's array like Go.
 	var out *runtime.Slice
-	if bs, ok := byteAppendBase(sl); ok {
+	if bs, ok := byteAppendBase(sl, etd); ok {
 		extra := make([]byte, len(elems))
 		for i, e := range elems {
 			b, ok := runtime.ByteOf(e)
@@ -1172,14 +1173,15 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 	sl, tl := s.sliceView(), t.sliceView()
 	// Go requires identical element types — 'reflect.AppendSlice:
 	// uint8 != int' names dst-elem first.
-	if detd, setd := e.elemOf(s.td), e.elemOf(t.td); detd != nil && setd != nil {
+	detd, setd := e.elemOf(s.td), e.elemOf(t.td)
+	if detd != nil && setd != nil {
 		dt, st := e.rtypeOf(detd), e.rtypeOf(setd)
 		if dt.key != st.key {
 			plain("reflect.AppendSlice: %s != %s", dt.String(), st.String())
 		}
 	}
 	var out *runtime.Slice
-	if bs, ok := byteAppendBase(sl); ok {
+	if bs, ok := byteAppendBase(sl, detd); ok {
 		add := make([]byte, 0, tl.Len())
 		if tb, tok := tl.Bytes(); tok {
 			add = tb
