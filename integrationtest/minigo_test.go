@@ -2995,6 +2995,7 @@ func TestWithOutputTaskAttribution(t *testing.T) {
 		"child-fmt\n",
 		"child-file\n",
 		"child-builtin\n",
+		"child-copy\n",
 		"root-fmt\n",
 		"root-file\n",
 		"root-builtin\n",
@@ -3007,15 +3008,15 @@ func TestWithOutputTaskAttribution(t *testing.T) {
 		if rec.text != want || !rec.taskAware {
 			t.Fatalf("output record %d = %#v, want task-aware %q", i, rec, want)
 		}
-		if i < 3 && rec.task == nil {
+		if i < 4 && rec.task == nil {
 			t.Fatalf("child output record %d has no task: %#v", i, rec)
 		}
-		if i >= 3 && rec.task != nil {
+		if i >= 4 && rec.task != nil {
 			t.Fatalf("root output record %d has task: %#v", i, rec)
 		}
 	}
-	if w.records[0].task != w.records[1].task || w.records[1].task != w.records[2].task {
-		t.Fatalf("child output task mismatch: %#v", w.records[:3])
+	if w.records[0].task != w.records[1].task || w.records[1].task != w.records[2].task || w.records[2].task != w.records[3].task {
+		t.Fatalf("child output task mismatch: %#v", w.records[:4])
 	}
 }
 

@@ -64,7 +64,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 					if err != nil {
 						return nil, err
 					}
-					a[i] = w
+					a[i] = runtime.WriterForTask(w, runtime.CallerTask(vc))
 				default:
 					a[i] = args[i]
 				}

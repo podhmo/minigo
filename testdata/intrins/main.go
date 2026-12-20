@@ -109,6 +109,7 @@ func OutputAttribution() int {
 		fmt.Println("child-fmt")
 		os.Stdout.WriteString("child-file\n")
 		print("child-builtin\n")
+		io.Copy(os.Stdout, strings.NewReader("child-copy\n"))
 		done <- true
 	}()
 	<-done
