@@ -535,6 +535,13 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		if t.Name == "any" {
 			return "interface {}"
 		}
+		if pkg != nil && pkgDeclaresType(pkg, t.Name) {
+			// Type.String follows a package-level alias to its target;
+			// only a declared type keeps its own name below.
+			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				return TypGoSpelling(x, actx)
+			}
+		}
 		if predeclaredTypeName(t.Name) && !pkgDeclaresType(pkg, t.Name) {
 			return canonBasicName(t.Name)
 		}
