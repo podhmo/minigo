@@ -15,7 +15,7 @@ import (
 
 // GoScanResolver is the default [Resolver]. It finds import paths through
 // the main module's go.mod (including replace directives), GOROOT and the
-// module cache, without running the go command.
+// module cache. `go env` is used when available; local packages do not require it.
 type GoScanResolver struct {
 	// Backed by go-scan's locator (pkg/locator).
 	loc    *locator.Locator

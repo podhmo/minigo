@@ -454,6 +454,61 @@ replace example.com/b => example.com/a v0.0.0
 	}
 }
 
+func TestUnavailableGoSourceLocationsAreBrokenConfig(t *testing.T) {
+	gorootErr := errors.New("GOROOT unavailable")
+	modCacheErr := errors.New("module cache unavailable")
+	tests := []struct {
+		name       string
+		locator    *Locator
+		importPath string
+		wantCause  error
+	}{
+		{
+			name:       "goroot",
+			locator:    &Locator{UseGoModuleResolver: true, goRootErr: gorootErr},
+			importPath: "net/http",
+			wantCause:  gorootErr,
+		},
+		{
+			name: "module cache",
+			locator: &Locator{
+				UseGoModuleResolver: true,
+				goModCacheErr:       modCacheErr,
+				requires:            map[string]string{"example.com/dep": "v1.0.0"},
+			},
+			importPath: "example.com/dep/pkg",
+			wantCause:  modCacheErr,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := tc.locator.FindPackageDir(tc.importPath)
+			if err == nil {
+				t.Fatal("FindPackageDir: want error, got nil")
+			}
+			if !errors.Is(err, ErrBrokenConfig) {
+				t.Errorf("want ErrBrokenConfig, got %v", err)
+			}
+			if !errors.Is(err, tc.wantCause) {
+				t.Errorf("want cause %v, got %v", tc.wantCause, err)
+			}
+		})
+	}
+}
+
+func TestSyntheticPathsAreNotStdlibImports(t *testing.T) {
+	l := &Locator{UseGoModuleResolver: true, goRootErr: errors.New("GOROOT unavailable")}
+	for _, importPath := range []string{"<dir>/tmp/plugin", "<file>/tmp/main.go"} {
+		_, err := l.FindPackageDir(importPath)
+		if err == nil {
+			t.Fatalf("FindPackageDir(%q): want error, got nil", importPath)
+		}
+		if errors.Is(err, ErrBrokenConfig) {
+			t.Errorf("FindPackageDir(%q): synthetic path must stay a resolution miss, got %v", importPath, err)
+		}
+	}
+}
+
 // TODO: Add tests for getReplaceDirectives specifically if complex parsing logic needs unit testing.
 // For now, its behavior is indirectly tested via TestFindPackageDirWithReplace.
 

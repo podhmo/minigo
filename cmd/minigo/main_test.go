@@ -171,11 +171,26 @@ func TestRunWithoutGoOnPath(t *testing.T) {
 		}
 		return
 	}
+	if os.Getenv(marker) == "unbound-stdlib" {
+		if err := os.Chdir(os.Getenv(marker + "_DIR")); err != nil {
+			t.Fatal(err)
+		}
+		err := run(context.Background(), []string{"importer.go"})
+		if err == nil {
+			t.Fatal("run importer.go: want an error")
+		}
+		if !strings.Contains(err.Error(), "standard-library source is unavailable") {
+			t.Fatalf("run importer.go error mismatch: %v", err)
+		}
+		println("saw-goroot-error")
+		return
+	}
 
 	dir := t.TempDir()
 	files := map[string]string{
-		"go.mod":  "module example.com/r\n\ngo 1.26.0\n",
-		"main.go": "package main\n\nfunc main() { println(\"hi\") }\n",
+		"go.mod":      "module example.com/r\n\ngo 1.26.0\n",
+		"main.go":     "package main\n\nfunc main() { println(\"hi\") }\n",
+		"importer.go": "package main\n\nimport _ \"net/http\"\n\nfunc main() {}\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
@@ -187,19 +202,25 @@ func TestRunWithoutGoOnPath(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	cmd := exec.Command(os.Args[0], "-test.run=^TestRunWithoutGoOnPath$")
-	cmd.Env = append(os.Environ(),
-		marker+"=1",
-		marker+"_DIR="+dir,
-		"PATH="+emptyBin,
-	)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("helper process: %v\n%s", err, output)
+	runHelper := func(mode, want string) {
+		t.Helper()
+		cmd := exec.Command(os.Args[0], "-test.run=^TestRunWithoutGoOnPath$")
+		cmd.Env = append(os.Environ(),
+			marker+"="+mode,
+			marker+"_DIR="+dir,
+			"PATH="+emptyBin,
+			"GOROOT="+filepath.Join(dir, "missing-goroot"),
+		)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("helper process (%s): %v\n%s", mode, err, output)
+		}
+		if got := string(output); !strings.Contains(got, want) {
+			t.Errorf("helper output (%s) missing %q:\n%s", mode, want, got)
+		}
 	}
-	if got := string(output); !strings.Contains(got, "hi") {
-		t.Errorf("helper output missing hi:\n%s", got)
-	}
+	runHelper("1", "hi")
+	runHelper("unbound-stdlib", "saw-goroot-error")
 }
 
 const (
