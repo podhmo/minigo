@@ -42,8 +42,14 @@ func mkdirAllChecked(env intbind.Env, path string, perm fs.FileMode) error {
 		if check != nil {
 			return check
 		}
-		if err := os.Mkdir(prefix, perm); err != nil && !os.IsExist(err) {
-			return err
+		if err := os.Mkdir(prefix, perm); err != nil {
+			if !os.IsExist(err) {
+				return err
+			}
+			st, statErr := os.Stat(prefix)
+			if statErr != nil || !st.IsDir() {
+				return err
+			}
 		}
 	}
 	return nil
