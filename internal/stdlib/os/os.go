@@ -32,9 +32,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			// boundary: 0 cleanly, N as `exit status N`.
 			panic(&runtime.ExitRequest{Code: int(stdlib.IntOf(a[0]))})
 		}),
-		"Stat":     h.Fn1("os.Stat", func(a []any) (any, error) { return fsOp2(env, "os.Stat", a, os.Stat) }),
-		"Lstat":    h.Fn1("os.Lstat", func(a []any) (any, error) { return fsOp2(env, "os.Lstat", a, os.Lstat) }),
-		"ReadFile": h.Fn1("os.ReadFile", func(a []any) (any, error) { return fsOp2(env, "os.ReadFile", a, os.ReadFile) }),
+		"Stat":     h.Fn1("os.Stat", func(a []any) (any, error) { return fsOp2(env, intbind.Env.FsPath, a, os.Stat) }),
+		"Lstat":    h.Fn1("os.Lstat", func(a []any) (any, error) { return fsOp2(env, entryPath, a, os.Lstat) }),
+		"ReadFile": h.Fn1("os.ReadFile", func(a []any) (any, error) { return fsOp2(env, intbind.Env.FsPath, a, os.ReadFile) }),
 		"WriteFile": h.Fn3("os.WriteFile", func(a []any) (any, error) {
 			sp := stdlib.Str(a[0])
 			p, err := env.FsPath(sp)
@@ -65,8 +65,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			}
 			return stdlib.ErrVal(stdlib.ScriptPathErr(err, sp, p)), nil
 		}),
-		"Remove":    h.Fn1("os.Remove", func(a []any) (any, error) { return fsErrOp(env, "os.Remove", a, os.Remove) }),
-		"RemoveAll": h.Fn1("os.RemoveAll", func(a []any) (any, error) { return fsErrOp(env, "os.RemoveAll", a, os.RemoveAll) }),
+		"Remove":    h.Fn1("os.Remove", func(a []any) (any, error) { return removeOp(env, a, os.Remove) }),
+		"RemoveAll": h.Fn1("os.RemoveAll", func(a []any) (any, error) { return removeOp(env, a, os.RemoveAll) }),
 		"Chmod": h.Fn2("os.Chmod", func(a []any) (any, error) {
 			sp := stdlib.Str(a[0])
 			p, err := env.FsPath(sp)
@@ -84,11 +84,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			return stdlib.ErrVal(stdlib.ScriptPathErr(os.Truncate(p, stdlib.Int64Of(a[1])), sp, p)), nil
 		}, os.Truncate),
 		"Rename": h.Fn2("os.Rename", func(a []any) (any, error) {
-			old, err := env.FsPath(stdlib.Str(a[0]))
+			old, err := entryPath(env, stdlib.Str(a[0]))
 			if err != nil {
 				return nil, err
 			}
-			newp, err := env.FsPath(stdlib.Str(a[1]))
+			newp, err := entryPath(env, stdlib.Str(a[1]))
 			if err != nil {
 				return nil, err
 			}

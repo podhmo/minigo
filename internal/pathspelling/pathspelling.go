@@ -11,7 +11,7 @@ import (
 
 func isSeparatorByte(c byte) bool { return os.IsPathSeparator(c) }
 
-func trimTrailingSeparators(path string) string {
+func TrimTrailingSeparators(path string) string {
 	for len(path) != 0 && isSeparatorByte(path[len(path)-1]) {
 		path = path[:len(path)-1]
 	}
@@ -31,7 +31,7 @@ func lastSeparator(path string) int {
 // elements. filepath.Dir would collapse "link/.." before the kernel or
 // EvalSymlinks can resolve "link".
 func Parent(path string) string {
-	trimmed := trimTrailingSeparators(path)
+	trimmed := TrimTrailingSeparators(path)
 	if trimmed == "" {
 		if filepath.IsAbs(path) {
 			return string(filepath.Separator)

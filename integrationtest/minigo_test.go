@@ -5311,3 +5311,75 @@ func TestHostSeqStructElemValues(t *testing.T) {
 		t.Errorf("mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestAllowedRootsLinkEntries(t *testing.T) {
+	root, outside := t.TempDir(), t.TempDir()
+	target := filepath.Join(outside, "missing")
+	testSymlink(t, target, filepath.Join(root, "link"))
+	testSymlink(t, outside, filepath.Join(root, "out"))
+	inbound := filepath.Join(outside, "in")
+	testSymlink(t, root, inbound)
+	fname := writeTaskfile(t, root, `package main
+import "os"
+
+func Inspect(p string) string {
+	info, err := os.Lstat(p)
+	if err != nil || info.Mode()&os.ModeSymlink == 0 { return "not a link" }
+	return Read(p)
+}
+func Read(p string) string {
+	v, err := os.Readlink(p)
+	if err != nil { return err.Error() }
+	return v
+}
+func Move(a, b string) bool { return os.Rename(a,b) == nil }
+func Delete(p string) bool { return os.Remove(p) == nil }
+func DeleteAll(p string) bool { return os.RemoveAll(p) == nil }
+func Write(p string) error { return os.WriteFile(p, []byte("x"), 0644) }
+`)
+	e := minigo.NewEngine(root, testAssets, minigo.WithAllowedRoots(root))
+	deny := func(fn string, args ...runtime.Value) {
+		t.Helper()
+		if _, err := e.RunFile(context.Background(), fname, fn, args...); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+			t.Fatalf("%s%v: expected policy rejection, got %v", fn, args, err)
+		}
+	}
+	deny("Write", "link")
+	deny("Inspect", inbound)
+	deny("Read", inbound)
+	deny("DeleteAll", inbound)
+	deny("Move", inbound, "new")
+	deny("Move", "link", inbound)
+	deny("Delete", inbound)
+	deny("DeleteAll", inbound+"/")
+	deny("DeleteAll", "out/")
+	deny("Inspect", "out/.")
+	deny("Inspect", "out/..")
+	deny("Delete", "out/in")
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("outside target: %v", err)
+	}
+	if got, err := e.RunFile(context.Background(), fname, "Inspect", "link"); err != nil || got != target {
+		t.Fatalf("Inspect: got %v, %v", got, err)
+	}
+	for _, tc := range []struct {
+		fn   string
+		args []runtime.Value
+	}{
+		{"Move", []runtime.Value{"link", "moved"}},
+		{"Delete", []runtime.Value{"moved"}},
+		{"DeleteAll", []runtime.Value{"out"}},
+	} {
+		if got, err := e.RunFile(context.Background(), fname, tc.fn, tc.args...); err != nil || got != true {
+			t.Fatalf("%s: %v, %v", tc.fn, got, err)
+		}
+	}
+	for _, name := range []string{"link", "moved", "out"} {
+		if _, err := os.Lstat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Errorf("%s still present: %v", name, err)
+		}
+	}
+	if _, err := os.Readlink(inbound); err != nil {
+		t.Fatal(err)
+	}
+}

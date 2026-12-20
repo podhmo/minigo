@@ -66,7 +66,7 @@ func bindLinkOps(ospkg map[string]runtime.Value, h stdlib.Helpers, env intbind.E
 	})
 	ospkg["Readlink"] = h.Fn1("os.Readlink", func(a []any) (any, error) {
 		sp := stdlib.Str(a[0])
-		p, err := env.FsPath(sp)
+		p, err := entryPath(env, sp)
 		if err != nil {
 			return nil, err
 		}
