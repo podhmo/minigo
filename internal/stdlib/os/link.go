@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 
 	intbind "github.com/podhmo/minigo/internal/bind"
+	"github.com/podhmo/minigo/internal/pathspelling"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -51,7 +52,7 @@ func bindLinkOps(ospkg map[string]runtime.Value, h stdlib.Helpers, env intbind.E
 		// sides and is a no-op without AllowedRoots).
 		tp := so
 		if !filepath.IsAbs(tp) {
-			tp = filepath.Join(filepath.Dir(newp), tp)
+			tp = pathspelling.Join(pathspelling.Parent(newp), tp)
 		}
 		if err := env.CheckPath(tp); err != nil {
 			return nil, err
