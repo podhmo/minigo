@@ -254,12 +254,12 @@ Smaller gaps shift as work lands — see `TODO.md` for the live list.
 
 ### Performance notes
 
-Speed is a non-goal, but one pattern is worth knowing: a script `[]byte`
-holds one boxed value per byte, so reading a large file with
-`os.ReadFile` and converting it with `string(b)` costs far more than in
-Go (a 32MB file: ~120ms and ~560MB RSS). When the file is only used as
-text, copy it into a `strings.Builder` instead — host readers and
-writers stay on the host, so this runs at Go speed:
+Speed is a non-goal, but one pattern is worth knowing: script `[]byte`
+values use a compact byte backing, so `os.ReadFile` no longer allocates
+one boxed value per byte. Element-wise script loops still run at
+interpreter speed. When a large file is only used as text, copying it
+into a `strings.Builder` keeps the data movement on the host and is
+still the faster pattern:
 
 ```go
 f, err := os.Open(path)

@@ -1,6 +1,6 @@
 # os.ReadFile の `[]byte` 表現についての観測調査
 
-- status: `investigated` — 観測と方針整理は済んでいる。production 実装は未着手。次の実装作業は TODO.md の `close the os.ReadFile gap to plain Go` を見る。
+- status: `implemented` — 観測と方針整理に続き、`*runtime.Slice` の compact byte backing として production 実装済み。
 
 issue [#950](https://github.com/podhmo/minigo/issues/950) の調査メモ。予測ではなく、2026-12-21 に手元で行った prototype と differential probe の観測結果を整理する。結論だけ先に書くと、**小さな `GoValue` box + fast path では漏れを塞げない**が、**host backing を第一級の slice 表現として扱う方向には大きな性能上の余地がある**。ただし「完全に漏れがない」と言える状態までは到達しなかった。
 
@@ -25,6 +25,17 @@ benchmark は `strings.Repeat("0123456789abcdef\n", 64*1024)` で作った約 1.
 | eager + host backing + `string` fast path | 169–230ms（中央値 190ms） | 419.50MB | 速くなるが allocation はほぼ残る |
 | host `[]byte` box 実験（最終版） | 23–24ms | 79.48MB | 大きく改善 |
 | `io.Copy` + `strings.Builder` workaround | 30–43ms | 140.85MB | 現行でも使える回避策 |
+
+### production 実装の再計測
+
+first-class compact byte backing 実装後に、同じ約 1.11MB × 20 回の harness で accessor 化直前の base と同時計測した。run 全体の差分なので compile コストも含む。
+
+| 系 | 実行時間 | run 中の total allocation |
+| --- | ---: | ---: |
+| accessor 化のみの base | 243–278ms | 404.47–404.51MB |
+| compact byte backing 実装 | 14–18ms | 43.22–43.26MB |
+
+compiled Go の 4–6ms には届かないが、eager 表現由来の 16 byte/要素 backing は消え、時間と allocation の主差は閉じた。残りは interpreter 自体の compile / dispatch コストである。
 
 補足:
 

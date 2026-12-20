@@ -1,0 +1,9 @@
+alias aZcdef Zcd ZcQ 3 8
+full aZcdef ZcdR 4 8
+slices aXbcdd add 2 16 2 2
+named aZcd 1.9.3.4 "aGVsbG8=" true
+deepequal true false
+sort abcd abcd
+core true x meemmoe abcd 394 id true
+clear "c\x00\x00arx"
+ptrs aZYd aZYd true
