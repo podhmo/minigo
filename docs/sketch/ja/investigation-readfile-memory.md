@@ -1,5 +1,7 @@
 # os.ReadFile の `[]byte` 表現についての観測調査
 
+- status: `investigated` — 観測と方針整理は済んでいる。production 実装は未着手。次の実装作業は TODO.md の `close the os.ReadFile gap to plain Go` を見る。
+
 issue [#950](https://github.com/podhmo/minigo/issues/950) の調査メモ。予測ではなく、2026-12-21 に手元で行った prototype と differential probe の観測結果を整理する。結論だけ先に書くと、**小さな `GoValue` box + fast path では漏れを塞げない**が、**host backing を第一級の slice 表現として扱う方向には大きな性能上の余地がある**。ただし「完全に漏れがない」と言える状態までは到達しなかった。
 
 ## 現状
