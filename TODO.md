@@ -164,6 +164,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 ### Post-v0.1.0 features and UX
 
+- [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
+
 - [ ] **investigate deep trap enumeration before choosing its command shape** (docs/ja/open-questions.md check-command): clarify which user problem the report solves and prototype the output shape. The current leaning is `minigo vet --deep` rather than a new public command, but do not commit the interface before the problem is clear.
 
 - [ ] **collect typed-call conversion use cases before deciding `CallAs[T]`** (docs/ja/open-questions.md typed-call-api): gather embedding examples that are awkward with `RunResult.As`, then choose among no new API, a shallow scalar/simple-conversion helper, or a shared deep conversion contract.
