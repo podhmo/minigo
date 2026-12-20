@@ -5428,3 +5428,24 @@ func TestAllowedRootsRemainFixedAfterRename(t *testing.T) {
 		t.Fatalf("unexpected outside file: %v", err)
 	}
 }
+
+func TestAllowedRootsMissingDotSegments(t *testing.T) {
+	src, base := t.TempDir(), t.TempDir()
+	fname := writeOsEntryTaskfile(t, src)
+	for _, suffix := range []string{spelledPath("output", "."), spelledPath("nested", ".", "output")} {
+		t.Run(suffix, func(t *testing.T) {
+			root := spelledPath(base, suffix)
+			e := minigo.NewEngine(src, testAssets, minigo.WithAllowedRoots(src, root))
+			dir := filepath.Clean(root)
+			mustMkdirAll(t, dir)
+			path := filepath.Join(dir, "result.txt")
+			mustWriteFile(t, path, "ok")
+			if got, err := e.RunFile(context.Background(), fname, "Load", path); err != nil || got != true {
+				t.Fatalf("Load under %q: %v, %v", root, got, err)
+			}
+			if _, err := e.RunFile(context.Background(), fname, "Write", filepath.Join(base, "other")); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+				t.Fatalf("expected sibling rejection, got %v", err)
+			}
+		})
+	}
+}

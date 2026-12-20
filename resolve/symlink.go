@@ -8,9 +8,7 @@ import (
 	"github.com/podhmo/minigo/internal/pathspelling"
 )
 
-// resolveSymlinkNearest absolutizes path and resolves symlinks as far as
-// the filesystem allows: the path itself when it exists, otherwise the
-// longest existing ancestor is resolved and the remaining tail re-joined.
+// Resolve the nearest existing ancestor, keeping unresolved ".." in order.
 func resolveSymlinkNearest(path string) (string, error) {
 	abs := path
 	if !filepath.IsAbs(abs) {
@@ -43,7 +41,9 @@ func resolveSymlinkNearest(path string) (string, error) {
 			abs = target
 			continue
 		}
-		tail = append(tail, filepath.Base(abs))
+		if part := filepath.Base(abs); part != "." {
+			tail = append(tail, part)
+		}
 		abs = parent
 	}
 	return "", &os.PathError{Op: "evalsymlinks", Path: path, Err: syscall.ELOOP}
