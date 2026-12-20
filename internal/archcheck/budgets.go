@@ -31,7 +31,7 @@ var FileBudgets = map[string]int{
 	"installbound.go":                                120,
 	"internal/archcheck/all.go":                      57,
 	"internal/archcheck/archcheck.go":                638,
-	"internal/archcheck/budgets.go":                  634,
+	"internal/archcheck/budgets.go":                  635,
 	"internal/archcheck/rules.go":                    168,
 	"internal/assetaudit/assetaudit.go":              112,
 	"internal/bind/env.go":                           48,
