@@ -1511,7 +1511,7 @@ func (v *RValue) Grow(n int) {
 	if n < 0 {
 		plain("reflect.Value.Grow: negative len")
 	}
-	if len(sl.Elems())+n < 0 {
+	if int(sl.Len())+n < 0 {
 		plain("reflect.Value.Grow: slice overflow")
 	}
 	if bs, ok := sl.Bytes(); ok {
