@@ -36,7 +36,13 @@ func ByteSliceTyp(td *TypeDef) bool {
 // CloneBytes copies a byte backing while preserving the nil/empty
 // distinction and capping the clone at its length.
 func CloneBytes(x []byte) []byte {
-	return append(x[:0:0], x...)
+	if x == nil {
+		return nil
+	}
+	// append([]byte{}, x...) deliberately avoids x[:0:0]: cloning a
+	// zero-length subslice through that form keeps the original backing
+	// array live through the shared data pointer (go.dev/issue/68488).
+	return append([]byte{}, x...)
 }
 
 // CloneBytesFull copies a byte backing including spare capacity, so the
