@@ -35,8 +35,8 @@ func TestDeepEqualCompactBytesAllocation(t *testing.T) {
 func TestDeepEqualVirtualSlices(t *testing.T) {
 	td := &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: &ast.StructType{Fields: &ast.FieldList{}}}}
 	const n = 1 << 22
-	a := &runtime.Slice{N: n, CapN: n, Typ: td}
-	b := &runtime.Slice{N: n, CapN: n, Typ: td}
+	a := runtime.NewVirtualSlice(n, n, nil, td)
+	b := runtime.NewVirtualSlice(n, n, nil, td)
 	if !deepEql(a, b, nil) {
 		t.Fatal("deepEql returned false for equal virtual slices")
 	}

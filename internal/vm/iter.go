@@ -50,7 +50,7 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 		if c.Virtual() {
 			// a virtual zero-size slice iterates its logical length,
 			// vending the shared element value.
-			return mkIter(runtime.Iterator{Kind: 's', Limit: int(c.Len()), Zero: c.Zero})
+			return mkIter(runtime.Iterator{Kind: 's', Limit: int(c.Len()), Zero: c.ZeroValue()})
 		}
 		if c.CompactBytes() {
 			return compactSliceIterator(c, viaPtr)

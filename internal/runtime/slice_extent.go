@@ -11,9 +11,9 @@ func (s *Slice) Cap() int64 { return s.measure(false) }
 func (s *Slice) measure(length bool) int64 {
 	if s.Virtual() {
 		if length {
-			return s.N
+			return s.virtual.N
 		}
-		return s.CapN
+		return s.virtual.CapN
 	}
 	if s.byteCompact {
 		if length {

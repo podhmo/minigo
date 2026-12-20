@@ -173,11 +173,11 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			// a real dst keeps its element COUNT in the virtual
 			// result — every element is the type's single
 			// zero-size value, so the logical length suffices.
-			dstLen, dstCap, zero = s.Len(), s.Cap(), s.Zero
+			dstLen, dstCap, zero = s.Len(), s.Cap(), s.ZeroValue()
 		}
 		if spread != nil {
 			if zero == nil {
-				zero = spread.Zero
+				zero = spread.ZeroValue()
 			}
 			if rtyp == nil {
 				rtyp = spread.Typ
@@ -197,7 +197,7 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if nn > nc {
 			nc = nn
 		}
-		res := &runtime.Slice{N: nn, CapN: nc, Zero: zero, Typ: rtyp}
+		res := runtime.NewVirtualSlice(nn, nc, zero, rtyp)
 		if tag != nil {
 			return runtime.Tag(tag, res), nil
 		}

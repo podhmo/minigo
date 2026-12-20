@@ -223,9 +223,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 					return stdlib.RetagSlice(args[0], runtime.NewByteSlice(clipped, s.Typ)), nil
 				}
 				if s.Virtual() {
-					c := *s
-					c.CapN = c.N
-					return stdlib.RetagSlice(args[0], &c), nil
+					return stdlib.RetagSlice(args[0], s.Reslice(0, s.Len(), s.Len(), s.Typ, true)), nil
 				}
 				return stdlib.RetagSlice(args[0], runtime.NewSlice(s.Elems()[:len(s.Elems()):len(s.Elems())], s.Typ)), nil
 			case *runtime.TypedNil:

@@ -618,7 +618,7 @@ func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtim
 		if s.Virtual() {
 			// the elements are all the single zero-size value Zero vends.
 			for i := range out {
-				out[i] = v.Copy(s.Zero)
+				out[i] = v.Copy(s.ZeroValue())
 			}
 		} else {
 			for i := int64(0); i < n; i++ {
@@ -696,7 +696,7 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 				// every element is the single zero-size value Zero vends.
 				el := make([]runtime.Value, an)
 				for i := range el {
-					el[i] = v.Copy(s.Zero)
+					el[i] = v.Copy(s.ZeroValue())
 				}
 				return v.copyArray(v.topFrame(), runtime.NewSlice(el, td), td), nil
 			}
@@ -748,7 +748,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 					// materialized view of the single value reads the same.
 					el := make([]runtime.Value, an)
 					for i := range el {
-						el[i] = v.Copy(s.Zero)
+						el[i] = v.Copy(s.ZeroValue())
 					}
 					return &runtime.Cell{Elem: runtime.NewSlice(el, et)}, nil
 				}

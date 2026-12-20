@@ -1289,7 +1289,7 @@ func (v *VM) index(f *frame, base, idx runtime.Value) runtime.Value {
 			if l := b.Len(); i < 0 || i >= l {
 				panic(runtime.BoundsPanic(i, int(l)))
 			}
-			return v.elemRead(f, b.Typ, b.Zero)
+			return v.elemRead(f, b.Typ, b.ZeroValue())
 		}
 		return v.elemRead(f, b.Typ, b.Elem(i))
 	case *runtime.Map:
@@ -2532,12 +2532,12 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 				if r := hostbridge.SliceBoundsReason(l, h, m, b.Cap(), true, word); r != "" {
 					panic(runtime.SliceBoundsPanic(r))
 				}
-				return &runtime.Slice{N: h.I - l.I, CapN: m.I - l.I, Zero: b.Zero, Typ: sliceTypOf(b.Typ)}
+				return runtime.NewVirtualSlice(h.I-l.I, m.I-l.I, b.ZeroValue(), sliceTypOf(b.Typ))
 			}
 			if r := hostbridge.SliceBoundsReason(l, h, boundOperand{}, b.Cap(), false, word); r != "" {
 				panic(runtime.SliceBoundsPanic(r))
 			}
-			return &runtime.Slice{N: h.I - l.I, CapN: b.Cap() - l.I, Zero: b.Zero, Typ: sliceTypOf(b.Typ)}
+			return runtime.NewVirtualSlice(h.I-l.I, b.Cap()-l.I, b.ZeroValue(), sliceTypOf(b.Typ))
 		}
 		n := b.Len()
 		l, h := v.bounds(f, lo, hi, n)

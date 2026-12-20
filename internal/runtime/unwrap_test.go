@@ -51,7 +51,7 @@ func TestDeepUnwrap(t *testing.T) {
 		},
 		{
 			"Slice virtual",
-			&Slice{N: 3, Zero: "z"},
+			NewVirtualSlice(3, 3, "z", nil),
 			[]any{"z", "z", "z"},
 		},
 		{

@@ -130,7 +130,7 @@ func Env(ee hostEnv) *runtime.Env {
 			if src != nil {
 				el = src.Elems()
 				if src.Virtual() {
-					el = slices.Repeat([]runtime.Value{src.Zero}, int(src.Len()))
+					el = slices.Repeat([]runtime.Value{src.ZeroValue()}, int(src.Len()))
 				}
 			}
 			return copyIntoHostSlice(v, args[0], el)
@@ -155,7 +155,7 @@ func Env(ee hostEnv) *runtime.Env {
 			// a virtual source vends its shared zero-size element — the
 			// fill is bounded by the real destination's length.
 			for i := int64(0); i < n; i++ {
-				dst.SetElem(i, v.Copy(src.Zero))
+				dst.SetElem(i, v.Copy(src.ZeroValue()))
 			}
 			return int64(n), nil
 		}
@@ -286,7 +286,7 @@ func Env(ee hostEnv) *runtime.Env {
 			const maxSliceElems = 1 << 32
 			if n > maxSliceElems || cap > maxSliceElems {
 				if n >= 0 && cap >= n && runtime.IsZeroSizeValue(zero) {
-					return &runtime.Slice{N: n, CapN: cap, Zero: zero, Typ: td}, nil
+					return runtime.NewVirtualSlice(n, cap, zero, td), nil
 				}
 			}
 			if n < 0 || n > maxSliceElems {

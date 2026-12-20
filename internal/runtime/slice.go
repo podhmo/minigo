@@ -13,16 +13,11 @@ type Slice struct {
 	// reaches aliases exactly like the eager element backing.
 	byteCompact bool
 	bytes       []byte
-	// N is the logical length of a virtual slice, whose zero-size
-	// elements are not stored: make([]struct{}, n) allocates nothing for
-	// any n, like Go's zerobase ($GOROOT/test/fixedbugs/issue29190.go).
-	// Index reads yield Zero and element writes are unobservable (a
-	// zero-size type has a single value). CapN is the logical capacity
-	// and can exceed N — a cap-preserving reslice (s[:0]) or a
-	// within-capacity append keeps it — so virtual-ness is a property
-	// of the representation, not of N: N > 0 || CapN > 0.
-	N, CapN int64
-	Zero    Value
+	// virtual carries the logical extent and single value of a zero-size
+	// element slice. Keeping these uncommon fields behind one pointer
+	// leaves the Slice header itself in the same allocation size class it
+	// had before compact byte backing was added.
+	virtual *virtualBacking
 	// Typ is the declared slice type when one is known (a named literal or
 	// a `var s S` bind): element stores re-coerce and named slice types
 	// keep their identity on rebinds.
@@ -64,7 +59,7 @@ func NewHostByteSlice(bytes []byte, typ *TypeDef, host reflect.Value) *Slice {
 func ReheaderSlice(s *Slice, typ *TypeDef) *Slice {
 	return &Slice{
 		elems: s.elems, byteCompact: s.byteCompact, bytes: s.bytes,
-		N: s.N, CapN: s.CapN, Zero: s.Zero, Typ: typ, Host: s.Host,
+		virtual: s.virtual, Typ: typ, Host: s.Host,
 	}
 }
 
@@ -87,7 +82,7 @@ func (s *Slice) Elems() []Value {
 // Elems()[i] for a valid index.
 func (s *Slice) Elem(i int64) Value {
 	if s.Virtual() {
-		return s.Zero
+		return s.virtual.Zero
 	}
 	if s.byteCompact {
 		return ByteValue(s.bytes[i])
@@ -169,7 +164,7 @@ func (s *Slice) Reslice(lo, hi, max int64, typ *TypeDef, three bool) *Slice {
 		return &Slice{byteCompact: true, bytes: b, Typ: typ, Host: s.hostReslice(lo, hi, max, three)}
 	}
 	if s.Virtual() {
-		return &Slice{N: hi - lo, CapN: max - lo, Zero: s.Zero, Typ: typ, Host: s.hostReslice(lo, hi, max, three)}
+		return newVirtualSlice(hi-lo, max-lo, s.virtual.Zero, typ, s.hostReslice(lo, hi, max, three))
 	}
 	var elems []Value
 	if three {
@@ -188,7 +183,16 @@ func (s *Slice) hostReslice(lo, hi, max int64, three bool) reflect.Value {
 }
 
 // Virtual reports whether the slice holds zero-size elements that are not
-// stored: Elems is empty while N and CapN carry the logical length and
-// capacity. A virtual slice resliced to length and capacity 0 reports
-// false; it is then an ordinary empty slice.
-func (s *Slice) Virtual() bool { return s.N > 0 || s.CapN > 0 }
+// stored: Elems is empty while the virtual backing carries the logical
+// length and capacity. A virtual slice resliced to length and capacity 0
+// reports false; it is then an ordinary empty slice.
+func (s *Slice) Virtual() bool { return s.virtual != nil }
+
+// ZeroValue returns the single zero-size element value of a virtual slice,
+// or nil for a stored-element slice.
+func (s *Slice) ZeroValue() Value {
+	if s.virtual == nil {
+		return nil
+	}
+	return s.virtual.Zero
+}
