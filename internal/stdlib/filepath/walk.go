@@ -121,7 +121,7 @@ func walkScriptPathErr(err error, root, ap string) error {
 // walkCallback passes script-shaped paths and errors through the host
 // walk callback, preserving fs.SkipDir/SkipAll and script error identity.
 func walkCallback(v runtime.MemberCaller, env intbind.Env, cb runtime.Value, root, ap, p string, entry runtime.Value, werr error) error {
-	if err := env.CheckPath(p); err != nil {
+	if err := walkCheckPath(env, p, entry); err != nil {
 		return err
 	}
 	sp := walkScriptPath(root, ap, p)
