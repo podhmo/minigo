@@ -109,3 +109,21 @@ type SelfIface interface {
 type CorrectSelfCb struct{}
 
 func (*CorrectSelfCb) Run() func(SelfIface) { return nil }
+
+type AliasNode = Node
+
+type CorrectSliceNodeTask struct{}
+
+func (*CorrectSliceNodeTask) Run() Task[[]Node] { return nil }
+
+type G[T any] interface {
+	Ping()
+}
+
+type pingImpl struct{}
+
+func (pingImpl) Ping() {}
+
+type CorrectGStr struct{}
+
+func (*CorrectGStr) Run() G[string] { return pingImpl{} }

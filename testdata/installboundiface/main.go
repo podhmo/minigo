@@ -17,3 +17,15 @@ func Pass() string {
 func accept(w Want) string {
 	return "ok"
 }
+
+type WantAnon interface {
+	Get() interface{ Other() }
+}
+
+func PassAnon() string {
+	return acceptAnon(host.NewHasReader())
+}
+
+func acceptAnon(w WantAnon) string {
+	return "ok"
+}

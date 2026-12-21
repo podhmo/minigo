@@ -105,6 +105,22 @@ func PassSelfCb() string {
 	return acceptSelfCb(host.NewCorrectSelfCb())
 }
 
+func PassAliasSliceNodeTask() string {
+	return acceptAliasSliceNodeTask(host.NewCorrectSliceNodeTask())
+}
+
+func PassGStr() string {
+	return acceptGStr(host.NewCorrectGStr())
+}
+
+func PassWrongGInt() string {
+	return acceptGInt(host.NewCorrectGStr())
+}
+
+func PassWrongEmbeddedAnon() string {
+	return acceptEmbeddedCb(host.NewCorrectAnonCb())
+}
+
 func PassWrongRecursiveListInt() string {
 	return acceptRecursiveList(host.NewWrongRecursiveListInt())
 }
@@ -257,4 +273,28 @@ func acceptWrongPrivCb(n wrongPrivCbNode) string {
 
 func PassWrongPrivCb() string {
 	return acceptWrongPrivCb(host.NewCorrectPrivCb())
+}
+
+type aliasSliceNodeTaskNode interface {
+	Run() hf.Task[[]hf.AliasNode]
+}
+
+func acceptAliasSliceNodeTask(n aliasSliceNodeTaskNode) string {
+	return "ok"
+}
+
+type gStrNode interface {
+	Run() hf.G[string]
+}
+
+func acceptGStr(n gStrNode) string {
+	return "ok"
+}
+
+type gIntNode interface {
+	Run() hf.G[int]
+}
+
+func acceptGInt(n gIntNode) string {
+	return "ok"
 }

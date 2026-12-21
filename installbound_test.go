@@ -105,6 +105,9 @@ func TestIfaceRejectDoesNotInstall(t *testing.T) {
 	if _, err := e.Run(context.Background(), "./testdata/installboundiface", "Pass"); err == nil {
 		t.Fatal("a host value returning io.Reader must not satisfy Get() Local")
 	}
+	if _, err := e.Run(context.Background(), "./testdata/installboundiface", "PassAnon"); err == nil {
+		t.Fatal("a host value returning io.Reader must not satisfy Get() interface{ Other() }")
+	}
 	if e.pkgs["io"] != nil {
 		t.Fatal("the rejecting comparison installed io")
 	}

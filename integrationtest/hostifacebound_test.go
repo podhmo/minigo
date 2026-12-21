@@ -52,6 +52,10 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		}},
 		"NewCorrectPrivCb": &runtime.GoValue{V: func() *hostseqiface.CorrectPrivCb { return &hostseqiface.CorrectPrivCb{} }},
 		"NewCorrectSelfCb": &runtime.GoValue{V: func() *hostseqiface.CorrectSelfCb { return &hostseqiface.CorrectSelfCb{} }},
+		"NewCorrectSliceNodeTask": &runtime.GoValue{V: func() *hostseqiface.CorrectSliceNodeTask {
+			return &hostseqiface.CorrectSliceNodeTask{}
+		}},
+		"NewCorrectGStr": &runtime.GoValue{V: func() *hostseqiface.CorrectGStr { return &hostseqiface.CorrectGStr{} }},
 	})
 	e.Bind("example.com/aliastype", map[string]runtime.Value{
 		"Paragraph": minigo.HostTypeOf(hostseqiface.Paragraph{}),
@@ -62,14 +66,14 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"Elem": minigo.HostTypeOf(hosttaskelem.Elem{}),
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb", "PassAliasSliceNodeTask", "PassGStr"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb", "PassWrongGInt", "PassWrongEmbeddedAnon"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)
