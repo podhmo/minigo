@@ -66,8 +66,8 @@ func sigExprs(fl *ast.FieldList) []ast.Expr {
 // hostGenericOriginMatch reports whether rt is a host instantiation of
 // the generic source typedef td. reflect encodes the arguments in the
 // instantiation's Name but exposes no type-argument accessor, so only
-// the origin head and package path are compared here; the specialized
-// underlying signature supplies the argument-level comparison.
+// the origin head and package path are compared here; the caller checks
+// the encoded arguments and specialized underlying signature.
 func hostGenericOriginMatch(rt hostbridge.Type, td *runtime.TypeDef) bool {
 	if rt == nil || td == nil || td.Pkg == nil {
 		return false

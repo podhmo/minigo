@@ -51,3 +51,17 @@ type RecursiveListNode interface {
 type RecursiveList struct{}
 
 func (*RecursiveList) Next() Next[[]Node] { return nil }
+
+type Task[T any] func()
+
+type TaskNode interface {
+	Run() Task[int]
+}
+
+type CorrectTask struct{}
+
+func (*CorrectTask) Run() Task[int] { return nil }
+
+type WrongTask struct{}
+
+func (*WrongTask) Run() Task[string] { return nil }

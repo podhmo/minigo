@@ -21,17 +21,21 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"NewEmbeddedImpl":  &runtime.GoValue{V: func() *hostseqiface.EmbeddedImpl { return &hostseqiface.EmbeddedImpl{} }},
 		"NewRecursive":     &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
 		"NewRecursiveList": &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
+		"NewCorrectTask":   &runtime.GoValue{V: func() *hostseqiface.CorrectTask { return &hostseqiface.CorrectTask{} }},
+		"NewWrongTask":     &runtime.GoValue{V: func() *hostseqiface.WrongTask { return &hostseqiface.WrongTask{} }},
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 
-	_, err := e.Run(context.Background(), "../testdata/hostifacebound", "PassWrong")
-	if err == nil || !strings.Contains(err.Error(), "cannot use") {
-		t.Fatalf("PassWrong should reject iter.Seq[int] as iter.Seq[Node], got %v", err)
+	for _, fn := range []string{"PassWrong", "PassWrongTask"} {
+		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
+		if err == nil || !strings.Contains(err.Error(), "cannot use") {
+			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)
+		}
 	}
 }

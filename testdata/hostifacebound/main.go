@@ -26,6 +26,14 @@ func PassRecursiveList() string {
 	return acceptRecursiveList(host.NewRecursiveList())
 }
 
+func PassTask() string {
+	return acceptTask(host.NewCorrectTask())
+}
+
+func PassWrongTask() string {
+	return acceptTask(host.NewWrongTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -39,5 +47,9 @@ func acceptRecursive(n hf.RecursiveNode) string {
 }
 
 func acceptRecursiveList(n hf.RecursiveListNode) string {
+	return "ok"
+}
+
+func acceptTask(n hf.TaskNode) string {
 	return "ok"
 }

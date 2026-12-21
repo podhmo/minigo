@@ -116,12 +116,19 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 	if rt.Kind() == hostbridge.KindFunc && td.Kind == runtime.KindFunc &&
 		len(td.TParams) > 0 && len(td.Binds) > 0 && hostGenericOriginMatch(rt, td) {
 		// A generic defined func type (iter.Seq[T]) keeps its instantiated
-		// origin in reflect's name but its value kind is func. Once the
-		// origin matches, compare the specialized underlying signature
-		// structurally so type arguments resolve through td's binds.
-		// Recursive types coinduct on the active typedef/host pair instead
-		// of unfolding forever.
+		// origin in reflect's name but its value kind is func. Exact
+		// instantiation names carry the type arguments; when they cannot be
+		// spelled, fall back to the specialized underlying signature only
+		// when every argument occurs in it. Recursive types coinduct on the
+		// active typedef/host pair instead of unfolding forever.
 		if ft, ok := runtime.TypeExpr(td).(*ast.FuncType); ok {
+			instName, spellable := hostGenericInstName(rt, td)
+			if spellable && rt.Name() != instName {
+				return false
+			}
+			if !spellable && !genericFuncTypeArgsVisible(td, ft) {
+				return false
+			}
 			source := runtime.DisplayName(td)
 			if td.Pkg != nil {
 				source = td.Pkg.Path + "\x00" + source
