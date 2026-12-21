@@ -89,6 +89,22 @@ func PassWrongConcreteCb() string {
 	return acceptEmbeddedCb(host.NewWrongConcreteCb())
 }
 
+func PassNestedSliceTask() string {
+	return acceptNestedSliceTask(host.NewCorrectNestedSliceTask())
+}
+
+func PassGenTask() string {
+	return acceptGenTask[int](host.NewCorrectSliceTask())
+}
+
+func PassPrivCb() string {
+	return acceptPrivCb(host.NewCorrectPrivCb())
+}
+
+func PassSelfCb() string {
+	return acceptSelfCb(host.NewCorrectSelfCb())
+}
+
 func PassWrongRecursiveListInt() string {
 	return acceptRecursiveList(host.NewWrongRecursiveListInt())
 }
@@ -182,5 +198,44 @@ type embeddedCbNode interface {
 }
 
 func acceptEmbeddedCb(n embeddedCbNode) string {
+	return "ok"
+}
+
+type nestedSliceTaskNode interface {
+	Run() hf.Task[[]hf.Box[int]]
+}
+
+func acceptNestedSliceTask(n nestedSliceTaskNode) string {
+	return "ok"
+}
+
+type genTaskNode[T any] interface {
+	Run() hf.Task[[]T]
+}
+
+func acceptGenTask[T any](n genTaskNode[T]) string {
+	return "ok"
+}
+
+type privCbNode interface {
+	Run() func(interface {
+		hf.PrivIface
+		Extra() int
+	})
+}
+
+func acceptPrivCb(n privCbNode) string {
+	return "ok"
+}
+
+type selfIface interface {
+	M() selfIface
+}
+
+type selfCbNode interface {
+	Run() func(selfIface)
+}
+
+func acceptSelfCb(n selfCbNode) string {
 	return "ok"
 }

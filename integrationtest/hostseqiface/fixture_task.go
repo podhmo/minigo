@@ -84,3 +84,28 @@ func (Concrete) Kind() int { return 0 }
 type WrongConcreteCb struct{}
 
 func (*WrongConcreteCb) Run() func(Concrete) { return nil }
+
+type CorrectNestedSliceTask struct{}
+
+func (*CorrectNestedSliceTask) Run() Task[[]Box[int]] { return nil }
+
+type PrivIface interface {
+	kind() int
+}
+
+type CorrectPrivCb struct{}
+
+func (*CorrectPrivCb) Run() func(interface {
+	PrivIface
+	Extra() int
+}) {
+	return nil
+}
+
+type SelfIface interface {
+	M() SelfIface
+}
+
+type CorrectSelfCb struct{}
+
+func (*CorrectSelfCb) Run() func(SelfIface) { return nil }
