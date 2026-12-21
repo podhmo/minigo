@@ -112,3 +112,20 @@ func TestIfaceRejectDoesNotInstall(t *testing.T) {
 		t.Fatal("the rejecting comparison installed io")
 	}
 }
+
+// TestPackageNameOfBoundAlias: a source-less bound package answers its
+// registered name, not the import path's last element — the spelling
+// layer matches unaliased qualifiers by it.
+func TestPackageNameOfBoundAlias(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/goldmark-alert", map[string]runtime.Value{
+		"Magic": &runtime.GoValue{V: func() int { return 42 }},
+	}, BindAs("alert"))
+	name, err := e.packageNameFrom(context.Background(), ".", "example.com/goldmark-alert")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "alert" {
+		t.Fatalf("bound package name = %q, want alert", name)
+	}
+}
