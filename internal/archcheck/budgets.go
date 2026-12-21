@@ -373,7 +373,7 @@ var FileBudgets = map[string]int{
 	"internal/vm/hostsig_generic_argname.go":         122,
 	"internal/vm/hostsig_generic_visible.go":         71,
 	"internal/vm/hostsig_iface.go":                   70,
-	"internal/vm/hostsig_iface_exact.go":             66,
+	"internal/vm/hostsig_iface_exact.go":             75,
 	"internal/vm/hostsig_iface_named.go":             45,
 	"internal/vm/hostslice.go":                       66,
 	"internal/vm/iface_reqs.go":                      69,

@@ -239,3 +239,22 @@ type selfCbNode interface {
 func acceptSelfCb(n selfCbNode) string {
 	return "ok"
 }
+
+type myPrivIface interface {
+	kind() int
+}
+
+type wrongPrivCbNode interface {
+	Run() func(interface {
+		myPrivIface
+		Extra() int
+	})
+}
+
+func acceptWrongPrivCb(n wrongPrivCbNode) string {
+	return "ok"
+}
+
+func PassWrongPrivCb() string {
+	return acceptWrongPrivCb(host.NewCorrectPrivCb())
+}

@@ -69,7 +69,7 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)
