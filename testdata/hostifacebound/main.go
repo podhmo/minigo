@@ -19,6 +19,10 @@ func PassEmbedded() string {
 	return acceptEmbedded(host.NewEmbeddedImpl())
 }
 
+func PassWrongEmbedded() string {
+	return acceptEmbedded(host.NewOtherEmbeddedImpl())
+}
+
 func PassRecursive() string {
 	return acceptRecursive(host.NewRecursive())
 }

@@ -20,6 +20,7 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"NewParagraph":         &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
 		"NewWrong":             &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
 		"NewEmbeddedImpl":      &runtime.GoValue{V: func() *hostseqiface.EmbeddedImpl { return &hostseqiface.EmbeddedImpl{} }},
+		"NewOtherEmbeddedImpl": &runtime.GoValue{V: func() *hostseqiface.OtherEmbeddedImpl { return &hostseqiface.OtherEmbeddedImpl{} }},
 		"NewRecursive":         &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
 		"NewRecursiveList":     &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
 		"NewCorrectTask":       &runtime.GoValue{V: func() *hostseqiface.CorrectTask { return &hostseqiface.CorrectTask{} }},
@@ -41,7 +42,7 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongTask", "PassWrongNestedTask"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)

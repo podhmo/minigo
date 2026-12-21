@@ -34,6 +34,18 @@ type EmbeddedImpl struct{}
 
 func (*EmbeddedImpl) Callback() func(Embedded) { return nil }
 
+type OtherBase interface {
+	Kind() int
+}
+
+type OtherEmbedded interface {
+	OtherBase
+}
+
+type OtherEmbeddedImpl struct{}
+
+func (*OtherEmbeddedImpl) Callback() func(OtherEmbedded) { return nil }
+
 type Next[T any] func() Next[T]
 
 type RecursiveNode interface {

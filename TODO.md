@@ -13,6 +13,7 @@ migration; history above that point lives in the source repository.
 
 ## To Be Implemented
 
+- [ ] **resolve named host interfaces without a twin at signature boundaries** ([#1585](https://github.com/podhmo/minigo/issues/1585)): interface signature matching compares exact type identity only when the host interface's twin resolves in the engine. For builtins like `error` and interfaces of packages the engine never loaded it falls back to a method-set cover, so two distinct named interfaces with the same methods can still conflate there. Add an identity channel (for example spelling comparison over package path and name) for the unresolved cases.
 Ordering for v0.1.0: correctness, integration, and public-contract work comes before extensibility or performance. Items under release blockers must be fixed, explicitly waived, or downgraded to documented limitations before tagging; everything after that section is post-v0.1.0 work.
 
 ### v0.1.0 release blockers

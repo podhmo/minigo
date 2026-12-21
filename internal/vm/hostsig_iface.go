@@ -12,6 +12,9 @@ import (
 // the declaring package for unexported names; reflect spells the plain
 // method name on both interface and concrete types.
 func (v *VM) hostIfaceReqsCover(td *runtime.TypeDef, rt hostbridge.Type) bool {
+	if exact, decided := v.hostNamedIfaceExact(td, rt); decided {
+		return exact
+	}
 	if v.H.IfaceReqs != nil {
 		if reqs, err := v.H.IfaceReqs(td); err == nil && reqs != nil {
 			if len(reqs) == 0 {
