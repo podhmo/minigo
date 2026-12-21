@@ -547,6 +547,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// Type.String follows a package-level alias to its target;
 			// only a declared type keeps its own name below.
 			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				// the chase rebuilds the context — a reflect encoding
+				// in progress must survive it.
+				if ctx != nil && ctx.reflectMode {
+					return TypReflectSpelling(x, actx)
+				}
 				return TypGoSpelling(x, actx)
 			}
 		}
@@ -633,6 +638,32 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.SelectorExpr:
 		if id, ok := t.X.(*ast.Ident); ok {
 			if p := typImportPath(pkg, file, id.Name); p != "" {
+				// a package-level alias expands to its target — neither
+				// Type.String nor reflect's encoding ever see the alias
+				// name.
+				if file != nil && pkg != nil {
+					for _, im := range file.Imports {
+						if im.LocalName() != id.Name {
+							continue
+						}
+						for _, ref := range pkg.Imports[file] {
+							if ref.Path != im.Path {
+								continue
+							}
+							ip, err := MaterializeImport(ref)
+							if err != nil || ip == nil {
+								continue
+							}
+							if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
+								if ctx != nil && ctx.reflectMode {
+									return TypReflectSpelling(x, actx)
+								}
+								return TypGoSpelling(x, actx)
+							}
+						}
+						break
+					}
+				}
 				if ctx != nil && ctx.reflectMode {
 					// reflect's instantiation encoding qualifies every
 					// named type by full import path.
