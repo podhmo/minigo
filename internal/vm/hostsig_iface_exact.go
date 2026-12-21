@@ -43,6 +43,15 @@ func (v *VM) hostIfaceExactMethods(td *runtime.TypeDef, rt hostbridge.Type, seen
 		if !ok {
 			return false
 		}
+		if key != name {
+			// an unexported method's identity is its declaring
+			// package: `a.m` and `b.m` are different methods even with
+			// the same signature. reflect carries the declaring
+			// package path on the method.
+			if mt.PkgPath != key[:len(key)-len(name)-1] {
+				return false
+			}
+		}
 		fn := sigs[key]
 		if fn == nil {
 			fn = sigs[name]
