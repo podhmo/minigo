@@ -150,3 +150,14 @@ func (*WrongEmbIfaceNext) Run() Next[interface {
 }] {
 	return nil
 }
+
+type CorrectNestedOrderNext struct{}
+
+func (*CorrectNestedOrderNext) Run() Next[interface {
+	M() interface {
+		Zed()
+		Alpha()
+	}
+}] {
+	return nil
+}

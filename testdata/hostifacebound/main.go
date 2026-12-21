@@ -134,6 +134,10 @@ func PassWrongEmbIfaceNext() string {
 	return acceptEmbIfaceNext(host.NewWrongEmbIfaceNext())
 }
 
+func PassNestedOrderNext() string {
+	return acceptNestedOrderNext(host.NewCorrectNestedOrderNext())
+}
+
 func PassWrongRecursiveListInt() string {
 	return acceptRecursiveList(host.NewWrongRecursiveListInt())
 }
@@ -329,4 +333,32 @@ type weirdAliasTaskNode interface {
 
 func acceptWeirdAliasTask(n weirdAliasTaskNode) string {
 	return "ok"
+}
+
+type nestedOrderNextNode interface {
+	Run() hf.Next[interface {
+		M() interface {
+			Zed()
+			Alpha()
+		}
+	}]
+}
+
+func acceptNestedOrderNext(n nestedOrderNextNode) string {
+	return "ok"
+}
+
+type gSliceIfaceNode interface {
+	Run() hf.G[[]interface{ hf.Base }]
+}
+
+func acceptGSliceIface(n gSliceIfaceNode) string {
+	return "ok"
+}
+
+// PassKnownBadGSliceIface documents the open false-accept recorded in
+// TODO: the composite type argument cannot spell the reflect encoding,
+// so the comparison falls back to the method set and wrongly succeeds.
+func PassKnownBadGSliceIface() string {
+	return acceptGSliceIface(host.NewCorrectGStr())
 }
