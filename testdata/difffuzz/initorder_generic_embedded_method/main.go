@@ -3,7 +3,9 @@ package main
 import "fmt"
 
 type Inner[T any] struct{}
+
 func (Inner[T]) read() any { return &later }
+
 type Outer struct{ Inner[int] }
 
 var first = f(Outer{})

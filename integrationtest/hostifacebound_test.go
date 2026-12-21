@@ -60,6 +60,9 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 			return &hostseqiface.CorrectEmbIfaceNext{}
 		}},
 		"NewCorrectWeirdTask": &runtime.GoValue{V: func() *hostseqiface.CorrectWeirdTask { return &hostseqiface.CorrectWeirdTask{} }},
+		"NewWrongEmbIfaceNext": &runtime.GoValue{V: func() *hostseqiface.WrongEmbIfaceNext {
+			return &hostseqiface.WrongEmbIfaceNext{}
+		}},
 	})
 	e.Bind("example.com/aliastype", map[string]runtime.Value{
 		"Paragraph": minigo.HostTypeOf(hostseqiface.Paragraph{}),
@@ -77,7 +80,7 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb", "PassWrongGInt", "PassWrongEmbeddedAnon"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb", "PassWrongGInt", "PassWrongEmbeddedAnon", "PassWrongEmbIfaceNext"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)

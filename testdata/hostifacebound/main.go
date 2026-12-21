@@ -130,6 +130,10 @@ func PassWeirdAliasTask() string {
 	return acceptWeirdAliasTask(host.NewCorrectWeirdTask())
 }
 
+func PassWrongEmbIfaceNext() string {
+	return acceptEmbIfaceNext(host.NewWrongEmbIfaceNext())
+}
+
 func PassWrongRecursiveListInt() string {
 	return acceptRecursiveList(host.NewWrongRecursiveListInt())
 }

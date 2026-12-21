@@ -6,7 +6,7 @@ type holder struct{ read int }
 type other struct{}
 
 func (other) read() any { return &later }
-func makeOther() other { return other{} }
+func makeOther() other  { return other{} }
 
 var first = f(holder{})
 var later = 1

@@ -141,3 +141,12 @@ func (*CorrectEmbIfaceNext) Run() Next[interface {
 type CorrectWeirdTask struct{}
 
 func (*CorrectWeirdTask) Run() Task[[]strange.Elem] { return nil }
+
+type WrongEmbIfaceNext struct{}
+
+func (*WrongEmbIfaceNext) Run() Next[interface {
+	Base
+	Extra() string
+}] {
+	return nil
+}
