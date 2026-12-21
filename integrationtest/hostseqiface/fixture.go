@@ -3,6 +3,8 @@ package hostseqiface
 import (
 	"iter"
 	"sync/atomic"
+
+	"github.com/podhmo/minigo/integrationtest/hosttaskelem"
 )
 
 type Node interface {
@@ -112,3 +114,7 @@ func (*CorrectAtomicTask) Run() Task[atomic.Value] { return nil }
 type CorrectPtrTask struct{}
 
 func (*CorrectPtrTask) Run() Task[atomic.Pointer[int]] { return nil }
+
+type CorrectElemTask struct{}
+
+func (*CorrectElemTask) Run() Task[hosttaskelem.Elem] { return nil }

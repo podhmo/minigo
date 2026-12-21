@@ -3,6 +3,7 @@ package main
 import (
 	at "example.com/aliastype"
 	"example.com/host"
+	hs "hosttaskelem"
 	"sync/atomic"
 
 	hf "github.com/podhmo/minigo/integrationtest/hostseqiface"
@@ -64,6 +65,10 @@ func PassPtrTask() string {
 	return acceptPtrTask(host.NewCorrectPtrTask())
 }
 
+func PassShortPathTask() string {
+	return acceptShortPathTask(host.NewCorrectElemTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -113,5 +118,13 @@ type ptrTaskNode interface {
 }
 
 func acceptPtrTask(n ptrTaskNode) string {
+	return "ok"
+}
+
+type shortPathTaskNode interface {
+	Run() hf.Task[hs.Elem]
+}
+
+func acceptShortPathTask(n shortPathTaskNode) string {
 	return "ok"
 }
