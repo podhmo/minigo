@@ -11,7 +11,7 @@ import (
 // interfaces through the resolver when available. Requirement keys carry
 // the declaring package for unexported names; reflect spells the plain
 // method name on both interface and concrete types.
-func (v *VM) hostIfaceReqsCover(td *runtime.TypeDef, rt hostbridge.Type) bool {
+func (v *VM) hostIfaceReqsCover(td *runtime.TypeDef, rt hostbridge.Type, seen hostSigSeen) bool {
 	if exact, decided := v.hostNamedIfaceExact(td, rt); decided {
 		return exact
 	}
@@ -19,7 +19,7 @@ func (v *VM) hostIfaceReqsCover(td *runtime.TypeDef, rt hostbridge.Type) bool {
 		// Two interface types in one signature position are identical
 		// only when their method sets agree exactly — presence by name
 		// is not enough, the signatures themselves must match.
-		return v.hostIfaceExactMethods(td, rt)
+		return v.hostIfaceExactMethods(td, rt, seen)
 	}
 	// A concrete host type is never identical to an interface type in
 	// a signature — except across a facade boundary, where the bound

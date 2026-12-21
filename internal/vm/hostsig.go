@@ -129,18 +129,10 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 			if !spellable && !genericFuncTypeArgsVisible(td, ft) {
 				return false
 			}
-			source := runtime.DisplayName(td)
-			if td.Pkg != nil {
-				source = td.Pkg.Path + "\x00" + source
-			}
-			pair := hostSigPair{source: source, host: rt}
-			if seen[pair] {
-				return true
-			}
-			seen[pair] = true
-			fits := v.funcTypeFitsHostSeen(td, ft, rt, seen)
-			delete(seen, pair)
-			return fits
+			pair := hostCoindPair(runtime.DisplayName(td), td.Pkg, rt)
+			return hostCoinduct(seen, pair, func() bool {
+				return v.funcTypeFitsHostSeen(td, ft, rt, seen)
+			})
 		}
 	}
 	if td.HostNew != nil {
@@ -154,8 +146,40 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 		return ht.Kind() == hostbridge.KindPointer && rt == ht.Elem()
 	}
 	if td.Kind == runtime.KindInterface {
-		return v.hostIfaceReqsCover(td, rt)
+		// Interface comparison recurses through method signatures; a
+		// type mentioning itself through them (a host interface whose
+		// methods return it, a generic func type folding back through
+		// an anonymous interface) revisits the same pair — coinduct on
+		// it instead of unfolding forever.
+		pair := hostCoindPair(runtime.TypSpelling(e, from), td.Pkg, rt)
+		return hostCoinduct(seen, pair, func() bool {
+			return v.hostIfaceReqsCover(td, rt, seen)
+		})
 	}
 	return rt.String() == runtime.TypGoSpelling(e, from) ||
 		(td.Name != "" && rt.String() == td.Name)
+}
+
+// hostCoindPair keys an active source/host comparison: the package path
+// qualifies the source spelling so same-named types from different
+// packages stay distinct.
+func hostCoindPair(source string, pkg *runtime.Package, rt hostbridge.Type) hostSigPair {
+	if pkg != nil {
+		source = pkg.Path + "\x00" + source
+	}
+	return hostSigPair{source: source, host: rt}
+}
+
+// hostCoinduct runs body under the active-pair guard: a repeated pair
+// means the comparison loops back on itself through method or signature
+// recursion, so it is satisfied coinductively rather than unfolded
+// forever.
+func hostCoinduct(seen hostSigSeen, pair hostSigPair, body func() bool) bool {
+	if seen[pair] {
+		return true
+	}
+	seen[pair] = true
+	fits := body()
+	delete(seen, pair)
+	return fits
 }
