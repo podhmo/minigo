@@ -10,43 +10,54 @@ import (
 // and recursively identical signatures. Unresolvable requirement sets
 // fall back to counting and naming, the closest spelling-level
 // approximation.
-func (v *VM) hostIfaceExactMethods(td *runtime.TypeDef, rt hostbridge.Type) bool {
-	if v.H.IfaceSigs != nil {
-		if sigs, err := v.H.IfaceSigs(td); err == nil && sigs != nil {
-			if len(sigs) != rt.NumMethod() {
-				return false
-			}
-			for key, fn := range sigs {
-				mt, ok := rt.MethodByName(ifaceReqName(key))
-				if !ok {
-					return false
-				}
-				sig, pkg, file, binds := runtime.FuncSigOf(fn)
-				if sig == nil {
-					continue
-				}
-				from := &runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}
-				if !v.funcTypeFitsHostSeen(from, sig, mt.Type, hostSigSeen{}) {
-					return false
-				}
-			}
-			return true
-		}
-	}
-	reqs := td.MReqs
+func (v *VM) hostIfaceExactMethods(td *runtime.TypeDef, rt hostbridge.Type, seen hostSigSeen) bool {
+	// Counting and naming come from the flattened requirements: the
+	// signature table keys unexported methods under both the plain and
+	// the package-qualified spelling (a count there doubles them), and
+	// embedded requirements without a declared signature carry no
+	// entry at all.
+	var reqs map[string]bool
 	if v.H.IfaceReqs != nil {
 		if r, err := v.H.IfaceReqs(td); err == nil && r != nil {
-			if len(r) != rt.NumMethod() {
-				return false
-			}
-			return hostIfaceHasAll(rt, r)
+			reqs = r
+		}
+	}
+	if reqs == nil {
+		reqs = make(map[string]bool, len(td.MReqs))
+		for _, name := range td.MReqs {
+			reqs[name] = true
 		}
 	}
 	if len(reqs) != rt.NumMethod() {
 		return false
 	}
-	for _, name := range reqs {
-		if _, ok := rt.MethodByName(name); !ok {
+	var sigs map[string]*runtime.Function
+	if v.H.IfaceSigs != nil {
+		if s, err := v.H.IfaceSigs(td); err == nil {
+			sigs = s
+		}
+	}
+	for key := range reqs {
+		name := ifaceReqName(key)
+		mt, ok := rt.MethodByName(name)
+		if !ok {
+			return false
+		}
+		fn := sigs[key]
+		if fn == nil {
+			fn = sigs[name]
+		}
+		if fn == nil {
+			// a requirement without a declared signature — embedded
+			// from a host-bound interface — compares by name only.
+			continue
+		}
+		sig, pkg, file, binds := runtime.FuncSigOf(fn)
+		if sig == nil {
+			continue
+		}
+		from := &runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}
+		if !v.funcTypeFitsHostSeen(from, sig, mt.Type, seen) {
 			return false
 		}
 	}
