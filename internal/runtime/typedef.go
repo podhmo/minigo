@@ -642,26 +642,31 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// Type.String nor reflect's encoding ever see the alias
 				// name.
 				if file != nil && pkg != nil {
-					for _, im := range file.Imports {
-						if im.LocalName() != id.Name {
+					for _, ref := range pkg.Imports[file] {
+						// the qualifier is the import's local name: an
+						// explicit alias, else the clause name — which
+						// needs the materialized package when it
+						// differs from the path's last element.
+						if ref.Alias == "." || ref.Alias == "_" {
 							continue
 						}
-						for _, ref := range pkg.Imports[file] {
-							if ref.Path != im.Path {
-								continue
-							}
-							ip, err := MaterializeImport(ref)
-							if err != nil || ip == nil {
-								continue
-							}
-							if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
-								if ctx != nil && ctx.reflectMode {
-									return TypReflectSpelling(x, actx)
-								}
-								return TypGoSpelling(x, actx)
-							}
+						ip, err := MaterializeImport(ref)
+						if err != nil || ip == nil {
+							continue
 						}
-						break
+						local := ref.Alias
+						if local == "" {
+							local = ip.Name
+						}
+						if local != id.Name {
+							continue
+						}
+						if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
+							if ctx != nil && ctx.reflectMode {
+								return TypReflectSpelling(x, actx)
+							}
+							return TypGoSpelling(x, actx)
+						}
 					}
 				}
 				if ctx != nil && ctx.reflectMode {
