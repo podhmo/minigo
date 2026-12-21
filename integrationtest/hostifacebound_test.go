@@ -16,13 +16,17 @@ import (
 func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 	e := newEngine(t)
 	e.Bind("example.com/host", map[string]runtime.Value{
-		"NewParagraph": &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
-		"NewWrong":     &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
+		"NewParagraph":     &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
+		"NewWrong":         &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
+		"NewRecursive":     &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
+		"NewRecursiveList": &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
 	})
 
-	got := run(t, e, "../testdata/hostifacebound", "Pass")
-	if diff := cmp.Diff("ok", got); diff != "" {
-		t.Fatalf("Pass mismatch (-want +got):\n%s", diff)
+	for _, fn := range []string{"Pass", "PassRecursive", "PassRecursiveList"} {
+		got := run(t, e, "../testdata/hostifacebound", fn)
+		if diff := cmp.Diff("ok", got); diff != "" {
+			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
+		}
 	}
 
 	_, err := e.Run(context.Background(), "../testdata/hostifacebound", "PassWrong")

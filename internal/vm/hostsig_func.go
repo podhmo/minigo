@@ -11,7 +11,7 @@ import (
 // funcTypeFitsHost compares a source function signature with a host
 // reflect func type, including parameter and result type identity and
 // variadicness.
-func (v *VM) funcTypeFitsHost(from *runtime.TypeDef, sig *ast.FuncType, mt hostbridge.Type) bool {
+func (v *VM) funcTypeFitsHostSeen(from *runtime.TypeDef, sig *ast.FuncType, mt hostbridge.Type, seen hostSigSeen) bool {
 	if mt.Kind() != hostbridge.KindFunc {
 		return false
 	}
@@ -27,12 +27,12 @@ func (v *VM) funcTypeFitsHost(from *runtime.TypeDef, sig *ast.FuncType, mt hostb
 		return false
 	}
 	for i, e := range params {
-		if !v.sigTypeFitsHost(from, e, mt.In(i)) {
+		if !v.sigTypeFitsHostSeen(from, e, mt.In(i), seen) {
 			return false
 		}
 	}
 	for i, e := range results {
-		if !v.sigTypeFitsHost(from, e, mt.Out(i)) {
+		if !v.sigTypeFitsHostSeen(from, e, mt.Out(i), seen) {
 			return false
 		}
 	}

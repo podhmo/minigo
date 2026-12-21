@@ -17,3 +17,21 @@ type Wrong struct{}
 func (*Wrong) Children() iter.Seq[int] {
 	return func(yield func(int) bool) {}
 }
+
+type Next[T any] func() Next[T]
+
+type RecursiveNode interface {
+	Next() Next[Node]
+}
+
+type Recursive struct{}
+
+func (*Recursive) Next() Next[Node] { return nil }
+
+type RecursiveListNode interface {
+	Next() Next[[]Node]
+}
+
+type RecursiveList struct{}
+
+func (*RecursiveList) Next() Next[[]Node] { return nil }

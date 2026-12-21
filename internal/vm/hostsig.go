@@ -35,7 +35,7 @@ func (v *VM) hostMethodSigMatch(reqFn *runtime.Function, m string, x runtime.Val
 	}
 	mt := hm.Type()
 	from := &runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}
-	return v.funcTypeFitsHost(from, sig, mt)
+	return v.funcTypeFitsHostSeen(from, sig, mt, hostSigSeen{})
 }
 
 // sigTypeFitsHost reports whether a signature position's declared type
@@ -46,7 +46,7 @@ func (v *VM) hostMethodSigMatch(reqFn *runtime.Function, m string, x runtime.Val
 // names the public one (`Elem() reflect.Type` vs `Elem() *RType`).
 // Unresolvable positions stay permissive — the name pass already
 // decided presence.
-func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Type) bool {
+func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Type, seen hostSigSeen) bool {
 	// Composite type exprs compare structurally: ResolveType peels a
 	// `*` to the element's typedef, so `Equal(*T)` would look like
 	// `Equal(T)` if the leaf typedef answered for the whole expr. The
@@ -55,7 +55,7 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 	// spelling, so it falls through to the leaf compare.
 	switch t := e.(type) {
 	case *ast.ParenExpr:
-		return v.sigTypeFitsHost(from, t.X, rt)
+		return v.sigTypeFitsHostSeen(from, t.X, rt, seen)
 	}
 	if rt.Name() != "" {
 		switch e.(type) {
@@ -68,10 +68,10 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 	} else {
 		switch t := e.(type) {
 		case *ast.StarExpr:
-			return rt.Kind() == hostbridge.KindPointer && v.sigTypeFitsHost(from, t.X, rt.Elem())
+			return rt.Kind() == hostbridge.KindPointer && v.sigTypeFitsHostSeen(from, t.X, rt.Elem(), seen)
 		case *ast.ArrayType:
 			if t.Len == nil {
-				return rt.Kind() == hostbridge.KindSlice && v.sigTypeFitsHost(from, t.Elt, rt.Elem())
+				return rt.Kind() == hostbridge.KindSlice && v.sigTypeFitsHostSeen(from, t.Elt, rt.Elem(), seen)
 			}
 			if rt.Kind() != hostbridge.KindArray {
 				return false
@@ -83,11 +83,11 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 			if n, ok := runtime.FoldedArrayLen(from.Pkg, t); ok && int64(rt.Len()) != n {
 				return false
 			}
-			return v.sigTypeFitsHost(from, t.Elt, rt.Elem())
+			return v.sigTypeFitsHostSeen(from, t.Elt, rt.Elem(), seen)
 		case *ast.MapType:
 			return rt.Kind() == hostbridge.KindMap &&
-				v.sigTypeFitsHost(from, t.Key, rt.Key()) &&
-				v.sigTypeFitsHost(from, t.Value, rt.Elem())
+				v.sigTypeFitsHostSeen(from, t.Key, rt.Key(), seen) &&
+				v.sigTypeFitsHostSeen(from, t.Value, rt.Elem(), seen)
 		case *ast.ChanType:
 			dir := hostbridge.KindBothDir
 			if t.Dir == ast.SEND {
@@ -96,9 +96,9 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 				dir = hostbridge.KindRecvDir
 			}
 			return rt.Kind() == hostbridge.KindChan && rt.ChanDir() == dir &&
-				v.sigTypeFitsHost(from, t.Value, rt.Elem())
+				v.sigTypeFitsHostSeen(from, t.Value, rt.Elem(), seen)
 		case *ast.FuncType:
-			return v.funcTypeFitsHost(from, t, rt)
+			return v.funcTypeFitsHostSeen(from, t, rt, seen)
 		}
 	}
 	td, err := v.H.ResolveType(from, e)
@@ -119,8 +119,21 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 		// origin in reflect's name but its value kind is func. Once the
 		// origin matches, compare the specialized underlying signature
 		// structurally so type arguments resolve through td's binds.
+		// Recursive types coinduct on the active typedef/host pair instead
+		// of unfolding forever.
 		if ft, ok := runtime.TypeExpr(td).(*ast.FuncType); ok {
-			return v.funcTypeFitsHost(td, ft, rt)
+			source := runtime.DisplayName(td)
+			if td.Pkg != nil {
+				source = td.Pkg.Path + "\x00" + source
+			}
+			pair := hostSigPair{source: source, host: rt}
+			if seen[pair] {
+				return true
+			}
+			seen[pair] = true
+			fits := v.funcTypeFitsHostSeen(td, ft, rt, seen)
+			delete(seen, pair)
+			return fits
 		}
 	}
 	if td.HostNew != nil {
