@@ -34,55 +34,8 @@ func (v *VM) hostMethodSigMatch(reqFn *runtime.Function, m string, x runtime.Val
 		return true
 	}
 	mt := hm.Type()
-	params, results := sigExprs(sig.Params), sigExprs(sig.Results)
-	if len(params) != mt.NumIn() || len(results) != mt.NumOut() {
-		return false
-	}
-	// signature identity covers variadicness too: `Write([]byte)` does
-	// not satisfy `Write(...byte)` and vice versa.
-	varReq := false
-	if sig.Params != nil && len(sig.Params.List) > 0 {
-		_, varReq = sig.Params.List[len(sig.Params.List)-1].Type.(*ast.Ellipsis)
-	}
-	if varReq != mt.IsVariadic() {
-		return false
-	}
 	from := &runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}
-	for i, e := range params {
-		if !v.sigTypeFitsHost(from, e, mt.In(i)) {
-			return false
-		}
-	}
-	for i, e := range results {
-		if !v.sigTypeFitsHost(from, e, mt.Out(i)) {
-			return false
-		}
-	}
-	return true
-}
-
-// sigExprs flattens a field list to one type expr per position —
-// `func(a, b int)` yields int twice, and a variadic `...T` spells its
-// element as the slice the reflect signature carries.
-func sigExprs(fl *ast.FieldList) []ast.Expr {
-	if fl == nil {
-		return nil
-	}
-	var out []ast.Expr
-	for _, f := range fl.List {
-		t := f.Type
-		if el, ok := t.(*ast.Ellipsis); ok {
-			t = &ast.ArrayType{Lbrack: el.Pos(), Elt: el.Elt}
-		}
-		n := len(f.Names)
-		if n == 0 {
-			n = 1
-		}
-		for j := 0; j < n; j++ {
-			out = append(out, t)
-		}
-	}
-	return out
+	return v.funcTypeFitsHostSeen(from, sig, mt, hostSigSeen{})
 }
 
 // sigTypeFitsHost reports whether a signature position's declared type
@@ -93,7 +46,7 @@ func sigExprs(fl *ast.FieldList) []ast.Expr {
 // names the public one (`Elem() reflect.Type` vs `Elem() *RType`).
 // Unresolvable positions stay permissive — the name pass already
 // decided presence.
-func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Type) bool {
+func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Type, seen hostSigSeen) bool {
 	// Composite type exprs compare structurally: ResolveType peels a
 	// `*` to the element's typedef, so `Equal(*T)` would look like
 	// `Equal(T)` if the leaf typedef answered for the whole expr. The
@@ -102,7 +55,7 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 	// spelling, so it falls through to the leaf compare.
 	switch t := e.(type) {
 	case *ast.ParenExpr:
-		return v.sigTypeFitsHost(from, t.X, rt)
+		return v.sigTypeFitsHostSeen(from, t.X, rt, seen)
 	}
 	if rt.Name() != "" {
 		switch e.(type) {
@@ -115,10 +68,10 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 	} else {
 		switch t := e.(type) {
 		case *ast.StarExpr:
-			return rt.Kind() == hostbridge.KindPointer && v.sigTypeFitsHost(from, t.X, rt.Elem())
+			return rt.Kind() == hostbridge.KindPointer && v.sigTypeFitsHostSeen(from, t.X, rt.Elem(), seen)
 		case *ast.ArrayType:
 			if t.Len == nil {
-				return rt.Kind() == hostbridge.KindSlice && v.sigTypeFitsHost(from, t.Elt, rt.Elem())
+				return rt.Kind() == hostbridge.KindSlice && v.sigTypeFitsHostSeen(from, t.Elt, rt.Elem(), seen)
 			}
 			if rt.Kind() != hostbridge.KindArray {
 				return false
@@ -130,11 +83,11 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 			if n, ok := runtime.FoldedArrayLen(from.Pkg, t); ok && int64(rt.Len()) != n {
 				return false
 			}
-			return v.sigTypeFitsHost(from, t.Elt, rt.Elem())
+			return v.sigTypeFitsHostSeen(from, t.Elt, rt.Elem(), seen)
 		case *ast.MapType:
 			return rt.Kind() == hostbridge.KindMap &&
-				v.sigTypeFitsHost(from, t.Key, rt.Key()) &&
-				v.sigTypeFitsHost(from, t.Value, rt.Elem())
+				v.sigTypeFitsHostSeen(from, t.Key, rt.Key(), seen) &&
+				v.sigTypeFitsHostSeen(from, t.Value, rt.Elem(), seen)
 		case *ast.ChanType:
 			dir := hostbridge.KindBothDir
 			if t.Dir == ast.SEND {
@@ -143,7 +96,9 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 				dir = hostbridge.KindRecvDir
 			}
 			return rt.Kind() == hostbridge.KindChan && rt.ChanDir() == dir &&
-				v.sigTypeFitsHost(from, t.Value, rt.Elem())
+				v.sigTypeFitsHostSeen(from, t.Value, rt.Elem(), seen)
+		case *ast.FuncType:
+			return v.funcTypeFitsHostSeen(from, t, rt, seen)
 		}
 	}
 	td, err := v.H.ResolveType(from, e)
@@ -158,6 +113,28 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 		return true
 	}
 	td = v.peelAlias(td)
+	if rt.Kind() == hostbridge.KindFunc && td.Kind == runtime.KindFunc &&
+		len(td.TParams) > 0 && len(td.Binds) > 0 && hostGenericOriginMatch(rt, td) {
+		// A generic defined func type (iter.Seq[T]) keeps its instantiated
+		// origin in reflect's name but its value kind is func. Exact
+		// instantiation names carry the type arguments; when they cannot be
+		// spelled, fall back to the specialized underlying signature only
+		// when every argument occurs in it. Recursive types coinduct on the
+		// active typedef/host pair instead of unfolding forever.
+		if ft, ok := runtime.TypeExpr(td).(*ast.FuncType); ok {
+			instName, spellable := v.hostGenericInstName(rt, td)
+			if spellable && rt.Name() != instName {
+				return false
+			}
+			if !spellable && !genericFuncTypeArgsVisible(td, ft) {
+				return false
+			}
+			pair := hostCoindPair(runtime.DisplayName(td), td.Pkg, rt)
+			return hostCoinduct(seen, pair, func() bool {
+				return v.funcTypeFitsHostSeen(td, ft, rt, seen)
+			})
+		}
+	}
 	if td.HostNew != nil {
 		ht := runtime.HostType(td)
 		if rt == ht || rt.AssignableTo(ht) {
@@ -169,20 +146,40 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 		return ht.Kind() == hostbridge.KindPointer && rt == ht.Elem()
 	}
 	if td.Kind == runtime.KindInterface {
-		if len(td.MReqs) == 0 {
-			// `any`/`interface{}` is a type, not a wildcard — the
-			// host position must itself be the empty interface.
-			return rt.Kind() == hostbridge.KindInterface && rt.NumMethod() == 0
-		}
-		// name-level method-set cover: a host result spelling the
-		// facade's concrete type (*RType) still satisfies reflect.Type.
-		for _, name := range td.MReqs {
-			if _, ok := rt.MethodByName(name); !ok {
-				return false
-			}
-		}
-		return true
+		// Interface comparison recurses through method signatures; a
+		// type mentioning itself through them (a host interface whose
+		// methods return it, a generic func type folding back through
+		// an anonymous interface) revisits the same pair — coinduct on
+		// it instead of unfolding forever.
+		pair := hostCoindPair(runtime.TypSpelling(e, from), td.Pkg, rt)
+		return hostCoinduct(seen, pair, func() bool {
+			return v.hostIfaceReqsCover(td, rt, seen)
+		})
 	}
 	return rt.String() == runtime.TypGoSpelling(e, from) ||
 		(td.Name != "" && rt.String() == td.Name)
+}
+
+// hostCoindPair keys an active source/host comparison: the package path
+// qualifies the source spelling so same-named types from different
+// packages stay distinct.
+func hostCoindPair(source string, pkg *runtime.Package, rt hostbridge.Type) hostSigPair {
+	if pkg != nil {
+		source = pkg.Path + "\x00" + source
+	}
+	return hostSigPair{source: source, host: rt}
+}
+
+// hostCoinduct runs body under the active-pair guard: a repeated pair
+// means the comparison loops back on itself through method or signature
+// recursion, so it is satisfied coinductively rather than unfolded
+// forever.
+func hostCoinduct(seen hostSigSeen, pair hostSigPair, body func() bool) bool {
+	if seen[pair] {
+		return true
+	}
+	seen[pair] = true
+	fits := body()
+	delete(seen, pair)
+	return fits
 }

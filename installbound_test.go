@@ -3,11 +3,17 @@ package minigo
 // P2-12: bound packages build on first use, not at engine construction.
 
 import (
+	"context"
+	"io"
 	"testing"
 
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
+
+type hasReader struct{}
+
+func (*hasReader) Get() io.Reader { return nil }
 
 // TestBoundInstallIsLazy pins that a registered stdlib path stays
 // uninstalled until a lookup touches it: the names registry reports the
@@ -80,5 +86,65 @@ func TestTemplateFuncMapPerSession(t *testing.T) {
 	}
 	if td1a == td2 {
 		t.Fatal("templateFuncMap typedefs are shared across sessions")
+	}
+}
+
+// TestIfaceRejectDoesNotInstall pins the review-following laziness of
+// host interface signature matching: rejecting a host value whose
+// method signature names a package the script never imports must not
+// install that package. The mismatch is decided by package path and
+// type name before any twin resolution runs.
+func TestIfaceRejectDoesNotInstall(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/host", map[string]runtime.Value{
+		"NewHasReader": &runtime.GoValue{V: func() *hasReader { return &hasReader{} }},
+	})
+	if e.pkgs["io"] != nil {
+		t.Fatal("io installed before the run")
+	}
+	if _, err := e.Run(context.Background(), "./testdata/installboundiface", "Pass"); err == nil {
+		t.Fatal("a host value returning io.Reader must not satisfy Get() Local")
+	}
+	if _, err := e.Run(context.Background(), "./testdata/installboundiface", "PassAnon"); err == nil {
+		t.Fatal("a host value returning io.Reader must not satisfy Get() interface{ Other() }")
+	}
+	if e.pkgs["io"] != nil {
+		t.Fatal("the rejecting comparison installed io")
+	}
+}
+
+// TestPackageNameOfBoundAlias: a source-less bound package answers its
+// registered name, not the import path's last element — the spelling
+// layer matches unaliased qualifiers by it.
+func TestPackageNameOfBoundAlias(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/goldmark-alert", map[string]runtime.Value{
+		"Magic": &runtime.GoValue{V: func() int { return 42 }},
+	}, BindAs("alert"))
+	name, err := e.packageNameFrom(context.Background(), ".", "example.com/goldmark-alert")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "alert" {
+		t.Fatalf("bound package name = %q, want alert", name)
+	}
+}
+
+// TestPackageNameSourceModePastShadow: a forced source mode bypasses
+// the bound shadow, so the name query answers the source package's
+// clause name rather than the registered host name.
+func TestPackageNameSourceModePastShadow(t *testing.T) {
+	e := NewEngine(".", WithPackageModes(map[string]PackageMode{
+		"github.com/podhmo/minigo/testdata/installboundiface": ModeSource,
+	}))
+	e.Bind("github.com/podhmo/minigo/testdata/installboundiface", map[string]runtime.Value{
+		"Magic": &runtime.GoValue{V: func() int { return 42 }},
+	}, BindAs("boundalias"))
+	name, err := e.packageNameFrom(context.Background(), ".", "github.com/podhmo/minigo/testdata/installboundiface")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "main" {
+		t.Fatalf("source-mode package name = %q, want main", name)
 	}
 }

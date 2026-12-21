@@ -4,8 +4,8 @@ package inferpkg
 
 import (
 	"github.com/podhmo/minigo/testdata/infercallee"
-	"github.com/podhmo/minigo/testdata/inspectpkg"
 	. "github.com/podhmo/minigo/testdata/inferdot"
+	"github.com/podhmo/minigo/testdata/inspectpkg"
 )
 
 func NewUser() inspectpkg.User { return inspectpkg.User{Name: "new"} }

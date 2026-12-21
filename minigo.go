@@ -1097,7 +1097,13 @@ func (e *Engine) packageNameFrom(ctx context.Context, fromDir, path string) (str
 	e.mu.Lock()
 	p, ok := e.pkgs[path]
 	e.mu.Unlock()
-	if ok && p.Index != nil && p.Name != "" {
+	// a package's clause name is fixed at construction — host-bound
+	// packages included, which never grow an AST index — so a published
+	// entry answers without locating source. Under a forced source mode
+	// the bound shadow is bypassed, like loadPathFrom's own pick: only
+	// an indexed source entry speaks for the package.
+	mode := e.pkgModes[path]
+	if ok && p != nil && p.Name != "" && (mode != ModeSource || p.Index != nil) {
 		return p.Name, nil
 	}
 	if e.resolver == nil {

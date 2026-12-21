@@ -2354,6 +2354,11 @@ type TypeDef struct {
 	// name a local type resolve through it (package indexes don't see them).
 	LocalTypes map[string]*TypeDef
 
+	// reflectMode is an internal spelling-context flag: set only on the
+	// throwaway context clones [TypReflectSpelling] makes, never on a
+	// declared type — it plays no part in type identity.
+	reflectMode bool
+
 	// Elem is the resolved element/pointee typedef when Anon cannot
 	// express it — e.g. a pointer typedef synthesized from `&x` whose
 	// pointee is known only as a runtime typedef. Nil means resolve
@@ -2454,7 +2459,7 @@ func CloneUncached(td *TypeDef) *TypeDef {
 		Embeds: td.Embeds, LocalTypes: td.LocalTypes, Elem: td.Elem,
 		HostNew: td.HostNew, HostScalar: td.HostScalar, HostIdent: td.HostIdent,
 		Local: td.Local, Gen: td.Gen, inInstArgs: td.inInstArgs,
-		OuterSpell: td.OuterSpell,
+		OuterSpell: td.OuterSpell, reflectMode: td.reflectMode,
 	}
 }
 

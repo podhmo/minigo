@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -521,6 +522,12 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			btd = bc
 		}
 		if btd != nil {
+			if ctx != nil && ctx.reflectMode {
+				// a bound argument is a type-parameter reference: the
+				// instantiation's answer is the concrete typedef it
+				// binds, spelled like any other argument.
+				return reflectBoundTdSpelling(btd)
+			}
 			// display, not identity: a bound argument qualifies by the
 			// package's clause name like every other Type.String path —
 			// typBoundSpellingU's Pkg.Path qualifier is for identity
@@ -541,6 +548,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// Type.String follows a package-level alias to its target;
 			// only a declared type keeps its own name below.
 			if x, actx := pkgAliasTarget(pkg, t.Name); x != nil {
+				// the chase rebuilds the context — a reflect encoding
+				// in progress must survive it.
+				if ctx != nil && ctx.reflectMode {
+					return TypReflectSpelling(x, actx)
+				}
 				return TypGoSpelling(x, actx)
 			}
 		}
@@ -563,14 +575,18 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				}
 				// bound packages carry no AST index — their types are
 				// TypeDef globals instead.
+				qual := ip.Name
+				if ctx != nil && ctx.reflectMode {
+					qual = ip.Path
+				}
 				if ipx := ConcreteIndex(ip.Index); ipx != nil {
 					if d, ok := ipx.Lookup(t.Name); ok && d.Kind == index.TypeDecl {
-						return ip.Name + "." + t.Name
+						return qual + "." + t.Name
 					}
 				} else if ip.Globals != nil {
 					if v, ok := ip.Globals.Get(t.Name); ok {
 						if _, isTD := v.(*TypeDef); isTD {
-							return ip.Name + "." + t.Name
+							return qual + "." + t.Name
 						}
 					}
 				}
@@ -592,6 +608,9 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// would double ("bytes.bytes.Buffer").
 			if pkg.Name != "" {
 				name = strings.TrimPrefix(name, pkg.Name+".")
+			}
+			if ctx != nil && ctx.reflectMode && pkg.Path != "" {
+				return pkg.Path + "." + name
 			}
 			return pkg.Name + "." + name
 		}
@@ -620,6 +639,42 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.SelectorExpr:
 		if id, ok := t.X.(*ast.Ident); ok {
 			if p := typImportPath(pkg, file, id.Name); p != "" {
+				// a package-level alias expands to its target — neither
+				// Type.String nor reflect's encoding ever see the alias
+				// name.
+				if file != nil && pkg != nil {
+					for _, ref := range pkg.Imports[file] {
+						// the qualifier is the import's local name: an
+						// explicit alias, else the clause name — which
+						// needs the materialized package when it
+						// differs from the path's last element.
+						if ref.Alias == "." || ref.Alias == "_" {
+							continue
+						}
+						local := ref.Alias
+						if local == "" {
+							local = ImportPackageName(ref)
+						}
+						if local != id.Name {
+							continue
+						}
+						ip, err := MaterializeImport(ref)
+						if err != nil || ip == nil {
+							continue
+						}
+						if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
+							if ctx != nil && ctx.reflectMode {
+								return TypReflectSpelling(x, actx)
+							}
+							return TypGoSpelling(x, actx)
+						}
+					}
+				}
+				if ctx != nil && ctx.reflectMode {
+					// reflect's instantiation encoding qualifies every
+					// named type by full import path.
+					return p + "." + t.Sel.Name
+				}
 				// Go qualifies by the imported package's clause name —
 				// `net/http.Client` spells `http.Client`, and an
 				// `import o "x/odd"` whose package declares `package
@@ -669,18 +724,32 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		if t.Methods == nil || len(t.Methods.List) == 0 {
 			return "interface {}"
 		}
-		var ms []string
+		type methodSpelling struct{ key, spelled string }
+		var entries []methodSpelling
 		for _, m := range t.Methods.List {
 			if len(m.Names) == 0 {
+				if ctx != nil && ctx.reflectMode {
+					// reflect flattens embedded interfaces into the
+					// method set; the source element is not the answer.
+					return "\x00embedded"
+				}
 				// embedded interface — the type itself stands in
-				ms = append(ms, TypGoSpelling(m.Type, ctx))
+				em := TypGoSpelling(m.Type, ctx)
+				entries = append(entries, methodSpelling{em, em})
 				continue
 			}
 			for _, n := range m.Names {
 				if ft, ok := m.Type.(*ast.FuncType); ok {
-					ms = append(ms, n.Name+goFuncSig(ft, ctx))
+					entries = append(entries, methodSpelling{n.Name, n.Name + goFuncSig(ft, ctx)})
 				}
 			}
+		}
+		// reflect spells an interface's methods in name order, however
+		// the source declared them.
+		sort.SliceStable(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+		ms := make([]string, 0, len(entries))
+		for _, e := range entries {
+			ms = append(ms, e.spelled)
 		}
 		return "interface { " + strings.Join(ms, "; ") + " }"
 	case *ast.StructType:
@@ -1298,7 +1367,7 @@ func importClauseName(pkg *Package, file *syntax.File, alias string) string {
 		// qualifier already is the clause name.
 		for _, ref := range pkg.Imports[file] {
 			if ref.Alias == "" {
-				if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
+				if ImportPackageName(ref) == alias {
 					return alias
 				}
 			}
@@ -1808,7 +1877,7 @@ func typImportPath(pkg *Package, file *syntax.File, alias string) string {
 			if ref.Alias != "" {
 				continue
 			}
-			if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
+			if ImportPackageName(ref) == alias {
 				return ref.Path
 			}
 		}
