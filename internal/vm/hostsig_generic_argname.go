@@ -21,7 +21,13 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 		if td.Anon == nil {
 			return "", false
 		}
-		if s := runtime.TypReflectSpelling(td.Anon, td); s != "" {
+		// A placeholder marks a shape source syntax cannot encode the
+		// way reflect does — an embedded interface expands to the
+		// flattened method set there. Treating it as a name would
+		// reject even identical types, so report the argument as
+		// unspellable and let the caller fall back to the structural
+		// or twin channel.
+		if s := runtime.TypReflectSpelling(td.Anon, td); s != "" && !strings.Contains(s, "\x00") {
 			return s, true
 		}
 		return "", false
