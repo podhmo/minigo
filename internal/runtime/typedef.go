@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -723,7 +724,8 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		if t.Methods == nil || len(t.Methods.List) == 0 {
 			return "interface {}"
 		}
-		var ms []string
+		type methodSpelling struct{ key, spelled string }
+		var entries []methodSpelling
 		for _, m := range t.Methods.List {
 			if len(m.Names) == 0 {
 				if ctx != nil && ctx.reflectMode {
@@ -732,14 +734,22 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 					return "\x00embedded"
 				}
 				// embedded interface — the type itself stands in
-				ms = append(ms, TypGoSpelling(m.Type, ctx))
+				em := TypGoSpelling(m.Type, ctx)
+				entries = append(entries, methodSpelling{em, em})
 				continue
 			}
 			for _, n := range m.Names {
 				if ft, ok := m.Type.(*ast.FuncType); ok {
-					ms = append(ms, n.Name+goFuncSig(ft, ctx))
+					entries = append(entries, methodSpelling{n.Name, n.Name + goFuncSig(ft, ctx)})
 				}
 			}
+		}
+		// reflect spells an interface's methods in name order, however
+		// the source declared them.
+		sort.SliceStable(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
+		ms := make([]string, 0, len(entries))
+		for _, e := range entries {
+			ms = append(ms, e.spelled)
 		}
 		return "interface { " + strings.Join(ms, "; ") + " }"
 	case *ast.StructType:
