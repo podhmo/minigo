@@ -651,15 +651,15 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 						if ref.Alias == "." || ref.Alias == "_" {
 							continue
 						}
-						ip, err := MaterializeImport(ref)
-						if err != nil || ip == nil {
-							continue
-						}
 						local := ref.Alias
 						if local == "" {
-							local = ip.Name
+							local = ImportPackageName(ref)
 						}
 						if local != id.Name {
+							continue
+						}
+						ip, err := MaterializeImport(ref)
+						if err != nil || ip == nil {
 							continue
 						}
 						if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
@@ -1367,7 +1367,7 @@ func importClauseName(pkg *Package, file *syntax.File, alias string) string {
 		// qualifier already is the clause name.
 		for _, ref := range pkg.Imports[file] {
 			if ref.Alias == "" {
-				if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
+				if ImportPackageName(ref) == alias {
 					return alias
 				}
 			}
@@ -1877,7 +1877,7 @@ func typImportPath(pkg *Package, file *syntax.File, alias string) string {
 			if ref.Alias != "" {
 				continue
 			}
-			if p, err := MaterializeImport(ref); err == nil && p != nil && p.Name == alias {
+			if ImportPackageName(ref) == alias {
 				return ref.Path
 			}
 		}
