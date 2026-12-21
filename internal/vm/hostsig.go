@@ -147,19 +147,7 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 		return ht.Kind() == hostbridge.KindPointer && rt == ht.Elem()
 	}
 	if td.Kind == runtime.KindInterface {
-		if len(td.MReqs) == 0 {
-			// `any`/`interface{}` is a type, not a wildcard — the
-			// host position must itself be the empty interface.
-			return rt.Kind() == hostbridge.KindInterface && rt.NumMethod() == 0
-		}
-		// name-level method-set cover: a host result spelling the
-		// facade's concrete type (*RType) still satisfies reflect.Type.
-		for _, name := range td.MReqs {
-			if _, ok := rt.MethodByName(name); !ok {
-				return false
-			}
-		}
-		return true
+		return v.hostIfaceReqsCover(td, rt)
 	}
 	return rt.String() == runtime.TypGoSpelling(e, from) ||
 		(td.Name != "" && rt.String() == td.Name)

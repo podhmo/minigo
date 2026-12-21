@@ -18,6 +18,22 @@ func (*Wrong) Children() iter.Seq[int] {
 	return func(yield func(int) bool) {}
 }
 
+type Base interface {
+	Kind() int
+}
+
+type Embedded interface {
+	Base
+}
+
+type EmbeddedNode interface {
+	Callback() func(Embedded)
+}
+
+type EmbeddedImpl struct{}
+
+func (*EmbeddedImpl) Callback() func(Embedded) { return nil }
+
 type Next[T any] func() Next[T]
 
 type RecursiveNode interface {

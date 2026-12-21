@@ -14,6 +14,10 @@ func PassWrong() string {
 	return accept(host.NewWrong())
 }
 
+func PassEmbedded() string {
+	return acceptEmbedded(host.NewEmbeddedImpl())
+}
+
 func PassRecursive() string {
 	return acceptRecursive(host.NewRecursive())
 }
@@ -23,6 +27,10 @@ func PassRecursiveList() string {
 }
 
 func accept(n hf.Node) string {
+	return "ok"
+}
+
+func acceptEmbedded(n hf.EmbeddedNode) string {
 	return "ok"
 }
 

@@ -18,11 +18,12 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 	e.Bind("example.com/host", map[string]runtime.Value{
 		"NewParagraph":     &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
 		"NewWrong":         &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
+		"NewEmbeddedImpl":  &runtime.GoValue{V: func() *hostseqiface.EmbeddedImpl { return &hostseqiface.EmbeddedImpl{} }},
 		"NewRecursive":     &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
 		"NewRecursiveList": &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
 	})
 
-	for _, fn := range []string{"Pass", "PassRecursive", "PassRecursiveList"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
