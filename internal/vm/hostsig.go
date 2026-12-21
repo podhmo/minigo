@@ -34,55 +34,8 @@ func (v *VM) hostMethodSigMatch(reqFn *runtime.Function, m string, x runtime.Val
 		return true
 	}
 	mt := hm.Type()
-	params, results := sigExprs(sig.Params), sigExprs(sig.Results)
-	if len(params) != mt.NumIn() || len(results) != mt.NumOut() {
-		return false
-	}
-	// signature identity covers variadicness too: `Write([]byte)` does
-	// not satisfy `Write(...byte)` and vice versa.
-	varReq := false
-	if sig.Params != nil && len(sig.Params.List) > 0 {
-		_, varReq = sig.Params.List[len(sig.Params.List)-1].Type.(*ast.Ellipsis)
-	}
-	if varReq != mt.IsVariadic() {
-		return false
-	}
 	from := &runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}
-	for i, e := range params {
-		if !v.sigTypeFitsHost(from, e, mt.In(i)) {
-			return false
-		}
-	}
-	for i, e := range results {
-		if !v.sigTypeFitsHost(from, e, mt.Out(i)) {
-			return false
-		}
-	}
-	return true
-}
-
-// sigExprs flattens a field list to one type expr per position —
-// `func(a, b int)` yields int twice, and a variadic `...T` spells its
-// element as the slice the reflect signature carries.
-func sigExprs(fl *ast.FieldList) []ast.Expr {
-	if fl == nil {
-		return nil
-	}
-	var out []ast.Expr
-	for _, f := range fl.List {
-		t := f.Type
-		if el, ok := t.(*ast.Ellipsis); ok {
-			t = &ast.ArrayType{Lbrack: el.Pos(), Elt: el.Elt}
-		}
-		n := len(f.Names)
-		if n == 0 {
-			n = 1
-		}
-		for j := 0; j < n; j++ {
-			out = append(out, t)
-		}
-	}
-	return out
+	return v.funcTypeFitsHost(from, sig, mt)
 }
 
 // sigTypeFitsHost reports whether a signature position's declared type
@@ -144,6 +97,8 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 			}
 			return rt.Kind() == hostbridge.KindChan && rt.ChanDir() == dir &&
 				v.sigTypeFitsHost(from, t.Value, rt.Elem())
+		case *ast.FuncType:
+			return v.funcTypeFitsHost(from, t, rt)
 		}
 	}
 	td, err := v.H.ResolveType(from, e)
@@ -158,6 +113,16 @@ func (v *VM) sigTypeFitsHost(from *runtime.TypeDef, e ast.Expr, rt hostbridge.Ty
 		return true
 	}
 	td = v.peelAlias(td)
+	if rt.Kind() == hostbridge.KindFunc && td.Kind == runtime.KindFunc &&
+		len(td.TParams) > 0 && len(td.Binds) > 0 && hostGenericOriginMatch(rt, td) {
+		// A generic defined func type (iter.Seq[T]) keeps its instantiated
+		// origin in reflect's name but its value kind is func. Once the
+		// origin matches, compare the specialized underlying signature
+		// structurally so type arguments resolve through td's binds.
+		if ft, ok := runtime.TypeExpr(td).(*ast.FuncType); ok {
+			return v.funcTypeFitsHost(td, ft, rt)
+		}
+	}
 	if td.HostNew != nil {
 		ht := runtime.HostType(td)
 		if rt == ht || rt.AssignableTo(ht) {

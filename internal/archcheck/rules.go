@@ -15,7 +15,7 @@ var Rules = map[string][]string{
 	"cmd/minigo":                    {".", "internal/index", "internal/runtime", "internal/testrun", "repl", "resolve"},
 	"host":                          {},
 	"inspect":                       {"internal/index", "internal/runtime", "pkg/astwalk", "resolve", "syntax"},
-	"integrationtest":               {".", "inspect", "internal/compile", "internal/index", "internal/runtime", "internal/spike", "internal/testutil", "repl", "resolve", "runtime", "special"},
+	"integrationtest":               {".", "inspect", "integrationtest/hostseqiface", "internal/compile", "internal/index", "internal/runtime", "internal/spike", "internal/testutil", "repl", "resolve", "runtime", "special"},
 	"internal/archcheck":            {"pkg/gentest"},
 	"internal/assetaudit":           {"internal/index", "syntax"},
 	"internal/bind":                 {"internal/runtime"},
