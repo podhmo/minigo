@@ -129,3 +129,22 @@ func TestPackageNameOfBoundAlias(t *testing.T) {
 		t.Fatalf("bound package name = %q, want alert", name)
 	}
 }
+
+// TestPackageNameSourceModePastShadow: a forced source mode bypasses
+// the bound shadow, so the name query answers the source package's
+// clause name rather than the registered host name.
+func TestPackageNameSourceModePastShadow(t *testing.T) {
+	e := NewEngine(".", WithPackageModes(map[string]PackageMode{
+		"github.com/podhmo/minigo/testdata/installboundiface": ModeSource,
+	}))
+	e.Bind("github.com/podhmo/minigo/testdata/installboundiface", map[string]runtime.Value{
+		"Magic": &runtime.GoValue{V: func() int { return 42 }},
+	}, BindAs("boundalias"))
+	name, err := e.packageNameFrom(context.Background(), ".", "github.com/podhmo/minigo/testdata/installboundiface")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "main" {
+		t.Fatalf("source-mode package name = %q, want main", name)
+	}
+}
