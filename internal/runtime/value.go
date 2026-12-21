@@ -2459,7 +2459,7 @@ func CloneUncached(td *TypeDef) *TypeDef {
 		Embeds: td.Embeds, LocalTypes: td.LocalTypes, Elem: td.Elem,
 		HostNew: td.HostNew, HostScalar: td.HostScalar, HostIdent: td.HostIdent,
 		Local: td.Local, Gen: td.Gen, inInstArgs: td.inInstArgs,
-		OuterSpell: td.OuterSpell,
+		OuterSpell: td.OuterSpell, reflectMode: td.reflectMode,
 	}
 }
 
