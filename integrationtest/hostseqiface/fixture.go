@@ -85,3 +85,7 @@ func (*CorrectNestedTask) Run() Task[Box[int]] { return nil }
 type WrongNestedTask struct{}
 
 func (*WrongNestedTask) Run() Task[Box[string]] { return nil }
+
+type CorrectParagraphTask struct{}
+
+func (*CorrectParagraphTask) Run() Task[Paragraph] { return nil }

@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"go/ast"
 	"strings"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -60,6 +59,16 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 		} else if i := strings.LastIndexByte(local, '.'); i >= 0 {
 			local = local[i+1:]
 		}
+		if ht := hostTypedefIdentity(td); ht != nil && ht.Name() != "" {
+			// A bound typedef may be published under another import path or
+			// name. reflect's instantiation encoding always uses the host
+			// type's original package path.
+			path = ht.PkgPath()
+			local = ht.Name()
+			if i := strings.IndexByte(local, '['); i >= 0 {
+				local = local[:i]
+			}
+		}
 		if path == "" || local == "" {
 			return "", false
 		}
@@ -73,6 +82,23 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 		return "", false
 	}
 	return base + "[" + strings.Join(args, ",") + "]", true
+}
+
+func hostTypedefIdentity(td *runtime.TypeDef) hostbridge.Type {
+	if td.HostIdent != nil {
+		return td.HostIdent
+	}
+	if td.HostScalar != nil {
+		return hostbridge.TypeOf(td.HostScalar)
+	}
+	if td.HostNew == nil {
+		return nil
+	}
+	ht := runtime.HostType(td)
+	if ht.Kind() == hostbridge.KindPointer && ht.Name() == "" && ht.Elem().Name() != "" {
+		return ht.Elem()
+	}
+	return ht
 }
 
 func (v *VM) hostSimpleTypeArgNames(td *runtime.TypeDef) ([]string, bool) {
@@ -92,67 +118,4 @@ func (v *VM) hostSimpleTypeArgNames(td *runtime.TypeDef) ([]string, bool) {
 		args = append(args, s)
 	}
 	return args, true
-}
-
-// genericFuncTypeArgsVisible reports whether every bound type parameter
-// occurs in the underlying function type. An unused parameter changes the
-// instantiated type identity without changing that signature, so the
-// structural compare alone cannot distinguish its arguments.
-func genericFuncTypeArgsVisible(td *runtime.TypeDef, ft *ast.FuncType) bool {
-	if td == nil || ft == nil || len(td.OuterArgs) > 0 {
-		return false
-	}
-	for _, p := range td.TParams {
-		if _, ok := td.Binds[p]; !ok || !typeExprUsesName(ft, p) {
-			return false
-		}
-	}
-	return true
-}
-
-func typeExprUsesName(e ast.Expr, name string) bool {
-	switch t := ast.Unparen(e).(type) {
-	case *ast.Ident:
-		return t.Name == name
-	case *ast.StarExpr:
-		return typeExprUsesName(t.X, name)
-	case *ast.ArrayType:
-		return typeExprUsesName(t.Elt, name)
-	case *ast.MapType:
-		return typeExprUsesName(t.Key, name) || typeExprUsesName(t.Value, name)
-	case *ast.ChanType:
-		return typeExprUsesName(t.Value, name)
-	case *ast.Ellipsis:
-		return typeExprUsesName(t.Elt, name)
-	case *ast.IndexExpr:
-		return typeExprUsesName(t.X, name) || typeExprUsesName(t.Index, name)
-	case *ast.IndexListExpr:
-		if typeExprUsesName(t.X, name) {
-			return true
-		}
-		for _, x := range t.Indices {
-			if typeExprUsesName(x, name) {
-				return true
-			}
-		}
-	case *ast.FuncType:
-		return fieldListUsesName(t.Params, name) || fieldListUsesName(t.Results, name)
-	case *ast.StructType:
-		return fieldListUsesName(t.Fields, name)
-	case *ast.InterfaceType:
-		return fieldListUsesName(t.Methods, name)
-	}
-	return false
-}
-
-func fieldListUsesName(fl *ast.FieldList, name string) bool {
-	if fl == nil {
-		return false
-	}
-	for _, f := range fl.List {
-		if typeExprUsesName(f.Type, name) {
-			return true
-		}
-	}
-	return false
 }

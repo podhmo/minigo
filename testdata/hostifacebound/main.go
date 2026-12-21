@@ -1,6 +1,7 @@
 package main
 
 import (
+	at "example.com/aliastype"
 	"example.com/host"
 
 	hf "github.com/podhmo/minigo/integrationtest/hostseqiface"
@@ -46,6 +47,10 @@ func PassWrongNestedTask() string {
 	return acceptNestedTask(host.NewWrongNestedTask())
 }
 
+func PassParagraphTask() string {
+	return acceptParagraphTask(host.NewCorrectParagraphTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -71,5 +76,13 @@ func acceptAliasTask(n hf.AliasTaskNode) string {
 }
 
 func acceptNestedTask(n hf.NestedTaskNode) string {
+	return "ok"
+}
+
+type paragraphTaskNode interface {
+	Run() hf.Task[at.Paragraph]
+}
+
+func acceptParagraphTask(n paragraphTaskNode) string {
 	return "ok"
 }
