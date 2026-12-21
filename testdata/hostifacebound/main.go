@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 
 	hf "github.com/podhmo/minigo/integrationtest/hostseqiface"
+	"github.com/podhmo/minigo/integrationtest/hostweird"
 )
 
 func Pass() string {
@@ -119,6 +120,14 @@ func PassWrongGInt() string {
 
 func PassWrongEmbeddedAnon() string {
 	return acceptEmbeddedCb(host.NewCorrectAnonCb())
+}
+
+func PassEmbIfaceNext() string {
+	return acceptEmbIfaceNext(host.NewCorrectEmbIfaceNext())
+}
+
+func PassWeirdAliasTask() string {
+	return acceptWeirdAliasTask(host.NewCorrectWeirdTask())
 }
 
 func PassWrongRecursiveListInt() string {
@@ -296,5 +305,24 @@ type gIntNode interface {
 }
 
 func acceptGInt(n gIntNode) string {
+	return "ok"
+}
+
+type embIfaceNextNode interface {
+	Run() hf.Next[interface {
+		hf.Base
+		Extra() int
+	}]
+}
+
+func acceptEmbIfaceNext(n embIfaceNextNode) string {
+	return "ok"
+}
+
+type weirdAliasTaskNode interface {
+	Run() hf.Task[[]strange.AliasElem]
+}
+
+func acceptWeirdAliasTask(n weirdAliasTaskNode) string {
 	return "ok"
 }

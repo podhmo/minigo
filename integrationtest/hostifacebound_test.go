@@ -56,6 +56,10 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 			return &hostseqiface.CorrectSliceNodeTask{}
 		}},
 		"NewCorrectGStr": &runtime.GoValue{V: func() *hostseqiface.CorrectGStr { return &hostseqiface.CorrectGStr{} }},
+		"NewCorrectEmbIfaceNext": &runtime.GoValue{V: func() *hostseqiface.CorrectEmbIfaceNext {
+			return &hostseqiface.CorrectEmbIfaceNext{}
+		}},
+		"NewCorrectWeirdTask": &runtime.GoValue{V: func() *hostseqiface.CorrectWeirdTask { return &hostseqiface.CorrectWeirdTask{} }},
 	})
 	e.Bind("example.com/aliastype", map[string]runtime.Value{
 		"Paragraph": minigo.HostTypeOf(hostseqiface.Paragraph{}),
@@ -66,7 +70,7 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"Elem": minigo.HostTypeOf(hosttaskelem.Elem{}),
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb", "PassAliasSliceNodeTask", "PassGStr"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb", "PassAliasSliceNodeTask", "PassGStr", "PassEmbIfaceNext", "PassWeirdAliasTask"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)

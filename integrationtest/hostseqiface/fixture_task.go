@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/podhmo/minigo/integrationtest/hosttaskelem"
+	strange "github.com/podhmo/minigo/integrationtest/hostweird"
 )
 
 type Task[T any] func()
@@ -127,3 +128,16 @@ func (pingImpl) Ping() {}
 type CorrectGStr struct{}
 
 func (*CorrectGStr) Run() G[string] { return pingImpl{} }
+
+type CorrectEmbIfaceNext struct{}
+
+func (*CorrectEmbIfaceNext) Run() Next[interface {
+	Base
+	Extra() int
+}] {
+	return nil
+}
+
+type CorrectWeirdTask struct{}
+
+func (*CorrectWeirdTask) Run() Task[[]strange.Elem] { return nil }
