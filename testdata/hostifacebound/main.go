@@ -3,6 +3,7 @@ package main
 import (
 	at "example.com/aliastype"
 	"example.com/host"
+	"sync/atomic"
 
 	hf "github.com/podhmo/minigo/integrationtest/hostseqiface"
 )
@@ -55,6 +56,14 @@ func PassParagraphTask() string {
 	return acceptParagraphTask(host.NewCorrectParagraphTask())
 }
 
+func PassAtomicTask() string {
+	return acceptAtomicTask(host.NewCorrectAtomicTask())
+}
+
+func PassPtrTask() string {
+	return acceptPtrTask(host.NewCorrectPtrTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -88,5 +97,21 @@ type paragraphTaskNode interface {
 }
 
 func acceptParagraphTask(n paragraphTaskNode) string {
+	return "ok"
+}
+
+type atomicTaskNode interface {
+	Run() hf.Task[atomic.Value]
+}
+
+func acceptAtomicTask(n atomicTaskNode) string {
+	return "ok"
+}
+
+type ptrTaskNode interface {
+	Run() hf.Task[at.IntPtr]
+}
+
+func acceptPtrTask(n ptrTaskNode) string {
 	return "ok"
 }

@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"sync/atomic"
+
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/integrationtest/hostseqiface"
@@ -30,12 +32,15 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"NewCorrectParagraphTask": &runtime.GoValue{V: func() *hostseqiface.CorrectParagraphTask {
 			return &hostseqiface.CorrectParagraphTask{}
 		}},
+		"NewCorrectAtomicTask": &runtime.GoValue{V: func() *hostseqiface.CorrectAtomicTask { return &hostseqiface.CorrectAtomicTask{} }},
+		"NewCorrectPtrTask":    &runtime.GoValue{V: func() *hostseqiface.CorrectPtrTask { return &hostseqiface.CorrectPtrTask{} }},
 	})
 	e.Bind("example.com/aliastype", map[string]runtime.Value{
 		"Paragraph": minigo.HostTypeOf(hostseqiface.Paragraph{}),
+		"IntPtr":    minigo.HostTypeOf(atomic.Pointer[int]{}),
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)

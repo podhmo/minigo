@@ -1,6 +1,9 @@
 package hostseqiface
 
-import "iter"
+import (
+	"iter"
+	"sync/atomic"
+)
 
 type Node interface {
 	Children() iter.Seq[Node]
@@ -101,3 +104,11 @@ func (*WrongNestedTask) Run() Task[Box[string]] { return nil }
 type CorrectParagraphTask struct{}
 
 func (*CorrectParagraphTask) Run() Task[Paragraph] { return nil }
+
+type CorrectAtomicTask struct{}
+
+func (*CorrectAtomicTask) Run() Task[atomic.Value] { return nil }
+
+type CorrectPtrTask struct{}
+
+func (*CorrectPtrTask) Run() Task[atomic.Pointer[int]] { return nil }

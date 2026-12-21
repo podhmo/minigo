@@ -54,19 +54,29 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	} else {
 		path := td.Pkg.Path
 		local := td.Name
-		if strings.HasPrefix(local, path+".") {
+		qualified := strings.HasPrefix(local, path+".")
+		if qualified {
 			local = local[len(path)+1:]
 		} else if i := strings.LastIndexByte(local, '.'); i >= 0 {
 			local = local[i+1:]
 		}
-		if ht := hostTypedefIdentity(td); ht != nil && ht.Name() != "" {
-			// A bound typedef may be published under another import path or
-			// name. reflect's instantiation encoding always uses the host
-			// type's original package path.
+		// A bound typedef may be published under another import path or
+		// name. reflect's instantiation encoding always uses the host
+		// type's original package path — unless the typedef already
+		// spells a canonical path-qualified name, the way stdlib proxy
+		// types do (their HostNew builds an internal box, not the type
+		// the typedef stands for).
+		if ht := hostTypedefIdentity(td); ht != nil && ht.Name() != "" && !qualified {
 			path = ht.PkgPath()
 			local = ht.Name()
-			if i := strings.IndexByte(local, '['); i >= 0 {
-				local = local[:i]
+			// A typedef with its own type parameters spells the origin:
+			// the instantiation arguments come from its binds. Without
+			// type parameters the typedef IS the instantiation, and the
+			// reflect-encoded arguments are part of its identity.
+			if len(td.TParams) > 0 {
+				if i := strings.IndexByte(local, '['); i >= 0 {
+					local = local[:i]
+				}
 			}
 		}
 		if path == "" || local == "" {
