@@ -73,6 +73,26 @@ func PassTimePtrTask() string {
 	return acceptTimePtrTask(host.NewCorrectTimePtrTask())
 }
 
+func PassSliceTask() string {
+	return acceptSliceTask(host.NewCorrectSliceTask())
+}
+
+func PassAnonCb() string {
+	return acceptAnonCb(host.NewCorrectAnonCb())
+}
+
+func PassWrongAnonCb() string {
+	return acceptAnonCb(host.NewWrongAnonCb())
+}
+
+func PassWrongConcreteCb() string {
+	return acceptEmbeddedCb(host.NewWrongConcreteCb())
+}
+
+func PassWrongRecursiveListInt() string {
+	return acceptRecursiveList(host.NewWrongRecursiveListInt())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -138,5 +158,29 @@ type timePtrTaskNode interface {
 }
 
 func acceptTimePtrTask(n timePtrTaskNode) string {
+	return "ok"
+}
+
+type sliceTaskNode interface {
+	Run() hf.Task[[]int]
+}
+
+func acceptSliceTask(n sliceTaskNode) string {
+	return "ok"
+}
+
+type anonCbNode interface {
+	Run() func(interface{ Kind() int })
+}
+
+func acceptAnonCb(n anonCbNode) string {
+	return "ok"
+}
+
+type embeddedCbNode interface {
+	Run() func(hf.Embedded)
+}
+
+func acceptEmbeddedCb(n embeddedCbNode) string {
 	return "ok"
 }

@@ -40,6 +40,13 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"NewCorrectTimePtrTask": &runtime.GoValue{V: func() *hostseqiface.CorrectTimePtrTask {
 			return &hostseqiface.CorrectTimePtrTask{}
 		}},
+		"NewWrongRecursiveListInt": &runtime.GoValue{V: func() *hostseqiface.WrongRecursiveListInt {
+			return &hostseqiface.WrongRecursiveListInt{}
+		}},
+		"NewCorrectSliceTask": &runtime.GoValue{V: func() *hostseqiface.CorrectSliceTask { return &hostseqiface.CorrectSliceTask{} }},
+		"NewCorrectAnonCb":    &runtime.GoValue{V: func() *hostseqiface.CorrectAnonCb { return &hostseqiface.CorrectAnonCb{} }},
+		"NewWrongAnonCb":      &runtime.GoValue{V: func() *hostseqiface.WrongAnonCb { return &hostseqiface.WrongAnonCb{} }},
+		"NewWrongConcreteCb":  &runtime.GoValue{V: func() *hostseqiface.WrongConcreteCb { return &hostseqiface.WrongConcreteCb{} }},
 	})
 	e.Bind("example.com/aliastype", map[string]runtime.Value{
 		"Paragraph": minigo.HostTypeOf(hostseqiface.Paragraph{}),
@@ -50,14 +57,14 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"Elem": minigo.HostTypeOf(hosttaskelem.Elem{}),
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)

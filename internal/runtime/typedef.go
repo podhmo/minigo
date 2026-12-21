@@ -521,6 +521,13 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			btd = bc
 		}
 		if btd != nil {
+			if ctx != nil && ctx.reflectMode {
+				// a bound argument is a type-parameter reference: the
+				// instantiation's answer lives in the runtime binds,
+				// not in this syntax, so spell a never-matching
+				// placeholder rather than guess.
+				return "\x00bound"
+			}
 			// display, not identity: a bound argument qualifies by the
 			// package's clause name like every other Type.String path —
 			// typBoundSpellingU's Pkg.Path qualifier is for identity
@@ -563,14 +570,18 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				}
 				// bound packages carry no AST index — their types are
 				// TypeDef globals instead.
+				qual := ip.Name
+				if ctx != nil && ctx.reflectMode {
+					qual = ip.Path
+				}
 				if ipx := ConcreteIndex(ip.Index); ipx != nil {
 					if d, ok := ipx.Lookup(t.Name); ok && d.Kind == index.TypeDecl {
-						return ip.Name + "." + t.Name
+						return qual + "." + t.Name
 					}
 				} else if ip.Globals != nil {
 					if v, ok := ip.Globals.Get(t.Name); ok {
 						if _, isTD := v.(*TypeDef); isTD {
-							return ip.Name + "." + t.Name
+							return qual + "." + t.Name
 						}
 					}
 				}
@@ -592,6 +603,9 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// would double ("bytes.bytes.Buffer").
 			if pkg.Name != "" {
 				name = strings.TrimPrefix(name, pkg.Name+".")
+			}
+			if ctx != nil && ctx.reflectMode && pkg.Path != "" {
+				return pkg.Path + "." + name
 			}
 			return pkg.Name + "." + name
 		}
@@ -620,6 +634,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.SelectorExpr:
 		if id, ok := t.X.(*ast.Ident); ok {
 			if p := typImportPath(pkg, file, id.Name); p != "" {
+				if ctx != nil && ctx.reflectMode {
+					// reflect's instantiation encoding qualifies every
+					// named type by full import path.
+					return p + "." + t.Sel.Name
+				}
 				// Go qualifies by the imported package's clause name —
 				// `net/http.Client` spells `http.Client`, and an
 				// `import o "x/odd"` whose package declares `package
@@ -672,6 +691,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		var ms []string
 		for _, m := range t.Methods.List {
 			if len(m.Names) == 0 {
+				if ctx != nil && ctx.reflectMode {
+					// reflect flattens embedded interfaces into the
+					// method set; the source element is not the answer.
+					return "\x00embedded"
+				}
 				// embedded interface — the type itself stands in
 				ms = append(ms, TypGoSpelling(m.Type, ctx))
 				continue

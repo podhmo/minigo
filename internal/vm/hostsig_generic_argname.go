@@ -9,7 +9,21 @@ import (
 
 func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	td, ok := x.(*runtime.TypeDef)
-	if !ok || td == nil || td.Name == "" || len(td.OuterArgs) > 0 {
+	if !ok || td == nil || len(td.OuterArgs) > 0 {
+		return "", false
+	}
+	if td.Name == "" {
+		// A composite type argument carries its shape as syntax:
+		// reflect encodes composite arguments inside an instantiation
+		// name, so spell it the same way. Embedded interfaces and
+		// type-parameter references spell placeholders that never
+		// match, keeping the comparison conservative.
+		if td.Anon == nil {
+			return "", false
+		}
+		if s := runtime.TypReflectSpelling(td.Anon, td); s != "" {
+			return s, true
+		}
 		return "", false
 	}
 	td = v.peelAlias(td)
