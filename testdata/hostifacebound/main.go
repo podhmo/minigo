@@ -69,6 +69,10 @@ func PassShortPathTask() string {
 	return acceptShortPathTask(host.NewCorrectElemTask())
 }
 
+func PassTimePtrTask() string {
+	return acceptTimePtrTask(host.NewCorrectTimePtrTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -126,5 +130,13 @@ type shortPathTaskNode interface {
 }
 
 func acceptShortPathTask(n shortPathTaskNode) string {
+	return "ok"
+}
+
+type timePtrTaskNode interface {
+	Run() hf.Task[at.TimePtr]
+}
+
+func acceptTimePtrTask(n timePtrTaskNode) string {
 	return "ok"
 }
