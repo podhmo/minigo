@@ -19,7 +19,7 @@ type hostSigSeen map[hostSigPair]bool
 // source instantiation's binds. Only package-free scalars and package-level
 // named type arguments are spellable here; anything else reports ok=false
 // so the structural compare can decide whether it has enough information.
-func hostGenericInstName(rt hostbridge.Type, td *runtime.TypeDef) (string, bool) {
+func (v *VM) hostGenericInstName(rt hostbridge.Type, td *runtime.TypeDef) (string, bool) {
 	if rt == nil || td == nil || len(td.OuterArgs) > 0 {
 		return "", false
 	}
@@ -32,7 +32,7 @@ func hostGenericInstName(rt hostbridge.Type, td *runtime.TypeDef) (string, bool)
 		if !a.Bound {
 			return "", false
 		}
-		s, ok := hostSimpleTypeArgName(a.Value)
+		s, ok := v.hostSimpleTypeArgName(a.Value)
 		if !ok {
 			return "", false
 		}
@@ -46,33 +46,55 @@ func hostGenericInstName(rt hostbridge.Type, td *runtime.TypeDef) (string, bool)
 	return name[:i] + "[" + strings.Join(args, ",") + "]", true
 }
 
-func hostSimpleTypeArgName(x runtime.Value) (string, bool) {
+func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	td, ok := x.(*runtime.TypeDef)
-	if !ok || td == nil || td.Name == "" {
+	if !ok || td == nil || td.Name == "" || len(td.OuterArgs) > 0 {
 		return "", false
 	}
+	td = v.peelAlias(td)
+	var base string
 	if td.Pkg == nil {
+		base = td.Name
 		switch td.Name {
 		case "byte":
-			return "uint8", true
+			base = "uint8"
 		case "rune":
-			return "int32", true
+			base = "int32"
 		case "any":
-			return "interface {}", true
+			base = "interface {}"
 		}
-		return td.Name, true
+	} else {
+		path := td.Pkg.Path
+		local := td.Name
+		if strings.HasPrefix(local, path+".") {
+			local = local[len(path)+1:]
+		} else if i := strings.LastIndexByte(local, '.'); i >= 0 {
+			local = local[i+1:]
+		}
+		if path == "" || local == "" {
+			return "", false
+		}
+		base = path + "." + local
 	}
-	path := td.Pkg.Path
-	local := td.Name
-	if strings.HasPrefix(local, path+".") {
-		local = local[len(path)+1:]
-	} else if i := strings.LastIndexByte(local, '.'); i >= 0 {
-		local = local[i+1:]
+	if len(td.TParams) == 0 {
+		return base, len(td.Binds) == 0
 	}
-	if path == "" || local == "" {
+	_, own := runtime.InstArgs(td)
+	if len(own) == 0 {
 		return "", false
 	}
-	return path + "." + local, true
+	args := make([]string, 0, len(own))
+	for _, a := range own {
+		if !a.Bound {
+			return "", false
+		}
+		s, ok := v.hostSimpleTypeArgName(a.Value)
+		if !ok {
+			return "", false
+		}
+		args = append(args, s)
+	}
+	return base + "[" + strings.Join(args, ",") + "]", true
 }
 
 // genericFuncTypeArgsVisible reports whether every bound type parameter

@@ -122,7 +122,7 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 		// when every argument occurs in it. Recursive types coinduct on the
 		// active typedef/host pair instead of unfolding forever.
 		if ft, ok := runtime.TypeExpr(td).(*ast.FuncType); ok {
-			instName, spellable := hostGenericInstName(rt, td)
+			instName, spellable := v.hostGenericInstName(rt, td)
 			if spellable && rt.Name() != instName {
 				return false
 			}

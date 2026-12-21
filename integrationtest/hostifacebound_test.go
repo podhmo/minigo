@@ -16,23 +16,25 @@ import (
 func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 	e := newEngine(t)
 	e.Bind("example.com/host", map[string]runtime.Value{
-		"NewParagraph":     &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
-		"NewWrong":         &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
-		"NewEmbeddedImpl":  &runtime.GoValue{V: func() *hostseqiface.EmbeddedImpl { return &hostseqiface.EmbeddedImpl{} }},
-		"NewRecursive":     &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
-		"NewRecursiveList": &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
-		"NewCorrectTask":   &runtime.GoValue{V: func() *hostseqiface.CorrectTask { return &hostseqiface.CorrectTask{} }},
-		"NewWrongTask":     &runtime.GoValue{V: func() *hostseqiface.WrongTask { return &hostseqiface.WrongTask{} }},
+		"NewParagraph":         &runtime.GoValue{V: func() *hostseqiface.Paragraph { return &hostseqiface.Paragraph{} }},
+		"NewWrong":             &runtime.GoValue{V: func() *hostseqiface.Wrong { return &hostseqiface.Wrong{} }},
+		"NewEmbeddedImpl":      &runtime.GoValue{V: func() *hostseqiface.EmbeddedImpl { return &hostseqiface.EmbeddedImpl{} }},
+		"NewRecursive":         &runtime.GoValue{V: func() *hostseqiface.Recursive { return &hostseqiface.Recursive{} }},
+		"NewRecursiveList":     &runtime.GoValue{V: func() *hostseqiface.RecursiveList { return &hostseqiface.RecursiveList{} }},
+		"NewCorrectTask":       &runtime.GoValue{V: func() *hostseqiface.CorrectTask { return &hostseqiface.CorrectTask{} }},
+		"NewWrongTask":         &runtime.GoValue{V: func() *hostseqiface.WrongTask { return &hostseqiface.WrongTask{} }},
+		"NewCorrectNestedTask": &runtime.GoValue{V: func() *hostseqiface.CorrectNestedTask { return &hostseqiface.CorrectNestedTask{} }},
+		"NewWrongNestedTask":   &runtime.GoValue{V: func() *hostseqiface.WrongNestedTask { return &hostseqiface.WrongNestedTask{} }},
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongTask"} {
+	for _, fn := range []string{"PassWrong", "PassWrongTask", "PassWrongNestedTask"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)

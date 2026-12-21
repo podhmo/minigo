@@ -65,3 +65,23 @@ func (*CorrectTask) Run() Task[int] { return nil }
 type WrongTask struct{}
 
 func (*WrongTask) Run() Task[string] { return nil }
+
+type Int = int
+
+type AliasTaskNode interface {
+	Run() Task[Int]
+}
+
+type Box[T any] func()
+
+type NestedTaskNode interface {
+	Run() Task[Box[int]]
+}
+
+type CorrectNestedTask struct{}
+
+func (*CorrectNestedTask) Run() Task[Box[int]] { return nil }
+
+type WrongNestedTask struct{}
+
+func (*WrongNestedTask) Run() Task[Box[string]] { return nil }

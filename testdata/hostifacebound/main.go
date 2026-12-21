@@ -34,6 +34,18 @@ func PassWrongTask() string {
 	return acceptTask(host.NewWrongTask())
 }
 
+func PassAliasTask() string {
+	return acceptAliasTask(host.NewCorrectTask())
+}
+
+func PassNestedTask() string {
+	return acceptNestedTask(host.NewCorrectNestedTask())
+}
+
+func PassWrongNestedTask() string {
+	return acceptNestedTask(host.NewWrongNestedTask())
+}
+
 func accept(n hf.Node) string {
 	return "ok"
 }
@@ -51,5 +63,13 @@ func acceptRecursiveList(n hf.RecursiveListNode) string {
 }
 
 func acceptTask(n hf.TaskNode) string {
+	return "ok"
+}
+
+func acceptAliasTask(n hf.AliasTaskNode) string {
+	return "ok"
+}
+
+func acceptNestedTask(n hf.NestedTaskNode) string {
 	return "ok"
 }
