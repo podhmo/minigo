@@ -523,10 +523,9 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		if btd != nil {
 			if ctx != nil && ctx.reflectMode {
 				// a bound argument is a type-parameter reference: the
-				// instantiation's answer lives in the runtime binds,
-				// not in this syntax, so spell a never-matching
-				// placeholder rather than guess.
-				return "\x00bound"
+				// instantiation's answer is the concrete typedef it
+				// binds, spelled like any other argument.
+				return reflectBoundTdSpelling(btd)
 			}
 			// display, not identity: a bound argument qualifies by the
 			// package's clause name like every other Type.String path —
