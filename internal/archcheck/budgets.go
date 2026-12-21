@@ -366,7 +366,7 @@ var FileBudgets = map[string]int{
 	"internal/vm/hooks.go":                           163,
 	"internal/vm/hostsig.go":                         189,
 	"internal/vm/hostsig_func.go":                    79,
-	"internal/vm/hostsig_generic.go":                 162,
+	"internal/vm/hostsig_generic.go":                 159,
 	"internal/vm/hostsig_iface.go":                   42,
 	"internal/vm/hostslice.go":                       66,
 	"internal/vm/iface_reqs.go":                      69,

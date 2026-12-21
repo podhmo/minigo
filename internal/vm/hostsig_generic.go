@@ -23,20 +23,9 @@ func (v *VM) hostGenericInstName(rt hostbridge.Type, td *runtime.TypeDef) (strin
 	if rt == nil || td == nil || len(td.OuterArgs) > 0 {
 		return "", false
 	}
-	_, own := runtime.InstArgs(td)
-	if len(own) == 0 {
+	args, ok := v.hostSimpleTypeArgNames(td)
+	if !ok {
 		return "", false
-	}
-	args := make([]string, 0, len(own))
-	for _, a := range own {
-		if !a.Bound {
-			return "", false
-		}
-		s, ok := v.hostSimpleTypeArgName(a.Value)
-		if !ok {
-			return "", false
-		}
-		args = append(args, s)
 	}
 	name := rt.Name()
 	i := strings.IndexByte(name, '[')
@@ -79,22 +68,30 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	if len(td.TParams) == 0 {
 		return base, len(td.Binds) == 0
 	}
+	args, ok := v.hostSimpleTypeArgNames(td)
+	if !ok {
+		return "", false
+	}
+	return base + "[" + strings.Join(args, ",") + "]", true
+}
+
+func (v *VM) hostSimpleTypeArgNames(td *runtime.TypeDef) ([]string, bool) {
 	_, own := runtime.InstArgs(td)
 	if len(own) == 0 {
-		return "", false
+		return nil, false
 	}
 	args := make([]string, 0, len(own))
 	for _, a := range own {
 		if !a.Bound {
-			return "", false
+			return nil, false
 		}
 		s, ok := v.hostSimpleTypeArgName(a.Value)
 		if !ok {
-			return "", false
+			return nil, false
 		}
 		args = append(args, s)
 	}
-	return base + "[" + strings.Join(args, ",") + "]", true
+	return args, true
 }
 
 // genericFuncTypeArgsVisible reports whether every bound type parameter
