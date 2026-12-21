@@ -3,11 +3,17 @@ package minigo
 // P2-12: bound packages build on first use, not at engine construction.
 
 import (
+	"context"
+	"io"
 	"testing"
 
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
+
+type hasReader struct{}
+
+func (*hasReader) Get() io.Reader { return nil }
 
 // TestBoundInstallIsLazy pins that a registered stdlib path stays
 // uninstalled until a lookup touches it: the names registry reports the
@@ -80,5 +86,26 @@ func TestTemplateFuncMapPerSession(t *testing.T) {
 	}
 	if td1a == td2 {
 		t.Fatal("templateFuncMap typedefs are shared across sessions")
+	}
+}
+
+// TestIfaceRejectDoesNotInstall pins the review-following laziness of
+// host interface signature matching: rejecting a host value whose
+// method signature names a package the script never imports must not
+// install that package. The mismatch is decided by package path and
+// type name before any twin resolution runs.
+func TestIfaceRejectDoesNotInstall(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/host", map[string]runtime.Value{
+		"NewHasReader": &runtime.GoValue{V: func() *hasReader { return &hasReader{} }},
+	})
+	if e.pkgs["io"] != nil {
+		t.Fatal("io installed before the run")
+	}
+	if _, err := e.Run(context.Background(), "./testdata/installboundiface", "Pass"); err == nil {
+		t.Fatal("a host value returning io.Reader must not satisfy Get() Local")
+	}
+	if e.pkgs["io"] != nil {
+		t.Fatal("the rejecting comparison installed io")
 	}
 }
