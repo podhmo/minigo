@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"go/ast"
 	"strings"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -15,11 +16,16 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	if td.Name == "" {
 		// A composite type argument carries its shape as syntax:
 		// reflect encodes composite arguments inside an instantiation
-		// name, so spell it the same way. Embedded interfaces and
-		// type-parameter references spell placeholders that never
-		// match, keeping the comparison conservative.
+		// name, so spell it the same way. Type-parameter references
+		// spell placeholders that never match, keeping the comparison
+		// conservative.
 		if td.Anon == nil {
 			return "", false
+		}
+		if _, ok := td.Anon.(*ast.InterfaceType); ok {
+			// reflect expands embedded interfaces into the flattened
+			// method set — spell the flattening rather than the syntax.
+			return v.hostReflectIfaceSpelling(td)
 		}
 		// A placeholder marks a shape source syntax cannot encode the
 		// way reflect does — an embedded interface expands to the
