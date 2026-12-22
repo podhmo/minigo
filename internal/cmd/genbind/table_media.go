@@ -2,7 +2,8 @@ package main
 
 // mediaSpecs bind packages whose source implementations hit host PRNG,
 // architecture-specific hashing, or compression internals. Keeping the table
-// entries beside those constraints also keeps table.go within its size budget.
+// entries beside those constraints keeps the generated table focused on
+// mechanical bindings.
 var mediaSpecs = []spec{
 	{Path: "hash/crc32", File: "hash_crc32", Dir: "internal/stdlib/crc32",
 		// Table is an array type, not a plain struct/basic type the

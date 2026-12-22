@@ -40,7 +40,7 @@ internal/             ※ 2026-11 の rearchitecture で増えた層（判断記
   ├─ testrun        minigo test / x/testkit の探索・実行・report エンジン
   ├─ process        1 Call にぶら下がる goroutine 群、deadlock 検出、host channel liveness
   ├─ vet            minigo vet の未登録 stub 呼出検出
-  ├─ archcheck      import グラフ・banned call・ファイルサイズ ratchet の検査（make archcheck）
+  ├─ archcheck      import グラフ・banned call/import・shared field boundary の検査（make archcheck）
   ├─ assetaudit     共有資産のフィールド許可リスト検査（実行状態が共有物に混入したら落とす）
   ├─ spike          minigo_spike build tag 付きの再アーキテクチャ計測 counter（通常は no-op）
   ├─ cmd            internal/cmd/<tool> 配下の archcheck/simcheck/genbind/genifaces など内部ツール
