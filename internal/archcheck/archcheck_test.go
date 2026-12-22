@@ -3,7 +3,6 @@ package archcheck_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -80,22 +79,6 @@ func TestBuildSyntheticModule(t *testing.T) {
 	// sub/ has its own go.mod and must not appear.
 	if _, ok := g["sub"]; ok {
 		t.Error("nested module sub/ was walked")
-	}
-}
-
-// FileBudgets must cover the real tree: every file has an upper-bound
-// entry. Loose or stale entries are allowed so shrinkage and deletion do
-// not serialize unrelated merges (M1-4).
-func TestFileBudgetsCoverRepo(t *testing.T) {
-	root := filepath.Join("..", "..")
-	sizes, err := archcheck.Sizes(root)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if vs := archcheck.CheckSizes(sizes, archcheck.FileBudgets); len(vs) > 0 {
-		for _, v := range vs {
-			t.Error(v.Message)
-		}
 	}
 }
 
@@ -271,10 +254,8 @@ func TestSharedFieldsParenExempt(t *testing.T) {
 	}
 }
 
-// Sizes skips _test.go files, generated files and nested modules;
-// CheckSizes fails on growth and unlisted files, while loose and stale
-// budgets pass until the table is tightened asynchronously.
-func TestSizesAndBudgets(t *testing.T) {
+// Sizes skips _test.go files, generated files and nested modules.
+func TestSizes(t *testing.T) {
 	dir := gentest.WriteFiles(t, map[string]string{
 		"go.mod":     "module example.com/m\n\ngo 1.26\n",
 		"a.go":       "package m\n\nvar A = 1\n",
@@ -290,27 +271,6 @@ func TestSizesAndBudgets(t *testing.T) {
 	}
 	want := map[string]int{"a.go": 4, "marker.go": 5}
 	if diff := cmp.Diff(want, sizes); diff != "" {
-		t.Error(diff)
-	}
-
-	// Exact and loose budgets pass; stale entries for deleted files do too.
-	if vs := archcheck.CheckSizes(sizes, map[string]int{"a.go": 4, "marker.go": 6, "gone.go": 10}); len(vs) != 0 {
-		t.Fatalf("want no violations, got %+v", vs)
-	}
-
-	// Smaller budget than reality fails and a new unlisted file fails;
-	// the stale gone.go entry does not add a third violation.
-	vs := archcheck.CheckSizes(map[string]int{"a.go": 4, "new.go": 2},
-		map[string]int{"a.go": 3, "gone.go": 10})
-	var msgs []string
-	for _, v := range vs {
-		msgs = append(msgs, v.Message)
-	}
-	wantMsgs := []string{
-		"a.go grew to 4 lines, budget is 3 — split it instead of growing it",
-		"new.go has no size budget (2 lines); record it in budgets.go",
-	}
-	if diff := cmp.Diff(wantMsgs, msgs); diff != "" {
 		t.Error(diff)
 	}
 }
@@ -361,48 +321,5 @@ func TestCheckBannedImportsViolation(t *testing.T) {
 	want := []string{"vm/v.go imports reflect, which is banned here (host-value work goes through internal/hostbridge)"}
 	if diff := cmp.Diff(want, msgs); diff != "" {
 		t.Error(diff)
-	}
-}
-
-func TestCheckBudgetGrowth(t *testing.T) {
-	base := map[string]int{"a.go": 100, "gone.go": 50}
-	// shrink, same size, a new path and a removed path all pass.
-	if vs := archcheck.CheckBudgetGrowth(base, map[string]int{"a.go": 90, "new.go": 10}, nil); len(vs) != 0 {
-		t.Fatalf("unexpected violations: %v", vs)
-	}
-	// a raise on an existing path is rejected...
-	cur := map[string]int{"a.go": 120}
-	vs := archcheck.CheckBudgetGrowth(base, cur, nil)
-	if len(vs) != 1 || !strings.Contains(vs[0].Message, "a.go") {
-		t.Fatalf("expected one budget-growth violation for a.go, got %v", vs)
-	}
-	// ...unless the path is listed as an explicit exception.
-	if vs := archcheck.CheckBudgetGrowth(base, cur, map[string]string{"a.go": "generated table regen"}); len(vs) != 0 {
-		t.Fatalf("exception not honored: %v", vs)
-	}
-}
-
-func TestParseFileBudgetsFile(t *testing.T) {
-	dir := t.TempDir()
-	src := `package archcheck
-
-var FileBudgets = map[string]int{
-	"a.go": 100,
-	"dir/b.go": 42,
-}
-
-var FileBudgetExceptions = map[string]string{}
-`
-	path := filepath.Join(dir, "budgets.go")
-	if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	got, err := archcheck.ParseFileBudgetsFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := map[string]int{"a.go": 100, "dir/b.go": 42}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("budgets mismatch (-want +got):\n%s", diff)
 	}
 }

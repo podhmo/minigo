@@ -253,8 +253,8 @@ func main() {
 
 func compileHostGo(t *testing.T, root, src string) {
 	t.Helper()
-	// Keep generated probe packages under testdata so concurrent archcheck
-	// file-budget scans never treat them as repository source files.
+	// Keep generated probe packages under testdata so repository scans
+	// never treat them as source files.
 	testdata := filepath.Join(root, "internal", "skillsverify", "testdata")
 	if err := os.MkdirAll(testdata, 0o755); err != nil {
 		t.Fatal(err)

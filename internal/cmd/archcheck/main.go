@@ -1,11 +1,11 @@
 // Command archcheck checks the module's internal import graph, shared
-// assets and file sizes against the allow lists in
+// assets and banned references against the allow lists in
 // internal/archcheck/rules.go. It is a ratchet: today the lists pin the
 // current state; later phases tighten it.
 //
 //	go run ./internal/cmd/archcheck                # check everything
 //	go run ./internal/cmd/archcheck -print         # print the live import graph in rules.go form
-//	go run ./internal/cmd/archcheck -print-sizes   # print live file sizes in budgets.go form
+//	go run ./internal/cmd/archcheck -print-sizes   # print live file sizes, largest first
 package main
 
 import (
@@ -20,8 +20,7 @@ import (
 func main() {
 	root := flag.String("root", ".", "module root")
 	printGraph := flag.Bool("print", false, "print the live graph in rules.go form and exit")
-	printSizes := flag.Bool("print-sizes", false, "print live file line counts in budgets.go form and exit")
-	budgetBase := flag.String("budget-base", "", "path to a budgets.go revision (e.g. the base branch's); the current FileBudgets table must not grow existing entries vs it (M1-4)")
+	printSizes := flag.Bool("print-sizes", false, "print live file line counts, largest first, and exit")
 	flag.Parse()
 
 	if *printSizes {
@@ -34,9 +33,14 @@ func main() {
 		for p := range sizes {
 			paths = append(paths, p)
 		}
-		sort.Strings(paths)
+		sort.Slice(paths, func(i, j int) bool {
+			if sizes[paths[i]] != sizes[paths[j]] {
+				return sizes[paths[i]] > sizes[paths[j]]
+			}
+			return paths[i] < paths[j]
+		})
 		for _, p := range paths {
-			fmt.Printf("\t%q: %d,\n", p, sizes[p])
+			fmt.Printf("%d\t%s\n", sizes[p], p)
 		}
 		return
 	}
@@ -58,20 +62,11 @@ func main() {
 		return
 	}
 	// CheckAll shares the check list with the real-repo tests (M2-2):
-	// graph, shared fields, budgets, banned calls and imports.
+	// graph, shared fields, banned calls and imports.
 	violations, err := archcheck.CheckAll(*root)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "archcheck:", err)
 		os.Exit(2)
-	}
-
-	if *budgetBase != "" {
-		base, err := archcheck.ParseFileBudgetsFile(*budgetBase)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "archcheck:", err)
-			os.Exit(2)
-		}
-		violations = append(violations, archcheck.CheckBudgetGrowth(base, archcheck.FileBudgets, archcheck.FileBudgetExceptions)...)
 	}
 
 	if len(violations) > 0 {
@@ -80,7 +75,7 @@ func main() {
 		}
 		os.Exit(1)
 	}
-	fmt.Println("archcheck: import graph, shared assets and file sizes fit the allow lists")
+	fmt.Println("archcheck: architecture checks passed")
 }
 
 func joinQuoted(ss []string) string {

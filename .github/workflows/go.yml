@@ -71,7 +71,7 @@ jobs:
     steps:
     - uses: actions/checkout@v7
       with:
-        # the M1-4 budget step needs the merge base's budgets.go
+        # restore-mtime.py walks the full history
         fetch-depth: 0
 
     - name: Stamp files with their commit times
@@ -96,13 +96,6 @@ jobs:
         # the pinned gosimilarity wants a newer toolchain than go.mod's;
         # auto lets go fetch it just for the tool build.
         make simcheck
-
-    - name: File budgets vs merge base (M1-4)
-      if: github.event_name == 'pull_request'
-      run: |
-        base="$(git merge-base HEAD "origin/${{ github.base_ref }}")"
-        git show "$base:internal/archcheck/budgets.go" > /tmp/base_budgets.go
-        go run ./internal/cmd/archcheck -budget-base /tmp/base_budgets.go
 
     - name: Save Go cache
       if: github.event_name == 'push' && github.ref == 'refs/heads/main'

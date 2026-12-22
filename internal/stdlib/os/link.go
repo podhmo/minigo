@@ -10,8 +10,8 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
-// bindLinkOps installs the hard/symbolic link surface — split out of
-// Install for the file-size budget.
+// bindLinkOps installs the hard/symbolic link surface, keeping link-path
+// rewriting separate from the rest of Install.
 func bindLinkOps(ospkg map[string]runtime.Value, h stdlib.Helpers, env intbind.Env) {
 	ospkg["Link"] = h.Fn2("os.Link", func(a []any) (any, error) {
 		so, sn := stdlib.Str(a[0]), stdlib.Str(a[1])

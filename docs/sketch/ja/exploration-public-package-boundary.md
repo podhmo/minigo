@@ -364,7 +364,7 @@ minigo/
 2. `compile` → `internal/compile`
 3. `minireflect` → `internal/minireflect`
 
-移動時は import rewrite だけでなく、`internal/archcheck` の `Rules`、file size budget、docs/ja/minigo-architecture.md の package tree、関連する godoc link を更新する。
+移動時は import rewrite だけでなく、`internal/archcheck` の `Rules`、docs/ja/minigo-architecture.md の package tree、関連する godoc link を更新する。
 
 ### Phase 3: public seam の整理
 
