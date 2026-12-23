@@ -1764,11 +1764,10 @@ func (c *compiler) pkgImportRef(p *runtime.Package, sf *syntax.File, name string
 		if ref.Alias != "" {
 			continue
 		}
-		res := c.askIndexed(ref)
-		if res.Kind != semantics.Found {
-			continue
-		}
-		if res.Val.Name == name {
+		// The package clause is available without materializing the
+		// import; indexing every candidate here would make even strict
+		// lazy compilation load packages the program never touches.
+		if runtime.ImportPackageName(ref) == name {
 			return ref, true
 		}
 	}

@@ -1022,8 +1022,21 @@ func (c *compiler) selectorBase(x ast.Expr, sel string) {
 		// receiver binds the var's storage ref for the write to land.
 		c.refTargetBase(x, false, true)
 	} else {
-		c.expr(x)
+		c.selectorValueBase(x)
 	}
+}
+
+// selectorValueBase emits a selector operand in value position. An
+// identifier here is the only source shape that can be a package
+// qualifier, so its global read carries the marker that licenses the
+// package-clause real-name fallback; bare identifier reads do not scan
+// untouched imports.
+func (c *compiler) selectorValueBase(x ast.Expr) {
+	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
+		c.getRefMode(id.Name, id.Pos(), true)
+		return
+	}
+	c.expr(x)
 }
 
 // calleeExpr compiles the called expression; a syntactic type form means a

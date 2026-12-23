@@ -260,7 +260,7 @@ func (v *VM) loop(f *frame) {
 					}
 					break
 				}
-				f.push(v.resolveGlobalSite(f, consts[ins.A].(string), site))
+				f.push(v.resolveGlobalSite(f, consts[ins.A].(string), ins.B&bytecode.GlobalImportQualifier != 0, site))
 				break
 			}
 			f.push(v.resolveGlobal(f, consts[ins.A].(string)))
