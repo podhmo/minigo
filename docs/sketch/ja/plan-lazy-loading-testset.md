@@ -38,14 +38,17 @@ main
 主な scenario:
 
 1. `UseOnlyA` — depa だけ initialize される。depb/depc は locate/index されない。
-2. `BranchNotTaken(false)` — untaken branch の depc は locate/index されない。実行側の depa だけ Ready になる。
+2. `Branch(false)` — untaken branch の depc は locate/index されない。実行側の depa だけ Ready になる。
 3. `TypeQueryOnly` — `var t depb.T` は depb を index するが initialize しない。
 4. `OddTypeOnly` — real package clause name 経由の type query は oddpkg だけを index する。fallback が他の import を materialize してはいけない。
-5. `UseChainMid` — chainmid だけ initialize される。chainmid が import する chainleaf は、使われない関数や untaken branch 経由では locate/index されない。
-6. `ChainTypeOnly` — transitive type query は chainleaf を index するが initialize しない。
-7. positive control — method call / var read は従来どおり initialize し、canary panic が surface する。
+5. `Convert` / `ConvertDirect` — strict lazy で conversion/call が未確定な hoisted temporary の field select でも、変換結果を正しく読み、package は initialize しない。
+6. `UseChainMid` — chainmid だけ initialize される。chainmid が import する chainleaf は、使われない関数や untaken branch 経由では locate/index されない。
+7. `ChainTypeOnly` — transitive type query は chainleaf を index するが initialize しない。
+8. positive control — method call / var read は従来どおり initialize し、canary panic が surface する。
 
-各 scenario は normal compile と `WithStrictLazyCompile` の両方で実行する。少なくとも実行未到達の import を compile が materialize しないことは両方で pin する。strict 側は compile-time fact が必要な形でも index へ進まないことを追加で確認しやすいが、今回の第一目的は実行未到達コードの eager 化検出なので、difffuzz conformance の duplicate は作らない。
+各 scenario は normal compile と `WithStrictLazyCompile` の両方で実行し、戻り値も固定する。少なくとも実行未到達の import を compile が materialize しないことは両方で pin する。strict 側は compile-time fact が必要な形でも index へ進まないことを追加で確認しやすいが、今回の第一目的は実行未到達コードの eager 化検出なので、difffuzz conformance の duplicate は作らない。
+
+inventory とは別に、同じ Engine での follow-up execution も固定する。`Branch(false)` の後の `Branch(true)` は depc の init panic に到達し、`ChainBranch(false)` の後の `ChainBranch(true)` は chainleaf の init panic に到達する。`UseOnlyA` は 11 → 12 と進み、type query 済みの depb も最初の method touch で initialize される。これにより fixture から依存 edge だけ消えたときに inventory が緑のままになることを防ぐ。
 
 symbol 側は次を見る。
 

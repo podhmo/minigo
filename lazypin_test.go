@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -55,6 +56,25 @@ func requireBuiltPackage(t *testing.T, e *Engine, path string) *runtime.Package 
 		t.Fatalf("package %s was not built", path)
 	}
 	return p
+}
+
+func requireRunResult(t *testing.T, e *Engine, fn string, want int64, args ...runtime.Value) {
+	t.Helper()
+	got, err := e.Run(context.Background(), "./testdata/lazypin/main", fn, args...)
+	if err != nil {
+		t.Fatalf("Run(%s): %v", fn, err)
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Run(%s) mismatch (-want +got):\n%s", fn, diff)
+	}
+}
+
+func requireRunErrorContaining(t *testing.T, e *Engine, fn, want string, args ...runtime.Value) {
+	t.Helper()
+	_, err := e.Run(context.Background(), "./testdata/lazypin/main", fn, args...)
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Fatalf("Run(%s): expected error containing %q, got %v", fn, want, err)
+	}
 }
 
 func requirePackageState(t *testing.T, e *Engine, path string, want runtime.State) {
@@ -181,6 +201,7 @@ type lazyScenario struct {
 	fn   string
 	args []runtime.Value
 
+	wantResult              int64
 	wantStates              map[string]runtime.State
 	materializedMainImports []string
 	chainImport             *bool
@@ -195,11 +216,8 @@ type lazyScenario struct {
 
 func runLazyScenario(t *testing.T, opts []Option, sc lazyScenario) {
 	t.Helper()
-	ctx := context.Background()
 	e := NewEngine(".", opts...)
-	if _, err := e.Run(ctx, "./testdata/lazypin/main", sc.fn, sc.args...); err != nil {
-		t.Fatalf("Run(%s): %v", sc.fn, err)
-	}
+	requireRunResult(t, e, sc.fn, sc.wantResult, sc.args...)
 
 	for path, state := range sc.wantStates {
 		requirePackageState(t, e, path, state)
@@ -222,14 +240,17 @@ func runLazyScenario(t *testing.T, opts []Option, sc lazyScenario) {
 		requireImportMaterialization(t, mid, lazyChainLeafPath, *sc.chainImport)
 		requireImportNameNotProbed(t, mid, lazyChainLeafPath)
 	}
+	// Globals.Get observes what execution cached without generating new
+	// members. It must run before Member queries below, which materialize
+	// the member they inspect.
+	for _, sym := range sc.uncached {
+		requireMemberNotCached(t, e, sym.pkg, sym.name)
+	}
 	for _, sym := range sc.compiled {
 		requireSymbolCompile(t, e, sym.pkg, sym.name, true)
 	}
 	for _, sym := range sc.uncompiled {
 		requireSymbolCompile(t, e, sym.pkg, sym.name, false)
-	}
-	for _, sym := range sc.uncached {
-		requireMemberNotCached(t, e, sym.pkg, sym.name)
 	}
 	if sc.checkTypeMethod {
 		requireTypeMethodCompile(t, e, lazyDepBPath, "T", "M", false)
@@ -237,6 +258,18 @@ func runLazyScenario(t *testing.T, opts []Option, sc lazyScenario) {
 }
 
 func boolp(v bool) *bool { return &v }
+
+type lazyMode struct {
+	name string
+	opts []Option
+}
+
+func lazyModes() []lazyMode {
+	return []lazyMode{
+		{name: "normal"},
+		{name: "strict", opts: []Option{WithStrictLazyCompile()}},
+	}
+}
 
 // TestLazyLoadingSuite is the cross-package inventory of lazy loading:
 // which packages are located/indexed, which initializers execute, and
@@ -246,8 +279,9 @@ func boolp(v bool) *bool { return &v }
 func TestLazyLoadingSuite(t *testing.T) {
 	scenarios := []lazyScenario{
 		{
-			name: "use-only-direct-dependency",
-			fn:   "UseOnlyA",
+			name:       "use-only-direct-dependency",
+			wantResult: 11,
+			fn:         "UseOnlyA",
 			wantStates: map[string]runtime.State{
 				lazyMainPath: runtime.Ready,
 				lazyDepAPath: runtime.Ready,
@@ -259,22 +293,23 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 			uncompiled: []lazySymbol{
 				{lazyMainPath, "TypeQueryOnly"},
-				{lazyMainPath, "BranchNotTaken"},
+				{lazyMainPath, "Branch"},
 				{lazyMainPath, "UseChainMid"},
 				{lazyDepAPath, "Uncalled"},
 			},
 		},
 		{
-			name: "untaken-direct-branch",
-			fn:   "BranchNotTaken",
-			args: []runtime.Value{false},
+			name:       "untaken-direct-branch",
+			wantResult: 11,
+			fn:         "Branch",
+			args:       []runtime.Value{false},
 			wantStates: map[string]runtime.State{
 				lazyMainPath: runtime.Ready,
 				lazyDepAPath: runtime.Ready,
 			},
 			materializedMainImports: []string{lazyDepAPath},
 			compiled: []lazySymbol{
-				{lazyMainPath, "BranchNotTaken"},
+				{lazyMainPath, "Branch"},
 				{lazyDepAPath, "Next"},
 			},
 			uncompiled: []lazySymbol{
@@ -284,8 +319,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 		},
 		{
-			name: "direct-type-query",
-			fn:   "TypeQueryOnly",
+			name:       "direct-type-query",
+			wantResult: 0,
+			fn:         "TypeQueryOnly",
 			wantStates: map[string]runtime.State{
 				lazyMainPath: runtime.Ready,
 				lazyDepBPath: runtime.Indexed,
@@ -296,7 +332,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 			uncompiled: []lazySymbol{
 				{lazyMainPath, "UseOnlyA"},
-				{lazyMainPath, "BranchNotTaken"},
+				{lazyMainPath, "Branch"},
 			},
 			uncached: []lazySymbol{
 				{lazyDepBPath, "Get"},
@@ -304,8 +340,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			checkTypeMethod: true,
 		},
 		{
-			name: "real-name-type-query",
-			fn:   "OddTypeOnly",
+			name:       "real-name-type-query",
+			wantResult: 0,
+			fn:         "OddTypeOnly",
 			wantStates: map[string]runtime.State{
 				lazyMainPath:    runtime.Ready,
 				lazyOddNamePath: runtime.Indexed,
@@ -324,8 +361,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			allowNameProbes: true,
 		},
 		{
-			name: "real-name-deferred-conversion",
-			fn:   "Convert",
+			name:       "real-name-deferred-conversion",
+			wantResult: 10,
+			fn:         "Convert",
 			wantStates: map[string]runtime.State{
 				lazyMainPath:    runtime.Ready,
 				lazyOddNamePath: runtime.Indexed,
@@ -340,8 +378,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			allowNameProbes: true,
 		},
 		{
-			name: "direct-deferred-conversion",
-			fn:   "ConvertDirect",
+			name:       "direct-deferred-conversion",
+			wantResult: 10,
+			fn:         "ConvertDirect",
 			wantStates: map[string]runtime.State{
 				lazyMainPath: runtime.Ready,
 				lazyDepBPath: runtime.Indexed,
@@ -355,8 +394,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 		},
 		{
-			name: "transitive-simple-call",
-			fn:   "UseChainMid",
+			name:       "transitive-simple-call",
+			wantResult: 1,
+			fn:         "UseChainMid",
 			wantStates: map[string]runtime.State{
 				lazyMainPath:     runtime.Ready,
 				lazyChainMidPath: runtime.Ready,
@@ -374,8 +414,10 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 		},
 		{
-			name: "untaken-transitive-branch",
-			fn:   "ChainBranchNotTaken",
+			name:       "untaken-transitive-branch",
+			wantResult: 2,
+			fn:         "ChainBranch",
+			args:       []runtime.Value{false},
 			wantStates: map[string]runtime.State{
 				lazyMainPath:     runtime.Ready,
 				lazyChainMidPath: runtime.Ready,
@@ -383,7 +425,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 			materializedMainImports: []string{lazyChainMidPath},
 			chainImport:             boolp(false),
 			compiled: []lazySymbol{
-				{lazyMainPath, "ChainBranchNotTaken"},
+				{lazyMainPath, "ChainBranch"},
 				{lazyChainMidPath, "Branch"},
 			},
 			uncompiled: []lazySymbol{
@@ -392,8 +434,9 @@ func TestLazyLoadingSuite(t *testing.T) {
 			},
 		},
 		{
-			name: "transitive-type-query",
-			fn:   "ChainTypeOnly",
+			name:       "transitive-type-query",
+			wantResult: 0,
+			fn:         "ChainTypeOnly",
 			wantStates: map[string]runtime.State{
 				lazyMainPath:      runtime.Ready,
 				lazyChainMidPath:  runtime.Ready,
@@ -415,18 +458,62 @@ func TestLazyLoadingSuite(t *testing.T) {
 		},
 	}
 
-	for _, mode := range []struct {
-		name string
-		opts []Option
-	}{
-		{"normal", nil},
-		{"strict", []Option{WithStrictLazyCompile()}},
-	} {
+	for _, mode := range lazyModes() {
 		for _, sc := range scenarios {
 			t.Run(mode.name+"/"+sc.name, func(t *testing.T) {
 				runLazyScenario(t, mode.opts, sc)
 			})
 		}
+	}
+}
+
+// TestLazyLoadingTakenBranches proves that the dependency edge pinned as
+// unused in the first run is really present: taking the same branch in the
+// same Engine reaches the canary package and surfaces its init panic.
+func TestLazyLoadingTakenBranches(t *testing.T) {
+	cases := []struct {
+		name       string
+		fn         string
+		firstWant  int64
+		boom       string
+		failedPath string
+	}{
+		{"direct", "Branch", 11, "BOOM: depc initialized", lazyDepCPath},
+		{"transitive", "ChainBranch", 2, "BOOM: chainleaf initialized", lazyChainLeafPath},
+	}
+	for _, mode := range lazyModes() {
+		for _, tc := range cases {
+			t.Run(mode.name+"/"+tc.name, func(t *testing.T) {
+				e := NewEngine(".", mode.opts...)
+				requireRunResult(t, e, tc.fn, tc.firstWant, false)
+				requirePackageAbsent(t, e, tc.failedPath)
+
+				requireRunErrorContaining(t, e, tc.fn, tc.boom, true)
+				requirePackageState(t, e, tc.failedPath, runtime.Failed)
+			})
+		}
+	}
+}
+
+// TestLazyLoadingSameEngineInitialization separates package initialization
+// from per-call execution: a repeated value call continues the package
+// global, and a prior type-only query does not count as initialization.
+func TestLazyLoadingSameEngineInitialization(t *testing.T) {
+	for _, mode := range lazyModes() {
+		t.Run(mode.name+"/repeat-value-call", func(t *testing.T) {
+			e := NewEngine(".", mode.opts...)
+			requireRunResult(t, e, "UseOnlyA", 11)
+			requireRunResult(t, e, "UseOnlyA", 12)
+			requirePackageState(t, e, lazyDepAPath, runtime.Ready)
+		})
+		t.Run(mode.name+"/type-query-then-method", func(t *testing.T) {
+			e := NewEngine(".", mode.opts...)
+			requireRunResult(t, e, "TypeQueryOnly", 0)
+			requirePackageState(t, e, lazyDepBPath, runtime.Indexed)
+
+			requireRunErrorContaining(t, e, "MethodTouch", "BOOM: depb initialized")
+			requirePackageState(t, e, lazyDepBPath, runtime.Failed)
+		})
 	}
 }
 
@@ -448,6 +535,7 @@ func TestLazyPackageQueryDoesNotLoadImports(t *testing.T) {
 	}
 	for _, path := range lazyDirectImportPaths() {
 		requireImportMaterialization(t, pkg, path, false)
+		requireImportNameNotProbed(t, pkg, path)
 	}
 }
 

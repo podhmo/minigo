@@ -33,9 +33,9 @@ func ValueMemberTouch() int {
 	return depb.Touched
 }
 
-// BranchNotTaken has depc's call on an untaken branch: depc must not be
-// located or initialized when the branch is not executed.
-func BranchNotTaken(cond bool) int {
+// Branch has depc's call on a caller-selected branch: depc must not be
+// located or initialized while the branch is not executed.
+func Branch(cond bool) int {
 	if cond {
 		return depc.Get()
 	}
@@ -75,10 +75,10 @@ func UseChainMid() int {
 	return chainmid.Simple()
 }
 
-// ChainBranchNotTaken executes chainmid.Branch without taking the leaf
-// branch, so chainleaf must stay unloaded.
-func ChainBranchNotTaken() int {
-	return chainmid.Branch(false)
+// ChainBranch forwards the caller's branch choice through chainmid, so
+// the same entry point exercises both the unloaded and taken leaf paths.
+func ChainBranch(cond bool) int {
+	return chainmid.Branch(cond)
 }
 
 // ChainTypeOnly executes a transitive type-only query: chainleaf is
