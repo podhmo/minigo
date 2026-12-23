@@ -2,6 +2,7 @@ package minigo
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -17,6 +18,28 @@ const (
 	lazyChainLeafPath = "github.com/podhmo/minigo/testdata/lazypin/chainleaf"
 	lazyOddNamePath   = "github.com/podhmo/minigo/testdata/lazypin/oddname"
 )
+
+func lazyAllPackagePaths() []string {
+	return []string{
+		lazyMainPath,
+		lazyDepAPath,
+		lazyDepBPath,
+		lazyDepCPath,
+		lazyChainMidPath,
+		lazyChainLeafPath,
+		lazyOddNamePath,
+	}
+}
+
+func lazyDirectImportPaths() []string {
+	return []string{
+		lazyDepAPath,
+		lazyDepBPath,
+		lazyDepCPath,
+		lazyChainMidPath,
+		lazyOddNamePath,
+	}
+}
 
 func builtPackage(e *Engine, path string) (*runtime.Package, bool) {
 	e.mu.Lock()
@@ -158,10 +181,9 @@ type lazyScenario struct {
 	fn   string
 	args []runtime.Value
 
-	wantStates  map[string]runtime.State
-	wantAbsent  []string
-	mainImports map[string]bool
-	chainImport *bool
+	wantStates              map[string]runtime.State
+	materializedMainImports []string
+	chainImport             *bool
 
 	compiled   []lazySymbol
 	uncompiled []lazySymbol
@@ -182,11 +204,14 @@ func runLazyScenario(t *testing.T, opts []Option, sc lazyScenario) {
 	for path, state := range sc.wantStates {
 		requirePackageState(t, e, path, state)
 	}
-	for _, path := range sc.wantAbsent {
-		requirePackageAbsent(t, e, path)
+	for _, path := range lazyAllPackagePaths() {
+		if _, ok := sc.wantStates[path]; !ok {
+			requirePackageAbsent(t, e, path)
+		}
 	}
 	mainPkg := requireBuiltPackage(t, e, lazyMainPath)
-	for path, want := range sc.mainImports {
+	for _, path := range lazyDirectImportPaths() {
+		want := slices.Contains(sc.materializedMainImports, path)
 		requireImportMaterialization(t, mainPkg, path, want)
 		if !sc.allowNameProbes {
 			requireImportNameNotProbed(t, mainPkg, path)
@@ -227,14 +252,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath: runtime.Ready,
 				lazyDepAPath: runtime.Ready,
 			},
-			wantAbsent: []string{lazyDepBPath, lazyDepCPath, lazyChainMidPath, lazyChainLeafPath, lazyOddNamePath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     true,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: false,
-				lazyOddNamePath:  false,
-			},
+			materializedMainImports: []string{lazyDepAPath},
 			compiled: []lazySymbol{
 				{lazyMainPath, "UseOnlyA"},
 				{lazyDepAPath, "Next"},
@@ -254,14 +272,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath: runtime.Ready,
 				lazyDepAPath: runtime.Ready,
 			},
-			wantAbsent: []string{lazyDepBPath, lazyDepCPath, lazyChainMidPath, lazyChainLeafPath, lazyOddNamePath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     true,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: false,
-				lazyOddNamePath:  false,
-			},
+			materializedMainImports: []string{lazyDepAPath},
 			compiled: []lazySymbol{
 				{lazyMainPath, "BranchNotTaken"},
 				{lazyDepAPath, "Next"},
@@ -279,14 +290,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath: runtime.Ready,
 				lazyDepBPath: runtime.Indexed,
 			},
-			wantAbsent: []string{lazyDepAPath, lazyDepCPath, lazyChainMidPath, lazyChainLeafPath, lazyOddNamePath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     false,
-				lazyDepBPath:     true,
-				lazyDepCPath:     false,
-				lazyChainMidPath: false,
-				lazyOddNamePath:  false,
-			},
+			materializedMainImports: []string{lazyDepBPath},
 			compiled: []lazySymbol{
 				{lazyMainPath, "TypeQueryOnly"},
 			},
@@ -306,14 +310,7 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath:    runtime.Ready,
 				lazyOddNamePath: runtime.Indexed,
 			},
-			wantAbsent: []string{lazyDepAPath, lazyDepBPath, lazyDepCPath, lazyChainMidPath, lazyChainLeafPath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     false,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: false,
-				lazyOddNamePath:  true,
-			},
+			materializedMainImports: []string{lazyOddNamePath},
 			compiled: []lazySymbol{
 				{lazyMainPath, "OddTypeOnly"},
 			},
@@ -333,15 +330,8 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath:     runtime.Ready,
 				lazyChainMidPath: runtime.Ready,
 			},
-			wantAbsent: []string{lazyDepAPath, lazyDepBPath, lazyDepCPath, lazyChainLeafPath, lazyOddNamePath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     false,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: true,
-				lazyOddNamePath:  false,
-			},
-			chainImport: boolp(false),
+			materializedMainImports: []string{lazyChainMidPath},
+			chainImport:             boolp(false),
 			compiled: []lazySymbol{
 				{lazyMainPath, "UseChainMid"},
 				{lazyChainMidPath, "Simple"},
@@ -359,15 +349,8 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyMainPath:     runtime.Ready,
 				lazyChainMidPath: runtime.Ready,
 			},
-			wantAbsent: []string{lazyDepAPath, lazyDepBPath, lazyDepCPath, lazyChainLeafPath, lazyOddNamePath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     false,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: true,
-				lazyOddNamePath:  false,
-			},
-			chainImport: boolp(false),
+			materializedMainImports: []string{lazyChainMidPath},
+			chainImport:             boolp(false),
 			compiled: []lazySymbol{
 				{lazyMainPath, "ChainBranchNotTaken"},
 				{lazyChainMidPath, "Branch"},
@@ -385,15 +368,8 @@ func TestLazyLoadingSuite(t *testing.T) {
 				lazyChainMidPath:  runtime.Ready,
 				lazyChainLeafPath: runtime.Indexed,
 			},
-			wantAbsent: []string{lazyDepAPath, lazyDepBPath, lazyDepCPath},
-			mainImports: map[string]bool{
-				lazyDepAPath:     false,
-				lazyDepBPath:     false,
-				lazyDepCPath:     false,
-				lazyChainMidPath: true,
-				lazyOddNamePath:  false,
-			},
-			chainImport: boolp(true),
+			materializedMainImports: []string{lazyChainMidPath},
+			chainImport:             boolp(true),
 			compiled: []lazySymbol{
 				{lazyMainPath, "ChainTypeOnly"},
 				{lazyChainMidPath, "TypeOnly"},
@@ -434,10 +410,12 @@ func TestLazyPackageQueryDoesNotLoadImports(t *testing.T) {
 	if st := pkg.State(); st != runtime.Indexed {
 		t.Fatalf("main state after Package = %v, want Indexed", st)
 	}
-	for _, path := range []string{lazyDepAPath, lazyDepBPath, lazyDepCPath, lazyChainMidPath, lazyChainLeafPath, lazyOddNamePath} {
-		requirePackageAbsent(t, e, path)
+	for _, path := range lazyAllPackagePaths() {
+		if path != lazyMainPath {
+			requirePackageAbsent(t, e, path)
+		}
 	}
-	for _, path := range []string{lazyDepAPath, lazyDepBPath, lazyDepCPath, lazyChainMidPath, lazyOddNamePath} {
+	for _, path := range lazyDirectImportPaths() {
 		requireImportMaterialization(t, pkg, path, false)
 	}
 }
