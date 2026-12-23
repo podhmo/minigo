@@ -1,12 +1,15 @@
 package main
 
 import (
+	"github.com/podhmo/minigo/testdata/lazypin/chainmid"
 	"github.com/podhmo/minigo/testdata/lazypin/depa"
 	"github.com/podhmo/minigo/testdata/lazypin/depb"
 	"github.com/podhmo/minigo/testdata/lazypin/depc"
+	"github.com/podhmo/minigo/testdata/lazypin/oddname"
 )
 
-// UseOnlyA initializes depa on the call path; depb and depc stay inert.
+// UseOnlyA initializes depa on the call path; every other import stays
+// inert even though sibling functions in this same file mention them.
 func UseOnlyA() int {
 	return depa.Next()
 }
@@ -30,13 +33,38 @@ func ValueMemberTouch() int {
 	return depb.Touched
 }
 
-// BranchNotTaken has depc's call on an untaken branch: depc's
-// initializer must not run when the branch is not executed.
+// BranchNotTaken has depc's call on an untaken branch: depc must not be
+// located or initialized when the branch is not executed.
 func BranchNotTaken(cond bool) int {
 	if cond {
 		return depc.Get()
 	}
 	return depa.Next()
+}
+
+// OddTypeOnly qualifies through oddname's real package clause name. The
+// type touch indexes oddpkg but must not initialize it or load siblings.
+func OddTypeOnly() int {
+	var t oddpkg.T
+	return t.X
+}
+
+// UseChainMid initializes the transitive parent only. chainmid imports
+// chainleaf, but Simple never reaches it.
+func UseChainMid() int {
+	return chainmid.Simple()
+}
+
+// ChainBranchNotTaken executes chainmid.Branch without taking the leaf
+// branch, so chainleaf must stay unloaded.
+func ChainBranchNotTaken() int {
+	return chainmid.Branch(false)
+}
+
+// ChainTypeOnly executes a transitive type-only query: chainleaf is
+// indexed but its initializer must not run.
+func ChainTypeOnly() int {
+	return chainmid.TypeOnly()
 }
 
 func main() {}
