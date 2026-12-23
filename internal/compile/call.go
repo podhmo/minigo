@@ -1004,6 +1004,14 @@ func callSpread(x *ast.CallExpr) int {
 // or interface dispatch takes the value itself and skips the FieldRef
 // chain and the cell recursion in selectMember.
 func (c *compiler) selectorBase(x ast.Expr, sel string) {
+	// A strict-lazy conversion temp is not an ordinary local: its slot is
+	// empty when the member turns out to be a TypeDef. Read it through
+	// the operand branch so the conversion happens here instead of
+	// selecting through the unset slot's storage ref.
+	if id, ok := ast.Unparen(x).(*ast.Ident); ok && c.deferCallTemps[id.Name] != nil {
+		c.expr(x)
+		return
+	}
 	// `s[i].M()` is `(&s[i]).M()` — Go's selector lowering hands the
 	// element's storage to a pointer receiver. Emit the element's ref
 	// (a tolerated map element resolves to its copy at select time) so

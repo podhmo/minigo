@@ -324,6 +324,37 @@ func TestLazyLoadingSuite(t *testing.T) {
 			allowNameProbes: true,
 		},
 		{
+			name: "real-name-deferred-conversion",
+			fn:   "Convert",
+			wantStates: map[string]runtime.State{
+				lazyMainPath:    runtime.Ready,
+				lazyOddNamePath: runtime.Indexed,
+			},
+			materializedMainImports: []string{lazyOddNamePath},
+			compiled: []lazySymbol{
+				{lazyMainPath, "Convert"},
+			},
+			uncached: []lazySymbol{
+				{lazyOddNamePath, "Get"},
+			},
+			allowNameProbes: true,
+		},
+		{
+			name: "direct-deferred-conversion",
+			fn:   "ConvertDirect",
+			wantStates: map[string]runtime.State{
+				lazyMainPath: runtime.Ready,
+				lazyDepBPath: runtime.Indexed,
+			},
+			materializedMainImports: []string{lazyDepBPath},
+			compiled: []lazySymbol{
+				{lazyMainPath, "ConvertDirect"},
+			},
+			uncached: []lazySymbol{
+				{lazyDepBPath, "Get"},
+			},
+		},
+		{
 			name: "transitive-simple-call",
 			fn:   "UseChainMid",
 			wantStates: map[string]runtime.State{

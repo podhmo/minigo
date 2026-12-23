@@ -49,6 +49,26 @@ func OddTypeOnly() int {
 	return t.X
 }
 
+type S struct{ X int }
+
+func next() int { return 3 }
+
+func add(a, b int) int { return a + b }
+
+// Convert forces the strict-lazy conversion/call question for oddpkg.T
+// into a hoisted call argument, then selects the converted value's field.
+func Convert() int {
+	s := S{X: 7}
+	return add(oddpkg.T(s).X, next())
+}
+
+// ConvertDirect is the same deferred conversion shape through a normal
+// package name; the bug is not specific to real-name imports.
+func ConvertDirect() int {
+	s := S{X: 7}
+	return add(depb.T(s).X, next())
+}
+
 // UseChainMid initializes the transitive parent only. chainmid imports
 // chainleaf, but Simple never reaches it.
 func UseChainMid() int {
