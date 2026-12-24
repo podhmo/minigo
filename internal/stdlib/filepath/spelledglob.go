@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	intbind "github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/pathspelling"
 )
 
@@ -16,6 +17,48 @@ import (
 // directories would then be read from the wrong place.
 func spelledGlob(pattern string, check func(string) error) ([]string, error) {
 	return spelledGlobDepth(pattern, 0, check)
+}
+
+// relativizeGlobMatches keeps relative pattern results relative to the
+// virtual cwd. Exact matches can preserve meaningful symlink/../ spelling;
+// if a host path does not share that spelling, fall back to lexical Rel.
+func relativizeGlobMatches(env intbind.Env, matches []string) {
+	for i, p := range matches {
+		if rel, ok := pathspelling.Rel(env.Cwd(), p); ok {
+			matches[i] = rel
+			continue
+		}
+		if rel, err := filepath.Rel(env.Cwd(), p); err == nil {
+			matches[i] = rel
+		}
+	}
+}
+
+func cleanGlobDir(dir string) string {
+	if dir == "" {
+		return "."
+	}
+	volume := filepath.VolumeName(dir)
+	rest := dir[len(volume):]
+	if rest != "" && allPathSeparators(rest) {
+		return dir
+	}
+	for len(dir) > len(volume) && os.IsPathSeparator(dir[len(dir)-1]) {
+		dir = dir[:len(dir)-1]
+	}
+	if dir == "" {
+		return "."
+	}
+	return dir
+}
+
+func allPathSeparators(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if !os.IsPathSeparator(s[i]) {
+			return false
+		}
+	}
+	return true
 }
 
 func spelledGlobDepth(pattern string, depth int, check func(string) error) ([]string, error) {
