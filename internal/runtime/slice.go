@@ -1,6 +1,10 @@
 package runtime
 
-import "reflect"
+import (
+	"go/ast"
+	"go/constant"
+	"reflect"
+)
 
 // Slice is a slice or array value; it is an array when [ArrayTypedef]
 // reports true for Typ. Use [Slice.Len] and [Slice.Cap] rather than
@@ -53,6 +57,75 @@ func NewHostByteSlice(bytes []byte, typ *TypeDef, host reflect.Value) *Slice {
 	return &Slice{byteCompact: true, bytes: bytes, Typ: typ, Host: host}
 }
 
+// ByteTyp reports whether td is exactly the predeclared byte/uint8
+// element type — a user-defined byte-kind type must keep its element tag.
+func ByteTyp(td *TypeDef) bool {
+	if td == nil {
+		return false
+	}
+	if td.Name != "" {
+		// A declaration can shadow the predeclared name (`type byte
+		// string`). Only the universe-scope typedef has no declaration
+		// site or package identity.
+		if td.Spec != nil || td.Pkg != nil || td.File != nil || td.Local {
+			return false
+		}
+		return TypIdenticalStrict(td, BasicTypedef("byte"))
+	}
+	if id, ok := TypeExpr(td).(*ast.Ident); ok {
+		return id.Name == "byte" || id.Name == "uint8"
+	}
+	return false
+}
+
+// ByteSliceTyp reports whether td is a byte/uint8 slice shape.
+func ByteSliceTyp(td *TypeDef) bool {
+	if td == nil {
+		return false
+	}
+	if td.Elem != nil {
+		return ByteTyp(td.Elem)
+	}
+	at, ok := TypeExpr(td).(*ast.ArrayType)
+	if !ok {
+		return false
+	}
+	id, ok := at.Elt.(*ast.Ident)
+	return ok && (id.Name == "byte" || id.Name == "uint8")
+}
+
+// ByteOf converts a byte-family element value to its byte. ok is false
+// when the value is not an in-range integer.
+func ByteOf(v Value) (byte, bool) {
+	var n int64
+	switch x := Unwrap(v).(type) {
+	case int64:
+		n = x
+	case *UConst:
+		if x.V.Kind() != constant.Int {
+			return 0, false
+		}
+		if x.Wrap || len(x.WrapOps) != 0 {
+			iv, ok := WrapReplayAtKind(x, reflect.Uint8)
+			if !ok {
+				return 0, false
+			}
+			return byte(iv), true
+		}
+		iv, ok := constant.Int64Val(x.V)
+		if !ok {
+			return 0, false
+		}
+		n = iv
+	default:
+		return 0, false
+	}
+	if n < 0 || n > 255 {
+		return 0, false
+	}
+	return byte(n), true
+}
+
 // ReheaderSlice returns s's backing and representation counters under a
 // different declared type. Slice-to-slice conversion uses it because Go
 // shares the backing array and only re-tags the header.
@@ -90,6 +163,49 @@ func (s *Slice) Elem(i int64) Value {
 	return s.elems[i]
 }
 
+// Len reports the slice's length: N for a [Slice.Virtual] slice,
+// len(Elems) otherwise.
+func (s *Slice) Len() int64 { return s.measure(true) }
+
+// Cap reports the slice's capacity: CapN for a [Slice.Virtual] slice,
+// cap(Elems) otherwise.
+func (s *Slice) Cap() int64 { return s.measure(false) }
+
+func (s *Slice) measure(length bool) int64 {
+	if s.Virtual() {
+		if length {
+			return s.virtual.N
+		}
+		return s.virtual.CapN
+	}
+	if s.byteCompact {
+		if length {
+			return int64(len(s.bytes))
+		}
+		return int64(cap(s.bytes))
+	}
+	if length {
+		return int64(len(s.elems))
+	}
+	return int64(cap(s.elems))
+}
+
+// AppendByteSlice appends byte backing using growslice's capacity rule.
+// Within capacity the returned backing aliases old, like Go append.
+func AppendByteSlice(old, add []byte, typ *TypeDef, hadSpread bool) *Slice {
+	newLen := len(old) + len(add)
+	var out []byte
+	if newLen > cap(old) {
+		tc := GrowSliceCap(newLen, len(old), cap(old), 1, true, hadSpread)
+		out = make([]byte, newLen, tc)
+		copy(out, old)
+		copy(out[len(old):], add)
+	} else {
+		out = append(old, add...)
+	}
+	return NewByteSlice(out, typ)
+}
+
 // CompactBytes reports whether the slice uses byte backing.
 func (s *Slice) CompactBytes() bool { return s.byteCompact }
 
@@ -113,6 +229,29 @@ func SameElemSlot(a, b *Slice, ai, bi int64) (slot bool, ok bool) {
 		return &a.bytes[ai] == &b.bytes[bi], true
 	}
 	return &a.elems[ai] == &b.elems[bi], true
+}
+
+// CloneBytes copies a byte backing while preserving the nil/empty
+// distinction and capping the clone at its length.
+func CloneBytes(x []byte) []byte {
+	if x == nil {
+		return nil
+	}
+	// A fresh exact-length allocation deliberately avoids x[:0:0]: cloning
+	// a zero-length subslice through that form keeps the original backing
+	// array live through the shared data pointer (go.dev/issue/68488).
+	return append(make([]byte, 0, len(x)), x...)
+}
+
+// CloneBytesFull copies a byte backing including spare capacity, so the
+// clone's len and cap both match the source header.
+func CloneBytesFull(x []byte) []byte {
+	if x == nil {
+		return nil
+	}
+	full := make([]byte, cap(x))
+	copy(full, x[:cap(x)])
+	return full[:len(x)]
 }
 
 // CloneBacking returns a shallow copy of the slice header whose backing is
@@ -149,6 +288,29 @@ func (s *Slice) SetElems(elems []Value) {
 	s.elems = elems
 	s.bytes = nil
 	s.byteCompact = false
+}
+
+// virtualBacking is the sparse representation of a zero-size element
+// slice. Its fields are immutable after construction, so a reslice or
+// reheader can share the entry until it replaces the logical extent.
+type virtualBacking struct {
+	N, CapN int64
+	Zero    Value
+}
+
+// NewVirtualSlice returns a slice whose zero-size elements are not stored.
+// A zero-length, zero-capacity extent is an ordinary empty slice, matching
+// the representation boundary of a reslice such as s[:0:0].
+func NewVirtualSlice(n, capN int64, zero Value, typ *TypeDef) *Slice {
+	return newVirtualSlice(n, capN, zero, typ, reflect.Value{})
+}
+
+func newVirtualSlice(n, capN int64, zero Value, typ *TypeDef, host reflect.Value) *Slice {
+	out := &Slice{Typ: typ, Host: host}
+	if n > 0 || capN > 0 {
+		out.virtual = &virtualBacking{N: n, CapN: capN, Zero: zero}
+	}
+	return out
 }
 
 // Reslice returns s[lo:hi] (or s[lo:hi:max] when three is true) under typ.

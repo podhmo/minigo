@@ -5,8 +5,48 @@ import (
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
+	stdlibhost "github.com/podhmo/minigo/internal/stdlib/host"
+	stdlibimportmanager "github.com/podhmo/minigo/internal/stdlib/importmanager"
+	stdinspect "github.com/podhmo/minigo/internal/stdlib/inspect"
 	"github.com/podhmo/minigo/resolve"
 )
+
+// registerMinigoBindings registers the embedding-facing packages whose
+// implementation lives in this repository. They are host-bound for the
+// same reason as the stdlib intrinsics, but unlike stdlib packages they
+// are part of minigo's own programmable API.
+func (e *Engine) registerMinigoBindings(h *hostHelpers) {
+	e.pending.Register("github.com/podhmo/minigo/host", func() { stdlibhost.Install(e.bindBound, h, h.env) })
+	e.pending.Register("github.com/podhmo/minigo/pkg/importmanager", func() { stdlibimportmanager.Install(e.bindBound, h) })
+	// A nested engine can replace its resolver, so exposing the constructor
+	// under AllowedRoots would escape the outer confinement. As with
+	// os/exec, restricted engines see a bound but empty package.
+	e.pending.Register("github.com/podhmo/minigo", func() {
+		symbols := map[string]runtime.Value{}
+		if len(e.cfg.AllowedRoots) == 0 {
+			symbols = minigoSelfSymbols(e)
+		}
+		e.bindBound("github.com/podhmo/minigo", symbols)
+	})
+	e.pending.Register("github.com/podhmo/minigo/resolve", func() {
+		symbols := map[string]runtime.Value{}
+		if len(e.cfg.AllowedRoots) == 0 {
+			symbols = resolveSelfSymbols()
+		}
+		e.bindBound("github.com/podhmo/minigo/resolve", symbols)
+	})
+	stdinspectHooks := stdinspect.Hooks{
+		LoadPath:        e.loadPath,
+		LoadPathLenient: e.loadPathLenient,
+		LoadDirLenient:  e.loadDirLenient,
+		LoadFileLenient: e.loadFileLenient,
+		FSPath:          e.fsPath,
+		Materialize:     e.materialize,
+		BoundOf:         e.BoundOf,
+		SourceOf:        e.SourceOf,
+	}
+	e.pending.Register("github.com/podhmo/minigo/inspect", func() { stdinspect.Install(e.bindBound, stdinspectHooks) })
+}
 
 // minigoSelfSymbols is the host table scripts receive when they import
 // github.com/podhmo/minigo itself. Interpreting the engine's own source
@@ -94,5 +134,86 @@ func resolveSelfSymbols() map[string]runtime.Value {
 		"WithGOROOT":            stdlib.WrapBind("resolve.WithGOROOT", resolve.WithGOROOT),
 		"NewGoScanResolver":     stdlib.WrapBind("resolve.NewGoScanResolver", resolve.NewGoScanResolver),
 		"ScanRepo":              stdlib.WrapBind("resolve.ScanRepo", resolve.ScanRepo),
+	}
+}
+
+// nestedNewEngine resolves only startDir in the parent's virtual cwd; later
+// Run/Package dir refs keep host-resolver semantics. It inherits the parent's
+// security posture even when script options try to replace it. AllowedRoots
+// are handled at registration: Engine.WithResolver would otherwise replace the confined resolver.
+func (e *Engine) nestedNewEngine(startDir string, opts ...Option) *Engine {
+	if p, err := e.fsPath(startDir); err == nil {
+		startDir = p
+	}
+	opts = append([]Option(nil), opts...)
+	if e.hostPolicy != nil {
+		parent := e.hostPolicy
+		opts = append(opts, Option(func(ne *Engine) {
+			child := ne.hostPolicy
+			if child == nil {
+				ne.hostPolicy = parent
+			} else {
+				ne.hostPolicy = func(path, symbol string) bool { return parent(path, symbol) && child(path, symbol) }
+			}
+		}))
+	}
+	denied := deniedPackageModes(e.pkgModes)
+	if len(denied) > 0 {
+		opts = append(opts, Option(func(ne *Engine) {
+			if ne.pkgModes == nil {
+				ne.pkgModes = map[string]PackageMode{}
+			}
+			for path, mode := range denied {
+				ne.pkgModes[path] = mode
+			}
+		}))
+	}
+	return NewEngine(startDir, opts...)
+}
+
+func deniedPackageModes(modes map[string]PackageMode) map[string]PackageMode {
+	denied := map[string]PackageMode{}
+	for path, mode := range modes {
+		if mode == ModeDeny {
+			denied[path] = mode
+		}
+	}
+	return denied
+}
+
+// nestedWithPackageModes composes a script-visible package-mode option
+// with the outer engine's denials. Applying it after construction can
+// change or narrow other modes, but never re-enables a parent-denied path.
+func (e *Engine) nestedWithPackageModes(modes map[string]PackageMode) Option {
+	base := WithPackageModes(modes)
+	denied := deniedPackageModes(e.pkgModes)
+	if len(denied) == 0 {
+		return base
+	}
+	return func(ne *Engine) {
+		base(ne)
+		if ne.pkgModes == nil {
+			ne.pkgModes = map[string]PackageMode{}
+		}
+		for path, mode := range denied {
+			ne.pkgModes[path] = mode
+		}
+	}
+}
+
+// nestedWithHostPolicy composes a script-visible policy option with the
+// outer engine's policy. Applying the option after construction can narrow
+// the child further, but never re-enable a symbol the parent denied.
+func (e *Engine) nestedWithHostPolicy(allow func(importPath, symbol string) bool) Option {
+	if e.hostPolicy == nil {
+		return WithHostPolicy(allow)
+	}
+	parent := e.hostPolicy
+	return func(ne *Engine) {
+		if allow == nil {
+			ne.hostPolicy = parent
+			return
+		}
+		ne.hostPolicy = func(path, symbol string) bool { return parent(path, symbol) && allow(path, symbol) }
 	}
 }
