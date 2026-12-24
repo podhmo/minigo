@@ -2358,6 +2358,10 @@ type TypeDef struct {
 	// throwaway context clones [TypReflectSpelling] makes, never on a
 	// declared type — it plays no part in type identity.
 	reflectMode bool
+	// reflectIfaceSpell is the resolver-backed interface spelling channel
+	// a reflect spelling context can carry; nil keeps the syntax-only
+	// conservative placeholder behavior.
+	reflectIfaceSpell func(*ast.InterfaceType, *TypeDef) (string, bool)
 
 	// Elem is the resolved element/pointee typedef when Anon cannot
 	// express it — e.g. a pointer typedef synthesized from `&x` whose
@@ -2460,6 +2464,7 @@ func CloneUncached(td *TypeDef) *TypeDef {
 		HostNew: td.HostNew, HostScalar: td.HostScalar, HostIdent: td.HostIdent,
 		Local: td.Local, Gen: td.Gen, inInstArgs: td.inInstArgs,
 		OuterSpell: td.OuterSpell, reflectMode: td.reflectMode,
+		reflectIfaceSpell: td.reflectIfaceSpell,
 	}
 }
 
