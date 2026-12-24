@@ -148,3 +148,55 @@ func TestPackageNameSourceModePastShadow(t *testing.T) {
 		t.Fatalf("source-mode package name = %q, want main", name)
 	}
 }
+
+// TestPackageNameSourceModeDuringIndexing pins the race-detector reproducer
+// from #1587: a forced-source package is published before indexing so import
+// cycles converge, but a concurrent name query must fall back to locating the
+// package clause instead of reading the half-published index.
+func TestPackageNameSourceModeDuringIndexing(t *testing.T) {
+	const path = "github.com/podhmo/minigo/syntax"
+	e := NewEngine(".", WithPackageModes(map[string]PackageMode{path: ModeSource}))
+	p := e.newPackage(path, "syntax", "./syntax")
+	e.mu.Lock()
+	e.pkgs[path] = p
+	e.mu.Unlock()
+
+	indexed := make(chan error, 1)
+	go func() { indexed <- e.indexFiles(p, nil, false) }()
+	name, err := e.packageNameFrom(context.Background(), ".", path)
+	if err := <-indexed; err != nil {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if name != "syntax" {
+		t.Fatalf("source-mode package name = %q, want syntax", name)
+	}
+}
+
+// TestLoadPathSourceModeDuringIndexing pins the companion cache read: the
+// in-progress shell is already known to be a source build, so a forced-source
+// load may answer it without reading Index unsynchronized or mistaking it for
+// a bound shadow.
+func TestLoadPathSourceModeDuringIndexing(t *testing.T) {
+	const path = "github.com/podhmo/minigo/syntax"
+	e := NewEngine(".", WithPackageModes(map[string]PackageMode{path: ModeSource}))
+	p := e.newPackage(path, "syntax", "./syntax")
+	e.mu.Lock()
+	e.pkgs[path] = p
+	e.mu.Unlock()
+
+	indexed := make(chan error, 1)
+	go func() { indexed <- e.indexFiles(p, nil, false) }()
+	got, err := e.loadPathMode(context.Background(), ".", path, false)
+	if err := <-indexed; err != nil {
+		t.Fatal(err)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != p {
+		t.Fatalf("loadPathMode returned a different package while indexing: %p != %p", got, p)
+	}
+}

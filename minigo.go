@@ -1053,12 +1053,23 @@ func (e *Engine) loadPathFrom(ctx context.Context, fromDir, path string) (*runti
 
 func (e *Engine) loadPathMode(ctx context.Context, fromDir, path string, lenient bool) (*runtime.Package, error) {
 	p, err := e.loadPathModeImpl(ctx, fromDir, path, lenient)
-	if err == nil && path == "image/png" && p.Index == nil {
+	// A concurrent source load can answer its published shell here; a nil
+	// index means the host binding only once indexing has finished.
+	if err == nil && path == "image/png" && runtime.IndexReady(p) && p.Index == nil {
 		e.mu.Lock()
 		e.pngFormatRequested = true
 		e.mu.Unlock()
 	}
 	return p, err
+}
+
+// sourceCacheEntry answers whether a cached package is a source build that a
+// ModeSource lookup may use. A package whose indexing has not finished is
+// certainly a source build — bound packages are never marked indexing — and
+// may answer an import cycle; once indexing finishes, its Index can be read
+// through the gate's synchronization.
+func sourceCacheEntry(p *runtime.Package) bool {
+	return !runtime.IndexReady(p) || p.Index != nil
 }
 
 func (e *Engine) loadPathModeImpl(ctx context.Context, fromDir, path string, lenient bool) (*runtime.Package, error) {
@@ -1070,7 +1081,7 @@ func (e *Engine) loadPathModeImpl(ctx context.Context, fromDir, path string, len
 		e.installBound(path)
 	}
 	e.mu.Lock()
-	if p, ok := e.pkgs[path]; ok && (mode != ModeSource || p.Index != nil) {
+	if p, ok := e.pkgs[path]; ok && (mode != ModeSource || sourceCacheEntry(p)) {
 		// a ModeSource path answers only from a source-built package —
 		// a bound shadow (unindexed) falls through to the build.
 		e.mu.Unlock()
@@ -1106,7 +1117,7 @@ func (e *Engine) packageNameFrom(ctx context.Context, fromDir, path string) (str
 	// the bound shadow is bypassed, like loadPathFrom's own pick: only
 	// an indexed source entry speaks for the package.
 	mode := e.pkgModes[path]
-	if ok && p != nil && p.Name != "" && (mode != ModeSource || p.Index != nil) {
+	if ok && p != nil && p.Name != "" && (mode != ModeSource || (runtime.IndexReady(p) && p.Index != nil)) {
 		return p.Name, nil
 	}
 	if e.resolver == nil {
@@ -1237,7 +1248,7 @@ func (e *Engine) buildPackage(meta *resolve.PackageMeta, lenient bool) (*runtime
 	}
 
 	e.mu.Lock()
-	if p, ok := pkgs[meta.ImportPath]; ok && (e.pkgModes[meta.ImportPath] != ModeSource || p.Index != nil) {
+	if p, ok := pkgs[meta.ImportPath]; ok && (e.pkgModes[meta.ImportPath] != ModeSource || sourceCacheEntry(p)) {
 		e.mu.Unlock()
 		return p, nil
 	}
