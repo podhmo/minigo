@@ -13,7 +13,22 @@ import (
 // type-parameter references — yield a placeholder that never matches a
 // real encoding, so a caller comparing names rejects conservatively.
 func TypReflectSpelling(e ast.Expr, ctx *TypeDef) string {
-	rc := &TypeDef{reflectMode: true}
+	return typReflectSpelling(e, ctx, nil)
+}
+
+// TypReflectSpellingWithIface is [TypReflectSpelling] with a resolver-backed
+// spelling channel for interface literals. reflect flattens embedded
+// interfaces and qualifies unexported methods by their declaring package;
+// source syntax alone carries neither answer.
+func TypReflectSpellingWithIface(e ast.Expr, ctx *TypeDef, ifaceSpell func(*ast.InterfaceType, *TypeDef) (string, bool)) string {
+	return typReflectSpelling(e, ctx, ifaceSpell)
+}
+
+func typReflectSpelling(e ast.Expr, ctx *TypeDef, ifaceSpell func(*ast.InterfaceType, *TypeDef) (string, bool)) string {
+	if ifaceSpell == nil && ctx != nil {
+		ifaceSpell = ctx.reflectIfaceSpell
+	}
+	rc := &TypeDef{reflectMode: true, reflectIfaceSpell: ifaceSpell}
 	if ctx != nil {
 		// a shallow spelling-context clone: TypeDef carries atomics a
 		// struct copy must not duplicate, and only these fields feed
@@ -22,6 +37,7 @@ func TypReflectSpelling(e ast.Expr, ctx *TypeDef) string {
 			Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds,
 			LocalTypes: ctx.LocalTypes, OuterSpell: ctx.OuterSpell,
 			inInstArgs: ctx.inInstArgs, reflectMode: true,
+			reflectIfaceSpell: ifaceSpell,
 		}
 	}
 	return TypGoSpelling(e, rc)
@@ -32,13 +48,13 @@ func TypReflectSpelling(e ast.Expr, ctx *TypeDef) string {
 // It is the typedef-level counterpart of [TypReflectSpelling] for
 // positions source syntax cannot reach; shapes without an exact
 // channel yield a never-matching placeholder.
-func reflectBoundTdSpelling(td *TypeDef) string {
+func reflectBoundTdSpelling(td *TypeDef, ifaceSpell func(*ast.InterfaceType, *TypeDef) (string, bool)) string {
 	if td == nil {
 		return "\x00bound"
 	}
 	if td.Name == "" {
 		if td.Anon != nil {
-			return TypReflectSpelling(td.Anon, td)
+			return TypReflectSpellingWithIface(td.Anon, td, ifaceSpell)
 		}
 		return "\x00bound"
 	}
@@ -73,7 +89,7 @@ func reflectBoundTdSpelling(td *TypeDef) string {
 		if !a.Bound || !ok {
 			return "\x00bound"
 		}
-		args = append(args, reflectBoundTdSpelling(atd))
+		args = append(args, reflectBoundTdSpelling(atd, ifaceSpell))
 	}
 	return base + "[" + strings.Join(args, ",") + "]"
 }

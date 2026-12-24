@@ -526,7 +526,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// a bound argument is a type-parameter reference: the
 				// instantiation's answer is the concrete typedef it
 				// binds, spelled like any other argument.
-				return reflectBoundTdSpelling(btd)
+				return reflectBoundTdSpelling(btd, ctx.reflectIfaceSpell)
 			}
 			// display, not identity: a bound argument qualifies by the
 			// package's clause name like every other Type.String path —
@@ -551,7 +551,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// the chase rebuilds the context — a reflect encoding
 				// in progress must survive it.
 				if ctx != nil && ctx.reflectMode {
-					return TypReflectSpelling(x, actx)
+					return typReflectSpelling(x, actx, ctx.reflectIfaceSpell)
 				}
 				return TypGoSpelling(x, actx)
 			}
@@ -644,11 +644,10 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// name.
 				if file != nil && pkg != nil {
 					for _, ref := range pkg.Imports[file] {
-						// the qualifier is the import's local name: an
-						// explicit alias, else the clause name — which
-						// needs the materialized package when it
-						// differs from the path's last element.
-						if ref.Alias == "." || ref.Alias == "_" {
+						// typImportPath already resolved the qualifier to
+						// this path; probing names of the file's other
+						// imports would do metadata work they never needed.
+						if ref.Path != p || ref.Alias == "." || ref.Alias == "_" {
 							continue
 						}
 						local := ref.Alias
@@ -664,7 +663,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 						}
 						if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
 							if ctx != nil && ctx.reflectMode {
-								return TypReflectSpelling(x, actx)
+								return typReflectSpelling(x, actx, ctx.reflectIfaceSpell)
 							}
 							return TypGoSpelling(x, actx)
 						}
@@ -723,6 +722,12 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.InterfaceType:
 		if t.Methods == nil || len(t.Methods.List) == 0 {
 			return "interface {}"
+		}
+		if ctx != nil && ctx.reflectMode && ctx.reflectIfaceSpell != nil {
+			if s, ok := ctx.reflectIfaceSpell(t, ctx); ok {
+				return s
+			}
+			return "\x00embedded"
 		}
 		type methodSpelling struct{ key, spelled string }
 		var entries []methodSpelling

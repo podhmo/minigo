@@ -16,9 +16,9 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 	if td.Name == "" {
 		// A composite type argument carries its shape as syntax:
 		// reflect encodes composite arguments inside an instantiation
-		// name, so spell it the same way. Type-parameter references
-		// spell placeholders that never match, keeping the comparison
-		// conservative.
+		// name, so spell it the same way. Shapes with no exact reflect
+		// encoding carry placeholders that never match, keeping the
+		// comparison conservative.
 		if td.Anon == nil {
 			return "", false
 		}
@@ -27,13 +27,10 @@ func (v *VM) hostSimpleTypeArgName(x runtime.Value) (string, bool) {
 			// method set — spell the flattening rather than the syntax.
 			return v.hostReflectIfaceSpelling(td)
 		}
-		// A placeholder marks a shape source syntax cannot encode the
-		// way reflect does — an embedded interface expands to the
-		// flattened method set there. Treating it as a name would
-		// reject even identical types, so report the argument as
-		// unspellable and let the caller fall back to the structural
-		// or twin channel.
-		if s := runtime.TypReflectSpelling(td.Anon, td); s != "" && !strings.Contains(s, "\x00") {
+		// Treating a placeholder as a name would reject even identical
+		// types, so report the argument as unspellable and let the caller
+		// fall back to the structural or twin channel.
+		if s := v.hostReflectTypeSpelling(td.Anon, td); s != "" && !strings.Contains(s, "\x00") {
 			return s, true
 		}
 		return "", false
