@@ -7,8 +7,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/internal/testrun"
 )
+
+// needValue validates a space-separated flag value position.
+func needValue(name string, i, argc int) error {
+	if i >= argc {
+		return usageErrorf("%s requires a value", name)
+	}
+	return nil
+}
 
 // runTest is `minigo test <dir>`: flag parsing around testrun.Run, mirroring go test.
 func runTest(ctx context.Context, args []string) error {
@@ -155,4 +164,17 @@ func runTest(ctx context.Context, args []string) error {
 	}
 	o.Tags = tags
 	return testrun.Run(ctx, o)
+}
+
+// testPackageModes converts the repeated --deny/--src flag values into
+// the engine package-mode map.
+func testPackageModes(denys, srcs []string) map[string]minigo.PackageMode {
+	modes := map[string]minigo.PackageMode{}
+	for _, p := range denys {
+		modes[p] = minigo.ModeDeny
+	}
+	for _, p := range srcs {
+		modes[p] = minigo.ModeSource
+	}
+	return modes
 }
