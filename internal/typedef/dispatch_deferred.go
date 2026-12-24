@@ -33,7 +33,10 @@ func (r *Resolver) ImportPackageAt(from *runtime.TypeDef, name string) (*runtime
 			if r.Alias != "" {
 				continue
 			}
-			if p, err := runtime.MaterializeImport(r); err == nil && p != nil && p.Name == name {
+			// LocateName reads only the package clause; materializing every
+			// candidate here would parse and index packages the program never
+			// qualified through.
+			if runtime.ImportPackageName(r) == name {
 				ref, ok = r, true
 				break
 			}

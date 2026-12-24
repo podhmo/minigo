@@ -8,4 +8,6 @@ func boom() int { panic("BOOM: oddpkg initialized") }
 
 type T struct{ X int }
 
+type I interface{ Kind() int }
+
 func Get() int { return Touched }
