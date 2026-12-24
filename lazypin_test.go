@@ -257,6 +257,12 @@ func lazyModes() []lazyMode {
 // and unused references in the same importing file, so file-level import
 // granularity cannot hide an eager scan.
 func TestLazyLoadingSuite(t *testing.T) {
+	uncompiledTypeQueryPair := []lazySymbol{
+		{lazyMainPath, "UseOnlyA"},
+		{lazyMainPath, "TypeQueryOnly"},
+	}
+	uncachedOddGet := []lazySymbol{{lazyOddNamePath, "Get"}}
+
 	scenarios := []lazyScenario{
 		{
 			name:       "use-only-direct-dependency",
@@ -331,13 +337,24 @@ func TestLazyLoadingSuite(t *testing.T) {
 			compiled: []lazySymbol{
 				{lazyMainPath, "OddTypeOnly"},
 			},
-			uncompiled: []lazySymbol{
-				{lazyMainPath, "UseOnlyA"},
-				{lazyMainPath, "TypeQueryOnly"},
+			uncompiled:      uncompiledTypeQueryPair,
+			uncached:        uncachedOddGet,
+			allowNameProbes: true,
+		},
+		{
+			name:       "real-name-alias",
+			wantResult: 0,
+			fn:         "OddAlias",
+			wantStates: map[string]runtime.State{
+				lazyMainPath:    runtime.Ready,
+				lazyOddNamePath: runtime.Indexed,
 			},
-			uncached: []lazySymbol{
-				{lazyOddNamePath, "Get"},
+			materializedMainImports: []string{lazyOddNamePath},
+			compiled: []lazySymbol{
+				{lazyMainPath, "OddAlias"},
 			},
+			uncompiled:      uncompiledTypeQueryPair,
+			uncached:        uncachedOddGet,
 			allowNameProbes: true,
 		},
 		{
