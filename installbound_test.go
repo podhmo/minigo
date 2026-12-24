@@ -155,18 +155,9 @@ func TestPackageNameSourceModePastShadow(t *testing.T) {
 // package clause instead of reading the half-published index.
 func TestPackageNameSourceModeDuringIndexing(t *testing.T) {
 	const path = "github.com/podhmo/minigo/syntax"
-	e := NewEngine(".", WithPackageModes(map[string]PackageMode{path: ModeSource}))
-	p := e.newPackage(path, "syntax", "./syntax")
-	e.mu.Lock()
-	e.pkgs[path] = p
-	e.mu.Unlock()
-
-	indexed := make(chan error, 1)
-	go func() { indexed <- e.indexFiles(p, nil, false) }()
+	e, _, indexed := startIndexingSourcePackage(t, path)
 	name, err := e.packageNameFrom(context.Background(), ".", path)
-	if err := <-indexed; err != nil {
-		t.Fatal(err)
-	}
+	requireIndexed(t, indexed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,22 +172,40 @@ func TestPackageNameSourceModeDuringIndexing(t *testing.T) {
 // a bound shadow.
 func TestLoadPathSourceModeDuringIndexing(t *testing.T) {
 	const path = "github.com/podhmo/minigo/syntax"
+	e, p, indexed := startIndexingSourcePackage(t, path)
+	got, err := e.loadPathMode(context.Background(), ".", path, false)
+	requireIndexed(t, indexed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != p {
+		t.Fatalf("loadPathMode returned a different package while indexing: %p != %p", got, p)
+	}
+}
+
+// startIndexingSourcePackage reproduces the publication window from
+// buildPackage: the shell is already in the cache while indexFiles is still
+// writing its source image on another goroutine.
+func startIndexingSourcePackage(t *testing.T, path string) (*Engine, *runtime.Package, <-chan error) {
+	t.Helper()
 	e := NewEngine(".", WithPackageModes(map[string]PackageMode{path: ModeSource}))
-	p := e.newPackage(path, "syntax", "./syntax")
+	meta, err := e.resolver.Locate(context.Background(), ".", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := e.newPackage(meta.ImportPath, meta.Name, meta.Dir)
 	e.mu.Lock()
 	e.pkgs[path] = p
 	e.mu.Unlock()
 
 	indexed := make(chan error, 1)
 	go func() { indexed <- e.indexFiles(p, nil, false) }()
-	got, err := e.loadPathMode(context.Background(), ".", path, false)
+	return e, p, indexed
+}
+
+func requireIndexed(t *testing.T, indexed <-chan error) {
+	t.Helper()
 	if err := <-indexed; err != nil {
 		t.Fatal(err)
-	}
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != p {
-		t.Fatalf("loadPathMode returned a different package while indexing: %p != %p", got, p)
 	}
 }
