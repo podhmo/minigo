@@ -84,6 +84,18 @@ func (v *View) Indexed(path string) *index.Index {
 	return runtime.ConcreteIndex(p.Index)
 }
 
+// PackageName reports the imported package's clause name through the
+// ref's non-materializing name probe. Unlike ImportPackageName it does
+// not substitute the path-tail guess: an unanswered probe means unknown,
+// so semantics can fall back to the indexed package.
+func (v *View) PackageName(path string) (string, error) {
+	ref, ok := v.refsFor(path)
+	if !ok || ref.LocateName == nil {
+		return "", nil
+	}
+	return ref.LocateName(ref.Path)
+}
+
 // Load materializes the import up to the Indexed stage and returns its
 // index. Callers gate this behind semantics.AllowIndex; initialization
 // is not reachable from here.

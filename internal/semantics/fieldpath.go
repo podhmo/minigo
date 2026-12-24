@@ -230,9 +230,11 @@ func (s *Service) declOfExpr(ctx DeclContext, expr ast.Expr, p Policy, seen map[
 // importPathOf resolves the package name id in ctx's import table to
 // its path; "" when no import binds it. A no-alias import whose path
 // basename does not spell id is still a candidate — the real package
-// clause may name it differently — so its declared name is checked via
-// the index (a load the policy does not allow defers the whole answer,
-// since the embedded spec may be resolvable after all).
+// clause may name it differently — so its declared name is checked. The
+// package-clause query avoids indexing non-matching candidates; a source
+// unable to answer it falls back to the index (a load the policy does
+// not allow defers the whole answer, since the embedded spec may be
+// resolvable after all).
 func (s *Service) importPathOf(ctx DeclContext, id string, p Policy) (string, Result[struct{}]) {
 	if ctx.File == nil {
 		return "", Result[struct{}]{Kind: Found}
@@ -247,19 +249,31 @@ func (s *Service) importPathOf(ctx DeclContext, id string, p Policy) (string, Re
 		}
 	}
 	for _, path := range candidates {
-		ix := s.src.Indexed(path)
+		if ix := s.src.Indexed(path); ix != nil {
+			if packageNameOf(ix) == id {
+				return path, Result[struct{}]{Kind: Found}
+			}
+			continue
+		}
+		if p == IndexedOnly {
+			return "", Result[struct{}]{Kind: Deferred}
+		}
+		name, err := s.src.PackageName(path)
+		if err != nil {
+			return "", Result[struct{}]{Kind: Failed, Err: err}
+		}
+		if name != "" {
+			if name == id {
+				return path, Result[struct{}]{Kind: Found}
+			}
+			continue
+		}
+		ix, err := s.src.Load(path)
+		if err != nil {
+			return "", Result[struct{}]{Kind: Failed, Err: err}
+		}
 		if ix == nil {
-			if p == IndexedOnly {
-				return "", Result[struct{}]{Kind: Deferred}
-			}
-			var err error
-			ix, err = s.src.Load(path)
-			if err != nil {
-				return "", Result[struct{}]{Kind: Failed, Err: err}
-			}
-			if ix == nil {
-				return "", Result[struct{}]{Kind: Deferred}
-			}
+			return "", Result[struct{}]{Kind: Deferred}
 		}
 		if packageNameOf(ix) == id {
 			return path, Result[struct{}]{Kind: Found}

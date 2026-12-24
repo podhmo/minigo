@@ -9,13 +9,16 @@ import (
 	"github.com/podhmo/minigo/internal/semantics"
 )
 
-// IndexSource is a semantics.Source over engine-level index access:
-// Indexed peeks at already-indexed packages and Load builds one (locate,
+// IndexSource is a semantics.Source over engine-level package access:
+// Indexed peeks at already-indexed packages, PackageName reads clause
+// metadata without building an index, and Load builds one (locate,
 // parse, index — never initialization). The callbacks keep the engine's
-// loader out of this package while semantics sees only the index view.
+// loader out of this package while semantics sees only the metadata and
+// index view.
 type IndexSource struct {
-	IndexedFunc func(path string) *index.Index
-	LoadFunc    func(path string) (*index.Index, error)
+	IndexedFunc     func(path string) *index.Index
+	PackageNameFunc func(path string) (string, error)
+	LoadFunc        func(path string) (*index.Index, error)
 }
 
 var _ semantics.Source = (*IndexSource)(nil)
@@ -25,6 +28,13 @@ func (s *IndexSource) Indexed(path string) *index.Index {
 		return nil
 	}
 	return s.IndexedFunc(path)
+}
+
+func (s *IndexSource) PackageName(path string) (string, error) {
+	if s.PackageNameFunc == nil {
+		return "", nil
+	}
+	return s.PackageNameFunc(path)
 }
 
 func (s *IndexSource) Load(path string) (*index.Index, error) {

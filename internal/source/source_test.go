@@ -81,6 +81,55 @@ func TestView(t *testing.T) {
 		}
 	})
 
+	t.Run("unknown package name falls back to indexed load", func(t *testing.T) {
+		barIx := indexOf(t, `package bar
+import "x/odd"
+type S struct{ zzz.T }
+`)
+		oddIx := indexOf(t, `package zzz
+type T struct{ X int }
+`)
+		cases := []struct {
+			name   string
+			locate func(string) (string, error)
+		}{
+			{name: "nil hook"},
+			{name: "empty answer", locate: func(string) (string, error) { return "", nil }},
+			{name: "real name", locate: func(string) (string, error) { return "zzz", nil }},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				barRef := &runtime.ImportRef{Path: "bar", Load: func(string) (*runtime.Package, error) {
+					return &runtime.Package{PackageImage: runtime.PackageImage{Index: barIx}}, nil
+				}}
+				oddLoads := 0
+				oddRef := &runtime.ImportRef{Path: "x/odd", LocateName: tc.locate, Load: func(string) (*runtime.Package, error) {
+					oddLoads++
+					return &runtime.Package{PackageImage: runtime.PackageImage{Index: oddIx}}, nil
+				}}
+				refs := map[string]*runtime.ImportRef{"bar": barRef, "x/odd": oddRef}
+				svc := semantics.New(New(func(path string) (*runtime.ImportRef, bool) {
+					ref, ok := refs[path]
+					return ref, ok
+				}))
+				decl := svc.TypeDeclOf(semantics.DeclContext{Pkg: "bar"}, "S", semantics.AllowIndex)
+				if decl.Kind != semantics.Found {
+					t.Fatalf("TypeDeclOf kind %v, want Found", decl.Kind)
+				}
+				got := svc.FieldPathOf(decl.Val, "X", semantics.AllowIndex)
+				if got.Kind != semantics.Found {
+					t.Fatalf("FieldPathOf kind %v, want Found", got.Kind)
+				}
+				if diff := cmp.Diff([]int{0, 0}, got.Val.Index); diff != "" {
+					t.Fatal(diff)
+				}
+				if diff := cmp.Diff(1, oddLoads); diff != "" {
+					t.Fatalf("x/odd loads: %s", diff)
+				}
+			})
+		}
+	})
+
 	t.Run("unknown path and loader error", func(t *testing.T) {
 		v := New(func(string) (*runtime.ImportRef, bool) { return nil, false })
 		if diff := cmp.Diff((*index.Index)(nil), v.Indexed("nope")); diff != "" {

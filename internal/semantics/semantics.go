@@ -88,14 +88,19 @@ type TypeRef struct {
 	Ctx  DeclContext
 }
 
-// Source is how semantics sees packages: index lookups only, with an
-// indexed-state load behind the AllowIndex gate. M2-2's internal/source
-// adapter implements it over the runtime loader; unit tests use a fake.
-// It deliberately offers no way to reach package initialization.
+// Source is how semantics sees packages: package-clause metadata and
+// index lookups only, with an indexed-state load behind the AllowIndex
+// gate. M2-2's internal/source adapter implements it over the runtime
+// loader; unit tests use a fake. It deliberately offers no way to reach
+// package initialization.
 type Source interface {
 	// Indexed returns the package's index when it is already built,
 	// nil otherwise. It never triggers loading.
 	Indexed(path string) *index.Index
+	// PackageName returns the package clause's declared name without
+	// indexing the package. An empty name with nil error means the source
+	// cannot answer without an index; callers may fall back to Load.
+	PackageName(path string) (string, error)
 	// Load indexes the package (locate/parse/index, no init). A nil
 	// result with nil error means the loader declined; callers treat
 	// it as Deferred.

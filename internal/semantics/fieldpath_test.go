@@ -19,6 +19,17 @@ func refFor(t *testing.T, s *Service, pkg, name string) TypeRef {
 	return r.Val
 }
 
+func requireFieldPath(t *testing.T, s *Service, ref TypeRef, name string, p Policy, want []int) {
+	t.Helper()
+	got := s.FieldPathOf(ref, name, p)
+	if got.Kind != Found {
+		t.Fatalf("kind %v, want Found", got.Kind)
+	}
+	if diff := cmp.Diff(want, got.Val.Index); diff != "" {
+		t.Fatal(diff)
+	}
+}
+
 func TestFieldPathOf(t *testing.T) {
 	foo := indexOf(t, `package foo
 type E struct{ X, Y int }
@@ -258,13 +269,7 @@ type S struct{ I; X int }
 		src := &fakeSource{indexes: map[string]*index.Index{"bar": bar}, loadable: map[string]*index.Index{"x/inner": inner}}
 		s := New(src)
 		ref := refFor(t, s, "bar", "S")
-		got := s.FieldPathOf(ref, "X", AllowIndex)
-		if got.Kind != Found {
-			t.Fatalf("kind %v, want Found", got.Kind)
-		}
-		if diff := cmp.Diff([]int{0, 0}, got.Val.Index); diff != "" {
-			t.Fatal(diff)
-		}
+		requireFieldPath(t, s, ref, "X", AllowIndex, []int{0, 0})
 		if diff := cmp.Diff([]string{"x/inner"}, src.loaded); diff != "" {
 			t.Fatalf("loaded: %s", diff)
 		}
@@ -340,6 +345,36 @@ type S struct{ zzz.T }
 		}
 		if diff := cmp.Diff([]int{0, 0}, got.Val.Index); diff != "" {
 			t.Fatal(diff)
+		}
+	})
+
+	t.Run("real-name search does not index nonmatching candidates", func(t *testing.T) {
+		depa := indexOf(t, `package depa
+type T struct{ X int }
+`)
+		depb := indexOf(t, `package depb
+type T struct{ X int }
+`)
+		odd := indexOf(t, `package zzz
+type T struct{ X int }
+`)
+		bar := indexOf(t, `package bar
+import (
+	"x/depa"
+	"x/depb"
+	"x/odd"
+)
+type S struct{ zzz.T }
+`)
+		src := &fakeSource{
+			indexes:  map[string]*index.Index{"bar": bar},
+			loadable: map[string]*index.Index{"x/depa": depa, "x/depb": depb, "x/odd": odd},
+		}
+		s := New(src)
+		ref := refFor(t, s, "bar", "S")
+		requireFieldPath(t, s, ref, "X", AllowIndex, []int{0, 0})
+		if diff := cmp.Diff([]string{"x/odd"}, src.loaded); diff != "" {
+			t.Fatalf("loaded mismatch (-want +got):\n%s", diff)
 		}
 	})
 

@@ -358,6 +358,22 @@ func TestLazyLoadingSuite(t *testing.T) {
 			allowNameProbes: true,
 		},
 		{
+			name:       "real-name-promoted",
+			wantResult: 0,
+			fn:         "OddPromoted",
+			wantStates: map[string]runtime.State{
+				lazyMainPath:    runtime.Ready,
+				lazyOddNamePath: runtime.Indexed,
+			},
+			materializedMainImports: []string{lazyOddNamePath},
+			compiled: []lazySymbol{
+				{lazyMainPath, "OddPromoted"},
+			},
+			uncompiled:      uncompiledTypeQueryPair,
+			uncached:        uncachedOddGet,
+			allowNameProbes: true,
+		},
+		{
 			name:       "real-name-deferred-conversion",
 			wantResult: 10,
 			fn:         "Convert",
