@@ -42,7 +42,7 @@ const (
 	OpUpvalRef // push the upval cell at index A itself (multi-assign target)
 
 	// global / package scope
-	OpGlobal    // push resolve(name Consts[A]): file imports -> pkg env -> builtins; C indexes Chunk.Sites
+	OpGlobal    // push resolve(name Consts[A]): file imports -> pkg env -> builtins; B=GlobalImportQualifier for a selector base; C indexes Chunk.Sites
 	OpGlobalTyp // push the declared typedef stamped on the package cell for name Consts[A] (NIL when untyped)
 	OpNewGlobal // pop -> pkg.Globals[name] = &Cell{v}; B is a NewGlobal* bit mask
 	OpSetGlobal // pop -> pkg.Globals[name] (cell-aware store)
@@ -283,6 +283,12 @@ func (u UnOp) String() string {
 	}
 	return fmt.Sprintf("UnOp(%d)", int(u))
 }
+
+// GlobalImportQualifier is OpGlobal's B bit for the base of a selector:
+// only that position may need the package-clause real-name fallback for
+// an unaliased import. Bare identifiers never resolve to packages in Go,
+// so they must not scan (and thereby load metadata for) every import.
+const GlobalImportQualifier = 1
 
 // Instruction is one fixed-width bytecode instruction. The operands'
 // meaning depends on [Op].

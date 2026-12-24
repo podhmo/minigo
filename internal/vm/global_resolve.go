@@ -13,7 +13,7 @@ import (
 // resolveGlobal resolves a name in file scope order: imports, package
 // globals (including lazily materialized decls), dot imports, builtins.
 func (v *VM) resolveGlobal(f *frame, name string) runtime.Value {
-	mv, err := v.resolveGlobalE(f, name)
+	mv, err := v.resolveGlobalMode(f, name, false)
 	if err != nil {
 		f.trapErr(err)
 	}
@@ -33,13 +33,13 @@ type globalSlot struct {
 // resolveGlobalSite resolves name like resolveGlobal and, when the
 // resolution only depends on state that bumps the package's Globals
 // generation, records it in site.
-func (v *VM) resolveGlobalSite(f *frame, name string, site *bytecode.GlobalSite) runtime.Value {
+func (v *VM) resolveGlobalSite(f *frame, name string, qualifier bool, site *bytecode.GlobalSite) runtime.Value {
 	env := f.fn.Pkg.Globals
 	// read the generation first: a change during resolution (a lazy
 	// materialization, another goroutine's Set) leaves the slot stale
 	// on arrival, so the next read resolves again.
 	gen := env.Gen()
-	val, cell, cacheable, err := v.resolveGlobalKind(f, name)
+	val, cell, cacheable, err := v.resolveGlobalKindMode(f, name, qualifier)
 	if err != nil {
 		f.trapErr(err)
 	}
@@ -52,7 +52,11 @@ func (v *VM) resolveGlobalSite(f *frame, name string, site *bytecode.GlobalSite)
 // resolveGlobalE is resolveGlobal without the trap: failures return as
 // errors so callers (e.g. SpecialContext.Resolve) can report them.
 func (v *VM) resolveGlobalE(f *frame, name string) (runtime.Value, error) {
-	val, _, _, err := v.resolveGlobalKind(f, name)
+	return v.resolveGlobalMode(f, name, false)
+}
+
+func (v *VM) resolveGlobalMode(f *frame, name string, qualifier bool) (runtime.Value, error) {
+	val, _, _, err := v.resolveGlobalKindMode(f, name, qualifier)
 	return val, err
 }
 
@@ -62,6 +66,10 @@ func (v *VM) resolveGlobalE(f *frame, name string) (runtime.Value, error) {
 // index are covered by Env.Touch at their edit sites; dot-imported
 // names read another package's env, so they are never cached.
 func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *runtime.Cell, cacheable bool, err error) {
+	return v.resolveGlobalKindMode(f, name, false)
+}
+
+func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val runtime.Value, cell *runtime.Cell, cacheable bool, err error) {
 	pkg := f.fn.Pkg
 	file := fileOf(f, pkg)
 	// 0. compiler-minted `.imp:` qualifiers: a re-scoped type spelling
@@ -102,30 +110,18 @@ func (v *VM) resolveGlobalKind(f *frame, name string) (val runtime.Value, cell *
 	}
 	// 2.5 unnamed imports whose package name differs from the path's
 	// last element: Scopes keys on the path basename, so `foo.V` misses
-	// when the package clause says `package realname`. Learn the real
-	// name lazily by materializing the package.
-	if file != nil {
-		var loadErr error
-		var loadPath string
+	// when the package clause says `package realname`. LocateName reads
+	// only the package clause; materializing every import here would
+	// index untouched packages merely because a builtin missed earlier
+	// scopes.
+	if qualifier && file != nil {
 		for _, ref := range pkg.Imports[file] {
 			if ref.Alias != "" {
 				continue
 			}
-			p, err := runtime.MaterializeImport(ref)
-			if err != nil {
-				// a denied or broken import explains the failure better
-				// than a bare "undefined" once every candidate is missed.
-				if loadErr == nil {
-					loadErr, loadPath = err, ref.Path
-				}
-				continue
-			}
-			if p != nil && p.Name == name {
+			if runtime.ImportPackageName(ref) == name {
 				return ref, nil, true, nil
 			}
-		}
-		if loadErr != nil {
-			return nil, nil, false, fmt.Errorf("import %s: %w", loadPath, loadErr)
 		}
 	}
 	// 3. dot imports: index without initializing, then initialize the package

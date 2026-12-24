@@ -135,6 +135,7 @@ type ImportRef struct {
 
 	nameOnce sync.Once
 	name     string
+	nameDone atomic.Bool
 }
 
 // PackageName returns the name the imported package declares in its
@@ -148,12 +149,25 @@ func ImportPackageName(r *ImportRef) string {
 		if r.LocateName != nil {
 			if n, err := r.LocateName(r.Path); err == nil && n != "" {
 				r.name = n
+				r.nameDone.Store(true)
 				return
 			}
 		}
 		r.name = (&syntax.Import{Path: r.Path}).LocalName()
+		r.nameDone.Store(true)
 	})
 	return r.name
+}
+
+// PeekImportPackageName reports the cached package-clause answer without
+// asking LocateName. done is false when nothing has probed the real name
+// yet — the lazy-loading distinction tests need, since the probe itself
+// is metadata work an untouched import should never incur.
+func PeekImportPackageName(r *ImportRef) (name string, done bool) {
+	if !r.nameDone.Load() {
+		return "", false
+	}
+	return r.name, true
 }
 
 // Materialize loads the imported package up to [Indexed] (parsed and

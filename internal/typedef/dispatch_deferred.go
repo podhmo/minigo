@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"reflect"
 	"strconv"
 	"strings"
 
@@ -293,7 +294,13 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 		return nil, false, nil
 	}
 	f, ok := m.(*runtime.Function)
-	if !ok || f.Decl == nil || f.Decl.Type == nil || f.Decl.Type.Results == nil {
+	if !ok {
+		if bf, isBuiltin := m.(*runtime.BuiltinFunc); isBuiltin {
+			return r.hostFuncResultTyp(bf, want), false, nil
+		}
+		return nil, false, nil
+	}
+	if f.Decl == nil || f.Decl.Type == nil || f.Decl.Type.Results == nil {
 		return nil, false, nil
 	}
 	// walk the result fields by arity — `func() (a, b int, s string)`
@@ -329,6 +336,26 @@ func (r *Resolver) callResultTypOf(ctx *runtime.TypeDef, fun ast.Expr, want, dep
 		return nil, false, nil
 	}
 	return td, false, nil
+}
+
+// hostFuncResultTyp answers a bound host function's want-th result
+// typedef from its reflect signature. This is a metadata read, not a
+// call: unsafe.Sizeof's operand must never evaluate just because the
+// callee is host-bound. Named results resolve through already-loaded
+// packages; predeclared scalars use the shared basic typedefs.
+func (r *Resolver) hostFuncResultTyp(fn *runtime.BuiltinFunc, want int) *runtime.TypeDef {
+	if fn == nil || fn.Target == nil {
+		return nil
+	}
+	ft := reflect.TypeOf(fn.Target)
+	if ft.Kind() != reflect.Func || want < 0 || want >= ft.NumOut() {
+		return nil
+	}
+	rt := ft.Out(want)
+	if rt.PkgPath() == "" {
+		return runtime.BasicTypedef(rt.Name())
+	}
+	return r.hostTwin(rt)
 }
 
 // foldArrayLens walks a type expression and publishes the constant

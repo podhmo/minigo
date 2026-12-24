@@ -1004,6 +1004,14 @@ func callSpread(x *ast.CallExpr) int {
 // or interface dispatch takes the value itself and skips the FieldRef
 // chain and the cell recursion in selectMember.
 func (c *compiler) selectorBase(x ast.Expr, sel string) {
+	// A strict-lazy conversion temp is not an ordinary local: its slot is
+	// empty when the member turns out to be a TypeDef. Read it through
+	// the operand branch so the conversion happens here instead of
+	// selecting through the unset slot's storage ref.
+	if id, ok := ast.Unparen(x).(*ast.Ident); ok && c.deferCallTemps[id.Name] != nil {
+		c.expr(x)
+		return
+	}
 	// `s[i].M()` is `(&s[i]).M()` — Go's selector lowering hands the
 	// element's storage to a pointer receiver. Emit the element's ref
 	// (a tolerated map element resolves to its copy at select time) so
@@ -1022,8 +1030,21 @@ func (c *compiler) selectorBase(x ast.Expr, sel string) {
 		// receiver binds the var's storage ref for the write to land.
 		c.refTargetBase(x, false, true)
 	} else {
-		c.expr(x)
+		c.selectorValueBase(x)
 	}
+}
+
+// selectorValueBase emits a selector operand in value position. An
+// identifier here is the only source shape that can be a package
+// qualifier, so its global read carries the marker that licenses the
+// package-clause real-name fallback; bare identifier reads do not scan
+// untouched imports.
+func (c *compiler) selectorValueBase(x ast.Expr) {
+	if id, ok := ast.Unparen(x).(*ast.Ident); ok {
+		c.getRefMode(id.Name, id.Pos(), true)
+		return
+	}
+	c.expr(x)
 }
 
 // calleeExpr compiles the called expression; a syntactic type form means a

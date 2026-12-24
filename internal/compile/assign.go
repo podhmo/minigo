@@ -24,6 +24,10 @@ import (
 )
 
 func (c *compiler) getRef(name string, pos token.Pos) {
+	c.getRefMode(name, pos, false)
+}
+
+func (c *compiler) getRefMode(name string, pos token.Pos, qualifier bool) {
 	isUp, idx, ok := c.fs.find(name)
 	switch {
 	case !ok:
@@ -32,7 +36,11 @@ func (c *compiler) getRef(name string, pos token.Pos) {
 			c.emit(bytecode.OpConst, c.constIdx(bv), 0, pos)
 			return
 		}
-		c.emit(bytecode.OpGlobal, c.nameIdx(name), 0, pos)
+		b := 0
+		if qualifier {
+			b = bytecode.GlobalImportQualifier
+		}
+		c.emit(bytecode.OpGlobal, c.nameIdx(name), b, pos)
 	case !isUp:
 		if c.iotaVal >= 0 && idx == c.fs.iota {
 			c.emit(bytecode.OpConst, c.constIdx(&runtime.UConst{V: constant.MakeInt64(int64(c.iotaVal))}), 0, pos)
@@ -842,7 +850,7 @@ func (c *compiler) refTargetBase(e ast.Expr, pin, publish bool) {
 	// storage ref, and OpFieldRef/OpSelect must see the value.
 	if id, isIdent := e.(*ast.Ident); isIdent {
 		if c.isImportName(id.Name) {
-			c.expr(e)
+			c.selectorValueBase(e)
 			return
 		}
 		if info, found := c.resolveName(id.Name); !found || info.isType {
@@ -851,7 +859,7 @@ func (c *compiler) refTargetBase(e ast.Expr, pin, publish bool) {
 			// read so a package object still reaches OpFieldRef (a
 			// real global resolves as a name, and a missing one traps
 			// on the read the same way GlobalRef would).
-			c.expr(e)
+			c.selectorValueBase(e)
 			return
 		}
 	}
@@ -876,9 +884,8 @@ func (c *compiler) isImportName(name string) bool {
 // importRef resolves an identifier to this file's import ref: first by
 // the recorded local name, then by the package clause when it differs
 // from the path's last element — Scopes keys on the basename, so
-// `foo.V` misses when the clause says `package realname`; learn the
-// real name by materializing each unnamed import, like the VM's global
-// resolution does (vm.go's step 2.5).
+// `foo.V` misses when the clause says `package realname`. The clause
+// probe reads package metadata only; it must not materialize the import.
 func (c *compiler) importRef(name string) (*runtime.ImportRef, bool) {
 	// a local declaration shadows the import name: `unsafe := f()` in
 	// a function means `unsafe.Sizeof(x)` calls a field or method, not
@@ -930,7 +937,7 @@ func (c *compiler) storeTarget(lhs ast.Expr, isDefine bool) {
 	case *ast.SelectorExpr:
 		// stack: [.. v]; eval base -> [v base]; swap -> [base v];
 		// OpSetField pops v then base.
-		c.expr(t.X)
+		c.selectorValueBase(t.X)
 		c.emit(bytecode.OpSwap, 0, 0, t.Pos())
 		c.emit(bytecode.OpSetField, c.nameIdx(t.Sel.Name), 0, t.Pos())
 	case *ast.IndexExpr:

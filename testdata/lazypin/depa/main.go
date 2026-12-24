@@ -8,3 +8,8 @@ func Next() int {
 	n++
 	return n
 }
+
+// Uncalled must remain uncompiled when execution only reaches Next.
+func Uncalled() int {
+	panic("depa.Uncalled executed")
+}
