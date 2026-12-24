@@ -485,6 +485,9 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 			}
 			return nil
 		},
+		PackageNameFunc: func(path string) (string, error) {
+			return e.packageNameFrom(context.Background(), "", path)
+		},
 		LoadFunc: func(path string) (*index.Index, error) {
 			p, err := e.loadPathFrom(context.Background(), "", path)
 			if err != nil || p == nil {

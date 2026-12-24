@@ -23,6 +23,16 @@ type fakeSource struct {
 
 func (f *fakeSource) Indexed(path string) *index.Index { return f.indexes[path] }
 
+func (f *fakeSource) PackageName(path string) (string, error) {
+	if ix := f.indexes[path]; ix != nil {
+		return packageNameOf(ix), nil
+	}
+	if ix := f.loadable[path]; ix != nil {
+		return packageNameOf(ix), nil
+	}
+	return "", nil
+}
+
 func (f *fakeSource) Load(path string) (*index.Index, error) {
 	f.loaded = append(f.loaded, path)
 	if err := f.loadErr[path]; err != nil {
