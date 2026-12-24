@@ -1006,3 +1006,20 @@ func materializerOf(v runtime.CallerRef) runtime.ConstMaterializer {
 func Format(v runtime.Value) any {
 	return hostbridge.Display(nil, v)
 }
+
+func clearSlice(v runtime.VMCaller, m *runtime.Slice) {
+	if bs, ok := m.Bytes(); ok {
+		clear(bs)
+		if m.Host.IsValid() {
+			m.CommitHost()
+		}
+		return
+	}
+	if m.Virtual() {
+		return
+	}
+	zero := v.ElemZero(m.Typ)
+	for i := int64(0); i < m.Len(); i++ {
+		m.SetElem(i, zero)
+	}
+}
