@@ -96,4 +96,14 @@ func OddAlias() int {
 	return t.X
 }
 
+type OddWrapper struct{ oddpkg.T }
+
+// OddPromoted reaches X through a promoted field of oddpkg.T. Resolving
+// that shape may index oddpkg, but must not index sibling imports merely
+// to compare their package clause names.
+func OddPromoted() int {
+	var t OddWrapper
+	return t.X
+}
+
 func main() {}
