@@ -22,6 +22,8 @@ migration; history above that point lives in the source repository.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
 
+- [ ] **keep promoted real-name type queries from indexing sibling imports** ([#1593 discussion](https://github.com/podhmo/minigo/pull/1593#issuecomment-8020691189)): add lazypin checkpoints for `OddAliasType` and embedded `OddWrapper`/`OddPromoted` shapes. `semantics.importPathOf` still calls `s.src.Load(path)` while resolving package names, so the promoted shape can build an engine package index even when sibling import refs stay unmaterialized; use a package-name-only query there and pin the result with `requirePackageAbsent` plus non-triggering `PeekImport` observations.
+
 Ordering for v0.1.0: correctness, integration, and public-contract work comes before extensibility or performance. Items under release blockers must be fixed, explicitly waived, or downgraded to documented limitations before tagging; everything after that section is post-v0.1.0 work.
 
 ### v0.1.0 release blockers
