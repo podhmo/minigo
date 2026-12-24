@@ -1,6 +1,7 @@
 package hostbridge
 
 import (
+	"fmt"
 	"reflect"
 	"sync"
 
@@ -203,4 +204,321 @@ func (m *Marshal) stackFlag(f func(*callScopeStack) bool) bool {
 // merge. Callable members bind lazily instead.
 func (m *Marshal) insideMerge() bool {
 	return m.stackFlag(func(s *callScopeStack) bool { return s.merging > 0 })
+}
+
+// registerProjected records v for the duration of the running host
+// call: v is a script map or slice that crossed an `any` parameter as
+// the plain host container out — the projection keeps no method set,
+// so a callback receiving out back (a FuncMap arg) resolves to v,
+// which still carries the typedef's methods. Anonymous containers
+// register too: the shared-identity model applies to every map/slice.
+func (m *Marshal) registerProjected(v runtime.Value, out any) {
+	switch v.(type) {
+	case *runtime.Map, *runtime.Slice:
+	default:
+		return
+	}
+	rv := reflect.ValueOf(out)
+	for rv.IsValid() && rv.Kind() == reflect.Interface {
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() || (rv.Kind() != reflect.Map && rv.Kind() != reflect.Slice) || rv.IsNil() {
+		return
+	}
+	var reg *sliceReg
+	if ss, ok := v.(*runtime.Slice); ok && rv.Kind() == reflect.Slice {
+		reg = &sliceReg{base: rv.Pointer(), elemSize: rv.Type().Elem().Size(), n: int(ss.Len()), v: ss}
+	}
+	if rv.Pointer() == 0 {
+		return
+	}
+	st, ok := m.ownStack()
+	if !ok {
+		return
+	}
+	e := &projEntry{sv: v, rv: rv}
+	if sm, ok := v.(*runtime.Map); ok {
+		e.snap = scriptSnap(sm)
+		e.host = hostSnap(rv)
+	}
+	s := st
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if e.epoch = s.scriptEpoch; s.merging > 0 {
+		// a merge re-projects containers to fresh host values; tracking
+		// each fresh projection would grow the merge set every pass —
+		// the next callback would then merge an ever-larger list
+		// (issue #1399).
+		return
+	}
+	if n := len(s.scopes); n > 0 {
+		s.scopes[n-1][rv.Pointer()] = e
+		s.scriptScopes[n-1][v] = e
+		if u := runtime.Unwrap(v); u != v {
+			s.scriptScopes[n-1][u] = e
+		}
+		if reg != nil {
+			s.slices = append(s.slices, *reg)
+		}
+	}
+}
+
+// withScopeStack runs fn under this goroutine's projection-registry lock
+// and returns fn's result, or T's zero value when this goroutine has no
+// active host call. Centralizing the lookup avoids repeating the locking
+// shape at every registry query.
+func withScopeStack[T any](m *Marshal, fn func(*callScopeStack) T) T {
+	var zero T
+	st, ok := m.ownStack()
+	if !ok {
+		return zero
+	}
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return fn(st)
+}
+
+// projectedForScript returns the canonical merge state already registered
+// for a script container on this goroutine, preferring the innermost
+// scope. During a merge this identity lookup is what keeps a child
+// container's existing host projection canonical: re-projecting it would
+// install an unregistered copy into its parent.
+func (m *Marshal) projectedForScript(v runtime.Value) *projEntry {
+	u := runtime.Unwrap(v)
+	return withScopeStack(m, func(s *callScopeStack) *projEntry {
+		for i := len(s.scriptScopes) - 1; i >= 0; i-- {
+			if e, ok := s.scriptScopes[i][v]; ok {
+				return e
+			}
+			if e, ok := s.scriptScopes[i][u]; ok {
+				return e
+			}
+		}
+		return nil
+	})
+}
+
+// projectedReflectValue adapts the canonical host projection of a script
+// container to the target type when possible.
+func (m *Marshal) projectedReflectValue(v runtime.Value, typ reflect.Type) (reflect.Value, bool) {
+	e := m.projectedForScript(v)
+	if e == nil {
+		return reflect.Value{}, false
+	}
+	rv := e.rv
+	for rv.IsValid() && rv.Kind() == reflect.Interface {
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() || !rv.Type().AssignableTo(typ) {
+		return reflect.Value{}, false
+	}
+	return rv, true
+}
+
+// projectedVal returns the merge state registered for the host
+// container an `any` parameter is receiving — the projection an outer
+// call on this goroutine handed in — else nil.
+func (m *Marshal) projectedVal(rv reflect.Value) *projEntry {
+	for rv.IsValid() && rv.Kind() == reflect.Interface {
+		rv = rv.Elem()
+	}
+	var p uintptr
+	if !rv.IsValid() || (rv.Kind() != reflect.Map && rv.Kind() != reflect.Slice) || rv.IsNil() {
+		return nil
+	}
+	p = rv.Pointer()
+	return withScopeStack(m, func(s *callScopeStack) *projEntry {
+		for i := len(s.scopes) - 1; i >= 0; i-- {
+			if e, ok := s.scopes[i][p]; ok {
+				// a sub-slice projection shares its parent's leading
+				// address — `{{f (slice . 0 1)}}` — but the script value it
+				// stands for must have the projection's length, else the
+				// callback would see the range it was not given.
+				if ss, ok := e.sv.(*runtime.Slice); ok && int64(rv.Len()) != ss.Len() {
+					continue
+				}
+				s.used[p] = true
+				return e
+			}
+		}
+		if rv.Kind() != reflect.Slice {
+			return nil
+		}
+		// a windowed sub-slice projection resolves by range: its address is
+		// base + idx*elemSize of a registered parent's backing. The view
+		// shares the parent's Elems, so element writes reach it.
+		for _, r := range s.slices {
+			if r.elemSize == 0 || p < r.base || (p-r.base)%r.elemSize != 0 {
+				continue
+			}
+			idx := int((p - r.base) / r.elemSize)
+			if idx < 0 || idx+rv.Len() > r.n {
+				continue
+			}
+			s.used[r.base] = true
+			return &projEntry{sv: r.v.Reslice(int64(idx), int64(idx+rv.Len()), int64(idx+rv.Len()), r.v.Typ, true), rv: rv}
+		}
+		return nil
+	})
+}
+
+// noteScriptCallback marks a mutation barrier: a script callback may have
+// written through captured state even when no projected container was an
+// argument. Struct projections created before the barrier refresh when
+// conversion identity next sees them.
+func (m *Marshal) noteScriptCallback() {
+	st, ok := m.ownStack()
+	if !ok {
+		return
+	}
+	st.mu.Lock()
+	st.scriptEpoch++
+	st.mu.Unlock()
+}
+
+// projectionStale reports whether key's projection predates the latest
+// script-callback mutation barrier on this goroutine.
+func (m *Marshal) projectionStale(walk *runtime.Walk, key structProjectionKey) bool {
+	fresh, ok := walk.Meta(key)
+	if !ok {
+		return true
+	}
+	return fresh.(uint64) < m.currentScriptEpoch()
+}
+
+// markProjectionFresh records that key's projection was refreshed at the
+// current script epoch.
+func (m *Marshal) markProjectionFresh(walk *runtime.Walk, key structProjectionKey) {
+	walk.SetMeta(key, m.currentScriptEpoch())
+}
+
+func (m *Marshal) currentScriptEpoch() uint64 {
+	st, ok := m.ownStack()
+	if !ok {
+		return 0
+	}
+	st.mu.Lock()
+	epoch := st.scriptEpoch
+	st.mu.Unlock()
+	return epoch
+}
+
+type activeProjection struct {
+	recv runtime.Value
+	out  any
+}
+
+// beginActiveProjection marks a struct projection as under construction
+// until the returned func runs. Only active projections cross conversion
+// walks; completed ones would be stale copies.
+func (m *Marshal) beginActiveProjection(key structProjectionKey, recv runtime.Value, out any, walk *runtime.Walk) func() {
+	st, ok := m.ownStack()
+	if !ok {
+		return func() {}
+	}
+	s := st
+	s.mu.Lock()
+	if s.active == nil {
+		s.active = map[structProjectionKey]activeProjection{}
+	}
+	s.active[key] = activeProjection{recv: recv, out: out}
+	walk.SetMeta(key, s.scriptEpoch)
+	s.mu.Unlock()
+	return func() {
+		s.mu.Lock()
+		delete(s.active, key)
+		s.mu.Unlock()
+	}
+}
+
+// activeProjectionHit reports whether key names a projection still being
+// built on this goroutine. It must be returned as is even when stale:
+// refreshing it would invoke the same method recursively.
+func (m *Marshal) activeProjectionHit(key structProjectionKey) bool {
+	return m.stackFlag(func(s *callScopeStack) bool {
+		_, ok := s.active[key]
+		return ok
+	})
+}
+
+// retainProjectionOrig keeps a projected struct's script original alive
+// for the owning host call. Unlike the projection-identity walk, this is
+// not a conversion cache, so retaining it cannot serve stale values.
+func (m *Marshal) retainProjectionOrig(v runtime.Value) {
+	st, ok := m.ownStack()
+	if !ok {
+		return
+	}
+	s := st
+	s.mu.Lock()
+	if s.originals == nil {
+		s.originals = map[runtime.Value]bool{}
+	}
+	s.originals[v] = true
+	s.mu.Unlock()
+}
+
+// projKey renders a script map key for the merge snapshots. Any
+// deterministic form works — the repr compares a key only to its own
+// earlier self.
+func projKey(k runtime.Value) string {
+	key := runtime.IfaceKeyOf(k)
+	rv := reflect.ValueOf(key)
+	if rv.Kind() == reflect.Pointer && !rv.IsNil() {
+		return fmt.Sprintf("%T@%x", key, rv.Pointer())
+	}
+	return fmt.Sprintf("%T:%#v", key, key)
+}
+
+// hostKey is projKey for the host side of a projection.
+func hostKey(rv reflect.Value) string {
+	for rv.Kind() == reflect.Interface && !rv.IsNil() {
+		rv = rv.Elem()
+	}
+	if !rv.IsValid() {
+		return "<nil>"
+	}
+	if rv.Kind() == reflect.Pointer && !rv.IsNil() {
+		return fmt.Sprintf("%T@%x", rv.Interface(), rv.Pointer())
+	}
+	v := rv.Interface()
+	return fmt.Sprintf("%T:%#v", v, v)
+}
+
+// scriptSnap records a script map's key->value set.
+func scriptSnap(s *runtime.Map) map[string]runtime.Value {
+	out := make(map[string]runtime.Value, s.Len())
+	for i := 0; i < s.Len(); i++ {
+		k, v := s.At(i)
+		out[projKey(k)] = v
+	}
+	return out
+}
+
+// hostSnap records a host map's key set.
+func hostSnap(rv reflect.Value) map[string]bool {
+	out := make(map[string]bool, rv.Len())
+	it := rv.MapRange()
+	for it.Next() {
+		out[hostKey(it.Key())] = true
+	}
+	return out
+}
+
+// sameSlot reports whether the script value at a key reads unchanged
+// since the snapshot — a scalar whose payload is equal — versus a
+// write that replaced it. Containers always report false: their
+// writes land inside, which the per-child merge handles.
+func sameSlot(cur, old runtime.Value) bool {
+	pa, pb := scalarPayload(cur), scalarPayload(old)
+	if pa == nil || pb == nil {
+		return false
+	}
+	switch runtime.Unwrap(pa).(type) {
+	case *runtime.Map, *runtime.Slice, *runtime.Struct, *runtime.Cell:
+		// writes land inside the pointee — the per-child merge
+		// decides whether the entry still matches its projection.
+		return false
+	}
+	return pa == pb
 }
