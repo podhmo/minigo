@@ -308,7 +308,7 @@ func PassWrongPrivNext() string {
 type privNextNode interface {
 	Run() hf.Next[interface {
 		hf.PrivIface
-		Extra() int
+		É() int
 	}]
 }
 
@@ -319,7 +319,7 @@ func acceptPrivNext(n privNextNode) string {
 type wrongPrivNextNode interface {
 	Run() hf.Next[interface {
 		myPrivIface
-		Extra() int
+		É() int
 	}]
 }
 

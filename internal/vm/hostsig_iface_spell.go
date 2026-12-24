@@ -94,11 +94,15 @@ func (s *hostReflectSpeller) ifaceSpelling(td *runtime.TypeDef) (string, bool) {
 		}
 		keys = append(keys, key)
 	}
-	// reflect orders interface methods by the plain method name; the
-	// declaring package qualifier only breaks ties between unexported
-	// methods of different packages.
+	// reflect orders exported interface methods before unexported ones,
+	// then by the plain method name; the declaring package qualifier only
+	// breaks ties between unexported methods of different packages.
 	sort.Slice(keys, func(i, j int) bool {
 		in, jn := ifaceReqName(keys[i]), ifaceReqName(keys[j])
+		iexp, jexp := ast.IsExported(in), ast.IsExported(jn)
+		if iexp != jexp {
+			return iexp
+		}
 		if in != jn {
 			return in < jn
 		}

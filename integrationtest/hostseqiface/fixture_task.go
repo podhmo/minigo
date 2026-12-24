@@ -115,7 +115,7 @@ type CorrectPrivNext struct{}
 
 func (*CorrectPrivNext) Run() Next[interface {
 	PrivIface
-	Extra() int
+	É() int
 }] {
 	return nil
 }
