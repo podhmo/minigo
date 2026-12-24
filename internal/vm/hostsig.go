@@ -130,7 +130,7 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 				return false
 			}
 			pair := hostCoindPair(runtime.DisplayName(td), td.Pkg, rt)
-			return hostCoinduct(seen, pair, func() bool {
+			return hostCoinduct(seen, pair, spellable, func() bool {
 				return v.funcTypeFitsHostSeen(td, ft, rt, seen)
 			})
 		}
@@ -152,7 +152,7 @@ func (v *VM) sigTypeFitsHostSeen(from *runtime.TypeDef, e ast.Expr, rt hostbridg
 		// an anonymous interface) revisits the same pair — coinduct on
 		// it instead of unfolding forever.
 		pair := hostCoindPair(runtime.TypSpelling(e, from), td.Pkg, rt)
-		return hostCoinduct(seen, pair, func() bool {
+		return hostCoinduct(seen, pair, true, func() bool {
 			return v.hostIfaceReqsCover(td, rt, seen)
 		})
 	}
@@ -172,13 +172,15 @@ func hostCoindPair(source string, pkg *runtime.Package, rt hostbridge.Type) host
 
 // hostCoinduct runs body under the active-pair guard: a repeated pair
 // means the comparison loops back on itself through method or signature
-// recursion, so it is satisfied coinductively rather than unfolded
-// forever.
-func hostCoinduct(seen hostSigSeen, pair hostSigPair, body func() bool) bool {
-	if seen[pair] {
-		return true
+// recursion. repeat is the answer for that loop — true for ordinary
+// coinductive type recursion, but false when a generic instantiation's
+// type arguments could not be verified exactly: returning to the same pair
+// is not evidence that those arguments agree.
+func hostCoinduct(seen hostSigSeen, pair hostSigPair, repeat bool, body func() bool) bool {
+	if answer, ok := seen[pair]; ok {
+		return answer
 	}
-	seen[pair] = true
+	seen[pair] = repeat
 	fits := body()
 	delete(seen, pair)
 	return fits

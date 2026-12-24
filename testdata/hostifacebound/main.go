@@ -4,6 +4,7 @@ import (
 	at "example.com/aliastype"
 	"example.com/host"
 	hs "hosttaskelem"
+	"io"
 	"sync/atomic"
 
 	hf "github.com/podhmo/minigo/integrationtest/hostseqiface"
@@ -102,6 +103,10 @@ func PassPrivCb() string {
 	return acceptPrivCb(host.NewCorrectPrivCb())
 }
 
+func PassPrivNext() string {
+	return acceptPrivNext(host.NewCorrectPrivNext())
+}
+
 func PassSelfCb() string {
 	return acceptSelfCb(host.NewCorrectSelfCb())
 }
@@ -116,6 +121,10 @@ func PassGStr() string {
 
 func PassWrongGInt() string {
 	return acceptGInt(host.NewCorrectGStr())
+}
+
+func PassGSliceIface() string {
+	return acceptGSliceIface(host.NewCorrectGSliceIface())
 }
 
 func PassWrongEmbeddedAnon() string {
@@ -292,6 +301,44 @@ func PassWrongPrivCb() string {
 	return acceptWrongPrivCb(host.NewCorrectPrivCb())
 }
 
+func PassWrongPrivNext() string {
+	return acceptWrongPrivNext(host.NewCorrectPrivNext())
+}
+
+type privNextNode interface {
+	Run() hf.Next[interface {
+		hf.PrivIface
+		Extra() int
+	}]
+}
+
+func acceptPrivNext(n privNextNode) string {
+	return "ok"
+}
+
+type wrongPrivNextNode interface {
+	Run() hf.Next[interface {
+		myPrivIface
+		Extra() int
+	}]
+}
+
+func acceptWrongPrivNext(n wrongPrivNextNode) string {
+	return "ok"
+}
+
+func PassWrongHostBoundNext() string {
+	return acceptHostBoundNext(host.NewCorrectPrivNext())
+}
+
+type hostBoundNextNode interface {
+	Run() hf.Next[interface{ io.Reader }]
+}
+
+func acceptHostBoundNext(n hostBoundNextNode) string {
+	return "ok"
+}
+
 type aliasSliceNodeTaskNode interface {
 	Run() hf.Task[[]hf.AliasNode]
 }
@@ -356,9 +403,6 @@ func acceptGSliceIface(n gSliceIfaceNode) string {
 	return "ok"
 }
 
-// PassKnownBadGSliceIface documents the open false-accept recorded in
-// TODO: the composite type argument cannot spell the reflect encoding,
-// so the comparison falls back to the method set and wrongly succeeds.
-func PassKnownBadGSliceIface() string {
+func PassWrongGSliceIface() string {
 	return acceptGSliceIface(host.NewCorrectGStr())
 }

@@ -111,6 +111,15 @@ type CorrectSelfCb struct{}
 
 func (*CorrectSelfCb) Run() func(SelfIface) { return nil }
 
+type CorrectPrivNext struct{}
+
+func (*CorrectPrivNext) Run() Next[interface {
+	PrivIface
+	Extra() int
+}] {
+	return nil
+}
+
 type AliasNode = Node
 
 type CorrectSliceNodeTask struct{}
@@ -128,6 +137,10 @@ func (pingImpl) Ping() {}
 type CorrectGStr struct{}
 
 func (*CorrectGStr) Run() G[string] { return pingImpl{} }
+
+type CorrectGSliceIface struct{}
+
+func (*CorrectGSliceIface) Run() G[[]interface{ Base }] { return pingImpl{} }
 
 type CorrectEmbIfaceNext struct{}
 

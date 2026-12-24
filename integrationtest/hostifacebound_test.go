@@ -50,12 +50,14 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"NewCorrectNestedSliceTask": &runtime.GoValue{V: func() *hostseqiface.CorrectNestedSliceTask {
 			return &hostseqiface.CorrectNestedSliceTask{}
 		}},
-		"NewCorrectPrivCb": &runtime.GoValue{V: func() *hostseqiface.CorrectPrivCb { return &hostseqiface.CorrectPrivCb{} }},
-		"NewCorrectSelfCb": &runtime.GoValue{V: func() *hostseqiface.CorrectSelfCb { return &hostseqiface.CorrectSelfCb{} }},
+		"NewCorrectPrivCb":   &runtime.GoValue{V: func() *hostseqiface.CorrectPrivCb { return &hostseqiface.CorrectPrivCb{} }},
+		"NewCorrectPrivNext": &runtime.GoValue{V: func() *hostseqiface.CorrectPrivNext { return &hostseqiface.CorrectPrivNext{} }},
+		"NewCorrectSelfCb":   &runtime.GoValue{V: func() *hostseqiface.CorrectSelfCb { return &hostseqiface.CorrectSelfCb{} }},
 		"NewCorrectSliceNodeTask": &runtime.GoValue{V: func() *hostseqiface.CorrectSliceNodeTask {
 			return &hostseqiface.CorrectSliceNodeTask{}
 		}},
-		"NewCorrectGStr": &runtime.GoValue{V: func() *hostseqiface.CorrectGStr { return &hostseqiface.CorrectGStr{} }},
+		"NewCorrectGStr":        &runtime.GoValue{V: func() *hostseqiface.CorrectGStr { return &hostseqiface.CorrectGStr{} }},
+		"NewCorrectGSliceIface": &runtime.GoValue{V: func() *hostseqiface.CorrectGSliceIface { return &hostseqiface.CorrectGSliceIface{} }},
 		"NewCorrectEmbIfaceNext": &runtime.GoValue{V: func() *hostseqiface.CorrectEmbIfaceNext {
 			return &hostseqiface.CorrectEmbIfaceNext{}
 		}},
@@ -76,24 +78,17 @@ func TestHostConcreteSatisfiesInterpretedGenericIface(t *testing.T) {
 		"Elem": minigo.HostTypeOf(hosttaskelem.Elem{}),
 	})
 
-	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb", "PassAliasSliceNodeTask", "PassGStr", "PassEmbIfaceNext", "PassWeirdAliasTask", "PassNestedOrderNext"} {
+	for _, fn := range []string{"Pass", "PassEmbedded", "PassRecursive", "PassRecursiveList", "PassTask", "PassAliasTask", "PassNestedTask", "PassParagraphTask", "PassAtomicTask", "PassPtrTask", "PassShortPathTask", "PassTimePtrTask", "PassSliceTask", "PassAnonCb", "PassNestedSliceTask", "PassGenTask", "PassPrivCb", "PassPrivNext", "PassAliasSliceNodeTask", "PassGStr", "PassGSliceIface", "PassEmbIfaceNext", "PassWeirdAliasTask", "PassNestedOrderNext"} {
 		got := run(t, e, "../testdata/hostifacebound", fn)
 		if diff := cmp.Diff("ok", got); diff != "" {
 			t.Fatalf("%s mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 
-	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb", "PassWrongGInt", "PassWrongEmbeddedAnon", "PassWrongEmbIfaceNext"} {
+	for _, fn := range []string{"PassWrong", "PassWrongEmbedded", "PassWrongTask", "PassWrongNestedTask", "PassWrongRecursiveListInt", "PassWrongAnonCb", "PassWrongConcreteCb", "PassSelfCb", "PassWrongPrivCb", "PassWrongGInt", "PassWrongEmbeddedAnon", "PassWrongEmbIfaceNext", "PassWrongGSliceIface", "PassWrongPrivNext", "PassWrongHostBoundNext"} {
 		_, err := e.Run(context.Background(), "../testdata/hostifacebound", fn)
 		if err == nil || !strings.Contains(err.Error(), "cannot use") {
 			t.Fatalf("%s should reject the wrong instantiated type, got %v", fn, err)
 		}
-	}
-
-	// a known open false-accept (see TODO): composite type arguments
-	// embedding interfaces escape the exact comparison. Flip this into
-	// the rejection list above when the spelling covers them.
-	if _, err := e.Run(context.Background(), "../testdata/hostifacebound", "PassKnownBadGSliceIface"); err != nil {
-		t.Fatalf("the documented false-accept changed behavior: %v", err)
 	}
 }
