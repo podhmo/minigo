@@ -644,11 +644,10 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// name.
 				if file != nil && pkg != nil {
 					for _, ref := range pkg.Imports[file] {
-						// the qualifier is the import's local name: an
-						// explicit alias, else the clause name — which
-						// needs the materialized package when it
-						// differs from the path's last element.
-						if ref.Alias == "." || ref.Alias == "_" {
+						// typImportPath already resolved the qualifier to
+						// this path; probing names of the file's other
+						// imports would do metadata work they never needed.
+						if ref.Path != p || ref.Alias == "." || ref.Alias == "_" {
 							continue
 						}
 						local := ref.Alias

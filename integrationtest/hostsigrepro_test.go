@@ -81,14 +81,18 @@ func peekHostSigImport(t *testing.T, pkg *runtime.Package, path string) (materia
 }
 
 // Flattening an embedded interface inside a type argument may materialize
-// the embedded type's own package, but must not load the file's unrelated
-// imports.
+// the embedded type's own package, but must not scan or load the file's
+// unrelated imports. An explicitly aliased interface import needs no
+// real-name probes at all.
 func TestHostSigIfaceSpellingLeavesUnusedImportsLazy(t *testing.T) {
 	pkg := runHostSigLazy(t, "SameTask")
 	const lazyboom = "github.com/podhmo/minigo/testdata/lazyboom"
-	materialized, _ := peekHostSigImport(t, pkg, lazyboom)
+	materialized, nameProbed := peekHostSigImport(t, pkg, lazyboom)
 	if materialized {
 		t.Errorf("unused import %s was materialized", lazyboom)
+	}
+	if nameProbed {
+		t.Errorf("unused import %s package name was probed", lazyboom)
 	}
 }
 
