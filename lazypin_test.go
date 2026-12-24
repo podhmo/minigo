@@ -96,19 +96,7 @@ func requirePackageAbsent(t *testing.T, e *Engine, path string) {
 // materialized to Indexed. It never triggers the ref itself.
 func importMaterialized(t *testing.T, pkg *runtime.Package, path string) bool {
 	t.Helper()
-	found := false
-	materialized := false
-	for _, refs := range pkg.Imports {
-		for _, ref := range refs {
-			if ref.Path != path {
-				continue
-			}
-			found = true
-			if _, done := runtime.PeekImport(ref); done {
-				materialized = true
-			}
-		}
-	}
+	materialized, _, found := runtime.PeekImportState(pkg, path)
 	if !found {
 		t.Fatalf("package %s has no import ref for %s", pkg.Path, path)
 	}
@@ -124,20 +112,12 @@ func requireImportMaterialization(t *testing.T, pkg *runtime.Package, path strin
 
 func requireImportNameNotProbed(t *testing.T, pkg *runtime.Package, path string) {
 	t.Helper()
-	found := false
-	for _, refs := range pkg.Imports {
-		for _, ref := range refs {
-			if ref.Path != path {
-				continue
-			}
-			found = true
-			if name, done := runtime.PeekImportPackageName(ref); done {
-				t.Errorf("import %s package name was probed as %q; execution never qualified through a real-name import", path, name)
-			}
-		}
-	}
+	_, nameProbed, found := runtime.PeekImportState(pkg, path)
 	if !found {
 		t.Fatalf("package %s has no import ref for %s", pkg.Path, path)
+	}
+	if nameProbed {
+		t.Errorf("import %s package name was probed; execution never qualified through a real-name import", path)
 	}
 }
 

@@ -59,21 +59,7 @@ func runHostSigLazy(t *testing.T, fn string) *runtime.Package {
 
 func peekHostSigImport(t *testing.T, pkg *runtime.Package, path string) (materialized, nameProbed bool) {
 	t.Helper()
-	found := false
-	for _, refs := range pkg.Imports {
-		for _, ref := range refs {
-			if ref.Path != path {
-				continue
-			}
-			found = true
-			if _, done := runtime.PeekImport(ref); done {
-				materialized = true
-			}
-			if _, done := runtime.PeekImportPackageName(ref); done {
-				nameProbed = true
-			}
-		}
-	}
+	materialized, nameProbed, found := runtime.PeekImportState(pkg, path)
 	if !found {
 		t.Fatalf("package %s has no import ref for %s", pkg.Path, path)
 	}

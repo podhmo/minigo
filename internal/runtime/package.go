@@ -170,6 +170,30 @@ func PeekImportPackageName(r *ImportRef) (name string, done bool) {
 	return r.name, true
 }
 
+// PeekImportState reports the non-triggering state of pkg's refs to path:
+// whether any ref was materialized, whether any package-clause name was
+// probed, and whether the path appears among pkg's imports at all.
+func PeekImportState(pkg *Package, path string) (materialized, nameProbed, found bool) {
+	if pkg == nil {
+		return false, false, false
+	}
+	for _, refs := range pkg.Imports {
+		for _, ref := range refs {
+			if ref == nil || ref.Path != path {
+				continue
+			}
+			found = true
+			if _, done := PeekImport(ref); done {
+				materialized = true
+			}
+			if _, done := PeekImportPackageName(ref); done {
+				nameProbed = true
+			}
+		}
+	}
+	return materialized, nameProbed, found
+}
+
 // Materialize loads the imported package up to [Indexed] (parsed and
 // indexed, not initialized) through Load. Only the first call loads; later
 // calls return the same result.
