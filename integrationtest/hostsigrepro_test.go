@@ -26,7 +26,7 @@ func TestHostSigRepro(t *testing.T) {
 		"Next": &runtime.GoValue{V: func() *nextImpl { return &nextImpl{} }},
 		"G":    &runtime.GoValue{V: func() *hf.CorrectGStr { return &hf.CorrectGStr{} }},
 	})
-	for _, fn := range []string{"SameTask", "WrongNext", "WrongG"} {
+	for _, fn := range []string{"SameTask", "WrongNext", "WrongG", "WrongRecursiveTask"} {
 		got, err := e.Run(context.Background(), "../testdata/hostsigrepro", fn)
 		if fn == "SameTask" {
 			if err != nil || got != "ok" {

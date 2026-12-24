@@ -18,9 +18,20 @@ type WantsG interface {
 	Run() hf.G[[]interface{ hf.Base }]
 }
 
+type Recursive interface{ M() interface{ Recursive } }
+type WantsRecursiveTask interface {
+	Run() hf.Task[[]interface{ Recursive }]
+}
+
 func task(x WantsTask) string { return "ok" }
 func next(x WantsNext) string { return "ok" }
 func generic(x WantsG) string { return "ok" }
-func SameTask() string        { return task(host.Task()) }
-func WrongNext() string       { return next(host.Next()) }
-func WrongG() string          { return generic(host.G()) }
+func recursiveTask(x WantsRecursiveTask) string {
+	return "ok"
+}
+func SameTask() string  { return task(host.Task()) }
+func WrongNext() string { return next(host.Next()) }
+func WrongG() string    { return generic(host.G()) }
+func WrongRecursiveTask() string {
+	return recursiveTask(host.Task())
+}
