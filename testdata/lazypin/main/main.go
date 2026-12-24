@@ -87,4 +87,13 @@ func ChainTypeOnly() int {
 	return chainmid.TypeOnly()
 }
 
+type OddAliasType = oddpkg.T
+
+// OddAlias qualifies through oddpkg's real package clause name behind a
+// local type alias. The type touch indexes oddpkg but must not load siblings.
+func OddAlias() int {
+	var t OddAliasType
+	return t.X
+}
+
 func main() {}
