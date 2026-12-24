@@ -23,9 +23,65 @@ type GoScanResolver struct {
 	goRoot string
 }
 
+// GoScanOption customizes [NewGoScanResolver].
+type GoScanOption func(*goScanOptions)
+
+type goScanOptions struct{ goRoot string }
+
+// WithGOROOT resolves standard-library packages under goRoot instead of
+// the host toolchain's `go env GOROOT` answer. It lets an in-process
+// caller use a scratch or symlink-farm GOROOT without mutating the
+// process environment.
+func WithGOROOT(goRoot string) GoScanOption {
+	return func(o *goScanOptions) { o.goRoot = goRoot }
+}
+
+// NewGoScanResolver creates a resolver for the module whose go.mod is
+// nearest at or above startDir. Without such a go.mod it anchors at
+// startDir and still resolves GOROOT and module-cache packages.
+func NewGoScanResolver(startDir string, cfg BuildConfig, opts ...GoScanOption) (*GoScanResolver, error) {
+	var scanOpts goScanOptions
+	for _, opt := range opts {
+		opt(&scanOpts)
+	}
+	locatorOpts := []locator.Option{locator.WithGoModuleResolver()}
+	if scanOpts.goRoot != "" {
+		locatorOpts = append(locatorOpts, locator.WithGOROOT(scanOpts.goRoot))
+	}
+	l, err := locator.New(startDir, locatorOpts...)
+	if err != nil {
+		return nil, fmt.Errorf("creating locator at %s: %w", startDir, err)
+	}
+	return &GoScanResolver{loc: l, cfg: cfg.pinned(), goRoot: scanOpts.goRoot}, nil
+}
+
+// ModulePath returns the anchoring module's path, or "" when there is no
+// go.mod.
+func (r *GoScanResolver) ModulePath() string { return r.loc.ModulePath() }
+
+// RootDir returns the directory of the anchoring go.mod, or startDir when
+// there is none.
+func (r *GoScanResolver) RootDir() string { return r.loc.RootDir() }
+
 // Requires returns a copy of the go.mod require directives, keyed by
 // module path.
 func (r *GoScanResolver) Requires() map[string]string { return r.loc.Requires() }
+
+// markStandard corrects PackageMeta.Standard for a custom GOROOT: a
+// scratch tree outside the host toolchain is still standard-library source.
+func (r *GoScanResolver) markStandard(meta *PackageMeta, err error) (*PackageMeta, error) {
+	if err != nil || meta == nil || r.goRoot == "" {
+		return meta, err
+	}
+	root, rerr := filepath.Abs(r.goRoot)
+	dir, derr := filepath.Abs(meta.Dir)
+	if rerr == nil && derr == nil {
+		if rel, err := filepath.Rel(root, dir); err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !strings.HasPrefix(rel, `..\`) {
+			meta.Standard = true
+		}
+	}
+	return meta, nil
+}
 
 // Locate implements [Resolver] for an import path, searched from fromDir;
 // use [GoScanResolver.LocateDir] for a directory or a .go file. When no
