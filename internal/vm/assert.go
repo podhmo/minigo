@@ -739,6 +739,9 @@ func ifaceDynKey(x runtime.Value) (key ifaceKey, ok bool) {
 	case *runtime.Struct:
 		return ifaceKey{dyn: t.Def}, t.Def != nil
 	case *runtime.Named:
+		if _, rt, ok := hostbridge.SliceViewOf(t); ok {
+			return ifaceKey{host: rt}, true // the same method set as a boxed one
+		}
 		return ifaceKey{dyn: t.Typ}, namedKeyable(t)
 	case *runtime.GoValue:
 		// hostMethodSet reads only the reflect type, and host methods

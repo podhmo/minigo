@@ -1096,6 +1096,11 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 		}
 		f.trapCode(runtime.TrapCodeUndefined, "no member %s on host value %T", name, gv.V)
 	}
+	if s, rt, ok := hostbridge.SliceViewOf(n); ok {
+		if mv, ok := v.sliceViewMember(recv, s, rt, name); ok {
+			return mv, nil
+		}
+	}
 	if td != nil && td.HostScalar != nil {
 		// a bound host scalar (time.Duration) stores the raw host
 		// value — its methods live on the host type, dispatched
@@ -1747,7 +1752,10 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 						continue
 					}
 					ref := &runtime.FieldRef{Base: st, Name: st.Def.Fields[idx]}
-					hostHits = append(hostHits, hostHit{abs, runtime.Unwrap(recv), ref})
+					if _, _, isView := hostbridge.SliceViewOf(recv); !isView {
+						recv = runtime.Unwrap(recv) // a view is a host value by its tag only
+					}
+					hostHits = append(hostHits, hostHit{abs, recv, ref})
 					continue
 				}
 				// a promoted method competes at the same depth as a

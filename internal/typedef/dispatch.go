@@ -151,6 +151,9 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 				}
 				return &runtime.MethodSet{Names: hostMethodSet(hostbridge.HostRefView(gv.V, ptr))}, nil
 			}
+			if _, rt, ok := hostbridge.SliceViewOf(n); ok {
+				return &runtime.MethodSet{Names: hostMethodSet(hostbridge.HostRefView(reflect.Zero(rt).Interface(), ptr))}, nil
+			}
 			if n.Typ != nil && n.Typ.HostScalar != nil && len(n.Typ.Methods) == 0 {
 				// a bound host scalar (time.Duration) exposes the raw
 				// host value's reflect method set. A payload still in

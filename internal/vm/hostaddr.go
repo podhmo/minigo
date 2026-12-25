@@ -38,23 +38,35 @@ func hostAddrMethod(ref runtime.Value, rt hostbridge.Type, name string) (runtime
 	default:
 		return nil, false
 	}
-	fn, m, ok := hostbridge.AddrMethod(rt, name, func(dst hostbridge.Value) {
+	fn, m, ok := hostbridge.AddrMethod(rt, name, func(dst hostbridge.Value) func(hostbridge.Value) {
 		cur, _ := runtime.Deref(ref)
+		if n, ok := cur.(*runtime.Named); ok {
+			if store, ok := marshalHost.LoadView(n, dst); ok {
+				return func(rv hostbridge.Value) {
+					if s, ok := store(rv); ok {
+						runtime.SetRef(ref, runtime.Tag(n.Typ, s))
+						return
+					}
+					runtime.SetRef(ref, hostAddrValue(n.Typ, rv))
+				}
+			}
+		}
 		if gv, ok := runtime.Unwrap(cur).(*runtime.GoValue); ok {
 			if rv := hostbridge.RVOf(gv.V); rv.IsValid() && rv.Type() == rt {
 				dst.Set(rv)
 			}
 		}
-	}, func(rv hostbridge.Value) {
-		cur, _ := runtime.Deref(ref)
-		var td *runtime.TypeDef
-		switch x := cur.(type) {
-		case *runtime.TypedNil:
-			td = x.Typ
-		case *runtime.Named:
-			td = x.Typ
+		return func(rv hostbridge.Value) {
+			cur, _ := runtime.Deref(ref)
+			var td *runtime.TypeDef
+			switch x := cur.(type) {
+			case *runtime.TypedNil:
+				td = x.Typ
+			case *runtime.Named:
+				td = x.Typ
+			}
+			runtime.SetRef(ref, hostAddrValue(td, rv))
 		}
-		runtime.SetRef(ref, hostAddrValue(td, rv))
 	})
 	if !ok {
 		return nil, false
@@ -98,6 +110,8 @@ func promotedAddrMethod(pr *promoted, name string) (runtime.Value, bool) {
 	switch x := pr.host.(type) {
 	case *runtime.GoValue:
 		rt = hostbridge.TypeOf(x.V)
+	case *runtime.Named:
+		_, rt, _ = hostbridge.SliceViewOf(x)
 	case *runtime.TypedNil:
 		rt = hostbridge.HostNilType(x.Typ)
 	}

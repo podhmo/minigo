@@ -216,6 +216,12 @@ func (m *Marshal) toReflectValueDepth(v runtime.Value, t reflect.Type, vc runtim
 	orig := v
 	for {
 		if n, ok := v.(*runtime.Named); ok {
+			if t.Kind() == reflect.Interface {
+				if s, rt, ok := SliceViewOf(n); ok && rt.Implements(t) {
+					// sort.IntSlice(xs) for a sort.Interface parameter
+					return m.toReflectValueDepth(s, rt, vc, depth+1)
+				}
+			}
 			if namedTyp == nil && n.Typ != nil && n.Typ.Name != "" {
 				namedTyp = n.Typ
 			}
@@ -487,6 +493,13 @@ func (m *Marshal) DeepHost(v runtime.Value, vc runtime.VMCaller, h *HostMarshal)
 		// over one (`type N int8`) crosses at that basic Go type — the
 		// payload alone is the widened int64/float64 the VM computes in.
 		// A script type's own name has no host equivalent.
+		if s, rt, ok := SliceViewOf(x); ok {
+			// the projection registers by its data pointer, which the
+			// conversion to the named type keeps
+			if hv := reflect.ValueOf(m.DeepHost(s, vc, h)); hv.IsValid() && hv.Type().ConvertibleTo(rt) {
+				return hv.Convert(rt).Interface()
+			}
+		}
 		if rt := HostBasicTypes[runtime.BasicNameOf(x.Typ)]; rt != nil && x.Typ.HostNew == nil {
 			if rv, ok := convertBasic(m.DeepHost(x.V, vc, h), rt); ok {
 				return rv.Interface()

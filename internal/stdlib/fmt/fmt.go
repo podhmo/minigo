@@ -2314,6 +2314,13 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 			}
 			return stdlib.TypedefSpelling(v.Typ)
 		}
+		// sort.IntSlice(xs) over a script slice prints as the host slice it
+		// stands for; %p keeps the address of the shared backing.
+		if verb != 'p' {
+			if hv, ok := hostbridge.SliceViewHost(v); ok {
+				return fmt.Sprintf(formatOf(f, verb), hv)
+			}
+		}
 		// a bound host scalar (time.Month/time.Duration) whose payload is
 		// still script-shaped — a stored int64 or a const-domain UConst —
 		// renders through the host scalar so String() and every verb

@@ -181,9 +181,10 @@ func ShareByteSlice(s *runtime.Slice, rt reflect.Type) (*runtime.GoValue, bool) 
 // hostSliceConv converts x to the host slice type of td (a bound named
 // slice such as net.IP): from a host slice of a convertible type, a script
 // slice, or — for a byte slice type — a string. Conversions between host
-// slice types share the backing as in Go, and so does a script []byte;
-// any other script slice or a string is copied. ok is false when td is no
-// host slice type or x has no such source.
+// slice types share the backing as in Go, and so does a script []byte. A
+// script slice of another basic element type shares its elements as a view
+// (see [ViewedSliceType]); any other one, or a string, is copied. ok is
+// false when td is no host slice type or x has no such source.
 func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runtime.Value) (runtime.Value, bool, error) {
 	if td.HostNew == nil {
 		return nil, false, nil
@@ -217,6 +218,12 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 		if gv, ok := ShareByteSlice(s, rt); ok {
 			return runtime.Tag(td, gv), true, nil
 		}
+		if ViewedSliceType(td) != nil {
+			if err := m.checkElems(vc, s, rt.Elem()); err != nil {
+				return nil, true, err
+			}
+			return runtime.Tag(td, s), true, nil
+		}
 		// a script slice that still carries its host backing (a
 		// projected buf.Bytes()) shares it like a host-to-host
 		// conversion — writes through either alias reach the same
@@ -236,6 +243,20 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 		}
 	}
 	return nil, false, nil
+}
+
+// checkElems reports an element of s that does not convert to the host
+// type et. A slice whose declared element type already is et needs no walk.
+func (m *Marshal) checkElems(vc runtime.VMCaller, s *runtime.Slice, et reflect.Type) error {
+	if shape := m.cachedHostShape(vc, s.Typ); shape != nil && shape.Kind() == reflect.Slice && shape.Elem() == et {
+		return nil
+	}
+	for _, e := range s.Elems() {
+		if _, err := m.ToReflect(e, et, vc); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // hostSliceLiteral builds the literal td{...} of a host slice type
@@ -271,5 +292,5 @@ func (m *Marshal) HostSliceLiteral(h *IndexHooks, td *runtime.TypeDef, rt reflec
 	for _, s := range slots {
 		sv.Index(s.idx).Set(s.val)
 	}
-	return runtime.Tag(td, &runtime.GoValue{V: sv.Interface()})
+	return madeSlice(td, sv)
 }

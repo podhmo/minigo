@@ -4,6 +4,8 @@
 package vm
 
 import (
+	"sort"
+
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -59,6 +61,15 @@ func (v *VM) hostSliceConv(td *runtime.TypeDef, x runtime.Value) (runtime.Value,
 	return marshalHost.HostSliceConv(v, td, x)
 }
 
+// assignHostSlice assigns between an unnamed []E and a named host slice
+// type over E, sharing x's elements; ok is false for any other pair.
+func (v *VM) assignHostSlice(x runtime.Value, td *runtime.TypeDef) (runtime.Value, bool) {
+	if r, ok := v.assignHostBytes(x, td); ok {
+		return r, true
+	}
+	return v.assignSliceView(x, td)
+}
+
 // assignHostBytes assigns x to a slot of type td when one side is an
 // unnamed []byte and the other a named host byte slice type (net.IP,
 // json.RawMessage): identical underlying types assign without a
@@ -109,6 +120,102 @@ func (v *VM) assignHostBytes(x runtime.Value, td *runtime.TypeDef) (runtime.Valu
 		return &runtime.TypedNil{Typ: td}, true
 	}
 	return runtime.NewByteSlice(rv.Bytes(), td), true
+}
+
+// SortSliceView runs sort.Sort on x when it is a view (sort.IntSlice(xs))
+// whose host type is a sort.Interface: the host sorts one copy and the
+// script slice takes the result. done is false for any other value.
+func SortSliceView(vc runtime.VMCaller, x runtime.Value) (done bool, err error) {
+	s, rt, ok := hostbridge.SliceViewOf(x)
+	if !ok || !rt.Implements(hostbridge.TypeForOf[sort.Interface]()) {
+		return false, nil
+	}
+	return true, marshalHost.CallWithView(vc, s, rt, func(host hostbridge.Value) {
+		sort.Sort(host.Interface().(sort.Interface))
+	})
+}
+
+// sliceViewMember binds method name of a view: the value's own methods
+// first, then the pointer methods a variable at recv adds.
+func (v *VM) sliceViewMember(recv runtime.Value, s *runtime.Slice, rt hostbridge.Type, name string) (runtime.Value, bool) {
+	fn, tm, ok := marshalHost.ViewMethod(v, s, rt, name)
+	if !ok {
+		return hostAddrMethod(recv, rt, name)
+	}
+	return &runtime.BuiltinFunc{
+		Name: name,
+		Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			return callReflectFunc(name, fn, vc, args)
+		},
+		Target: fn.Interface(),
+		Method: &tm,
+	}, true
+}
+
+// assignSliceView assigns x to a slot of type td when one side is an
+// unnamed []E and the other a host slice type over E that views script
+// slices (sort.IntSlice, see [hostbridge.ViewedSliceType]): the same
+// assignability rule as [VM.assignHostBytes], sharing the script elements.
+func (v *VM) assignSliceView(x runtime.Value, td *runtime.TypeDef) (runtime.Value, bool) {
+	src := declaredTag(x)
+	val := x
+	if n, ok := x.(*runtime.Named); ok {
+		src, val = n.Typ, n.V
+	}
+	tn, isNil := val.(*runtime.TypedNil)
+	if isNil {
+		src = tn.Typ
+	}
+	host, plain := v.peelNamed(td), src
+	if s, ok := val.(*runtime.Slice); ok && plain == nil {
+		plain = s.Typ
+	}
+	toHost := hostbridge.ViewedSliceType(host) != nil
+	if !toHost {
+		host, plain = v.peelNamed(src), td
+	}
+	rt := hostbridge.ViewedSliceType(host)
+	if rt == nil || !v.unnamedSliceOf(plain, rt.Elem()) {
+		return nil, false
+	}
+	if isNil {
+		return &runtime.TypedNil{Typ: td}, true
+	}
+	s, ok := val.(*runtime.Slice)
+	if !ok && !toHost {
+		// a boxed host slice reads as a script slice whose element
+		// writes reach the host array, like any unnamed one
+		if val, ok = UnboxHostSlice(val); ok {
+			if _, isNil := val.(*runtime.TypedNil); isNil {
+				return &runtime.TypedNil{Typ: td}, true
+			}
+			s, ok = val.(*runtime.Slice)
+		}
+	}
+	if !ok {
+		return nil, false
+	}
+	if toHost {
+		return runtime.Tag(td, s), true
+	}
+	return runtime.ReheaderSlice(s, td), true
+}
+
+// unnamedSliceOf reports whether td is the unnamed slice type []E for the
+// host type et of E.
+func (v *VM) unnamedSliceOf(td *runtime.TypeDef, et hostbridge.Type) bool {
+	td = v.peelAlias(td)
+	if td == nil || td.Kind != runtime.KindSlice || tagIsNamed(td) || runtime.ArrayTypedef(td) {
+		return false
+	}
+	etd := v.peelAlias(v.elemTypedef(v.topFrame(), td))
+	if etd == nil || etd.Spec != nil {
+		return false // a script type is no host type
+	}
+	if rt := hostTypedefIdentity(etd); rt != nil {
+		return rt == et
+	}
+	return hostbridge.HostBasicTypes[runtime.BasicNameOf(etd)] == et
 }
 
 // unnamedBytes reports whether td is the unnamed type []byte.
