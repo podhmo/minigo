@@ -1671,10 +1671,6 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 	return jsonScalar(c, dec, td, prior, ectx)
 }
 
-// jsonScalar coerces a decoded JSON scalar into a declared scalar type.
-// JSON numbers always arrive as float64, so int-typed targets convert
-// (integrals only, like encoding/json's ParseInt of the literal). A
-// kind mismatch is an UnmarshalTypeError, not a silent zero.
 func derefTyp(td *runtime.TypeDef) *runtime.TypeDef {
 	if td != nil && td.Kind == runtime.KindPointer {
 		if td.Elem == nil {
