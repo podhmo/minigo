@@ -118,10 +118,15 @@ func jsonMapKeyTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef
 // set applies. Every other key stringifies by kind. A script method
 // error surfaces as a *jsonScriptErr so it can ride out through
 // encoding/json's error channel like a top-level failure, and a key of a
-// kind that cannot name a member as a jsonBadMapKey.
-func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef) any {
+// kind that cannot name a member as a jsonBadMapKey. A pointer names the
+// member by its pointee; depth counts those hops, which may be a cycle.
+func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef, depth int) any {
 	probe := k
-	if kt != nil && kt.Kind != runtime.KindInterface && kt.Spec != nil && runtime.TagOf(k) != kt {
+	isNil := runtime.NilDeclaredTyp(k) != nil
+	if isNil && kt != nil && kt.Spec != nil {
+		// kt is the pointee: any pointer to it shows the method set.
+		probe = &runtime.Cell{Elem: runtime.Tag(kt, k)}
+	} else if kt != nil && kt.Kind != runtime.KindInterface && !jsonIsPtrValue(k) && kt.Spec != nil && runtime.TagOf(k) != kt {
 		// a stored key can lose its declared tag or carry a synthetic
 		// map-key approximation without a method set — re-tagging the
 		// resolved key typedef lets a declared MarshalText surface.
@@ -135,6 +140,9 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 	// type the resolved typedef supplies the method set, and for an
 	// interface-typed key the stored value's own tag does.
 	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok {
+		if isNil {
+			return "" // a nil pointer names itself without a call
+		}
 		if r, err := c.Call(m, nil); err == nil {
 			if b, e, ok := jsonMarshalResult(r); ok {
 				if e != nil {
@@ -149,7 +157,12 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 		// gc uses a string-kinded key directly when no MarshalText
 		// applies.
 		return u
-	case *runtime.Struct, *runtime.Slice, *runtime.Cell:
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		if el, ok := runtime.Deref(u); ok && depth < 1000 {
+			return jsonMapKeyName(c, el, nil, depth+1)
+		}
+		return jsonBadMapKey{true: nil}
+	case *runtime.Struct, *runtime.Slice:
 		return jsonBadMapKey{true: nil}
 	}
 	nk := hostbridge.GoNative(k)

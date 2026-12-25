@@ -166,7 +166,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 			}
 			if e.omit || e.omitZero {
 				ft := jsonPathTyp(c, x.Def, e.path)
-				if e.omit && jsonIsEmpty(f, ft) || e.omitZero && jsonOmitZero(c, f, ft) {
+				if e.omit && jsonIsEmpty(c, f, ft) || e.omitZero && jsonOmitZero(c, f, ft) {
 					continue
 				}
 			}
@@ -241,7 +241,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		kt := jsonMapKeyTyp(c, x.Typ)
 		for i := 0; i < x.Len(); i++ {
 			k, e := x.At(i)
-			kk := jsonMapKeyName(c, k, kt)
+			kk := jsonMapKeyName(c, k, kt, 0)
 			name, ok := kk.(string)
 			if !ok {
 				return kk
@@ -502,10 +502,14 @@ func jsonUnsupportedValue(c runtime.ExprResolver, v any) (jsonUnsupported, bool)
 	if n != nil {
 		inner = n.V
 	}
+	kind := reflect.Func
 	switch x := inner.(type) {
-	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc, *runtime.Chan:
-	case *runtime.TypedNil:
-		if !jsonTypIsFuncOrChan(x.Typ) {
+	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+	case *runtime.Chan:
+		kind = reflect.Chan
+	case *runtime.TypedNil, *runtime.IfaceNil:
+		td := runtime.NilDeclaredTyp(x)
+		if kind = jsonFuncOrChanKind(c, td); kind == reflect.Invalid {
 			return jsonUnsupported{}, false
 		}
 	default:
@@ -518,22 +522,24 @@ func jsonUnsupportedValue(c runtime.ExprResolver, v any) (jsonUnsupported, bool)
 		rt = runtime.HostIterSeqType(n.Typ)
 	}
 	if rt == nil {
-		rt = scriptReflectType{name: typeStrOf(v)}
+		rt = scriptReflectType{name: typeStrOf(v), kind: kind}
 	}
 	return jsonUnsupported{&json.UnsupportedTypeError{Type: rt}}, true
 }
 
-// jsonTypIsFuncOrChan reports whether td's underlying type is a func or
-// a channel.
-func jsonTypIsFuncOrChan(td *runtime.TypeDef) bool {
-	if td == nil {
-		return false
+// jsonFuncOrChanKind is Func or Chan when that is td's underlying type,
+// else Invalid.
+func jsonFuncOrChanKind(c runtime.ExprResolver, td *runtime.TypeDef) reflect.Kind {
+	for i := 0; td != nil && i < 16; i++ {
+		switch runtime.TypeExpr(td).(type) {
+		case *ast.FuncType:
+			return reflect.Func
+		case *ast.ChanType:
+			return reflect.Chan
+		}
+		td = jsonNextTyp(c, td)
 	}
-	switch runtime.TypeExpr(td).(type) {
-	case *ast.FuncType, *ast.ChanType:
-		return true
-	}
-	return false
+	return reflect.Invalid
 }
 
 // jsonBadMapKey stands in for a map whose key type JSON cannot spell: a

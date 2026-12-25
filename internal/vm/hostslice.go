@@ -145,7 +145,7 @@ func WithSortableView(vc runtime.VMCaller, x runtime.Value, fn func(sort.Interfa
 func (v *VM) sliceViewMember(recv runtime.Value, s *runtime.Slice, rt hostbridge.Type, name string) (runtime.Value, bool) {
 	fn, tm, ok := marshalHost.ViewMethod(v, s, rt, name)
 	if !ok {
-		return hostAddrMethod(recv, rt, name)
+		return v.hostAddrMethod(recv, rt, name)
 	}
 	return &runtime.BuiltinFunc{
 		Name: name,

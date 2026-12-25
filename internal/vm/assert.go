@@ -1178,7 +1178,7 @@ func (v *VM) memberOfType(f *frame, td *runtime.TypeDef, name string, recv runti
 		if bf, ok := v.hostNilMethod(nt.Typ, name); ok {
 			return bf
 		}
-		if bf, ok := hostAddrMethod(recv, hostbridge.HostNilType(nt.Typ), name); ok {
+		if bf, ok := v.hostAddrMethod(recv, hostbridge.HostNilType(nt.Typ), name); ok {
 			return bf
 		}
 	}

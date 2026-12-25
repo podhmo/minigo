@@ -17,13 +17,16 @@ func jsonOmitZero(c runtime.MemberShapeCaller, v runtime.Value, td *runtime.Type
 	iface := jsonTypIsIface(td)
 	ptr := td != nil && td.Kind == runtime.KindPointer
 	if iface || ptr {
-		if jsonNilish(v) {
+		if jsonIsNil(v, td) {
 			return true
 		}
 		if iface && !jsonIfaceRequires(c, td, "IsZero", 0) {
 			// the dynamic value's own IsZero is out of reach through an
 			// interface that does not declare it.
 			return false
+		}
+		if nt := runtime.NilDeclaredTyp(v); nt != nil && nt.Kind == runtime.KindPointer {
+			return true
 		}
 	}
 	if m, ok := runtime.IfaceMember(c, jsonMarshalProbe(v, !iface && !ptr), "IsZero"); ok {
@@ -60,7 +63,7 @@ func jsonIfaceRequires(c runtime.ExprResolver, td *runtime.TypeDef, name string,
 // structs and arrays are zero when every field and element is, a
 // container only when it is nil.
 func jsonIsZero(c runtime.MemberShapeCaller, v runtime.Value, td *runtime.TypeDef) bool {
-	if jsonNilish(v) {
+	if jsonIsNil(v, td) {
 		return true
 	}
 	if td != nil && (td.Kind == runtime.KindPointer || jsonTypIsIface(td)) {

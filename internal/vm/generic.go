@@ -1024,6 +1024,9 @@ func (v *VM) internTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 // `*T`/`[]T` host value binds the same-shaped T. The result is the
 // session's canonical descriptor (M4-3c).
 func (v *VM) hostTypedefOf(rt hostbridge.Type) *runtime.TypeDef {
+	if td := v.hostTds[rt]; td != nil {
+		return td // rt's own element walk came back to it: type Tree []Tree
+	}
 	return v.internTypedef(v.hostTypedefOfNew(rt))
 }
 
@@ -1048,7 +1051,12 @@ func (v *VM) hostTypedefOfNew(rt hostbridge.Type) *runtime.TypeDef {
 				td.Anon = ft.Anon
 			}
 		case hostbridge.KindSlice, hostbridge.KindArray, hostbridge.KindChan, hostbridge.KindMap, hostbridge.KindPointer:
+			if v.hostTds == nil {
+				v.hostTds = map[hostbridge.Type]*runtime.TypeDef{}
+			}
+			v.hostTds[rt] = td
 			td.Elem = v.hostTypedefOf(rt.Elem())
+			delete(v.hostTds, rt)
 		}
 		// a HostNew box like the bound typedefs' — reflect.New hands
 		// the pointer-shaped host value the method-set walk reads.
