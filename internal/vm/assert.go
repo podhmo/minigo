@@ -184,11 +184,28 @@ func instExprFor(td *runtime.TypeDef) ast.Expr {
 // sameTypeDef reports whether two typedefs name the same type — the
 // shared runtime.TypIdentical judgment (decl object, or name+package+
 // binds for named types, or equal shape spellings for anonymous ones).
-func sameTypeDef(a, b *runtime.TypeDef) bool {
-	if a == b {
+// A type argument or component may be one type under two spellings (an
+// alias, or an interface that embeds what the other lists), so instances
+// of one generic type and anonymous types that differ compare again by
+// structure.
+func (v *VM) sameTypeDef(a, b *runtime.TypeDef) bool {
+	if a == b || runtime.TypIdentical(a, b) {
 		return true
 	}
-	return runtime.TypIdentical(a, b)
+	key := [2]*runtime.TypeDef{a, b}
+	if same, hit := v.sameTypMemo[key]; hit {
+		return same
+	}
+	a, b = v.peelAlias(a), v.peelAlias(b)
+	if a == nil || b == nil || a.Kind != b.Kind || a.Name != b.Name || (a.Name != "" && (len(a.Binds) == 0 || len(b.Binds) == 0)) {
+		return false
+	}
+	if v.sameTypMemo == nil || len(v.sameTypMemo) >= maxIfaceCache {
+		v.sameTypMemo = map[[2]*runtime.TypeDef]bool{}
+	}
+	same := v.sigTypEq(a, b)
+	v.sameTypMemo[key] = same
+	return same
 }
 
 // typeExprName renders a type AST to a comparable shape string for
@@ -550,7 +567,7 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 			}
 			return hostbridge.TypeOf(gv.V).String() == tdName(td)
 		}
-		if pt := v.pointeeTag(x); pt != nil && sameTypeDef(pt, et) {
+		if pt := v.pointeeTag(x); pt != nil && v.sameTypeDef(pt, et) {
 			// any ref's stamped pointee type settles the assert as a
 			// tag compare — the same "stamped type first" contract as
 			// coerce/convert. Engine-internal handles (*runtime.Package)
@@ -581,9 +598,9 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 		// anonymous struct spellings are the same type when their
 		// field shapes match: `interface{}(struct{}{}).(struct{})`.
 		if td.Name == "" && xv.Def != nil && xv.Def.Name == "" {
-			return v.convShapeEq(xv.Def, td)
+			return v.convShapeEq(xv.Def, td) || v.sameTypeDef(xv.Def, td)
 		}
-		return xv.Def != nil && td.Name != "" && td.Pkg != nil && sameTypeDef(xv.Def, td)
+		return xv.Def != nil && td.Name != "" && td.Pkg != nil && v.sameTypeDef(xv.Def, td)
 	case int64:
 		// a bare int64's dynamic type is int — int64(x) conversions and
 		// the sized ints carry Named tags, so x.(int64), x.(int8) or
@@ -726,7 +743,7 @@ type ifaceKey struct {
 	nilIface   bool
 }
 
-// maxIfaceCache bounds the per-VM memo: scripts that mint typedefs per
+// maxIfaceCache bounds each per-VM memo: scripts that mint typedefs per
 // call (anonymous interfaces, fresh instantiations) would otherwise grow
 // it without limit. Reaching it starts over.
 const maxIfaceCache = 4096
@@ -1658,7 +1675,7 @@ func (v *VM) shapeOK(f *frame, x runtime.Value, td *runtime.TypeDef) bool {
 		if s.Def == nil || td.Name == "" {
 			return true // anonymous shape — approximated ok
 		}
-		if sameTypeDef(s.Def, td) {
+		if v.sameTypeDef(s.Def, td) {
 			return true
 		}
 		// an unnamed struct value binds a named struct type when the
