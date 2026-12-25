@@ -12,6 +12,10 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
+// jsonScalar coerces a decoded JSON scalar into a declared scalar type.
+// JSON numbers always arrive as float64, so int-typed targets convert
+// (integrals only, like encoding/json's ParseInt of the literal). A
+// kind mismatch is an UnmarshalTypeError, not a silent zero.
 func jsonScalar(c runtime.VMCaller, dec any, td *runtime.TypeDef, prior runtime.Value, ectx *jsonErrCtx) runtime.Value {
 	// UseNumber's decoder emits json.Number for every number literal;
 	// a typed target still converts the literal like gc's direct decode.
