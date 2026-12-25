@@ -1,0 +1,37 @@
+true 1
+true p
+true 4
+true 5
+true true
+true E9
+true [E0 E1]
+true p true
+true E1 true Pp
+true 4
+true
+false E8 false [E3]
+false true false true
+false true false true
+false false
+true /no/such/file false open
+true zz
+false true
+true open
+true E77 true P77
+false 0
+true [E77]
+false p true p
+false E1 true E1
+false old
+true Pq
+true E4
+true E1
+true E1 true E2
+true s false <nil>
+true E3
+3 true
+p true
+true p
+true 1 [1 2]
+true 4
+arr [5 6] arr [9 6]

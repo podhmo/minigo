@@ -63,12 +63,18 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			if len(args) != 2 {
 				return nil, fmt.Errorf("errors.As needs 2 args")
 			}
-			want := cellElemTyp(args[1])
+			want := targetTyp(v, args[1])
 			sv, ok := hostbridge.FindAsTarget(v, hostbridge.HostErrOf(v, args[0]), want, ifaceReqSet(want), args[1])
-			if ok && runtime.SetRef(args[1], sv) {
-				return true, nil
+			if !ok {
+				return false, nil
 			}
-			return false, nil
+			// an array in the target stays where pointers into it look.
+			if w, isW := v.(runtime.SlotOverwriter); isW {
+				if old, isRef := runtime.Deref(args[1]); isRef && w.OverwriteSlot(want, old, sv) {
+					return true, nil
+				}
+			}
+			return runtime.SetRef(args[1], sv), nil
 		}},
 		// AsType is the generic form of As: GenFn makes the bind
 		// instantiable (`errors.AsType[*E](err)` → a plain builtin that
@@ -101,29 +107,35 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 	})
 }
 
-// cellElemTyp reads the declared type held by a cell (the target of
-// errors.As's &x): its TypedNil/IfaceNil/Struct tag.
-func cellElemTyp(v runtime.Value) *runtime.TypeDef {
-	c, ok := v.(*runtime.Cell)
-	if !ok {
-		return nil
-	}
-	switch e := c.Value().(type) {
+// targetTyp is the declared type of the variable, field or element
+// errors.As's target points at — what the stored cause's type has to
+// match. Nil when it is unknown, which accepts any cause.
+func targetTyp(v runtime.VMCaller, target runtime.Value) *runtime.TypeDef {
+	switch r := target.(type) {
+	case *runtime.Named:
+		return targetTyp(v, r.V)
+	case *runtime.DerefRef:
+		if loc, ok := runtime.Deref(r.Ptr); ok {
+			return targetTyp(v, loc)
+		}
+	case *runtime.FieldRef:
+		if st, idx, ok := r.Find(); ok && st != nil && st.Def != nil {
+			if fts, err := v.FieldTypes(st.Def); err == nil && idx < len(fts) {
+				return fts[idx]
+			}
+		}
+	case *runtime.IndexRef:
+		if s := r.Slice(); s != nil && s.Typ != nil {
+			if et, err := v.ElemOf(s.Typ); err == nil {
+				return et
+			}
+		}
 	case *runtime.Cell:
-		// the variable's VALUE is itself a pointer (a cell): `&p` where
-		// p is declared `*T` — the assignable target type is T.
-		if typ := e.DeclaredTyp(); typ != nil {
-			return typ
+		if td := r.DeclaredTyp(); td != nil {
+			return td
 		}
-		if s, ok := e.Value().(*runtime.Struct); ok {
-			return s.Def
-		}
-		return nil
-	case *runtime.Slice, *runtime.Map, *runtime.Chan:
-		// a container-typed target carries no usable element typedef for
-		// As — nil keeps the matcher permissive (a nil want accepts
-		// anything).
-		return nil
+		// an inferred variable (`p := &E{}`) has only its value's type.
+		return v.TypeOf(r.Value())
 	}
-	return stdlib.ValueDeclTyp(c.Value())
+	return nil
 }

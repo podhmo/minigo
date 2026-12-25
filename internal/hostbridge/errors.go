@@ -215,9 +215,9 @@ func FindAsTarget(v runtime.ErrMatchCaller, err error, want *runtime.TypeDef, re
 		}
 		if xa, ok := err.(interface{ As(any) bool }); ok && xa.As(target) {
 			// the node's own As wrote the answer through the target
-			// pointer — read the cell back for the result value.
-			if c, ok := target.(*runtime.Cell); ok {
-				return c.Value(), true
+			// pointer — read it back for the result value.
+			if tv, ok := runtime.Deref(target); ok {
+				return tv, true
 			}
 			return sv, true
 		}
@@ -328,7 +328,7 @@ func matchAsTarget(v runtime.ErrMatchCaller, sv runtime.Value, want *runtime.Typ
 	if want == nil {
 		return true
 	}
-	if want.Kind == runtime.KindInterface {
+	if want.Kind == runtime.KindInterface || want.IfaceBase {
 		// interface targets check the element's method set —
 		// AsType[Extra](E{}) where E offers only Error() misses, the
 		// way gc's AssignableTo rejects it.
@@ -387,9 +387,9 @@ func sameErrTypHost(v runtime.ElemZeroTyper, rt reflect.Type, want *runtime.Type
 
 // sameErrTyp compares a chain element's dynamic typedef with the As
 // target's element typedef: pointer depth must match (Go requires
-// reflect.TypeOf(err) == reflect.TypeOf(target).Elem()), and leaf
-// identity is name + package path — leaf spelling alone lets two
-// packages declaring the same error type name match each other.
+// reflect.TypeOf(err) == reflect.TypeOf(target).Elem()), and the leaves
+// must be the same type, as a type assertion decides it: package, name
+// and type arguments.
 func sameErrTyp(v runtime.ElemZeroTyper, st, want *runtime.TypeDef) bool {
 	if st == nil || want == nil || st.Kind != want.Kind {
 		return false
@@ -409,23 +409,7 @@ func sameErrTyp(v runtime.ElemZeroTyper, st, want *runtime.TypeDef) bool {
 			wl = v.TypeOf(v.ElemZero(want))
 		}
 	}
-	if stl == nil || wl == nil {
-		return false
-	}
-	if stl == wl {
-		return true
-	}
-	if stl.Name == "" || stl.Name != wl.Name {
-		return false
-	}
-	sp, wp := "", ""
-	if stl.Pkg != nil {
-		sp = stl.Pkg.Path
-	}
-	if wl.Pkg != nil {
-		wp = wl.Pkg.Path
-	}
-	return sp == wp
+	return stl != nil && wl != nil && runtime.TypIdentical(stl, wl)
 }
 
 // errKids returns the error node's children: a script `Unwrap()
