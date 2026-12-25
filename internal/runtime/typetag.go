@@ -3,6 +3,7 @@ package runtime
 import (
 	"fmt"
 	"go/ast"
+	"maps"
 	"sort"
 	"strconv"
 	"strings"
@@ -157,18 +158,7 @@ func (t *typeTagger) expr(e ast.Expr, ctx *TypeDef) string {
 	case *ast.MapType:
 		return "map[" + t.expr(x.Key, ctx) + "]" + t.expr(x.Value, ctx)
 	case *ast.ChanType:
-		switch x.Dir {
-		case ast.RECV:
-			return "<-chan " + t.expr(x.Value, ctx)
-		case ast.SEND:
-			return "chan<- " + t.expr(x.Value, ctx)
-		}
-		if elem := t.expr(x.Value, ctx); !strings.HasPrefix(elem, "<-") {
-			return "chan " + elem
-		} else {
-			// `chan (<-chan T)` is not `chan<- chan T`
-			return "chan (" + elem + ")"
-		}
+		return chanTag(x.Dir, t.expr(x.Value, ctx))
 	case *ast.SelectorExpr:
 		id, ok := x.X.(*ast.Ident)
 		if !ok {
@@ -202,9 +192,7 @@ func (t *typeTagger) expr(e ast.Expr, ctx *TypeDef) string {
 }
 
 func (t *typeTagger) ident(x *ast.Ident, ctx *TypeDef) string {
-	if btd := boundTypedef(ctx.Binds, x.Name); btd != nil {
-		return t.typedef(btd)
-	}
+	// a local type shadows the type parameters of the function around it
 	if ltd := ctx.LocalTypes[x.Name]; ltd != nil {
 		if ltd.Local && len(ltd.OuterArgs) == 0 && len(ctx.OuterSpell) > 0 {
 			// a type declared in a generic function is one type per
@@ -213,6 +201,14 @@ func (t *typeTagger) ident(x *ast.Ident, ctx *TypeDef) string {
 			ltd.OuterArgs = ctx.OuterSpell
 		}
 		return t.typedef(ltd)
+	}
+	if btd := boundTypedef(ctx.Binds, x.Name); btd != nil {
+		// a type argument is spelled apart from the type it is used in:
+		// in I[I[int]] the inner I is no recursion
+		active := t.active
+		t.active = nil
+		defer func() { t.active = active }()
+		return t.typedef(btd)
 	}
 	if declaresType(ctx.Pkg, x.Name) {
 		if target, actx := pkgAliasTarget(ctx.Pkg, x.Name); target != nil {
@@ -249,7 +245,11 @@ func (t *typeTagger) instance(head ast.Expr, args []ast.Expr, ctx *TypeDef) stri
 				LocalTypes: ctx.LocalTypes, OuterSpell: ctx.OuterSpell,
 			}
 		}
-		return t.expr(target, &TypeDef{Pkg: actx.Pkg, File: actx.File, Binds: binds, LocalTypes: actx.LocalTypes})
+		locals := maps.Clone(actx.LocalTypes)
+		for _, n := range params {
+			delete(locals, n) // the alias's own parameters are the inner scope
+		}
+		return t.expr(target, &TypeDef{Pkg: actx.Pkg, File: actx.File, Binds: binds, LocalTypes: locals, OuterSpell: actx.OuterSpell})
 	}
 	parts := make([]string, len(args))
 	for i, a := range args {
@@ -381,11 +381,7 @@ func (t *typeTagger) interfaceType(it *ast.InterfaceType, ctx *TypeDef) string {
 				continue
 			}
 			for _, n := range m.Names {
-				name := n.Name
-				if !ast.IsExported(name) && ctx.Pkg != nil {
-					name = ctx.Pkg.Path + "." + name
-				}
-				methods = append(methods, name+strings.TrimPrefix(t.expr(m.Type, ctx), "func"))
+				methods = append(methods, methodKey(ctx.Pkg, n.Name)+strings.TrimPrefix(t.expr(m.Type, ctx), "func"))
 			}
 		}
 	}
@@ -411,39 +407,111 @@ func (t *typeTagger) methodSet(it *ast.InterfaceType, ctx *TypeDef) (methods []s
 	if res == nil {
 		return nil, false
 	}
-	defer func() { t.partial = t.partial || !ok }()
-	td := &TypeDef{
-		Anon: it, Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds,
-		LocalTypes: ctx.LocalTypes, OuterSpell: ctx.OuterSpell,
-	}
-	SetInterfaceShape(td, it)
-	for _, x := range td.IEmbeds {
-		etd, err := res.ResolveType(td, x)
-		if err != nil || etd == nil {
-			return nil, false
-		}
-		if u := res.Underlying(res.PeelAlias(etd)); u == nil || u.Kind != KindInterface && !u.IfaceBase {
-			return nil, false
-		}
-	}
-	reqs, err := res.IfaceReqs(td)
-	if err != nil {
+	set := map[string]string{}
+	if !t.addMethods(set, it, ctx, res, map[*TypeDef]bool{}) {
+		t.partial = true
 		return nil, false
 	}
-	sigs, err := res.IfaceSigs(td)
-	if err != nil {
-		return nil, false
-	}
-	for key := range reqs {
-		sig, pkg, file, binds := FuncSigOf(sigs[key])
-		if sig == nil {
-			// a bound interface that declares only method names
-			methods = append(methods, key+"?")
-			continue
-		}
-		methods = append(methods, key+t.signature(sig, &TypeDef{Pkg: pkg, File: file, Binds: binds}))
+	for name, sig := range set {
+		methods = append(methods, name+sig)
 	}
 	return methods, true
+}
+
+// addMethods adds the methods of it to set. Each signature is spelled in
+// the scope of the interface that declares it.
+func (t *typeTagger) addMethods(set map[string]string, it *ast.InterfaceType, ctx *TypeDef, res TypeResolver, seen map[*TypeDef]bool) bool {
+	if it.Methods == nil {
+		return true
+	}
+	for _, m := range it.Methods.List {
+		for _, n := range m.Names {
+			if ft, ok := m.Type.(*ast.FuncType); ok {
+				set[methodKey(ctx.Pkg, n.Name)] = t.signature(ft, ctx)
+			}
+		}
+		if len(m.Names) > 0 {
+			continue
+		}
+		td, err := res.ResolveType(ctx, m.Type)
+		if err != nil || !t.addEmbedded(set, td, res, seen) {
+			return false
+		}
+	}
+	return true
+}
+
+func (t *typeTagger) addEmbedded(set map[string]string, td *TypeDef, res TypeResolver, seen map[*TypeDef]bool) bool {
+	td = res.PeelAlias(td)
+	if td == nil {
+		return false
+	}
+	if seen[td] {
+		return true
+	}
+	seen[td] = true
+	if it, ok := TypeExpr(td).(*ast.InterfaceType); ok {
+		return t.addMethods(set, it, td, res, seen)
+	}
+	if td.IfaceBase && td.Spec != nil {
+		// `type E error`
+		base, err := res.ResolveType(td, td.Spec.Type)
+		return err == nil && t.addEmbedded(set, base, res, seen)
+	}
+	if td.Kind != KindInterface {
+		return false
+	}
+	for _, name := range td.MReqs {
+		// a bound interface that declares only method names
+		set[methodKey(td.Pkg, name)] = "?"
+	}
+	return true
+}
+
+// methodKey is a method's identity: an unexported one belongs to the
+// package that declares it.
+func methodKey(p *Package, name string) string {
+	if p == nil || ast.IsExported(name) {
+		return name
+	}
+	return p.Path + "." + name
+}
+
+// SetElemTag records the tag of a composite type that reflect built from
+// the types td.Elem and, for a map, key. Its expression has no scope to
+// resolve their names in.
+func SetElemTag(td, key *TypeDef) {
+	elem := typeTagOf(td.Elem)
+	switch x := td.Anon.(type) {
+	case *ast.StarExpr:
+		elem = "*" + elem
+	case *ast.ArrayType:
+		n := ""
+		if x.Len != nil {
+			n = arrayLenTag(x.Len)
+		}
+		elem = "[" + n + "]" + elem
+	case *ast.MapType:
+		elem = "map[" + typeTagOf(key) + "]" + elem
+	case *ast.ChanType:
+		elem = chanTag(x.Dir, elem)
+	default:
+		return
+	}
+	td.typeTag.Store(elem)
+}
+
+func chanTag(dir ast.ChanDir, elem string) string {
+	switch {
+	case dir == ast.RECV:
+		return "<-chan " + elem
+	case dir == ast.SEND:
+		return "chan<- " + elem
+	case strings.HasPrefix(elem, "<-"):
+		// `chan (<-chan T)` is not `chan<- chan T`
+		return "chan (" + elem + ")"
+	}
+	return "chan " + elem
 }
 
 func tagResolver(ctx *TypeDef) TypeResolver {

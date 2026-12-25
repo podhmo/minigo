@@ -632,6 +632,7 @@ func (e *Env) new_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	// pointer-receiver UnmarshalJSON) keeps T's identity and methods.
 	ptd := &runtime.TypeDef{Kind: runtime.KindPointer, Elem: t.td,
 		Anon: &ast.StarExpr{X: e.exprOf(t.td)}}
+	runtime.SetElemTag(ptd, nil)
 	return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.Cell{Elem: e.zeroOf(vc, t.td), Typ: t.td}, td: ptd}), nil
 }
 
@@ -691,7 +692,9 @@ func (e *Env) typeCtorOf(name string, args []runtime.Value, host func(reflect.Ty
 	case *ast.ArrayType:
 		a.Elt = e.exprOf(t.td)
 	}
-	return &runtime.GoValue{V: e.rtypeOf(&runtime.TypeDef{Kind: kind, Elem: t.td, Anon: anon})}, nil
+	td := &runtime.TypeDef{Kind: kind, Elem: t.td, Anon: anon}
+	runtime.SetElemTag(td, nil)
+	return &runtime.GoValue{V: e.rtypeOf(td)}, nil
 }
 
 func (e *Env) mapOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -707,6 +710,7 @@ func (e *Env) mapOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	}
 	mtd := &runtime.TypeDef{Kind: runtime.KindMap, Elem: v.td,
 		Anon: &ast.MapType{Key: e.exprOf(k.td), Value: e.exprOf(v.td)}}
+	runtime.SetElemTag(mtd, k.td)
 	return &runtime.GoValue{V: e.internT(e.keyOf(mtd), &RType{td: mtd, keyTd: k.td})}, nil
 }
 
@@ -733,8 +737,10 @@ func (e *Env) chanOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 			adir = ast.SEND
 		}
 	}
-	return &runtime.GoValue{V: e.rtypeOf(&runtime.TypeDef{Kind: runtime.KindChan, Elem: t.td,
-		Anon: &ast.ChanType{Dir: adir, Value: e.exprOf(t.td)}})}, nil
+	ctd := &runtime.TypeDef{Kind: runtime.KindChan, Elem: t.td,
+		Anon: &ast.ChanType{Dir: adir, Value: e.exprOf(t.td)}}
+	runtime.SetElemTag(ctd, nil)
+	return &runtime.GoValue{V: e.rtypeOf(ctd)}, nil
 }
 
 func (e *Env) arrayOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -754,6 +760,7 @@ func (e *Env) arrayOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, 
 	mtd := &runtime.TypeDef{Kind: runtime.KindSlice, Elem: t.td,
 		Anon: &ast.ArrayType{Len: &ast.BasicLit{Kind: token.INT, Value: strconv.FormatInt(n, 10)},
 			Elt: e.exprOf(t.td)}}
+	runtime.SetElemTag(mtd, nil)
 	return &runtime.GoValue{V: e.internT(e.keyOf(mtd), &RType{td: mtd, isArray: true, alen: int(n)})}, nil
 }
 

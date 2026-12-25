@@ -413,6 +413,7 @@ func (e *Env) pointerTd(et *runtime.TypeDef) *runtime.TypeDef {
 		// the synthesized path-typed ident back to the declared name.
 		td.Pkg, td.File = et.Pkg, et.File
 		td.Anon = &ast.StarExpr{X: e.exprOf(et)}
+		runtime.SetElemTag(td, nil)
 	}
 	return td
 }
@@ -426,6 +427,7 @@ func (e *Env) compositeTd(kind runtime.TypeKind, et *runtime.TypeDef) *runtime.T
 		td.Pkg, td.File = et.Pkg, et.File
 		if kind == runtime.KindSlice {
 			td.Anon = &ast.ArrayType{Elt: e.exprOf(et)}
+			runtime.SetElemTag(td, nil)
 		}
 	}
 	return td
