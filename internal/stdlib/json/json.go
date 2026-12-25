@@ -48,6 +48,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// surfaces the host error, so `err.(*json.UnsupportedTypeError)`
 		// and errors.As assert on it.
 		"UnsupportedTypeError": stdlib.HostType("encoding/json.UnsupportedTypeError", func() any { return &json.UnsupportedTypeError{} }),
+		// *json.UnsupportedValueError: NaN, a cycle, or a map key that
+		// cannot name a member.
+		"UnsupportedValueError": stdlib.HostType("encoding/json.UnsupportedValueError", func() any { return &json.UnsupportedValueError{} }),
 		// *json.MarshalerError: a script MarshalJSON/MarshalText failure
 		// surfaces the host error (its Type is a scriptReflectType
 		// spelling — a script type has no reflect.Type), so the same
@@ -106,7 +109,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 				return nil, fmt.Errorf("json.Marshal needs 1 arg, got %d", len(args))
 			}
 			b, err := json.Marshal(goJSON(v, args[0]))
-			err = jsonUnsupportedOf(err)
+			err = jsonUnwrapErr(err)
 			var se *jsonScriptErr
 			if errors.As(err, &se) {
 				return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal([]byte{}), stdlib.ErrVal(jsonMarshalerErr(v, se))}}, nil
@@ -118,7 +121,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 				return nil, fmt.Errorf("json.MarshalIndent needs 3 args, got %d", len(args))
 			}
 			b, err := json.MarshalIndent(goJSON(v, args[0]), stdlib.Str(hostbridge.GoNative(args[1])), stdlib.Str(hostbridge.GoNative(args[2])))
-			err = jsonUnsupportedOf(err)
+			err = jsonUnwrapErr(err)
 			var se *jsonScriptErr
 			if errors.As(err, &se) {
 				return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal([]byte{}), stdlib.ErrVal(jsonMarshalerErr(v, se))}}, nil
@@ -322,14 +325,11 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 func jsonMarshalerErr(c runtime.TypeMemberCaller, se *jsonScriptErr) error {
 	name := "unknown"
 	if vt := c.TypeOf(se.operand); vt != nil {
-		name = runtime.DisplayName(derefTyp(vt))
-		if vt.Kind != runtime.KindPointer {
-			name = "*" + name
-		}
+		name = "*" + runtime.DisplayName(derefTyp(vt))
 	}
 	// the script error stays the cause — errors.Is/As reach it like
 	// MarshalerError's Unwrap.
-	me := &json.MarshalerError{Type: scriptReflectType{name: name}, Err: hostbridge.HostErrOf(c, se.sv)}
+	me := &json.MarshalerError{Type: scriptReflectType{name: name, kind: reflect.Pointer}, Err: hostbridge.HostErrOf(c, se.sv)}
 	if se.method == "MarshalJSON" {
 		return me
 	}
@@ -355,40 +355,47 @@ type jsonCycle struct{ via string }
 
 const jsonCyclePrefix = "encountered a cycle via "
 
+// jsonTagOpts holds the options after the name in a `json` tag.
+type jsonTagOpts struct {
+	omit     bool // `,omitempty`
+	omitZero bool // `,omitzero`
+	asStr    bool // `,string`
+}
+
 // jsonFieldKey maps a struct field to its JSON object key: the `json`
 // tag's name wins, a "-" tag skips the field, `omitempty` drops empty
-// values on marshal, `,string` wraps scalar fields in quoted literals,
-// and an absent tag falls back to the field name (matching
-// encoding/json's defaulting).
-func jsonFieldKey(def *runtime.TypeDef, name string) (key string, named, omitEmpty, asString, skip bool) {
-	if def != nil && def.FTags != nil {
-		if tag, ok := def.FTags[name]; ok {
-			j := reflect.StructTag(tag).Get("json")
-			if j == "-" {
-				return "", false, false, false, true
-			}
-			omit := false
-			asStr := false
-			if i := strings.IndexByte(j, ','); i >= 0 {
-				for _, opt := range strings.Split(j[i+1:], ",") {
-					switch opt {
-					case "omitempty":
-						omit = true
-					case "string":
-						asStr = true
-					}
-				}
-				j = j[:i]
-			}
-			if j != "" {
-				return j, true, omit, asStr, false
-			}
-			// an empty name part (`json:",omitempty"`) keeps the
-			// field's own name but still applies its options.
-			return name, false, omit, asStr, false
+// values and `omitzero` zero ones on marshal, `,string` wraps scalar
+// fields in quoted literals, and an absent tag falls back to the field
+// name (matching encoding/json's defaulting).
+func jsonFieldKey(def *runtime.TypeDef, name string) (key string, named bool, opts jsonTagOpts, skip bool) {
+	if def == nil {
+		return name, false, opts, false
+	}
+	tag, ok := def.FTags[name]
+	if !ok {
+		return name, false, opts, false
+	}
+	j := reflect.StructTag(tag).Get("json")
+	if j == "-" {
+		return "", false, opts, true
+	}
+	j, rest, _ := strings.Cut(j, ",")
+	for opt := range strings.SplitSeq(rest, ",") {
+		switch opt {
+		case "omitempty":
+			opts.omit = true
+		case "omitzero":
+			opts.omitZero = true
+		case "string":
+			opts.asStr = true
 		}
 	}
-	return name, false, false, false, false
+	if j == "" {
+		// an empty name part (`json:",omitempty"`) keeps the
+		// field's own name but still applies its options.
+		return name, false, opts, false
+	}
+	return j, true, opts, false
 }
 
 // jsonFieldIsIface reports whether struct field i is declared with an
@@ -423,32 +430,23 @@ func jsonFieldIsIface(c runtime.FieldTyper, def *runtime.TypeDef, i int) bool {
 // false, 0, "", empty/nil containers, nil pointers, and nil interfaces
 // are dropped. A non-nil pointer or interface is not empty even when
 // its pointee or dynamic value is the zero value.
-func jsonIsEmpty(v any, td *runtime.TypeDef) bool {
-	if td != nil && (td.Kind == runtime.KindPointer || td.Kind == runtime.KindInterface) {
-		return jsonNilish(v)
+func jsonIsEmpty(c runtime.ExprResolver, v any, td *runtime.TypeDef) bool {
+	if td != nil && (td.Kind == runtime.KindPointer || jsonTypIsIface(td)) {
+		return jsonIsNil(v, td)
 	}
 	switch x := v.(type) {
 	case *runtime.Named:
-		if x.Typ != nil && (x.Typ.Kind == runtime.KindPointer || x.Typ.Kind == runtime.KindInterface) {
-			return jsonNilish(x)
-		}
-		return jsonIsEmpty(x.V, x.Typ)
-	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
-		return jsonNilish(x)
-	case bool:
-		return !x
-	case int64:
-		return x == 0
-	case float64:
-		return x == 0
-	case string:
-		return x == ""
+		return jsonIsEmpty(c, x.V, x.Typ)
+	case bool, int64, float64, string:
+		return jsonZeroScalar(x)
 	case *runtime.Slice:
 		return len(x.Elems()) == 0
 	case *runtime.Map:
 		return len(x.Pairs) == 0
 	case runtime.Nil, *runtime.IfaceNil, *runtime.TypedNil:
-		return true
+		// a func or channel is not an omissible kind: a nil one still
+		// fails the marshal.
+		return jsonFuncOrChanKind(c, td) == reflect.Invalid
 	}
 	return false
 }
@@ -589,12 +587,13 @@ type jsonMarshalTextErr struct {
 }
 
 // scriptReflectType is a reflect.Type stand-in carrying a script type's
-// display spelling — a *json.MarshalerError needs a Type, and its Error
-// text is the only reader (it calls String). Any other method panics on
-// the embedded nil.
+// display spelling — a *json.MarshalerError or *json.UnsupportedTypeError
+// needs a Type. It answers String, for the Error text, and Kind; any other
+// method panics on the embedded nil.
 type scriptReflectType struct {
 	reflect.Type
 	name string
+	kind reflect.Kind
 }
 
 // jsonMarshalResult extracts the ([]byte, error) a script MarshalJSON
@@ -721,6 +720,24 @@ func jsonAllocPointee(c runtime.ElemZeroTyper, ptd *runtime.TypeDef) runtime.Val
 func jsonNilish(v runtime.Value) bool {
 	_, ok := stdlib.PeelNil(v)
 	return ok
+}
+
+// jsonIsNil is reflect.Value.IsNil for a value v stored in a slot declared
+// as td: unlike jsonNilish it stops at the first pointer, so a pointer to a
+// nil slice is not nil, and neither is an interface holding a typed nil.
+func jsonIsNil(v runtime.Value, td *runtime.TypeDef) bool {
+	switch x := v.(type) {
+	case *runtime.Named:
+		return jsonIsNil(x.V, td)
+	case runtime.Nil:
+		return true
+	case *runtime.IfaceNil, *runtime.TypedNil:
+		return !jsonTypIsIface(td) || runtime.NilDeclaredTyp(x) == nil
+	case *runtime.GoValue:
+		rv := reflect.ValueOf(x.V)
+		return !rv.IsValid() || rv.Kind() == reflect.Pointer && rv.IsNil() && !jsonTypIsIface(td)
+	}
+	return v == nil
 }
 
 // jsonErrResult unwraps the single `error` a script UnmarshalJSON
@@ -964,8 +981,7 @@ type jsonFieldEntry struct {
 	path   []int  // index chain into nested Fields
 	tagged bool   // the key came from an explicit `json:"name"`
 	depth  int    // embed hops — 0 for declared fields
-	omit   bool   // `,omitempty`
-	asStr  bool   // `,string`
+	jsonTagOpts
 }
 
 // jsonStructFields flattens a struct typedef into its JSON-visible
@@ -1003,7 +1019,7 @@ func jsonStructFields(c runtime.SeqTyper, td *runtime.TypeDef) []jsonFieldEntry 
 			defer delete(seenTd, st)
 		}
 		for i, name := range st.Fields {
-			key, named, omit, asStr, skip := jsonFieldKey(st, name)
+			key, named, opts, skip := jsonFieldKey(st, name)
 			if skip {
 				continue
 			}
@@ -1033,7 +1049,7 @@ func jsonStructFields(c runtime.SeqTyper, td *runtime.TypeDef) []jsonFieldEntry 
 			}
 			out = append(out, jsonFieldEntry{
 				key: key, path: p, tagged: named,
-				depth: depth, omit: omit, asStr: asStr,
+				depth: depth, jsonTagOpts: opts,
 			})
 		}
 	}
@@ -1728,7 +1744,7 @@ func (e *jsonEncoder) ScriptMethod(name string) (func(runtime.VMCaller, []runtim
 
 func (e *jsonEncoder) encode(c runtime.MemberShapeTyper, v runtime.Value) error {
 	err := e.enc.Encode(goJSON(c, v))
-	err = jsonUnsupportedOf(err)
+	err = jsonUnwrapErr(err)
 	var se *jsonScriptErr
 	if errors.As(err, &se) {
 		return jsonMarshalerErr(c, se)
@@ -1760,6 +1776,8 @@ func (e *jsonMarshalTextErr) Error() string {
 func (e *jsonMarshalTextErr) Unwrap() error { return e.me }
 
 func (t scriptReflectType) String() string { return t.name }
+
+func (t scriptReflectType) Kind() reflect.Kind { return t.kind }
 
 // fail records the first type-mismatch error the way saveError does:
 // later failures are ignored while decoding continues.
@@ -1822,25 +1840,7 @@ func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeD
 		case runtime.KindStruct, runtime.KindSlice, runtime.KindMap, runtime.KindPointer, runtime.KindInterface:
 			return td
 		}
-		var rt *runtime.TypeDef
-		var err error
-		switch e := runtime.TypeExpr(td).(type) {
-		case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
-			rt, err = c.ResolveType(td, e)
-		case nil:
-			// a name-only typedef (a bound field spelling like
-			// `type F32 float32`) resolves through its own name
-			if td.Name != "" {
-				rt, err = c.ResolveType(td, &ast.Ident{Name: td.Name})
-			} else {
-				return nil
-			}
-		default:
-			return nil
-		}
-		if err != nil || rt == nil {
-			return nil
-		}
+		rt := jsonNextTyp(c, td)
 		if rt == td {
 			// resolution settled on a typedef that names itself —
 			// that IS the chased target (the builtin basic at the
@@ -1850,6 +1850,29 @@ func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeD
 		td = rt
 	}
 	return nil
+}
+
+// jsonNextTyp is one step of a named typedef's chain: the type its
+// declaration names, or nil when that is a type literal or unresolvable.
+func jsonNextTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef {
+	e := runtime.TypeExpr(td)
+	switch e.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
+	case nil:
+		// a name-only typedef (a bound field spelling like
+		// `type F32 float32`) resolves through its own name
+		if td.Name == "" {
+			return nil
+		}
+		e = &ast.Ident{Name: td.Name}
+	default:
+		return nil
+	}
+	rt, err := c.ResolveType(td, e)
+	if err != nil {
+		return nil
+	}
+	return rt
 }
 
 // Indent/Compact take a *bytes.Buffer destination like gc — a generic

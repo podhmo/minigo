@@ -2,11 +2,9 @@ package stdjson
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"go/ast"
 	"reflect"
-	"strings"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -67,7 +65,13 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 						if e != nil {
 							return &jsonScriptErr{sv: e, method: "MarshalJSON", operand: v}
 						}
-						return json.RawMessage(b)
+						// gc compacts the method's output, so a malformed
+						// one fails under the operand's type.
+						var raw json.RawMessage
+						if err := json.Unmarshal(b, &raw); err != nil {
+							return &jsonScriptErr{sv: stdlib.ErrVal(err), method: "MarshalJSON", operand: v}
+						}
+						return raw
 					}
 				}
 			}
@@ -86,11 +90,17 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 			}
 		}
 	}
-	if u, ok := jsonFuncValue(v); ok {
+	if u, ok := jsonUnsupportedValue(c, v); ok {
 		return u
 	}
 	switch x := v.(type) {
 	case *runtime.Named:
+		if x.Typ != nil && x.Typ.Name == "encoding/json.Number" {
+			// the host encoder spells it as a number and validates it.
+			if s, ok := runtime.Unwrap(x.V).(string); ok {
+				return json.Number(s)
+			}
+		}
 		// gc encodes a 32-bit float at its own precision — re-tag the
 		// payload as float32 instead of widening to float64.
 		if f, ok := x.V.(float64); ok && jsonUnderlyingName(x.Typ) == "float32" {
@@ -154,8 +164,11 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 				// unreachable — gc omits them entirely
 				continue
 			}
-			if e.omit && jsonIsEmpty(f, jsonPathTyp(c, x.Def, e.path)) {
-				continue
+			if e.omit || e.omitZero {
+				ft := jsonPathTyp(c, x.Def, e.path)
+				if e.omit && jsonIsEmpty(c, f, ft) || e.omitZero && jsonOmitZero(c, f, ft) {
+					continue
+				}
 			}
 			// a field is addressable when the struct is, and also
 			// when its promoted path crosses a pointer embed (the
@@ -228,12 +241,13 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		kt := jsonMapKeyTyp(c, x.Typ)
 		for i := 0; i < x.Len(); i++ {
 			k, e := x.At(i)
-			kk := jsonMapKeyName(c, k, kt)
-			if se, ok := kk.(*jsonScriptErr); ok {
-				return se
+			kk := jsonMapKeyName(c, k, kt, 0)
+			name, ok := kk.(string)
+			if !ok {
+				return kk
 			}
 			// a map value is a copy — never addressable
-			m[kk.(string)] = goJSONSeen(c, e, seen, false)
+			m[name] = goJSONSeen(c, e, seen, false)
 		}
 		return m
 	case *runtime.GoValue:
@@ -473,57 +487,83 @@ func jsonIsPtrValue(v runtime.Value) bool {
 	}
 }
 
-// jsonUnsupported stands in for a script func value (an iter.Seq from
-// maps.Keys, a closure) in the host tree json.Marshal walks: its
-// MarshalJSON fails with an unsupportedFunc that jsonUnsupportedOf turns
-// into go's "json: unsupported type: T" — walking the builtin or closure
-// struct instead would leak interpreter internals.
-type jsonUnsupported struct{ e *unsupportedFunc }
+// jsonUnsupported stands in for a script value of a type JSON cannot
+// spell (an iter.Seq from maps.Keys, a closure, a channel) in the host
+// tree json.Marshal walks: its MarshalJSON fails with go's
+// *json.UnsupportedTypeError, which jsonUnwrapErr digs back out — walking
+// the builtin or closure struct instead would leak interpreter internals.
+type jsonUnsupported struct{ e *json.UnsupportedTypeError }
 
-// unsupportedFunc carries the script type of an unencodable func value:
-// its host type when the binary has one (iter.Seq[string]), else its
-// spelling.
-type unsupportedFunc struct {
-	rt   reflect.Type
-	name string
-}
-
-// jsonFuncValue reports the stand-in for a script func value.
-func jsonFuncValue(v any) (jsonUnsupported, bool) {
+// jsonUnsupportedValue reports the stand-in for a func or channel value,
+// a nil one included: gc rejects those by static type.
+func jsonUnsupportedValue(c runtime.ExprResolver, v any) (jsonUnsupported, bool) {
 	n, _ := v.(*runtime.Named)
 	inner := v
 	if n != nil {
 		inner = n.V
 	}
-	switch inner.(type) {
+	kind := reflect.Func
+	switch x := inner.(type) {
 	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+	case *runtime.Chan:
+		kind = reflect.Chan
+	case *runtime.TypedNil, *runtime.IfaceNil:
+		td := runtime.NilDeclaredTyp(x)
+		if kind = jsonFuncOrChanKind(c, td); kind == reflect.Invalid {
+			return jsonUnsupported{}, false
+		}
 	default:
 		return jsonUnsupported{}, false
 	}
-	e := &unsupportedFunc{name: typeStrOf(v)}
+	// the host type when the binary has one (iter.Seq[string]), else a
+	// stand-in carrying the script spelling.
+	var rt reflect.Type
 	if n != nil {
-		e.rt = runtime.HostIterSeqType(n.Typ)
+		rt = runtime.HostIterSeqType(n.Typ)
 	}
-	return jsonUnsupported{e}, true
+	if rt == nil {
+		rt = scriptReflectType{name: typeStrOf(v), kind: kind}
+	}
+	return jsonUnsupported{&json.UnsupportedTypeError{Type: rt}}, true
 }
 
-// jsonUnsupportedOf rewrites the marshaler error a jsonUnsupported
-// stand-in raised into go's own *json.UnsupportedTypeError (or its text,
-// when the type has no host equivalent).
-func jsonUnsupportedOf(err error) error {
-	if uve, ok := errors.AsType[*json.UnsupportedValueError](err); ok && strings.HasPrefix(uve.Str, jsonCyclePrefix) {
-		// a jsonCycle marker raised gc's UnsupportedValueError inside a
-		// MarshalerError — unwrap it so callers see gc's exact error.
-		return uve
+// jsonFuncOrChanKind is Func or Chan when that is td's underlying type,
+// else Invalid.
+func jsonFuncOrChanKind(c runtime.ExprResolver, td *runtime.TypeDef) reflect.Kind {
+	for i := 0; td != nil && i < 16; i++ {
+		switch runtime.TypeExpr(td).(type) {
+		case *ast.FuncType:
+			return reflect.Func
+		case *ast.ChanType:
+			return reflect.Chan
+		}
+		td = jsonNextTyp(c, td)
 	}
-	var ue *unsupportedFunc
-	if !errors.As(err, &ue) {
-		return err
+	return reflect.Invalid
+}
+
+// jsonBadMapKey stands in for a map whose key type JSON cannot spell: a
+// host map with such a key makes the encoder raise go's own
+// *json.UnsupportedValueError.
+type jsonBadMapKey = map[bool]any
+
+// jsonUnwrapErr strips the *json.MarshalerError layers the host encoder
+// adds around the package's own stand-ins (an ordered struct object, an
+// unsupported or cyclic value), so callers see gc's exact error.
+func jsonUnwrapErr(err error) error {
+	for {
+		me, ok := err.(*json.MarshalerError)
+		if !ok {
+			return err
+		}
+		// the encoder calls through an address, so Type is a pointer.
+		switch me.Type {
+		case reflect.TypeFor[*orderedObject](), reflect.TypeFor[*jsonUnsupported](), reflect.TypeFor[*jsonCycle]():
+			err = me.Err
+		default:
+			return err
+		}
 	}
-	if ue.rt != nil {
-		return &json.UnsupportedTypeError{Type: ue.rt}
-	}
-	return ue
 }
 
 // jsonScriptErr ferries a script marshaler's error return through
@@ -539,8 +579,6 @@ type jsonScriptErr struct {
 }
 
 func (u jsonUnsupported) MarshalJSON() ([]byte, error) { return nil, u.e }
-
-func (e *unsupportedFunc) Error() string { return "json: unsupported type: " + e.name }
 
 func (e *jsonScriptErr) Error() string { return "json: script marshaler error" }
 

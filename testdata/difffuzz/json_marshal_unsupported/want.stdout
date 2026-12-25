@@ -1,0 +1,61 @@
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+false true false
+{} <nil>
+false false false
+{"1.5":1} <nil>
+false false false
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+false true false
+{"2":3,"a":1} <nil>
+false false false
+ json: unsupported type: func()
+true false false
+func()
+ json: unsupported type: func(int) string
+true false false
+func(int) string
+ json: unsupported type: func()
+true false false
+func()
+ json: unsupported type: chan int
+true false false
+chan int
+ json: unsupported type: chan int
+true false false
+chan int
+ json: unsupported type: <-chan string
+true false false
+<-chan string
+ json: unsupported type: chan int
+true false false
+chan int
+ json: error calling MarshalJSON for type *main.bad: invalid character 'x' looking for beginning of object key string
+false false true
+*main.bad invalid character 'x' looking for beginning of object key string
+ json: error calling MarshalJSON for type *main.bad: invalid character 'x' looking for beginning of object key string
+false false true
+*main.bad invalid character 'x' looking for beginning of object key string
+ json: error calling MarshalJSON for type *main.pbad: unexpected end of JSON input
+false false true
+*main.pbad unexpected end of JSON input
+{"N":12} <nil>
+false false false
+[1.50,0,3] <nil>
+false false false
+ json: error calling MarshalJSONTo for type *json.Number: cannot parse "x" as JSON number: invalid syntax
+false false true
+*json.Number cannot parse "x" as JSON number: invalid syntax
+{"n":5} <nil>
+false false false
+{"N":"12"} <nil>
+false false false
+{"1":2} <nil>
+false false false
+ json: unsupported type: complex128
+true false false
+complex128
+ json: unsupported type: func()
+true false false
+func()
+ json: unsupported value: NaN
+false true false

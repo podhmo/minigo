@@ -1,0 +1,44 @@
+{"7":1} <nil>
+{"7":1} <nil>
+{"k":1} <nil>
+{"1.5":1} <nil>
+{"7":1} <nil>
+{"UU":1} <nil>
+{"UU":1} <nil>
+{"pq":1} <nil>
+{"pr":1} <nil>
+{"":1} <nil>
+{"":1} <nil>
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+{"P":null,"A":null,"M":null,"Q":null,"PP":null} <nil>
+{} <nil>
+{"P":null,"A":null,"PP":null} <nil>
+{"S":{"A":null,"P":null},"T":[null]} <nil>
+{"P":{"N":1},"R":{"N":7}} <nil>
+ json: unsupported type: func()
+func() func
+{"F":null} <nil>
+ json: unsupported type: main.G
+main.G func
+ json: unsupported type: main.D
+main.D chan
+ json: unsupported type: main.G
+main.G func
+ json: unsupported type: main.G
+main.G func
+ json: unsupported type: main.D
+main.D chan
+ json: unsupported type: func()
+func() func
+ json: unsupported type: main.G
+main.G func
+ json: unsupported type: chan int
+chan int chan
+ json: unsupported type: <-chan string
+<-chan string chan
+ json: unsupported type: func(int) string
+func(int) string func
+ json: unsupported type: chan []main.Z
+chan []main.Z chan
