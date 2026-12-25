@@ -1,0 +1,67 @@
+package vm
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+
+	"github.com/podhmo/minigo/internal/bytecode"
+	"github.com/podhmo/minigo/internal/runtime"
+)
+
+// testProfiler has no clock goroutine: every tick is as late as it gets.
+func testProfiler() *Profiler {
+	p := &Profiler{
+		period:  time.Millisecond,
+		start:   time.Now(),
+		stop:    make(chan struct{}),
+		done:    make(chan struct{}),
+		samples: map[string]*profSample{},
+		fnIDs:   map[*runtime.Function]uint64{},
+		allocs:  map[string]*profSample{},
+	}
+	p.tick.Store(1)
+	close(p.done)
+	return p
+}
+
+func sampledFuncs(p *Profiler) map[string]bool {
+	got := map[string]bool{}
+	for _, s := range p.samples {
+		got[s.stack[0].fn.Name] = true
+	}
+	return got
+}
+
+// TestProfilerLateClock: ticks the clock has not delivered when a function
+// returns are still charged to that function.
+func TestProfilerLateClock(t *testing.T) {
+	p := testProfiler()
+	v := &VM{H: Hooks{Prof: p}}
+	fr := func(name string) *frame {
+		return &frame{fn: &runtime.Function{Name: name}, ch: &bytecode.Chunk{}}
+	}
+	v.frames = []*frame{fr("work")}
+	v.profCheckNow() // first check-in
+	time.Sleep(20 * time.Millisecond)
+	v.profCheckNow() // work returns
+	v.frames = []*frame{fr("wait")}
+	v.profResync()
+	v.profCheck()
+	if diff := cmp.Diff(map[string]bool{"work": true}, sampledFuncs(p)); diff != "" {
+		t.Errorf("sampled functions (-want +got):\n%s", diff)
+	}
+}
+
+// TestProfilerStopFreezesTick: a VM that runs after Stop moves the tick no
+// further, so it adds no time to the finished profile.
+func TestProfilerStopFreezesTick(t *testing.T) {
+	p := testProfiler()
+	p.Stop()
+	want := p.tick.Load()
+	time.Sleep(5 * time.Millisecond)
+	if diff := cmp.Diff(want, p.advance()); diff != "" {
+		t.Errorf("tick after Stop (-want +got):\n%s", diff)
+	}
+}

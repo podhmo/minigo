@@ -41,7 +41,7 @@ func (v *VM) exec(f *frame) {
 	// between two checks always has the same innermost frame: the caller
 	// is charged up to the call, the callee up to its return.
 	if v.H.Prof != nil {
-		v.profCheck()
+		v.profCheckNow()
 	}
 	v.frames = append(v.frames, f)
 	if v.H.Prof != nil {
@@ -52,7 +52,7 @@ func (v *VM) exec(f *frame) {
 	defer func() {
 		r := recover()
 		if v.H.Prof != nil {
-			v.profCheck()
+			v.profCheckNow()
 		}
 		v.frames = v.frames[:len(v.frames)-1]
 		if p, ok := asScriptPanic(r).(*runtime.Panic); ok && p != nil {
