@@ -158,9 +158,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			}
 			return jsonInject(v, data, node, args[1], jsonDecFlags{})
 		}},
-		"Valid": h.Fn("json.Valid", func(a []any) (any, error) { return json.Valid(stdlib.ByteSlice(a[0])), nil }, json.Valid),
-		// Indent/Compact (indent.go) take a *bytes.Buffer destination
-		// like gc — a generic io.Writer would diverge.
+		"Valid":   h.Fn("json.Valid", func(a []any) (any, error) { return json.Valid(stdlib.ByteSlice(a[0])), nil }, json.Valid),
 		"Indent":  indentBind,
 		"Compact": compactBind,
 	})
@@ -1749,3 +1747,31 @@ func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeD
 	}
 	return nil
 }
+
+// Indent/Compact take a *bytes.Buffer destination like gc — a generic
+// io.Writer would diverge, so the box must carry one.
+
+var indentBind = &runtime.BuiltinFunc{Name: "json.Indent", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 4 {
+		return nil, fmt.Errorf("json.Indent needs 4 args, got %d", len(args))
+	}
+	dst, ok := hostbridge.GoNative(args[0]).(*bytes.Buffer)
+	if !ok {
+		return nil, fmt.Errorf("json.Indent needs a *bytes.Buffer dst, got %s", runtime.DisplayName(v.TypeOf(args[0])))
+	}
+	err := json.Indent(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])),
+		stdlib.Str(hostbridge.GoNative(args[2])), stdlib.Str(hostbridge.GoNative(args[3])))
+	return stdlib.ErrVal(err), nil
+}}
+
+var compactBind = &runtime.BuiltinFunc{Name: "json.Compact", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("json.Compact needs 2 args, got %d", len(args))
+	}
+	dst, ok := hostbridge.GoNative(args[0]).(*bytes.Buffer)
+	if !ok {
+		return nil, fmt.Errorf("json.Compact needs a *bytes.Buffer dst, got %s", runtime.DisplayName(v.TypeOf(args[0])))
+	}
+	err := json.Compact(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])))
+	return stdlib.ErrVal(err), nil
+}}
