@@ -169,6 +169,14 @@ func (c *compiler) emit3(op bytecode.Op, a, b, cc int, pos token.Pos) int {
 
 func (c *compiler) patchA(i, target int) { c.ch.Code[i].A = int32(target) }
 
+func (c *compiler) trap(pos token.Pos, format string, args ...any) int {
+	return c.trapCode(pos, runtime.TrapCodeRuntime, format, args...)
+}
+
+func (c *compiler) trapCode(pos token.Pos, code runtime.TrapCode, format string, args ...any) int {
+	return c.emit(bytecode.OpTrap, c.constIdx(runtime.TrapSpec{Code: code, Reason: fmt.Sprintf(format, args...)}), 0, pos)
+}
+
 func (c *compiler) constIdx(v any) int {
 	c.ch.Consts = append(c.ch.Consts, v)
 	return len(c.ch.Consts) - 1
