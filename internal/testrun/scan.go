@@ -133,3 +133,53 @@ func scanTests(dir string, cfg resolve.BuildConfig) (*scanFiles, error) {
 	sort.Strings(out.cgoSkipped)
 	return out, nil
 }
+
+// packageClause reads the package clause the non-test files of dir
+// agree on — the majority vote [resolve.ReadPackageFiles] applies.
+func packageClause(dir string, cfg resolve.BuildConfig) (string, error) {
+	meta, err := resolve.ReadPackageFiles(dir, "", cfg)
+	if err != nil {
+		return "", err
+	}
+	return meta.Name, nil
+}
+
+// baseClause names the package of a test-only directory: strip the
+// _test suffix from the test files' clause when one is there (a
+// directory of only `package foo_test` files tests `foo`).
+func baseClause(files []scannedFile) string {
+	name := ""
+	if len(files) > 0 {
+		name = files[0].clause
+	}
+	return strings.TrimSuffix(name, "_test")
+}
+
+// scanForRun applies --tags plus the --tagged gate tag. The returned gate
+// is keyed like syntax.File.Name: slash-normalized test file paths.
+func scanForRun(dir string, tags []string, tagged string) (*scanFiles, map[string]bool, resolve.BuildConfig, error) {
+	cfg := resolve.BuildConfig{Tags: tags}
+	buildCfg := cfg
+	if tagged != "" {
+		buildCfg.Tags = append(append([]string{}, cfg.Tags...), tagged)
+	}
+	scan, err := scanTests(dir, buildCfg)
+	if err != nil || tagged == "" {
+		return scan, nil, buildCfg, err
+	}
+	plain, err := scanTests(dir, cfg)
+	if err != nil {
+		return nil, nil, buildCfg, err
+	}
+	inPlain := map[string]bool{}
+	for _, f := range plain.all {
+		inPlain[f] = true
+	}
+	gated := map[string]bool{}
+	for _, f := range scan.all {
+		if !inPlain[f] {
+			gated[filepath.ToSlash(f)] = true
+		}
+	}
+	return scan, gated, buildCfg, nil
+}

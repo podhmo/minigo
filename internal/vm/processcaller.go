@@ -83,6 +83,18 @@ func (c processCaller) MethodSetOf(value runtime.Value) (map[string]bool, bool) 
 	return c.callbackVM().MethodSetOf(value)
 }
 
+// Host interface/error proxies probe methods before invoking them. These two
+// metadata operations may therefore happen on a retained caller off-owner.
+func (c processCaller) strictMember(value runtime.Value, name string) (runtime.Value, bool) {
+	return c.callbackVM().strictMember(value, name)
+}
+
+// StrictMember keeps strict selection on the callback's private metadata
+// when a retained proxy invokes a method off the owner goroutine.
+func (c processCaller) StrictMember(value runtime.Value, name string) (runtime.Value, bool) {
+	return c.callbackVM().strictMember(value, name)
+}
+
 // callbackContext is for adapters that do work outside Call itself (method
 // selection, marshaling returned values). Only the active owner may use its
 // execution-local metadata. Foreign and stale callbacks get private metadata
