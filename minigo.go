@@ -240,6 +240,15 @@ func WithHostPolicy(allow func(importPath, symbol string) bool) Option {
 	return func(e *Engine) { e.hostPolicy = allow }
 }
 
+// TaskOutputWriter is an optional interface for the writer passed to
+// [WithOutput]. Output paths that know the calling script goroutine use
+// WriteTask instead of Write; a nil task is the root script goroutine.
+// Output reached through host code without caller context still uses Write.
+//
+// The writer must remain safe for concurrent use when script goroutines
+// run in parallel.
+type TaskOutputWriter = runtime.TaskOutputWriter
+
 // WithOutput sets the writer that print/println and fmt.Print/Printf/Println
 // write to. The default is [io.Discard], so script output is silent unless an
 // output is set. A [TaskOutputWriter] receives the calling script task when known.
