@@ -109,7 +109,7 @@ func effect(ch *Chunk, ip int, ins Instruction, d int, problems *[]string) (int,
 		return post, []succ{{next, post}, {int(ins.A), post}}
 	}
 	switch ins.Op {
-	case OpNop:
+	case OpNop, OpKeepTyp, OpKeepGlobalTyp:
 		return one(d)
 	case OpConst, OpNil, OpLocal, OpLocalTyp, OpLocalRef,
 		OpUpval, OpUpvalTyp, OpUpvalRef,

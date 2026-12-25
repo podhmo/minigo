@@ -129,6 +129,10 @@ type frame struct {
 	// the caller's slice itself and leaves vpack nil.
 	vpack *runtime.Slice
 
+	// callees are the functions the KeepFn call sites called, for the
+	// OpKeepTyp of their statement.
+	callees []keptCallee
+
 	// cells is the block backing locals when the chunk cannot leak its
 	// cells (chunkCellsEscape false): prepFrameSeen refills it each call
 	// and freeFrame recycles it. cellsShared marks that specialCtx.Eval
@@ -187,6 +191,8 @@ func freeFrame(f *frame) {
 		}
 	}
 	f.stack = nil
+	clear(f.callees)
+	f.callees = f.callees[:0]
 	f.valsCap = 0
 	f.base, f.sp = 0, 0
 	f.tailParked = false

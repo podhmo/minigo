@@ -42,6 +42,24 @@ func TestHostTypedefOfKind(t *testing.T) {
 	}
 }
 
+// recursive named containers: the element walk must end.
+type testTree []testTree
+type testMutA map[string]testMutB
+type testMutB []testMutA
+
+func TestHostTypedefOfRecursive(t *testing.T) {
+	v := &VM{}
+	if td := v.hostTypedefOf(hostbridge.TypeOf(testTree{})); td.Elem != td {
+		t.Errorf("testTree's element typedef = %v, want testTree itself", td.Elem)
+	}
+	if td := v.hostTypedefOf(hostbridge.TypeOf(testMutA{})); td.Elem.Elem != td {
+		t.Errorf("testMutA's element's element = %v, want testMutA itself", td.Elem.Elem)
+	}
+	if len(v.hostTds) != 0 {
+		t.Errorf("walk left %d types pending", len(v.hostTds))
+	}
+}
+
 // A package-named `type error` is not the builtin: hostTypedefOf must
 // not route rt.Name() through builtinTypedef for a package-scoped name.
 // Declared inside the test so the shadow lives only in this scope —

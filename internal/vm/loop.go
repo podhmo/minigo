@@ -606,6 +606,22 @@ func (v *VM) loop(f *frame) {
 					c.Typ = td
 				}
 			}
+		case bytecode.OpKeepTyp:
+			slot := int(ins.A)
+			if td := v.keepTyp(f, f.localVal(slot), ins); td != nil && f.localTyp(slot) == nil {
+				if c, boxed := f.boxedCell(slot); boxed {
+					c.Typ = td
+				} else {
+					f.ltyps[slot] = td
+				}
+			}
+		case bytecode.OpKeepGlobalTyp:
+			if gv, ok := f.fn.Pkg.Globals.Get(consts[ins.A].(string)); ok {
+				if c, isCell := gv.(*runtime.Cell); isCell && c.Typ == nil {
+					c.Prepare()
+					c.Typ = v.keepTyp(f, c.Elem, ins)
+				}
+			}
 		case bytecode.OpSpecialCall:
 			// the site's Sym/Quote index the sym id and the quoted
 			// call in Consts (P4-4a).
@@ -651,11 +667,17 @@ func (v *VM) loop(f *frame) {
 				f.stack = f.stack[:f.sp]
 				// vals keeps the args — the callee's window covers
 				// them; the next push drops the dead callee slot too.
+				if site.KeepFn {
+					f.keepFn(site, fn)
+				}
 				r, err = v.callInPlace(f, fn, argc, site.Args, site)
 			} else {
 				var hints []bytecode.ArgHint
 				args, hints, spreadTd = v.popArgsCallSite(f, int(ins.A), int(ins.B), ins.Pos, site)
 				fn = f.pop()
+				if site.KeepFn {
+					f.keepFn(site, fn)
+				}
 				r, err = v.callHints(f, fn, args, hints, spreadTd, site)
 			}
 			if v.H.Prof != nil {

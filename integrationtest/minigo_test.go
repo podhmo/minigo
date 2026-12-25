@@ -3084,6 +3084,21 @@ func TestHostEncodeScriptValue(t *testing.T) {
 	}
 }
 
+// hostTree is a host type that contains itself.
+type hostTree []hostTree
+
+// TestHostRecursiveType: `t := hosttree.Make()` keeps the type of a
+// recursive host slice, whose element walk must end.
+func TestHostRecursiveType(t *testing.T) {
+	e := newEngine(t)
+	e.Bind("example.com/hosttree", map[string]runtime.Value{
+		"Make": &runtime.GoValue{V: func() hostTree { return hostTree{nil, nil} }},
+	})
+	if diff := cmp.Diff(any(int64(3)), run(t, e, "../testdata/hosttree", "Len")); diff != "" {
+		t.Fatalf("Len mismatch (-want +got):\n%s", diff)
+	}
+}
+
 // TestHostReplacesMapElem: a bound host func that replaces a map element
 // of a slice arg must hand the new map back to the script as a script map,
 // while an element it left alone keeps the caller's script map.
