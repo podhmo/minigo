@@ -21,6 +21,7 @@ package vm
 import (
 	"fmt"
 	"go/ast"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -162,7 +163,7 @@ func (v *VM) assignCell(f *frame, c *runtime.Cell, val runtime.Value) {
 	}
 	val = v.retypeStore(f, c.Elem, c.Typ, val)
 	c.MarkStore()
-	if !overwriteArray(c, val) {
+	if !v.overwriteArray(c, val) {
 		c.Elem = valueCopy(val)
 	}
 }
@@ -178,7 +179,7 @@ func (v *VM) assignLocal(f *frame, i int, val runtime.Value) {
 		return
 	}
 	val = v.retypeStore(f, f.locals[i], f.localTyp(i), val)
-	if !overwriteArrayIn(f.locals[i], val) {
+	if !v.overwriteInPlace(f.localTyp(i), f.locals[i], val) {
 		f.locals[i] = valueCopy(val)
 	}
 }
@@ -298,7 +299,7 @@ func (v *VM) assignRef(f *frame, ref, val runtime.Value) {
 		return
 	case *runtime.Cell:
 		r.Prepare()
-		if !r.ReadOnly && overwriteArray(r, val) {
+		if !r.ReadOnly && v.overwriteArray(r, val) {
 			return
 		}
 		v.assignCell(f, r, val)
@@ -321,7 +322,7 @@ func (v *VM) assignRef(f *frame, ref, val runtime.Value) {
 			if c.Typ != nil {
 				cv = v.coerce(f, val, c.Typ)
 			}
-			if overwriteStruct(c, cv) {
+			if v.overwriteStruct(c, cv) {
 				return
 			}
 		}
@@ -407,7 +408,7 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 	// the variable's struct in a fresh cell, so rebinding that cell
 	// would drop the store; copying the fields keeps the write visible
 	// to every holder of the struct, like Go's memory overwrite.
-	if overwriteStruct(ur, val) || overwriteArray(ur, val) {
+	if v.overwriteStruct(ur, val) || v.overwriteArray(ur, val) {
 		return
 	}
 	if !runtime.SetRef(ref, val) {
@@ -448,7 +449,7 @@ func (v *VM) convertedPtrStore(f *frame, ptrTd *runtime.TypeDef, val runtime.Val
 // overwriteStruct stores val into the struct a `*p` target already
 // holds, field by field, when both are structs of the same type. It
 // reports false (leaving the store to SetRef) for any other shape.
-func overwriteStruct(ref, val runtime.Value) bool {
+func (v *VM) overwriteStruct(ref, val runtime.Value) bool {
 	if dr, ok := ref.(*runtime.DerefRef); ok {
 		loc, ok := runtime.Deref(dr.Ptr)
 		if !ok {
@@ -460,11 +461,11 @@ func overwriteStruct(ref, val runtime.Value) bool {
 	if !ok {
 		return false
 	}
-	if overwriteArray(c, val) {
+	if v.overwriteArray(c, val) {
 		return true
 	}
 	dst, ok := c.Elem.(*runtime.Struct)
-	if !ok {
+	if !ok || v.ifaceTypedef(c.Typ) {
 		return false
 	}
 	src, ok := runtime.Copy(val).(*runtime.Struct)
@@ -475,14 +476,12 @@ func overwriteStruct(ref, val runtime.Value) bool {
 	return true
 }
 
-// overwriteArray stores val into the fixed array a cell already holds,
-// element by element, when both are equal-length arrays — the array
-// counterpart of overwriteStruct. The cell's backing is shared with
-// slice views (`s := x[:]`) and (*[N]T)(s) conversion results, so
-// rebinding it would detach those aliases where Go's memory overwrite
-// keeps them (`*p = arr` on `p := &x`, `q := (*[N]T)(s); *q = arr`,
-// and plain `x = arr` alike).
-func overwriteArray(ref, val runtime.Value) bool {
+// overwriteArray is [overwriteInPlace] for the variable ref names. The
+// cell's backing is shared with slice views (`s := x[:]`) and
+// (*[N]T)(s) conversion results, so rebinding it would detach those
+// aliases where Go's memory overwrite keeps them (`*p = arr` on
+// `p := &x`, `q := (*[N]T)(s); *q = arr`, and plain `x = arr` alike).
+func (v *VM) overwriteArray(ref, val runtime.Value) bool {
 	if dr, ok := ref.(*runtime.DerefRef); ok {
 		loc, ok := runtime.Deref(dr.Ptr)
 		if !ok {
@@ -494,41 +493,103 @@ func overwriteArray(ref, val runtime.Value) bool {
 	if !ok {
 		return false
 	}
-	return overwriteArrayIn(c.Elem, val)
+	return v.overwriteInPlace(c.Typ, c.Elem, val)
 }
 
-// overwriteArrayIn copies val's elements into old when both are arrays
-// of the same length — the in-place store behind overwriteArray, also
-// used for struct fields (`s.a = b` with `p := s.a[:]` live). Virtual
-// slices carry no backing Elems, so there is nothing to overwrite.
-func overwriteArrayIn(old, val runtime.Value) bool {
-	da, ok := runtime.Unwrap(old).(*runtime.Slice)
-	if !ok || !runtime.ArrayTypedef(da.Typ) || da.Virtual() {
-		return false
-	}
-	sa, ok := runtime.Unwrap(runtime.Copy(val)).(*runtime.Slice)
-	if !ok || sa.Virtual() || !runtime.ArrayTypedef(sa.Typ) || len(sa.Elems()) != len(da.Elems()) {
-		return false
-	}
-	overwriteArrayElems(da, sa)
-	return true
+// overwriteInPlace stores a copy of val into old, the value a variable,
+// field or element declared as td holds (td nil when unknown), when both are arrays of the same length or
+// structs of the same type that hold an array: a slice view or an element
+// pointer (`&s.a[i]`) refers to the array's backing, which has to stay.
+// It reports false, leaving old alone, for every other shape, and for an
+// interface, whose store replaces the dynamic type as well.
+func (v *VM) overwriteInPlace(td *runtime.TypeDef, old, val runtime.Value) bool {
+	return holdsArray(val) && sameShape(old, val) && v.overwriteCopied(td, old, runtime.Copy(val))
 }
 
-// overwriteArrayElems copies one array's elements into another's
-// backing. Array-typed elements recurse: `x[0][:]` slices into the
-// inner array's backing, and a wholesale `copy(dst.Elems(), src.Elems())`
-// would swap the inner *Slice header so those views keep reading the
-// stale backing — Go's memory overwrite writes through every level.
-func overwriteArrayElems(dst, src *runtime.Slice) {
-	for i := int64(0); i < dst.Len(); i++ {
-		di, dok := runtime.Unwrap(dst.Elem(i)).(*runtime.Slice)
-		si, sok := runtime.Unwrap(src.Elem(i)).(*runtime.Slice)
-		if dok && sok && runtime.ArrayTypedef(di.Typ) && runtime.ArrayTypedef(si.Typ) && di.Len() == si.Len() {
-			overwriteArrayElems(di, si)
-			continue
+// OverwriteSlot implements [runtime.SlotOverwriter].
+func (v *VM) OverwriteSlot(td *runtime.TypeDef, old, val runtime.Value) bool {
+	return v.overwriteInPlace(td, old, val)
+}
+
+// ownArrays returns args with each one that holds an array copied: a call
+// that runs later, or a callee that keeps its arguments, must not see a
+// store the caller makes afterwards. args itself may be a script slice's
+// backing and is left alone.
+func ownArrays(args []runtime.Value) []runtime.Value {
+	owned := false
+	for i, a := range args {
+		if holdsArray(a) {
+			if !owned {
+				args, owned = slices.Clone(args), true
+			}
+			args[i] = valueCopy(a)
 		}
-		dst.SetElem(i, src.Elem(i))
 	}
+	return args
+}
+
+// holdsArray reports whether storing v writes an array: v is one, or a
+// struct with one among its fields, at any depth.
+func holdsArray(v runtime.Value) bool {
+	switch x := v.(type) {
+	case *runtime.Named:
+		return holdsArray(x.V)
+	case *runtime.Slice:
+		return runtime.ArrayTypedef(x.Typ) && !x.Virtual()
+	case *runtime.Struct:
+		return slices.ContainsFunc(x.Fields, holdsArray)
+	}
+	return false
+}
+
+// sameShape reports whether a value like val can be written over old
+// without replacing it.
+func sameShape(old, val runtime.Value) bool {
+	switch d := runtime.Unwrap(old).(type) {
+	case *runtime.Slice:
+		s, ok := runtime.Unwrap(val).(*runtime.Slice)
+		return ok && runtime.ArrayTypedef(d.Typ) && runtime.ArrayTypedef(s.Typ) && !d.Virtual() && !s.Virtual() && d.Len() == s.Len()
+	case *runtime.Struct:
+		s, ok := runtime.Unwrap(val).(*runtime.Struct)
+		return ok && len(d.Fields) == len(s.Fields) && (d.Def == s.Def || runtime.TypIdenticalStrict(d.Def, s.Def))
+	}
+	return false
+}
+
+// overwriteCopied writes val, which nothing else refers to, over old.
+// Arrays and structs inside it recurse: `x[0][:]` slices into the inner
+// array's backing, and swapping the inner *Slice would leave that view on
+// the stale one.
+func (v *VM) overwriteCopied(td *runtime.TypeDef, old, val runtime.Value) bool {
+	if !holdsArray(val) || !sameShape(old, val) || v.ifaceTypedef(td) {
+		return false
+	}
+	switch s := runtime.Unwrap(val).(type) {
+	case *runtime.Slice:
+		d := runtime.Unwrap(old).(*runtime.Slice)
+		var et *runtime.TypeDef
+		if _, compact := s.Bytes(); !compact && slices.ContainsFunc(s.Elems(), holdsArray) {
+			et = v.elemTypedef(nil, d.Typ)
+		}
+		for i := range d.Len() {
+			if e := s.Elem(i); !v.overwriteCopied(et, d.Elem(i), e) {
+				d.SetElem(i, e)
+			}
+		}
+	case *runtime.Struct:
+		d := runtime.Unwrap(old).(*runtime.Struct)
+		fts := v.fieldTypedefs(d.Def)
+		for i, e := range s.Fields {
+			var ft *runtime.TypeDef
+			if i < len(fts) {
+				ft = fts[i]
+			}
+			if !v.overwriteCopied(ft, d.Fields[i], e) {
+				d.Fields[i] = e
+			}
+		}
+	}
+	return true
 }
 
 // Member implements [runtime.VMCaller].

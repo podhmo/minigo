@@ -32,6 +32,13 @@ type HostNilTwiner interface {
 	HostNilTwin(a, b *TypeDef) bool
 }
 
+// SlotOverwriter stores val into old, the array or struct a slot declared
+// as td holds, without replacing the array backing pointers and slices
+// refer to; false means the slot must be set to a copy of val instead.
+type SlotOverwriter interface {
+	OverwriteSlot(td *TypeDef, old, val Value) bool
+}
+
 // TypeReflector returns a typedef as the value reflect.TypeOf answers for
 // it in the script, nil when the engine has no reflect facade.
 type TypeReflector interface {

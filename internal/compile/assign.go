@@ -906,8 +906,9 @@ func (c *compiler) refableIndexBase(e ast.Expr) bool {
 // address-of by value — `h[k]` in `h[k][i] = v` / `&h[k][i]`, pinned by a
 // multi-assign. Each nested element read it emits (OpIndex B=1) keeps a
 // boxed host map or slice element over its host storage, where the plain
-// read (OpInstantiate) hands a write a script copy; every other base
-// reads as c.expr does.
+// read (OpInstantiate) hands a write a script copy, and an array or struct
+// element of a script container stays that container's storage; every other
+// base reads as c.expr does.
 func (c *compiler) aliasBase(e ast.Expr) {
 	if ix, ok := indexOperand(e); ok && !c.isTypeForm(ix.Index) {
 		c.aliasBase(ix.X)
@@ -915,7 +916,28 @@ func (c *compiler) aliasBase(e ast.Expr) {
 		c.emit(bytecode.OpIndex, 0, 1, ix.Lbrack)
 		return
 	}
+	if sel, ok := ast.Unparen(e).(*ast.SelectorExpr); ok && c.selectsElement(sel.X) {
+		c.aliasBase(sel.X)
+		c.emit(bytecode.OpSelect, c.nameIdx(sel.Sel.Name), 0, sel.Sel.Pos())
+		return
+	}
 	c.expr(e)
+}
+
+// selectsElement reports whether e is an element read, or fields of one
+// (`a[i]`, `a[i].b`): c.expr would copy the element's struct.
+func (c *compiler) selectsElement(e ast.Expr) bool {
+	for {
+		e = ast.Unparen(e)
+		if ix, ok := indexOperand(e); ok {
+			return !c.isTypeForm(ix.Index)
+		}
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok {
+			return false
+		}
+		e = sel.X
+	}
 }
 
 // refTargetBase emits the operand of a field/index ref — a storage ref

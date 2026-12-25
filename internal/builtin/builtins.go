@@ -423,7 +423,8 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		// VC lets Error() render a script payload's Error()/String()
 		// text — `panic(err)` prints like gc's, not a value dump.
-		panic(&runtime.Panic{Value: arg, VC: v})
+		// a deferred store to the variable must not reach the payload.
+		panic(&runtime.Panic{Value: runtime.Copy(arg), VC: v})
 	})
 	bf("recover", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return v.Recover(), nil
@@ -1057,7 +1058,15 @@ func clearSlice(v runtime.VMCaller, m *runtime.Slice) {
 		return
 	}
 	zero := v.ElemZero(m.Typ)
+	et, err := v.ElemOf(m.Typ)
+	if err != nil {
+		et = nil
+	}
+	w, _ := v.(runtime.SlotOverwriter)
 	for i := int64(0); i < m.Len(); i++ {
-		m.SetElem(i, zero)
+		// each slot has an array of its own, which stays.
+		if w == nil || !w.OverwriteSlot(et, m.Elem(i), zero) {
+			m.SetElem(i, runtime.Copy(zero))
+		}
 	}
 }
