@@ -1,5 +1,61 @@
 package main
 
+// overviewHelp is the top-level command router shown by minigo help.
+const overviewHelp = `minigo runs Go source lazily, without a build step.
+
+usage:
+  minigo run <ref> [Func] [flags] [-- script args...]    run one function
+  minigo run file.go... [Func] [flags] [-- script args...]
+  minigo <ref> [Func] [-- script args...]                  shorthand for run
+  minigo repl                                             interactive exploration
+  minigo test [dir] [flags]                               run internal script tests
+  minigo vet <ref> [--special import/path.Sym]...         check stub registration
+  minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
+  minigo version                                          print build version
+  minigo help [topic]                                     command details
+
+<ref> is a package directory (., ./dir, /abs/dir) or an import path
+resolved from the current directory's module. A directory ref that
+crosses into a nested module is rejected; run inside the owning module
+instead. Named .go files keep go run file.go semantics.
+
+Run 'minigo help <command>' or 'minigo <command> -h' for details.
+Use 'minigo help examples' for small end-to-end examples, 'minigo help env'
+for environment variables, and 'minigo help discovery' for API discovery.
+`
+
+// discoveryHelp is the offline router for inventory and documentation lookup.
+// Keep it a router: exact API shape belongs to go doc, not this text.
+const discoveryHelp = `discovery:
+
+Do not memorize minigo API inventories; query the current installation.
+
+Go embedding API:
+  go doc github.com/podhmo/minigo
+  go doc -all github.com/podhmo/minigo
+  go doc github.com/podhmo/minigo.Engine
+
+script-facing inspect declarations (repository copy):
+  go doc github.com/podhmo/minigo/inspect
+  go doc -all github.com/podhmo/minigo/inspect
+
+CLI and live session state:
+  minigo help [topic]
+  minigo repl, then :help / :ls / :doc / :comp
+Operator guide (not embedded in this binary):
+  https://github.com/podhmo/minigo/tree/main/skills/minigo-agent-guide
+Examples:    https://github.com/podhmo/minigo/tree/main/examples
+Design docs: https://github.com/podhmo/minigo/tree/main/docs/ja
+In a checkout: skills/minigo-agent-guide/, examples/, docs/ja/.
+Use go doc for exact signatures; use guide references for semantics and
+pitfalls that signatures cannot express.
+Failure workflow: classify a failure as script panic, runtime trap, host
+error, or policy rejection before changing code. For a missing host symbol,
+consider Bind/gen-intrinsics or --src. For syntax behind a bound package,
+use inspect.SourceOf. For a nested-module directory ref, run minigo inside
+the owning module.
+`
+
 // helps maps a help topic or command name to its text; "" is the overview.
 var helps = map[string]string{
 	"":          overviewHelp,
