@@ -1,0 +1,18 @@
+NumError.Err true
+x
+value.Err true
+e
+NumError.Num panic errors: *target must be interface or implement error
+PathError.Err true
+PathError.Op panic errors: *target must be interface or implement error
+o : x
+W.Err true
+W.U.Err true
+W.NumError true
+x x
+Offset panic errors: *target must be interface or implement error
+elem true
+[x]
+elem.Err true
+e
+nil base panic runtime error: invalid memory address or nil pointer dereference

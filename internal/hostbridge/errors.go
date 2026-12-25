@@ -310,8 +310,40 @@ func ErrPointer(v any) (nonNil, isErr bool) {
 	if rv.Kind() != reflect.Pointer || rv.IsNil() {
 		return false, false
 	}
-	et := rv.Type().Elem()
-	return true, et.Kind() == reflect.Interface || et.Implements(reflect.TypeFor[error]())
+	return true, HoldsError(rv.Type().Elem())
+}
+
+// HoldsError reports whether a variable of type t can hold an error: t is
+// an interface or implements error.
+func HoldsError(t Type) bool {
+	return t.Kind() == reflect.Interface || t.Implements(reflect.TypeFor[error]())
+}
+
+// HostFieldType is the type of the field r refers to when its base is a
+// host struct or a pointer to one, else nil.
+func HostFieldType(r *runtime.FieldRef) Type {
+	base := runtime.Unwrap(r.Base)
+	for range 100 { // a pointer chain may be cyclic
+		if gv, ok := base.(*runtime.GoValue); ok {
+			rt := reflect.TypeOf(gv.V)
+			for rt != nil && rt.Kind() == reflect.Pointer {
+				rt = rt.Elem()
+			}
+			if rt == nil || rt.Kind() != reflect.Struct {
+				return nil
+			}
+			if f, ok := rt.FieldByName(r.Name); ok {
+				return f.Type
+			}
+			return nil
+		}
+		next, ok := runtime.Deref(base)
+		if !ok {
+			return nil
+		}
+		base = runtime.Unwrap(next)
+	}
+	return nil
 }
 
 // HostValueNotError reports whether td is a bound host type T of which only
@@ -322,7 +354,7 @@ func HostValueNotError(td *runtime.TypeDef) bool {
 		return false
 	}
 	rt := runtime.HostType(td)
-	return rt != nil && rt.Kind() == reflect.Pointer && !rt.Elem().Implements(reflect.TypeFor[error]())
+	return rt != nil && rt.Kind() == reflect.Pointer && !HoldsError(rt.Elem())
 }
 
 // errKids returns an error node's children — Unwrap() error's single

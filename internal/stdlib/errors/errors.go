@@ -157,6 +157,12 @@ func badPointer(target runtime.Value) string {
 		if !isErr {
 			return notError
 		}
+	case *runtime.Cell, *runtime.IndexRef, *runtime.DerefRef:
+	case *runtime.FieldRef:
+		// a field of a host struct, whose type only reflect knows.
+		if ft := hostbridge.HostFieldType(t); ft != nil && !hostbridge.HoldsError(ft) {
+			return notError
+		}
 	default:
 		if _, ok := runtime.Deref(t); !ok {
 			return notPointer
