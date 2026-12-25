@@ -10,8 +10,7 @@ import (
 
 // HostSliceOf reports whether x — a bare box, a variable cell holding
 // one, or a Named tag over either — carries a host slice, and returns the
-// box and the slice itself. A box storing a pointer to a named host slice
-// (`var raw json.RawMessage`) reads as the pointee.
+// box and the slice itself.
 func HostSliceOf(x runtime.Value) (*runtime.GoValue, hostbridge.Value, bool) {
 	return hostbridge.HostSliceOf(x)
 }

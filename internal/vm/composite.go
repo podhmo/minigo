@@ -227,6 +227,9 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 		case *runtime.GoValue:
 			// a host value stored in a cell (`var mu sync.Mutex`): select on
 			// the boxed value so host methods resolve
+			if mv, ok := v.hostRefMember(f, b, e, name, site); ok {
+				return mv
+			}
 			return v.selectMember(f, e, name, site)
 		case *runtime.Package:
 			// an inspect-layer package stored in a var
@@ -284,6 +287,10 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 				recv = t
 			}
 			return v.memberOfType(f, t.Typ, name, recv, false)
+		case *runtime.GoValue:
+			if mv, ok := v.hostRefMember(f, recv, t, name, site); ok {
+				return mv
+			}
 		}
 		// pointer boxes ([]*T), nils, host values, packages — dispatch
 		// on the element value itself, like an unindexed select.
@@ -679,6 +686,9 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 func (v *VM) promotedValue(f *frame, name string, pr *promoted) runtime.Value {
 	switch {
 	case pr.host != nil:
+		if mv, ok := promotedAddrMethod(pr, name); ok {
+			return mv
+		}
 		return v.selectMember(f, pr.host, name)
 	case pr.st != nil:
 		return pr.st.Fields[pr.idx]
@@ -1079,6 +1089,11 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 		if mv, ok := v.hostMember(f, gv.V, name); ok {
 			return mv, nil
 		}
+		if td != nil && td.HostNew != nil {
+			if mv, ok := hostAddrMethod(recv, hostbridge.TypeOf(gv.V), name); ok {
+				return mv, nil
+			}
+		}
 		f.trapCode(runtime.TrapCodeUndefined, "no member %s on host value %T", name, gv.V)
 	}
 	if td != nil && td.HostScalar != nil {
@@ -1383,7 +1398,7 @@ func (v *VM) index(f *frame, base, idx runtime.Value) runtime.Value {
 	case *runtime.IfaceNil:
 		return v.index(f, &runtime.TypedNil{Typ: b.Typ}, rawIdx)
 	case *runtime.TypedNil:
-		switch b.Typ.Kind {
+		switch runtime.NilKind(b.Typ) {
 		case runtime.KindMap:
 			// the key's declared-type check is static — a nil-map read
 			// still rejects `B{1}` against map[A]V like gc.
@@ -1578,7 +1593,8 @@ func (v *VM) fieldTypedefs(td *runtime.TypeDef) []*runtime.TypeDef {
 //     member dispatches dynamically on the stored value
 //   - host: a value reached through a host-embedded field — the member
 //     still has to be selected on it (host fields and methods share the
-//     namespace there)
+//     namespace there); hostRef is that field's storage, where a
+//     pointer method of a value boxed by value binds
 type promoted struct {
 	st   *runtime.Struct
 	idx  int
@@ -1587,6 +1603,8 @@ type promoted struct {
 	mst  *runtime.Struct
 	midx int
 	host runtime.Value
+
+	hostRef *runtime.FieldRef
 }
 
 // methCand is a promoted method found at one BFS level: the declared
@@ -1703,7 +1721,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 					if idx >= len(st.Fields) {
 						continue
 					}
-					inner := hostbridge.HostMemberInner(embTd.HostNew(), name, embTd == raw)
+					inner := hostbridge.HostMemberInner(hostbridge.HostRefView(embTd.HostNew(), true), name, embTd == raw)
 					if embTd != raw {
 						// a defined type over a host type keeps the methods
 						// promoted through the host's anonymous fields
@@ -1728,7 +1746,8 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 						}
 						continue
 					}
-					hostHits = append(hostHits, hostHit{abs, runtime.Unwrap(recv)})
+					ref := &runtime.FieldRef{Base: st, Name: st.Def.Fields[idx]}
+					hostHits = append(hostHits, hostHit{abs, runtime.Unwrap(recv), ref})
 					continue
 				}
 				// a promoted method competes at the same depth as a
@@ -1803,11 +1822,11 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 		}
 		// host members due at this level compete now; deeper ones
 		// stay pending for a later level.
-		var thisHost []runtime.Value
+		var thisHost []hostHit
 		keep := hostHits[:0]
 		for _, hh := range hostHits {
 			if hh.abs <= depth+1 {
-				thisHost = append(thisHost, hh.recv)
+				thisHost = append(thisHost, hh)
 			} else {
 				keep = append(keep, hh)
 			}
@@ -1835,7 +1854,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 			}
 			switch {
 			case len(thisHost) == 1:
-				return &promoted{host: thisHost[0]}, true
+				return &promoted{host: thisHost[0].recv, hostRef: thisHost[0].ref}, true
 			case len(methCands) == 1:
 				mc := methCands[0]
 				return &promoted{m: mc.m, recv: mc.st.Fields[mc.idx], mst: mc.st, midx: mc.idx}, true
@@ -1878,18 +1897,18 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 			}
 			panic(runtime.NilDerefPanic())
 		}
-		var recv runtime.Value
+		var win hostHit
 		n := 0
 		for _, hh := range hostHits {
 			if hh.abs == minAbs {
 				n++
-				recv = hh.recv
+				win = hh
 			}
 		}
 		if n > 1 {
 			f.trap("ambiguous selector %s", name)
 		}
-		return &promoted{host: recv}, true
+		return &promoted{host: win.recv, hostRef: win.ref}, true
 	}
 	if nilDepth > 0 && (maxWin < 0 || nilDepth <= maxWin) {
 		if nilPaths > 1 || nilDepth == maxWin {
@@ -1913,6 +1932,7 @@ type slot struct {
 type hostHit struct {
 	abs  int
 	recv runtime.Value
+	ref  *runtime.FieldRef // the embedded field itself, for pointer methods
 }
 
 // hostMemberInner reports how deeply name is promoted inside the boxed
@@ -2389,7 +2409,7 @@ func (v *VM) setIndex(f *frame, base, idx, val runtime.Value) {
 	case *runtime.IfaceNil:
 		v.setIndex(f, &runtime.TypedNil{Typ: b.Typ}, rawIdx, val)
 	case *runtime.TypedNil:
-		switch b.Typ.Kind {
+		switch runtime.NilKind(b.Typ) {
 		case runtime.KindMap:
 			// a mismatched key rejects statically — before the nil-map
 			// assign panic fires like gc's nil-map write would.
@@ -2632,7 +2652,7 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 	case *runtime.IfaceNil:
 		return v.slice(f, &runtime.TypedNil{Typ: b.Typ}, lo, hi, max)
 	case *runtime.TypedNil:
-		if b.Typ.Kind != runtime.KindSlice {
+		if runtime.NilKind(b.Typ) != runtime.KindSlice {
 			f.trap("slice on nil %s", tdName(b.Typ))
 		}
 		// s[0:0] / s[:] on a nil slice is a valid empty result

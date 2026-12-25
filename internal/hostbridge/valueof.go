@@ -320,6 +320,12 @@ func HostNilType(td *runtime.TypeDef) reflect.Type {
 	return nil
 }
 
+// UnnamedSliceTypedef is the typedef of []E for the named host slice type
+// rt — the underlying type its nil converts by.
+func UnnamedSliceTypedef(rt reflect.Type) *runtime.TypeDef {
+	return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: AnonExprOf(reflect.SliceOf(rt.Elem()))}
+}
+
 // HostNilPtrType reports the host pointer type behind a typedef minted by
 // [HostNilPtrTypedef] — an anonymous pointer to a named host type — or
 // nil for any other typedef.

@@ -2593,6 +2593,24 @@ func hostTwinOf(rt reflect.Type, td *TypeDef) bool {
 	return rt.PkgPath() == td.Pkg.Path && rt.Name() == td.Name
 }
 
+// NilKind is the kind a nil of type td behaves as. A bound host type is
+// classed a struct whatever its shape; a named slice or map (net.IP,
+// json.RawMessage, url.Values) indexes, slices and converts as one. Any
+// other type reports its own Kind.
+func NilKind(td *TypeDef) TypeKind {
+	if td.HostNew != nil {
+		if rt := HostType(td); rt != nil {
+			switch rt.Kind() {
+			case reflect.Slice:
+				return KindSlice
+			case reflect.Map:
+				return KindMap
+			}
+		}
+	}
+	return td.Kind
+}
+
 // HostType returns reflect.TypeOf(td.HostNew()) without allocating a new
 // zero value on every call. td.HostNew must be set.
 func HostType(td *TypeDef) reflect.Type {

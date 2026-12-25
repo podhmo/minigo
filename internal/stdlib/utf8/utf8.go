@@ -33,7 +33,7 @@ func Install(bind stdlib.Bind) {
 		case runtime.Nil:
 			// an untyped nil encodes like an empty []byte
 		case *runtime.TypedNil:
-			if x.Typ == nil || x.Typ.Kind != runtime.KindSlice {
+			if x.Typ == nil || runtime.NilKind(x.Typ) != runtime.KindSlice {
 				return nil, fmt.Errorf("utf8.EncodeRune on %T", args[0])
 			}
 			styp = x.Typ
@@ -85,7 +85,7 @@ func Install(bind stdlib.Bind) {
 		case runtime.Nil:
 			// an untyped nil appends like an empty []byte
 		case *runtime.TypedNil:
-			if x.Typ == nil || x.Typ.Kind != runtime.KindSlice {
+			if x.Typ == nil || runtime.NilKind(x.Typ) != runtime.KindSlice {
 				return nil, fmt.Errorf("utf8.AppendRune on %T", args[0])
 			}
 			styp = x.Typ

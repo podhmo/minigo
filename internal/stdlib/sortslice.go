@@ -772,7 +772,7 @@ func SortByCmpFunc(name string) *runtime.BuiltinFunc {
 
 func NilSliceArg(v runtime.Value) bool {
 	tn, ok := runtime.Unwrap(v).(*runtime.TypedNil)
-	return ok && tn.Typ != nil && tn.Typ.Kind == runtime.KindSlice && !IsArrayTyp(tn.Typ)
+	return ok && tn.Typ != nil && runtime.NilKind(tn.Typ) == runtime.KindSlice && !IsArrayTyp(tn.Typ)
 }
 
 // RetagSlice re-applies orig's named slice type (`type Buffer []byte`)

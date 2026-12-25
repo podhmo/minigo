@@ -142,14 +142,7 @@ func ByteSlice(v any) []byte {
 	// a named byte slice — json.RawMessage (jsontext.Value), a host
 	// []byte typedef — misses the []byte case above because a type
 	// switch needs the exact dynamic type.
-	// A declared `var raw json.RawMessage` stores *RawMessage so its pointer
-	// methods stay reachable (hostbridge.HostNamedSliceStorage); the pointee
-	// is the script value.
-	rv := reflect.ValueOf(v)
-	if rv.Kind() == reflect.Pointer && rv.Type().Elem().Name() != "" {
-		rv = rv.Elem()
-	}
-	if rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+	if rv := reflect.ValueOf(v); rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
 		return rv.Bytes()
 	}
 	return nil

@@ -98,7 +98,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// RawMessage carries its host method set (MarshalJSON /
 		// UnmarshalJSON), so the nested unmarshaler probe stores raw
 		// literals into it.
-		"RawMessage": stdlib.HostType("encoding/json.RawMessage", func() any { return &json.RawMessage{} }),
+		"RawMessage": stdlib.HostType("encoding/json.RawMessage", func() any { return json.RawMessage{} }),
 		// Marshal/MarshalIndent take raw runtime args — h.fn's hostbridge.GoNative
 		// would stringify *runtime.Struct before goJSON can field-map it.
 		"Marshal": &runtime.BuiltinFunc{Name: "json.Marshal", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -209,10 +209,9 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			return jsonErrResult(r), nil
 		}
 		prior, _ := runtime.Deref(target)
-		// a conversion result boxes the host value itself
-		// (json.RawMessage(s) stores RawMessage, where `var r
-		// json.RawMessage` stores *RawMessage) — pointer methods like
-		// UnmarshalJSON escape the member probe. gc's indirect reaches
+		// a host value boxed by value (json.RawMessage, time.Time) can
+		// sit where the member probe cannot name its address, so
+		// pointer methods like UnmarshalJSON escape it. gc's indirect reaches
 		// them because &r is addressable: mint an address box, call
 		// the pointer method on it, then write the pointee back.
 		// A value stored under an interface-typed cell skips this: gc

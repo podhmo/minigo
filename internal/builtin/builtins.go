@@ -558,9 +558,6 @@ func nilArrLen(v runtime.ArraySizer, x runtime.Value) (runtime.Value, bool) {
 func lenOf(v runtime.Value) (runtime.Value, error) {
 	switch x := v.(type) {
 	case *runtime.Named:
-		if rv, ok := hostbridge.HostNamedSliceStorage(x.V, x.Typ); ok {
-			return int64(rv.Len()), nil
-		}
 		return lenOf(x.V)
 	case *runtime.UConst:
 		// len("lit")/len(NamedConstStr) — Go folds the call on a
@@ -610,9 +607,6 @@ func isTimeChan(rv reflect.Value) bool {
 func capOf(v runtime.Value) (runtime.Value, error) {
 	switch x := v.(type) {
 	case *runtime.Named:
-		if rv, ok := hostbridge.HostNamedSliceStorage(x.V, x.Typ); ok {
-			return int64(rv.Cap()), nil
-		}
 		return capOf(x.V)
 	case *runtime.Cell:
 		return capOf(x.Value())
