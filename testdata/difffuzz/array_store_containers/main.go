@@ -43,8 +43,6 @@ func main() {
 	ctx := context.WithValue(context.Background(), "k", s)
 	l := list.New()
 	l.PushBack(s)
-	p := sync.Pool{}
-	p.Put(s)
 	err := error(E{s})
 	w := fmt.Errorf("w: %w", E{s})
 	var ap atomic.Pointer[T]

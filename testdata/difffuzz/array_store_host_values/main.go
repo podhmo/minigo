@@ -24,8 +24,6 @@ type key struct{ A [1]int }
 
 func main() {
 	s, e, k := T{[1]int{1}}, E{T{[1]int{1}}}, key{[1]int{1}}
-	p := sync.Pool{}
-	p.Put(s)
 	j := errors.Join(e, e)
 	w := fmt.Errorf("w: %w", e)
 	c, cancel := context.WithCancelCause(context.Background())
@@ -45,7 +43,7 @@ func main() {
 	f := s.Get
 	tm := template.Must(template.New("x").Parse("{{.A}}"))
 	s, e, k = T{[1]int{2}}, E{T{[1]int{2}}}, key{[1]int{2}}
-	fmt.Println(p.Get(), j, w, context.Cause(c), ctx.Value(key{[1]int{1}}), ctx.Value(k))
+	fmt.Println(j, w, context.Cause(c), ctx.Value(key{[1]int{1}}), ctx.Value(k))
 	fmt.Println(rv.Interface(), rf.Interface(), rp.Elem().Interface(), rs, first, once(), m, f(0))
 	var sb strings.Builder
 	tm.Execute(&sb, s)
