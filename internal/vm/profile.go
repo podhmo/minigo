@@ -31,7 +31,10 @@ type Profiler struct {
 	tick   atomic.Uint64
 	start  time.Time
 	stop   chan struct{}
-	done   chan struct{}
+	// stopped freezes the tick: an engine keeps its profiler across runs,
+	// and a VM moves the tick itself, so ending the clock is not enough.
+	stopped atomic.Bool
+	done    chan struct{}
 
 	mu      sync.Mutex
 	samples map[string]*profSample
@@ -91,7 +94,27 @@ func (p *Profiler) clock() {
 		case <-p.stop:
 			return
 		case <-t.C:
-			p.tick.Add(1)
+			p.advance()
+		}
+	}
+}
+
+// advance moves the tick to the current time and returns it. The tick
+// follows elapsed time rather than counting ticker fires: a ticker drops
+// the fires its goroutine was scheduled too late for, and on a loaded
+// machine (or one P) that loses most of the run.
+func (p *Profiler) advance() uint64 {
+	if p.stopped.Load() {
+		return p.tick.Load()
+	}
+	now := 1 + uint64(time.Since(p.start)/p.period) // 0 marks a VM that has not checked in yet
+	for {
+		t := p.tick.Load()
+		if now <= t {
+			return t
+		}
+		if p.tick.CompareAndSwap(t, now) {
+			return now
 		}
 	}
 }
@@ -101,6 +124,7 @@ func (p *Profiler) Stop() {
 	p.mu.Lock()
 	if p.end.IsZero() {
 		p.end = time.Now()
+		p.stopped.Store(true)
 		close(p.stop)
 	}
 	p.mu.Unlock()
@@ -110,7 +134,14 @@ func (p *Profiler) Stop() {
 // profCheck is the safepoint hook: cheap when the tick has not moved.
 func (v *VM) profCheck() {
 	v.profCheckFlushing(true)
+}
 
+// profCheckNow is profCheck for a point where the innermost frame is
+// about to change: it reads the time itself, because ticks a late clock
+// delivers after the change would be charged to the wrong function.
+func (v *VM) profCheckNow() {
+	v.H.Prof.advance()
+	v.profCheck()
 }
 
 func (v *VM) profCheckFlushing(alloc bool) {
@@ -142,16 +173,19 @@ func (v *VM) profAllocFlush() {
 }
 
 // profResync drops the ticks a goroutine spent blocked in a parked op.
-// Every channel op parks, even one that completes at once (a receive on
-// a closed channel), and the op's own work is real run time — so only an
-// op that spanned more than one tick counts as blocked. A real wait
-// loses at most one tick of run time to this; a quick op loses none.
+// A host join parks even when it completes at once (locking a free
+// mutex), and the op's own work is real run time — so only an op that
+// spanned more than one tick counts as blocked. A real wait is charged
+// at most one tick for this. Channel ops that are ready never park (see
+// parkedSelect).
 func (v *VM) profResync() {
 	p := v.H.Prof
 	if p == nil {
 		return
 	}
-	if t := p.tick.Load(); t-v.profTick > 1 {
+	// advance: a tick left stale by a late clock would be charged to
+	// the frame at the next safepoint.
+	if t := p.advance(); t-v.profTick > 1 {
 		v.profTick = t
 	}
 }

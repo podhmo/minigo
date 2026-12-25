@@ -23,8 +23,8 @@ type ChanHooks struct {
 	VC runtime.VMCaller
 	// Trap panics a script trap carrying the frame's position.
 	Trap func(format string, args ...any)
-	// Park marks the goroutine blocked and returns the release.
-	Park func(w process.Wake) func()
+	// Select runs cases with the goroutine marked blocked while it waits.
+	Select func(w process.Wake, cases []SelectCase) (int, reflect.Value, bool)
 	// Done is the process-done channel (nil when there is no process —
 	// a nil channel arm is never ready).
 	Done func() chan struct{}
@@ -153,13 +153,10 @@ func (m *Marshal) ChanSendValue(vc runtime.VMCaller, val runtime.Value, elemT re
 // ChanSend sends sv on chRV, blocking as in Go — including panicking on a
 // closed channel (the host panic surfaces as a script panic).
 func ChanSend(h *ChanHooks, chRV, sv reflect.Value, w process.Wake) {
-	unpark := h.Park(w)
-	defer unpark()
-	chosen, _, _ := reflect.Select([]reflect.SelectCase{
+	chosen, _, _ := h.Select(w, []SelectCase{
 		{Dir: reflect.SelectSend, Chan: chRV, Send: sv},
 		{Dir: reflect.SelectRecv, Chan: RVOf(h.Done())},
 	})
-	unpark()
 	if chosen == 1 {
 		panic(h.Exit())
 	}
@@ -168,13 +165,10 @@ func ChanSend(h *ChanHooks, chRV, sv reflect.Value, w process.Wake) {
 // ChanRecv receives one value from chRV, blocking as in Go:
 // closed-and-empty reports (zero, false).
 func ChanRecvRV(h *ChanHooks, chRV reflect.Value, et *runtime.TypeDef, w process.Wake) (runtime.Value, bool) {
-	unpark := h.Park(w)
-	defer unpark()
-	chosen, rv, open := reflect.Select([]reflect.SelectCase{
+	chosen, rv, open := h.Select(w, []SelectCase{
 		{Dir: reflect.SelectRecv, Chan: chRV},
 		{Dir: reflect.SelectRecv, Chan: RVOf(h.Done())},
 	})
-	unpark()
 	if chosen == 1 {
 		panic(h.Exit())
 	}
