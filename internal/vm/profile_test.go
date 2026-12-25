@@ -11,9 +11,11 @@ import (
 )
 
 // testProfiler has no clock goroutine: every tick is as late as it gets.
+// The period outlasts any test, so time passes only through pass and a
+// slow machine adds no tick of its own.
 func testProfiler() *Profiler {
 	p := &Profiler{
-		period:  time.Millisecond,
+		period:  time.Hour,
 		start:   time.Now(),
 		stop:    make(chan struct{}),
 		done:    make(chan struct{}),
@@ -24,6 +26,11 @@ func testProfiler() *Profiler {
 	p.tick.Store(1)
 	close(p.done)
 	return p
+}
+
+// pass lets n periods go by.
+func pass(p *Profiler, n int) {
+	p.start = p.start.Add(-time.Duration(n) * p.period)
 }
 
 func sampledFuncs(p *Profiler) map[string]bool {
@@ -44,7 +51,7 @@ func TestProfilerLateClock(t *testing.T) {
 	}
 	v.frames = []*frame{fr("work")}
 	v.profCheckNow() // first check-in
-	time.Sleep(20 * time.Millisecond)
+	pass(p, 20)
 	v.profCheckNow() // work returns
 	v.frames = []*frame{fr("wait")}
 	v.profResync()
@@ -60,7 +67,7 @@ func TestProfilerStopFreezesTick(t *testing.T) {
 	p := testProfiler()
 	p.Stop()
 	want := p.tick.Load()
-	time.Sleep(5 * time.Millisecond)
+	pass(p, 5)
 	if diff := cmp.Diff(want, p.advance()); diff != "" {
 		t.Errorf("tick after Stop (-want +got):\n%s", diff)
 	}
