@@ -2,6 +2,7 @@ package typedef
 
 import (
 	"go/ast"
+	goruntime "runtime"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -103,5 +104,44 @@ func TestRespathSubwalkDoesNotMarkCaller(t *testing.T) {
 	}
 	if got != intTd {
 		t.Errorf("want the int typedef, got %v", got)
+	}
+}
+
+// A miss in the Underlying memo must cost the same however many
+// typedefs are already memoized: programs mint typedefs by the
+// thousand, and rebuilding the table per store went quadratic.
+func TestUnderlyingMemoStoreDoesNotScaleWithTable(t *testing.T) {
+	r := New(Deps{Builtins: runtime.NewEnv()})
+	pkg := &runtime.Package{Path: "example.com/m", Name: "m"}
+	pkg.Globals = runtime.NewEnv()
+	intTd := &runtime.TypeDef{Kind: runtime.KindNamedBasic, Name: "int"}
+	pkg.Globals.Set("int", intTd)
+	miss := func() {
+		td := &runtime.TypeDef{Kind: runtime.KindNamedBasic, Name: "T", Pkg: pkg, Anon: ast.NewIdent("int")}
+		got, err := r.Underlying(td)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != intTd {
+			t.Fatalf("want the int typedef, got %v", got)
+		}
+	}
+	const n = 2000
+	bytesPerMiss := func() uint64 {
+		var before, after goruntime.MemStats
+		goruntime.ReadMemStats(&before)
+		for range n {
+			miss()
+		}
+		goruntime.ReadMemStats(&after)
+		return (after.TotalAlloc - before.TotalAlloc) / n
+	}
+	first := bytesPerMiss()
+	for range 4 * n {
+		miss()
+	}
+	// a rebuilt table costs ~9x more per miss here; O(1) stores stay flat
+	if later := bytesPerMiss(); later > 3*first {
+		t.Errorf("a memo miss allocates %d bytes with a large table, %d with a small one", later, first)
 	}
 }
