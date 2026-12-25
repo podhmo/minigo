@@ -98,13 +98,14 @@ func jsonScalar(c runtime.VMCaller, dec any, td *runtime.TypeDef, prior runtime.
 			return conv(jsonNumLit(x))
 		case string:
 			if !jsonIsValidNumber(x) {
-				// gc reports this one without field context.
-				ectx.failErr(fmt.Errorf("json: cannot unmarshal string %s into Go value of type json.Number: invalid syntax", strconv.Quote(x)))
+				// gc reports a json.Number mismatch without field context.
+				ectx.failErr(&json.UnmarshalTypeError{Value: "string " + strconv.Quote(x), Type: scriptTypeOf(td), Err: strconv.ErrSyntax})
 				return priorOr(prior, c, td)
 			}
 			return conv(x)
 		}
-		return fail()
+		ectx.failErr(&json.UnmarshalTypeError{Value: jsonValueName(dec), Type: scriptTypeOf(td)})
+		return priorOr(prior, c, td)
 	}
 	if jsonIntName(td.Name) {
 		if i, ok := dec.(int64); ok {
@@ -237,11 +238,12 @@ func jsonStringOpt(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		return jsonShape(c, &jsonDom{raw: []byte("null"), pos: -1}, td, prior, ectx)
 	}
 	if td.Kind == runtime.KindPointer {
-		var ep runtime.Value
-		if pc, ok := prior.(*runtime.Cell); ok {
-			ep = pc.Value()
+		ep, ok := runtime.Deref(prior)
+		if !ok {
+			prior = &runtime.Cell{Elem: c.ElemZero(td)}
 		}
-		return &runtime.Cell{Elem: jsonStringOpt(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx)}
+		runtime.SetRef(prior, jsonStringOpt(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx))
+		return prior
 	}
 	conv := func(x any) runtime.Value {
 		v, err := c.Convert(td, stdlib.ScriptVal(x))

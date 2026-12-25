@@ -65,7 +65,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/importmanager": {"internal/runtime", "internal/stdlib", "pkg/importmanager"},
 	"internal/stdlib/inspect":       {"inspect", "internal/hostbridge", "internal/index", "internal/runtime", "internal/stdlib", "resolve"},
 	"internal/stdlib/io":            {"internal/hostbridge", "internal/runtime", "internal/stdlib"},
-	"internal/stdlib/json":          {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/stdlib/io"},
+	"internal/stdlib/json":          {"internal/hostbridge", "internal/minireflect", "internal/runtime", "internal/stdlib", "internal/stdlib/io"},
 	"internal/stdlib/maps":          {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/math":          {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/mrand":         {"internal/runtime", "internal/stdlib"},

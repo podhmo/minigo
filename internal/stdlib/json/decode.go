@@ -35,11 +35,7 @@ func (d *jsonDecoder) ScriptMethod(name string) (func(runtime.VMCaller, []runtim
 			return nil, fmt.Errorf("json.Decoder.Decode needs 1 arg, got %d", len(args))
 		}
 		if _, ok := runtime.Deref(args[0]); !ok {
-			atd := v.TypeOf(args[0])
-			if atd == nil {
-				return stdlib.ErrVal(fmt.Errorf("json: Decode(nil)")), nil
-			}
-			return stdlib.ErrVal(fmt.Errorf("json: Decode(non-pointer %s)", runtime.DisplayName(atd))), nil
+			return stdlib.ErrVal(jsonInvalidTarget(v, args[0])), nil
 		}
 		var raw json.RawMessage
 		if err := d.dec.Decode(&raw); err != nil {
