@@ -45,6 +45,18 @@ func NewByteSlice(bytes []byte, typ *TypeDef) *Slice {
 	return &Slice{byteCompact: true, bytes: bytes, Typ: typ}
 }
 
+// byteSliceTyp is the shared []byte spelling a string->[]byte
+// projection carries: anonymous, element byte.
+var byteSliceTyp = &TypeDef{Kind: KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("byte")}}
+
+// BytesOf copies s into a script []byte whose elements ride the shared
+// byte-tagged values. Conversions (builtin, reflect.Value.Convert,
+// unsafe.StringData's backing) produce this one shape so DeepEqual and
+// friends see identical values no matter which path built them.
+func BytesOf(s string) *Slice {
+	return NewByteSlice([]byte(s), byteSliceTyp)
+}
+
 // NewHostSlice is NewSlice for a slice projected from host backing:
 // element stores through SetElem write the host slots too.
 func NewHostSlice(elems []Value, typ *TypeDef, host reflect.Value) *Slice {
