@@ -1197,7 +1197,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 					ft = fts[i]
 				}
 				nv := v.coerce(f, val, ft)
-				if !overwriteArrayIn(b.Fields[i], nv) {
+				if !overwriteInPlace(b.Fields[i], nv) {
 					b.Fields[i] = nv
 				}
 				return
@@ -1225,7 +1225,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 						ft = fts[fi]
 					}
 					nv := v.coerce(f, val, ft)
-					if !overwriteArrayIn(st.Fields[fi], nv) {
+					if !overwriteInPlace(st.Fields[fi], nv) {
 						st.Fields[fi] = nv
 					}
 					return
@@ -1254,7 +1254,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 				ft = fts[pr.idx]
 			}
 			nv := v.coerce(f, val, ft)
-			if !overwriteArrayIn(pr.st.Fields[pr.idx], nv) {
+			if !overwriteInPlace(pr.st.Fields[pr.idx], nv) {
 				pr.st.Fields[pr.idx] = nv
 			}
 			return
@@ -1530,15 +1530,24 @@ func hostBoxOf(v runtime.Value) (*runtime.GoValue, bool) {
 // address-of (`h[k][i] = v`, `&h[k][i]`, a tuple assignment's pinned
 // operand): when base is a boxed host map or slice whose element is a
 // slice or map, the element stays boxed over its host storage — the
-// plain read hands back a script copy a write would not survive. Any
-// other base reads as v.index does.
+// plain read hands back a script copy a write would not survive. An array
+// or struct element of a script array or slice is likewise its storage, not
+// a copy. Any other base reads as v.index does.
 func (v *VM) indexAlias(f *frame, base, idx runtime.Value) runtime.Value {
 	if gv, ok := hostBoxOf(base); ok {
 		if ev, ok := marshalHost.HostElemRef(v.indexHooks(f), gv, idx); ok {
 			return ev
 		}
 	}
-	return v.index(f, base, idx)
+	x := v.index(f, base, idx)
+	switch runtime.Unwrap(x).(type) {
+	case *runtime.Slice, *runtime.Struct:
+		// in range: the read above has checked.
+		if e, ok := (&runtime.IndexRef{Base: base, Key: v.materialize(f, idx)}).Get(); ok {
+			return e
+		}
+	}
+	return x
 }
 
 // readElemRef reads the element or field a pointer value names when only
@@ -2453,7 +2462,9 @@ func (v *VM) setIndex(f *frame, base, idx, val runtime.Value) {
 			}
 			return
 		}
-		b.SetElem(i, val)
+		if i < 0 || i >= b.Len() || !overwriteInPlace(b.Elem(i), val) {
+			b.SetElem(i, val)
+		}
 	case *runtime.Map:
 		idx = v.mapKeyOperand(f, b.Typ, rawIdx)
 		if idx != nil && !hostbridge.TypeOf(idx).Comparable() {

@@ -194,9 +194,13 @@ func (c *compiler) expr(e ast.Expr) {
 			// B=2 falls back to the element value when the base has
 			// no element storage (map elements are unaddressable in
 			// Go, so m[k][:] still slices a copy).
-			c.expr(ix.X)
+			c.aliasBase(ix.X)
 			c.expr(ix.Index)
 			c.emit(bytecode.OpIndexRef, 0, 2, ix.Lbrack)
+		} else if c.selectsElement(x.X) {
+			// a[i].b[:] and a[i].b[j][:] share the element's storage as
+			// well.
+			c.aliasBase(x.X)
 		} else {
 			c.expr(x.X)
 		}

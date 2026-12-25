@@ -457,6 +457,14 @@ func (v *VM) loop(f *frame) {
 					refs[i] = f.pop()
 				}
 			}
+			for i := 1; i < n; i++ {
+				// an earlier store overwrites arrays in place, and a
+				// later value may be read from the same one
+				// (`s.a, b = b, s.a`).
+				if holdsArray(vals[i]) {
+					vals[i] = valueCopy(vals[i])
+				}
+			}
 			for i := 0; i < n; i++ {
 				v.assignRef(f, refs[i], vals[i])
 			}
