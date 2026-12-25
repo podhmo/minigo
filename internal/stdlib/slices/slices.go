@@ -697,7 +697,7 @@ func slicesRepeat() *runtime.BuiltinFunc {
 				out = append(out, runtime.Copy(v))
 			}
 		}
-		return stdlib.RetagSlice(args[0], runtime.NewSlice(out, stdlib.SliceParamTyp(s, args[0]))), nil
+		return stdlib.RetagSlice(args[0], runtime.PackElems(out, stdlib.SliceParamTyp(s, args[0]))), nil
 	}}
 }
 
@@ -737,6 +737,6 @@ func slicesConcat() *runtime.BuiltinFunc {
 				out = append(out, runtime.Copy(v))
 			}
 		}
-		return stdlib.RetagSlice(first, runtime.NewSlice(out, typ)), nil
+		return stdlib.RetagSlice(first, runtime.PackElems(out, typ)), nil
 	}}
 }

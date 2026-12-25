@@ -59,6 +59,78 @@ func (v *VM) hostSliceConv(td *runtime.TypeDef, x runtime.Value) (runtime.Value,
 	return marshalHost.HostSliceConv(v, td, x)
 }
 
+// assignHostBytes assigns x to a slot of type td when one side is an
+// unnamed []byte and the other a named host byte slice type (net.IP,
+// json.RawMessage): identical underlying types assign without a
+// conversion, and the result shares x's backing array. Named to named
+// needs a conversion, so ok is false there, as it is for any other pair
+// and for a slice only a copy could carry over.
+func (v *VM) assignHostBytes(x runtime.Value, td *runtime.TypeDef) (runtime.Value, bool) {
+	var src *runtime.TypeDef
+	val := x
+	if n, ok := x.(*runtime.Named); ok {
+		src, val = n.Typ, n.V
+	}
+	tn, isNil := val.(*runtime.TypedNil)
+	if isNil {
+		src = tn.Typ
+	}
+	if rt := hostByteSliceType(v.peelNamed(td)); rt != nil {
+		s, isSlice := val.(*runtime.Slice)
+		if isSlice && src == nil {
+			src = s.Typ
+		}
+		if !isSlice && !isNil || src != nil && !v.unnamedBytes(src) {
+			return nil, false
+		}
+		if isNil {
+			return &runtime.TypedNil{Typ: td}, true
+		}
+		gv, ok := hostbridge.ShareByteSlice(s, rt)
+		if !ok {
+			return nil, false
+		}
+		return runtime.Tag(td, gv), true
+	}
+	if !v.unnamedBytes(td) {
+		return nil, false
+	}
+	if isNil {
+		if hostByteSliceType(v.peelNamed(src)) == nil {
+			return nil, false
+		}
+		return &runtime.TypedNil{Typ: td}, true
+	}
+	_, rv, ok := hostbridge.HostSliceOf(val)
+	if !ok || rv.Type().Elem() != hostbridge.TypeForOf[byte]() {
+		return nil, false
+	}
+	if rv.IsNil() {
+		return &runtime.TypedNil{Typ: td}, true
+	}
+	return runtime.NewByteSlice(rv.Bytes(), td), true
+}
+
+// unnamedBytes reports whether td is the unnamed type []byte.
+func (v *VM) unnamedBytes(td *runtime.TypeDef) bool {
+	td = v.peelAlias(td)
+	return td != nil && td.Kind == runtime.KindSlice && !tagIsNamed(td) &&
+		!runtime.ArrayTypedef(td) && runtime.ByteTyp(v.peelAlias(v.elemTypedef(v.topFrame(), td)))
+}
+
+// hostByteSliceType is the host type of the bound typedef td when that is
+// a named slice of bytes, nil otherwise.
+func hostByteSliceType(td *runtime.TypeDef) hostbridge.Type {
+	if td == nil || td.HostNew == nil {
+		return nil
+	}
+	rt := runtime.HostType(td)
+	if rt == nil || rt.Kind() != hostbridge.KindSlice || rt.Elem() != hostbridge.TypeForOf[byte]() {
+		return nil
+	}
+	return rt
+}
+
 // hostSliceLiteral builds the literal td{...} of a host slice type.
 func (v *VM) hostSliceLiteral(f *frame, td *runtime.TypeDef, rt hostbridge.Type, n int, kv bool, raw []runtime.Value) runtime.Value {
 	return marshalHost.HostSliceLiteral(v.indexHooks(f), td, rt, n, kv, raw)

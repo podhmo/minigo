@@ -1535,11 +1535,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				ectx.fail("string", td, err)
 				return priorOr(prior, c, td)
 			}
-			el := make([]runtime.Value, len(b))
-			for i, by := range b {
-				el[i] = runtime.ByteValue(by)
-			}
-			return runtime.NewSlice(el, td)
+			return runtime.NewByteSlice(b, td)
 		}
 		arr, ok := dec.([]*jsonDom)
 		if !ok {
@@ -1580,7 +1576,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 					el[i] = c.ElemZero(td)
 				}
 			}
-			return runtime.NewSlice(el, td)
+			return runtime.PackElems(el, td)
 		}
 		el := make([]runtime.Value, len(arr))
 		var pe []runtime.Value
@@ -1594,7 +1590,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			ectx.path = ectx.path[:len(ectx.path)-1]
 			ectx.poss = ectx.poss[:len(ectx.poss)-1]
 		}
-		return runtime.NewSlice(el, td)
+		return runtime.PackElems(el, td)
 	case runtime.KindMap:
 		ms, ok := dec.([]jsonMember)
 		if !ok {

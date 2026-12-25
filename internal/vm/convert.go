@@ -70,6 +70,9 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 				utd, k = u, u.Kind
 			}
 		}
+		if utd.HostNew != nil {
+			k = runtime.NilKind(utd) // net.IP(nil), url.Values(nil)
+		}
 		switch k {
 		case runtime.KindInterface:
 			// nil converts to a nil interface of the declared kind —
@@ -1103,6 +1106,9 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			v.sameTypedef(n.Typ, td) && v.peelNamed(td).Kind == runtime.KindSlice {
 			return stampContainerTyp(s, td)
 		}
+		if r, ok := v.assignHostBytes(x, td); ok {
+			return r
+		}
 		f.trap("cannot use %s as %s", tdName(n.Typ), tdName(td))
 	}
 	if gv, ok := x.(*runtime.GoValue); ok {
@@ -1142,6 +1148,9 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 				return x
 			}
 		} else {
+			if r, ok := v.assignHostBytes(x, td); ok {
+				return r
+			}
 			return x // host boundary: assignability is unknowable
 		}
 	}
@@ -1169,6 +1178,9 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			// — the slot's zero — rather than trap on a program gc
 			// accepted.
 			return v.zeroValue(f, td)
+		}
+		if r, ok := v.assignHostBytes(x, td); ok {
+			return r
 		}
 		f.trap("cannot use nil %s as %s", tdName(tn.Typ), tdName(td))
 	}
@@ -1267,6 +1279,9 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		// name binds it by name (identical types assign in Go).
 		if td.Name != "" && typeNameOf(x) == td.Name {
 			return runtime.Tag(td, x)
+		}
+		if r, ok := v.assignHostBytes(x, td); ok {
+			return r
 		}
 		f.trap("cannot use %s as %s", typeNameOf(x), tdName(td))
 	}

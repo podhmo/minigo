@@ -45,6 +45,24 @@ func NewByteSlice(bytes []byte, typ *TypeDef) *Slice {
 	return &Slice{byteCompact: true, bytes: bytes, Typ: typ}
 }
 
+// PackElems is NewSlice over elements the caller just built and shares
+// with nobody: a []byte takes the compact byte backing every other []byte
+// has, so converting it to a host byte slice type shares the array.
+func PackElems(elems []Value, typ *TypeDef) *Slice {
+	if !ByteSliceTyp(typ) {
+		return NewSlice(elems, typ)
+	}
+	bs := make([]byte, len(elems))
+	for i, e := range elems {
+		b, ok := ByteOf(e)
+		if !ok {
+			return NewSlice(elems, typ)
+		}
+		bs[i] = b
+	}
+	return NewByteSlice(bs, typ)
+}
+
 // byteSliceTyp is the shared []byte spelling a string->[]byte
 // projection carries: anonymous, element byte.
 var byteSliceTyp = &TypeDef{Kind: KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("byte")}}

@@ -1,0 +1,25 @@
+XYcd XYcd
+true false
+PYcd
+PRcd
+VRcd
+VRc4 86.82.99.52
+VRE4 VRE4
+LMCD LMCD LMCD LMCD
+mbCD main.MyRaw
+12CD []uint8 []uint8
+[]uint8 16
+1 8
+[0 7] [0 7 9]
+tuple 1
+one
+two
+2 xy
+generic
+true 0
+true
+true true true
+false
+{"payload":[1,2]} <nil>
+<nil> true
+127.0.0.1 true

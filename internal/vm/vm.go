@@ -661,7 +661,11 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 	// an array typedef materializes a fixed-length slice of element
 	// zeros — `var a [3]int` yields [0 0 0], not a nil slice.
 	if n, isArr := v.arrayLen(f, td); isArr {
-		zv := v.zeroSeen(f, v.elemTypedef(f, td), seen)
+		et := v.elemTypedef(f, td)
+		if runtime.TypIdenticalStrict(et, runtime.BasicTypedef("byte")) {
+			return v.wrapZero(orig, runtime.NewByteSlice(make([]byte, n), td))
+		}
+		zv := v.zeroSeen(f, et, seen)
 		el := make([]runtime.Value, n)
 		for i := range el {
 			el[i] = valueCopy(zv)
