@@ -431,7 +431,8 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 					sb.WriteString(n.Name)
 				}
 				if len(f.Names) == 0 {
-					sb.WriteString(AnonFieldName(f.Type))
+					// `struct{ T }` is not `struct{ T T }`.
+					sb.WriteString("embed " + AnonFieldName(f.Type))
 				}
 				sb.WriteString(" ")
 				sb.WriteString(typSpelling(f.Type, ctx, under))
@@ -980,9 +981,10 @@ type TypeResolver interface {
 // interfaces compare as method sets (member order, embedding, and the
 // any/interface{} spelling do not matter), and composite types compare
 // element by element. Whatever res cannot resolve is compared by
-// spelling.
+// spelling, and an interface method whose signature only one side knows
+// makes the two differ.
 func SigTypEq(a, b *TypeDef, res TypeResolver) bool {
-	return sigComparer{res: orResolver(res)}.sigTypEq(a, b)
+	return sigComparer{res: orResolver(res), strict: true}.sigTypEq(a, b)
 }
 
 // SigIdentical reports whether method dyn satisfies the interface method
@@ -1023,8 +1025,14 @@ func (s *SigMemo) Identical(req, dyn *Function, res TypeResolver) bool {
 }
 
 // sigComparer carries the resolver the semantic signature comparator
-// consults, keeping the compare's method shape.
-type sigComparer struct{ res TypeResolver }
+// consults, keeping the compare's method shape. strict asks for type
+// identity: an interface method whose signature is unknown on one side only
+// (a bound io.Reader's Read against a declared one) is a mismatch, where
+// method satisfaction accepts it by name.
+type sigComparer struct {
+	res    TypeResolver
+	strict bool
+}
 
 // noResolver answers "unavailable" for every lookup — the comparator's
 // spellings-only baseline.
@@ -1251,6 +1259,9 @@ func (c sigComparer) ifaceTypEq(a, b *TypeDef) bool {
 		}
 		fa, oka := sa[m]
 		fb, okb := sb[m]
+		if c.strict && oka != okb {
+			return false
+		}
 		if oka && okb && !c.sigIdentical(fa, fb) {
 			return false
 		}
@@ -1412,7 +1423,7 @@ func (c sigComparer) structTypEq(sa *ast.StructType, ca *TypeDef, sb *ast.Struct
 		return false
 	}
 	for i := range fa {
-		if fa[i].name != fb[i].name {
+		if fa[i].name != fb[i].name || fa[i].embedded != fb[i].embedded {
 			return false
 		}
 		if structTagKey(fa[i].tag) != structTagKey(fb[i].tag) {
@@ -1430,6 +1441,8 @@ type sigStructField struct {
 	name string
 	typ  ast.Expr
 	tag  *ast.BasicLit
+
+	embedded bool
 }
 
 // sigStructFields expands a struct's field list like sigFieldExprs,
@@ -1442,7 +1455,7 @@ func sigStructFields(fl *ast.FieldList) []sigStructField {
 	var out []sigStructField
 	for _, f := range fl.List {
 		if len(f.Names) == 0 {
-			out = append(out, sigStructField{name: AnonFieldName(f.Type), typ: f.Type, tag: f.Tag})
+			out = append(out, sigStructField{name: AnonFieldName(f.Type), typ: f.Type, tag: f.Tag, embedded: true})
 			continue
 		}
 		for _, n := range f.Names {

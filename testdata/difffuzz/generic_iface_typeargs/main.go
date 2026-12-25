@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 )
 
 type HasCode interface{ Code() int }
@@ -75,7 +76,35 @@ func kind(x any) string {
 	return "none"
 }
 
+type T int
+
+// different holds types that differ only in what a name-by-name compare
+// overlooks: a bound method's signature and embedding.
+func different() {
+	type a = interface{ io.Reader }
+	type b = interface{ Read() string }
+	fmt.Println(any(Num[a](1)) == any(Num[b](1)), is[Gen[a]](Gen[b]{}), is[[]a]([]b{}), is[Gen[a]](Gen[interface{ io.Reader }]{}))
+	type e = struct {
+		T
+		X, Y int
+	}
+	type n = struct {
+		T T
+		X int
+		Y int
+	}
+	fmt.Println(any(Num[e](1)) == any(Num[n](1)), is[Gen[e]](Gen[n]{}), is[e](n{}), is[[]e]([]n{}))
+	type e1 = struct{ T }
+	type n1 = struct{ T T }
+	fmt.Println(any(Num[e1](1)) == any(Num[n1](1)), is[Gen[e1]](Gen[n1]{}), is[e1](n1{}), is[*e1](&n1{}), is[[]e1]([]n1{}), is[map[string]e1](map[string]n1{}))
+	fmt.Println(is[Gen[e1]](Gen[struct{ T }]{}), is[Gen[n]](Gen[struct {
+		T    T
+		X, Y int
+	}]{}))
+}
+
 func main() {
+	different()
 	fmt.Println(is[Gen[Lit]](Gen[Emb]{}), is[Gen[Emb]](Gen[Lit]{}), is[Gen[Lit]](Gen[Lit]{}))
 	fmt.Println(is[Gen[HasCode]](Gen[Lit]{}), is[Gen[Lit]](Gen[HasCode]{}), is[Gen[Other]](Gen[Lit]{}))
 	fmt.Println(is[Gen[Two]](Gen[TwoR]{}), is[Gen[TwoR]](Gen[TwoE]{}), is[Gen[Two]](Gen[Lit]{}), is[Gen[any]](Gen[Lit]{}))
