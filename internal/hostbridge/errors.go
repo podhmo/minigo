@@ -200,17 +200,17 @@ func asMatchVal(e error) runtime.Value {
 	return ErrValOf(e)
 }
 
-// findAsTarget walks an error's tree the way errors.As/AsType do —
+// FindAsTarget walks an error's tree the way errors.As/AsType do —
 // the node itself, its own As(any) bool, then Unwrap() error and
 // Unwrap() []error children depth-first — and reports the first
-// element satisfying the target. want is the target's element typedef
-// (nil accepts anything); reqs is want's required method set for an
-// interface target; target is the destination pointer a node's As
-// method writes through (errors.As's user cell, AsType's result cell).
-func FindAsTarget(v runtime.ErrMatchCaller, err error, want *runtime.TypeDef, reqs map[string]bool, target runtime.Value) (runtime.Value, bool) {
+// element satisfying the target. An element matches want, the target's
+// element typedef, when a type assertion to it succeeds (nil accepts
+// anything); target is the destination pointer a node's As method writes
+// through (errors.As's own argument, AsType's result cell).
+func FindAsTarget(v runtime.TypeAsserter, err error, want *runtime.TypeDef, target runtime.Value) (runtime.Value, bool) {
 	for err != nil {
 		sv := asMatchVal(err)
-		if matchAsTarget(v, sv, want, reqs) {
+		if want == nil || v.AssertsTo(sv, want) {
 			return sv, true
 		}
 		if xa, ok := err.(interface{ As(any) bool }); ok && xa.As(target) {
@@ -228,7 +228,7 @@ func FindAsTarget(v runtime.ErrMatchCaller, err error, want *runtime.TypeDef, re
 			err = kids[0]
 		default:
 			for _, kid := range kids {
-				if rv, ok := FindAsTarget(v, kid, want, reqs, target); ok {
+				if rv, ok := FindAsTarget(v, kid, want, target); ok {
 					return rv, true
 				}
 			}
@@ -315,101 +315,6 @@ func errKids(err error) []error {
 		return u.Unwrap()
 	}
 	return nil
-}
-
-// matchAsTarget reports whether a chain element satisfies an errors.As
-// target's element typedef: an interface target (`var e error; &e`)
-// accepts an element implementing its full required method set, a
-// concrete target matches the element's declared type exactly — name +
-// package, the way reflect.TypeOf(err) == elem(target) works — and a
-// GoValue-boxed host error, which carries no typedef of its own,
-// matches on its reflect type (*strconv.NumError).
-func matchAsTarget(v runtime.ErrMatchCaller, sv runtime.Value, want *runtime.TypeDef, reqs map[string]bool) bool {
-	if want == nil {
-		return true
-	}
-	if want.Kind == runtime.KindInterface || want.IfaceBase {
-		// interface targets check the element's method set —
-		// AsType[Extra](E{}) where E offers only Error() misses, the
-		// way gc's AssignableTo rejects it.
-		for m := range reqs {
-			if _, ok := runtime.IfaceMember(v, sv, m); !ok {
-				return false
-			}
-		}
-		return true
-	}
-	if sameErrTyp(v, v.TypeOf(sv), want) {
-		return true
-	}
-	if gv, ok := sv.(*runtime.GoValue); ok {
-		return sameErrTypHost(v, reflect.TypeOf(gv.V), want)
-	}
-	return false
-}
-
-// sameErrTypHost is the GoValue side of sameErrTyp: it compares a chain
-// element's concrete host type with the As target's element typedef.
-// Pointer depth must match first; the leaf compares a bound typedef's
-// "pkg/path.Name" spelling with reflect's PkgPath+Name, which cannot
-// collide with a script-declared type's short name.
-func sameErrTypHost(v runtime.ElemZeroTyper, rt reflect.Type, want *runtime.TypeDef) bool {
-	if rt == nil || want == nil {
-		return false
-	}
-	wt := want
-	for rt.Kind() == reflect.Pointer {
-		if wt == nil || wt.Kind != runtime.KindPointer {
-			return false
-		}
-		pt := wt
-		wt = wt.Elem
-		if wt == nil {
-			// a typedef may carry the pointee only in Anon — let the VM
-			// resolve the element zero instead of walking the AST here.
-			wt = v.TypeOf(v.ElemZero(pt))
-			if wt == nil {
-				return false
-			}
-		}
-		rt = rt.Elem()
-	}
-	if wt == nil || wt.Kind == runtime.KindPointer {
-		return false
-	}
-	if wt.Name == "" || rt.Name() == "" {
-		return false
-	}
-	// a type declared in a source-interpreted package (io/fs's
-	// PathError) is named by its package and bare name instead.
-	return wt.Name == rt.PkgPath()+"."+rt.Name() || hostNamedIsOf(v, rt, wt)
-}
-
-// sameErrTyp compares a chain element's dynamic typedef with the As
-// target's element typedef: pointer depth must match (Go requires
-// reflect.TypeOf(err) == reflect.TypeOf(target).Elem()), and the leaves
-// must be the same type, as a type assertion decides it: package, name
-// and type arguments.
-func sameErrTyp(v runtime.ElemZeroTyper, st, want *runtime.TypeDef) bool {
-	if st == nil || want == nil || st.Kind != want.Kind {
-		return false
-	}
-	if st == want {
-		return true
-	}
-	stl, wl := st, want
-	if st.Kind == runtime.KindPointer {
-		stl, wl = st.Elem, want.Elem
-		// a typedef may carry the pointee only in Anon — let the VM
-		// resolve the element zero instead of walking the AST here.
-		if stl == nil {
-			stl = v.TypeOf(v.ElemZero(st))
-		}
-		if wl == nil {
-			wl = v.TypeOf(v.ElemZero(want))
-		}
-	}
-	return stl != nil && wl != nil && runtime.TypIdentical(stl, wl)
 }
 
 // errKids returns the error node's children: a script `Unwrap()

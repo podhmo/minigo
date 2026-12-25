@@ -9,11 +9,17 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
+// asCaller is what errors.As and AsType need of the engine.
+type asCaller interface {
+	runtime.TypeAsserter
+	runtime.PointerStorer
+}
+
+var errNoAsCaller = errors.New("errors.As requires a caller that asserts types")
+
 // Install binds the errors intrinsics: New plus the chain-walking
-// Is/As/Unwrap and the AsType generic. ifaceReqSet supplies the
-// interface typedef's requirement keys (see iface_reqs.go in the root
-// package) — an engine responsibility the caller hands in.
-func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeDef) map[string]bool) {
+// Is/As/Unwrap and the AsType generic.
+func Install(bind stdlib.Bind, h stdlib.Helpers) {
 	bind("errors", map[string]runtime.Value{
 		"New": h.Fn("errors.New", func(a []any) (any, error) { return errors.New(stdlib.Str(a[0])), nil }, errors.New),
 		// sentinel vars ride GoValue boxes so `err == errors.ErrUnsupported`
@@ -63,18 +69,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			if len(args) != 2 {
 				return nil, fmt.Errorf("errors.As needs 2 args")
 			}
-			want := targetTyp(v, args[1])
-			sv, ok := hostbridge.FindAsTarget(v, hostbridge.HostErrOf(v, args[0]), want, ifaceReqSet(want), args[1])
+			m, ok := v.(asCaller)
 			if !ok {
-				return false, nil
+				return nil, errNoAsCaller
 			}
-			// an array in the target stays where pointers into it look.
-			if w, isW := v.(runtime.SlotOverwriter); isW {
-				if old, isRef := runtime.Deref(args[1]); isRef && w.OverwriteSlot(want, old, sv) {
-					return true, nil
-				}
+			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), targetTyp(v, args[1]), args[1])
+			if ok {
+				m.StorePointer(args[1], sv)
 			}
-			return runtime.SetRef(args[1], sv), nil
+			return ok, nil
 		}},
 		// AsType is the generic form of As: GenFn makes the bind
 		// instantiable (`errors.AsType[*E](err)` → a plain builtin that
@@ -88,6 +91,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			if len(args) != 1 {
 				return nil, fmt.Errorf("errors.AsType needs 1 arg")
 			}
+			m, ok := v.(asCaller)
+			if !ok {
+				return nil, errNoAsCaller
+			}
 			want, _ := targs[0].(*runtime.TypeDef)
 			// gc returns E's zero on a miss — a typed nil so a
 			// pointer-receiver Error() on the result still runs.
@@ -98,7 +105,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			// target stands in for errors.As's user cell: a node's own
 			// As method writes its answer through this pointer.
 			target := &runtime.Cell{Elem: zero}
-			sv, ok := hostbridge.FindAsTarget(v, hostbridge.HostErrOf(v, args[0]), want, ifaceReqSet(want), target)
+			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), want, target)
 			if ok {
 				return &runtime.Tuple{Elems: []runtime.Value{sv, true}}, nil
 			}
@@ -113,6 +120,12 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 func targetTyp(v runtime.VMCaller, target runtime.Value) *runtime.TypeDef {
 	switch r := target.(type) {
 	case *runtime.Named:
+		// a converted pointer (`(*B)(&a)`) has its own pointee type.
+		if pt, err := v.Underlying(r.Typ); err == nil && pt != nil && pt.Kind == runtime.KindPointer {
+			if et, err := v.ElemOf(pt); err == nil && et != nil {
+				return et
+			}
+		}
 		return targetTyp(v, r.V)
 	case *runtime.DerefRef:
 		if loc, ok := runtime.Deref(r.Ptr); ok {
