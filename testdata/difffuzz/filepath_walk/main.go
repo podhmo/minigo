@@ -20,6 +20,17 @@ type myErr struct{ code int }
 
 func (e *myErr) Error() string { return fmt.Sprint("my ", e.code) }
 
+// writeFile sets the mode with Chmod because WriteFile's is masked by the
+// umask, and the walk prints permission bits.
+func writeFile(name string, data []byte, perm fs.FileMode) {
+	if err := os.WriteFile(name, data, perm); err != nil {
+		panic(err)
+	}
+	if err := os.Chmod(name, perm); err != nil {
+		panic(err)
+	}
+}
+
 func main() {
 	d, err := os.MkdirTemp("", "walk")
 	if err != nil {
@@ -28,11 +39,11 @@ func main() {
 	defer os.RemoveAll(d)
 	os.MkdirAll(filepath.Join(d, "a", "deep"), 0o755)
 	os.MkdirAll(filepath.Join(d, "b"), 0o755)
-	os.WriteFile(filepath.Join(d, "a", "0.txt"), []byte("0"), 0o644)
-	os.WriteFile(filepath.Join(d, "a", "x.txt"), []byte("xx"), 0o644)
-	os.WriteFile(filepath.Join(d, "a", "deep", "y.txt"), []byte("yyy"), 0o600)
-	os.WriteFile(filepath.Join(d, "b", "z.txt"), []byte("z"), 0o644)
-	os.WriteFile(filepath.Join(d, "top.txt"), []byte("t"), 0o644)
+	writeFile(filepath.Join(d, "a", "0.txt"), []byte("0"), 0o644)
+	writeFile(filepath.Join(d, "a", "x.txt"), []byte("xx"), 0o644)
+	writeFile(filepath.Join(d, "a", "deep", "y.txt"), []byte("yyy"), 0o600)
+	writeFile(filepath.Join(d, "b", "z.txt"), []byte("z"), 0o644)
+	writeFile(filepath.Join(d, "top.txt"), []byte("t"), 0o644)
 	rel := func(p string) string {
 		r, _ := filepath.Rel(d, p)
 		return r
