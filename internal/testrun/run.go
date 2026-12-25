@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/podhmo/minigo"
@@ -298,4 +300,155 @@ loop:
 		return ErrFailed
 	}
 	return nil
+}
+
+// callAsync runs fn in a goroutine so the deadline can stop waiting.
+// After expiry it still waits for the killed interpreter to finish
+// unwinding, so deferred work cannot overlap the next test.
+func callAsync(ctx context.Context, fn func() error) error {
+	ch := make(chan error, 1)
+	go func() { ch <- fn() }()
+	select {
+	case err := <-ch:
+		return err
+	case <-ctx.Done():
+		<-ch
+		return fmt.Errorf("test timed out: %w", ctx.Err())
+	}
+}
+
+// callTest invokes the test function through callAsync.
+func callTest(ctx context.Context, e *minigo.Engine, pkg *runtime.Package, name string, t *mtesting.T) error {
+	return callAsync(ctx, func() error {
+		start := time.Now()
+		_, err := e.Call(ctx, pkg, name, &runtime.GoValue{V: t})
+		t.SetElapsed(time.Since(start))
+		return err
+	})
+}
+
+// callCleanup runs one top-level cleanup through the bound __cleanup
+// member of the testing package in a fresh Engine.Call.
+func callCleanup(ctx context.Context, e *minigo.Engine, testingPkg *runtime.Package, t *mtesting.T) error {
+	return callAsync(ctx, func() error {
+		_, err := e.Call(ctx, testingPkg, "__cleanup", &runtime.GoValue{V: t})
+		return err
+	})
+}
+
+// runTopCleanups drains top-level cleanups one Engine.Call each. A
+// cleanup's own stop error is flag state rather than an execution error;
+// keeping it would hide a panic raised by a later cleanup. Once the
+// suite context is done, no further call starts: the timed-out cleanup
+// was abandoned rather than stopped, so a dependent cleanup must not run
+// concurrently with it.
+func runTopCleanups(ctx context.Context, e *minigo.Engine, testingPkg *runtime.Package, t *mtesting.T) error {
+	var first error
+	for t.CleanupCount() > 0 {
+		if ctx.Err() != nil {
+			break
+		}
+		err := callCleanup(ctx, e, testingPkg, t)
+		if err == nil {
+			continue
+		}
+		if st, ok := mtesting.StopOf(err); ok && st == t {
+			continue
+		}
+		if first == nil {
+			first = err
+		}
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+			break
+		}
+	}
+	return first
+}
+
+// classifyCall folds an Engine.Call error into the test's verdict.
+func classifyCall(t *mtesting.T, err error) {
+	if err == nil {
+		setFlagVerdict(t)
+		return
+	}
+	if st, ok := mtesting.StopOf(err); ok && st == t {
+		setFlagVerdict(t)
+		return
+	}
+	if _, ok := err.(*runtime.Panic); ok {
+		t.SetVerdict(mtesting.Panic, err.Error())
+		return
+	}
+	t.SetVerdict(mtesting.Trap, err.Error())
+}
+
+// setFlagVerdict derives the verdict from the T's own flags after a
+// normally-returned (or own-sentinel) call.
+func setFlagVerdict(t *mtesting.T) {
+	switch {
+	case t.Failed():
+		t.SetVerdict(mtesting.Fail, "")
+	case t.Skipped():
+		t.SetVerdict(mtesting.Skip, "")
+	default:
+		t.SetVerdict(mtesting.Pass, "")
+	}
+}
+
+// compileRun splits -run into per-level unanchored regexps.
+func compileRun(run string) ([]*regexp.Regexp, error) {
+	if run == "" {
+		return nil, nil
+	}
+	var out []*regexp.Regexp
+	for _, pat := range splitSlash(run) {
+		re, err := regexp.Compile(pat)
+		if err != nil {
+			return nil, fmt.Errorf("invalid -run %q: %w", run, err)
+		}
+		out = append(out, re)
+	}
+	return out, nil
+}
+
+// splitSlash splits a -run pattern on unescaped "/" — go's level
+// separator.
+func splitSlash(s string) []string {
+	var out []string
+	var cur []rune
+	esc := false
+	for _, r := range s {
+		if esc {
+			cur = append(cur, r)
+			esc = false
+			continue
+		}
+		if r == '\\' {
+			esc = true
+			cur = append(cur, r)
+			continue
+		}
+		if r == '/' {
+			out = append(out, string(cur))
+			cur = nil
+			continue
+		}
+		cur = append(cur, r)
+	}
+	return append(out, string(cur))
+}
+
+// pathOfDir is the package spelling for the trailer line: the
+// directory's slash-cleaned absolute path.
+func pathOfDir(dir string) string {
+	return filepath.ToSlash(dir)
+}
+
+// relPath spells a scanned file like declPos does — relative to the
+// package dir when it nests inside it.
+func relPath(dir, file string) string {
+	if rel, err := filepath.Rel(dir, file); err == nil && rel != "." && !strings.HasPrefix(rel, "..") {
+		return filepath.ToSlash(rel)
+	}
+	return filepath.ToSlash(file)
 }

@@ -2,9 +2,11 @@ package stdjson
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"go/ast"
 	"reflect"
+	"strings"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -408,4 +410,140 @@ func jsonByteExpr(e ast.Expr, fn *runtime.Function) bool {
 		return false
 	}
 	return jsonPkgTypeSpec(fn, id.Name) == nil
+}
+
+// jsonMarshalProbe spells the value the marshaler probes run on: an
+// addressable operand (gc's CanAddr) sees pointer-receiver
+// MarshalJSON/MarshalText too, which a Cell wrapper surfaces through
+// IfaceMember. A value that already carries a reference shape needs
+// no wrapper.
+func jsonMarshalProbe(v any, addr bool) any {
+	if !addr {
+		return v
+	}
+	switch v.(type) {
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return v
+	}
+	return &runtime.Cell{Elem: v}
+}
+
+// jsonTypIsIface reports whether td is declared as an interface type —
+// the Kind flag for resolved typdefs, the AST for name-only ones
+// (`interface{}` literal or an `any` spelling).
+func jsonTypIsIface(td *runtime.TypeDef) bool {
+	if td == nil {
+		return false
+	}
+	if td.Kind == runtime.KindInterface {
+		return true
+	}
+	// ident-spelled interface underlyings (`type T any`, `type E error`)
+	// resolve through IfaceBase — reading the spelling instead would
+	// misjudge a shadowed `any` (`type any = int`) as an interface.
+	if td.IfaceBase {
+		return true
+	}
+	_, ok := runtime.TypeExpr(td).(*ast.InterfaceType)
+	return ok
+}
+
+// jsonIfaceElem reports whether a slice/array typedef's element is
+// interface-declared: its stored values are copies, never addressable.
+func jsonIfaceElem(c runtime.ElemTyper, td *runtime.TypeDef) bool {
+	if td == nil || c == nil {
+		return false
+	}
+	et, err := c.ElemOf(td)
+	return err == nil && jsonTypIsIface(et)
+}
+
+// jsonIsPtrValue reports whether v is pointer-ish storage — a Cell,
+// field/index/deref ref, possibly inside a named tag.
+func jsonIsPtrValue(v runtime.Value) bool {
+	for {
+		switch x := v.(type) {
+		case *runtime.Named:
+			v = x.V
+		case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+			return true
+		default:
+			return false
+		}
+	}
+}
+
+// jsonUnsupported stands in for a script func value (an iter.Seq from
+// maps.Keys, a closure) in the host tree json.Marshal walks: its
+// MarshalJSON fails with an unsupportedFunc that jsonUnsupportedOf turns
+// into go's "json: unsupported type: T" — walking the builtin or closure
+// struct instead would leak interpreter internals.
+type jsonUnsupported struct{ e *unsupportedFunc }
+
+// unsupportedFunc carries the script type of an unencodable func value:
+// its host type when the binary has one (iter.Seq[string]), else its
+// spelling.
+type unsupportedFunc struct {
+	rt   reflect.Type
+	name string
+}
+
+// jsonFuncValue reports the stand-in for a script func value.
+func jsonFuncValue(v any) (jsonUnsupported, bool) {
+	n, _ := v.(*runtime.Named)
+	inner := v
+	if n != nil {
+		inner = n.V
+	}
+	switch inner.(type) {
+	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+	default:
+		return jsonUnsupported{}, false
+	}
+	e := &unsupportedFunc{name: typeStrOf(v)}
+	if n != nil {
+		e.rt = runtime.HostIterSeqType(n.Typ)
+	}
+	return jsonUnsupported{e}, true
+}
+
+// jsonUnsupportedOf rewrites the marshaler error a jsonUnsupported
+// stand-in raised into go's own *json.UnsupportedTypeError (or its text,
+// when the type has no host equivalent).
+func jsonUnsupportedOf(err error) error {
+	if uve, ok := errors.AsType[*json.UnsupportedValueError](err); ok && strings.HasPrefix(uve.Str, jsonCyclePrefix) {
+		// a jsonCycle marker raised gc's UnsupportedValueError inside a
+		// MarshalerError — unwrap it so callers see gc's exact error.
+		return uve
+	}
+	var ue *unsupportedFunc
+	if !errors.As(err, &ue) {
+		return err
+	}
+	if ue.rt != nil {
+		return &json.UnsupportedTypeError{Type: ue.rt}
+	}
+	return ue
+}
+
+// jsonScriptErr ferries a script marshaler's error return through
+// encoding/json's own error channel: the runtime value is not an
+// error, so the wrapper presents it as one and the Marshal intrinsic
+// unwraps it back out. operand is the value whose method failed —
+// gc's MarshalerError names that nested type, not the marshal's
+// top-level argument.
+type jsonScriptErr struct {
+	sv      runtime.Value
+	method  string // "MarshalJSON" or "MarshalText"
+	operand runtime.Value
+}
+
+func (u jsonUnsupported) MarshalJSON() ([]byte, error) { return nil, u.e }
+
+func (e *unsupportedFunc) Error() string { return "json: unsupported type: " + e.name }
+
+func (e *jsonScriptErr) Error() string { return "json: script marshaler error" }
+
+func (e *jsonScriptErr) MarshalJSON() ([]byte, error) {
+	return nil, e
 }
