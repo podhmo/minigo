@@ -175,7 +175,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **CI/test speedup leftovers** ([docs/sketch/ja/ci-test-speedup.md](./docs/sketch/ja/ci-test-speedup.md) §5): open questions from the CI speedup — sharing compiled stdlib packages across engines in one test binary, a lighter race job, and per-PR cache saving.
 
-- [ ] **run oapi-codegen-examples periodically** ([docs/sketch/experiment-oapi-codegen-perf.md](./docs/sketch/experiment-oapi-codegen-perf.md), step 0): #662 and #675 each broke oapi-codegen (all 53 lines, then 3), and the difffuzz suite caught neither. A scheduled realworld `oapi-codegen-examples` run (~5 min) would.
+- [x] **run oapi-codegen-examples periodically** ([docs/sketch/experiment-oapi-codegen-perf.md](./docs/sketch/experiment-oapi-codegen-perf.md), step 0): #662 and #675 each broke oapi-codegen (all 53 lines, then 3), and the difffuzz suite caught neither. A scheduled realworld `oapi-codegen-examples` run (~5 min) would.
 
 ### Post-v0.1.0 features and UX
 
