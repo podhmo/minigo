@@ -81,7 +81,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/regexp":        {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/sha256":        {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/slices":        {"internal/hostbridge", "internal/minireflect", "internal/runtime", "internal/stdlib"},
-	"internal/stdlib/sort":          {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/vm"},
+	"internal/stdlib/sort":          {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/stdlib/fmt", "internal/vm"},
 	"internal/stdlib/strconv":       {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/strings":       {"internal/hostbridge", "internal/runtime", "internal/stdlib"},
 	"internal/stdlib/stringslite":   {"internal/runtime", "internal/stdlib"},

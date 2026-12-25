@@ -18,10 +18,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Ints":         stdlib.SortInPlace("sort.Ints"),
 		"Float64s":     stdlib.SortInPlace("sort.Float64s"),
 		"Strings":      stdlib.SortInPlace("sort.Strings"),
-		// gsort.Sort adapts a script object with Len/Less/Swap methods to
-		// a host gsort.Interface (a GoValue gsort.Interface passes through).
-		"Sort":  &runtime.BuiltinFunc{Name: "sort.Sort", Fn: stdlib.SortInterface},
-		"Slice": &runtime.BuiltinFunc{Name: "sort.Slice", Fn: stdlib.SortSlice},
+		"Interface":    &runtime.TypeDef{Name: "sort.Interface", Kind: runtime.KindInterface, MReqs: []string{"Len", "Less", "Swap"}},
+		// a script value with Len/Less/Swap methods is adapted to a host
+		// sort.Interface; see iface.go.
+		"Sort":     ifaceFunc("sort.Sort", func(d gsort.Interface) runtime.Value { gsort.Sort(d); return runtime.NIL }),
+		"Stable":   ifaceFunc("sort.Stable", func(d gsort.Interface) runtime.Value { gsort.Stable(d); return runtime.NIL }),
+		"IsSorted": ifaceFunc("sort.IsSorted", func(d gsort.Interface) runtime.Value { return gsort.IsSorted(d) }),
+		"Reverse":  reverse(),
+		"Find":     find(),
+		"Slice":    &runtime.BuiltinFunc{Name: "sort.Slice", Fn: stdlib.SortSlice},
 		// the typed search/sorted wrappers marshal through WrapBind like
 		// any other bound func.
 		"SearchInts":        stdlib.WrapBind("sort.SearchInts", gsort.SearchInts),

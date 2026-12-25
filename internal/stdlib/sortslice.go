@@ -686,32 +686,6 @@ func NumOf(v runtime.Value) (float64, bool) {
 	return 0, false
 }
 
-// SortInterface adapts a script value's Len/Less/Swap members into a
-// host sort.Interface for sort.Sort: the callbacks run on the calling
-// VM (the usual host-callback hazard — results are only read during the
-// call).
-
-func SortInterface(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-	if len(args) != 1 {
-		return nil, fmt.Errorf("sort.Sort needs 1 arg, got %d", len(args))
-	}
-	if ifc, ok := hostbridge.GoNative(args[0]).(sort.Interface); ok {
-		sort.Sort(ifc)
-		return runtime.NIL, nil
-	}
-	if done, err := vm.SortSliceView(vc, args[0]); done {
-		return runtime.NIL, err // sort.IntSlice(xs) reorders xs
-	}
-	lenFn, lok := runtime.IfaceMember(vc, args[0], "Len")
-	lessFn, sok := runtime.IfaceMember(vc, args[0], "Less")
-	swapFn, wok := runtime.IfaceMember(vc, args[0], "Swap")
-	if !lok || !sok || !wok {
-		return nil, fmt.Errorf("sort.Sort: %T does not implement sort.Interface", args[0])
-	}
-	sort.Sort(&ScriptSortable{vc: vc, lenFn: lenFn, lessFn: lessFn, swapFn: swapFn})
-	return runtime.NIL, nil
-}
-
 func SortSlice(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if HostSortSlice(v, args[0], args[1], false) {
 		return runtime.NIL, nil // a boxed host slice (net.IP)
@@ -1071,13 +1045,6 @@ func cmpNum(a, b numOrd) int {
 	return cmp.Compare(a.i, b.i)
 }
 
-// ScriptSortable is the sort.Interface view of a script object.
-
-type ScriptSortable struct {
-	vc                    runtime.ScriptCaller
-	lenFn, lessFn, swapFn runtime.Value
-}
-
 // CmpScript is cmp.Compare over script values, with the ordering
 // slices.Sort uses ([LessScript]: NaN before every other float, a host
 // named basic ordered among its source twins). Two int64 payloads
@@ -1097,29 +1064,6 @@ func CmpScript(a, b runtime.Value) int64 {
 		return 1
 	}
 	return 0
-}
-
-func (s *ScriptSortable) Len() int {
-	r, err := s.vc.Call(s.lenFn, nil)
-	if err != nil {
-		panic(err)
-	}
-	return int(Int64Of(r))
-}
-
-func (s *ScriptSortable) Less(i, j int) bool {
-	r, err := s.vc.Call(s.lessFn, []runtime.Value{int64(i), int64(j)})
-	if err != nil {
-		panic(err)
-	}
-	b, _ := r.(bool)
-	return b
-}
-
-func (s *ScriptSortable) Swap(i, j int) {
-	if _, err := s.vc.Call(s.swapFn, []runtime.Value{int64(i), int64(j)}); err != nil {
-		panic(err)
-	}
 }
 
 // slicesCompare is slices.Compare (elements ordered with cmp.Compare)

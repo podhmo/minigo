@@ -127,16 +127,16 @@ func (v *VM) assignHostBytes(x runtime.Value, td *runtime.TypeDef) (runtime.Valu
 	return runtime.NewByteSlice(rv.Bytes(), td), true
 }
 
-// SortSliceView runs sort.Sort on x when it is a view (sort.IntSlice(xs))
-// whose host type is a sort.Interface: the host sorts one copy and the
-// script slice takes the result. done is false for any other value.
-func SortSliceView(vc runtime.VMCaller, x runtime.Value) (done bool, err error) {
+// WithSortableView calls fn with a host copy of x when x is a view
+// (sort.IntSlice(xs)) whose host type is a sort.Interface; the script slice
+// takes the elements fn moved. done is false for any other value.
+func WithSortableView(vc runtime.VMCaller, x runtime.Value, fn func(sort.Interface)) (done bool, err error) {
 	s, rt, ok := hostbridge.SliceViewOf(x)
 	if !ok || !rt.Implements(hostbridge.TypeForOf[sort.Interface]()) {
 		return false, nil
 	}
 	return true, marshalHost.CallWithView(vc, s, rt, func(host hostbridge.Value) {
-		sort.Sort(host.Interface().(sort.Interface))
+		fn(host.Interface().(sort.Interface))
 	})
 }
 
