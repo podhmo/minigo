@@ -497,12 +497,6 @@ type jsonErrCtx struct {
 	fatal error
 }
 
-// jsonScriptErr ferries a script marshaler's error return through
-// encoding/json's own error channel: the runtime value is not an
-// error, so the wrapper presents it as one and the Marshal intrinsic
-// unwraps it back out. operand is the value whose method failed —
-// gc's MarshalerError names that nested type, not the marshal's
-// top-level argument.
 // jsonEncoder backs the bound encoding/json.Encoder: the host encoder
 // writes to the script-supplied writer while Encode marshals its raw
 // script arg through goJSON exactly like json.Marshal. A reflected
@@ -1597,16 +1591,6 @@ func (o orderedObject) MarshalJSON() ([]byte, error) {
 	}
 	sb.WriteByte('}')
 	return []byte(sb.String()), nil
-}
-
-func (u jsonUnsupported) MarshalJSON() ([]byte, error) { return nil, u.e }
-
-func (e *unsupportedFunc) Error() string { return "json: unsupported type: " + e.name }
-
-func (e *jsonScriptErr) Error() string { return "json: script marshaler error" }
-
-func (e *jsonScriptErr) MarshalJSON() ([]byte, error) {
-	return nil, e
 }
 
 // ScriptMethod routes Encode around the reflect call (runtime.ScriptMethoder).
