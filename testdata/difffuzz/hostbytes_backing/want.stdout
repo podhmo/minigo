@@ -1,0 +1,27 @@
+array 90 91
+[90 91 0 0]
+field array 90 91
+[90 91 0 0] [1 91 0 0] false true
+new array 90 91
+[90 91 0 0]
+nested array 90 91
+[[0 0 0 0] [90 91 0 0]]
+literal 90 91
+make 90 91
+append 90 91
+append rune 90 91
+upper 90 91
+bytes.Repeat 90 91
+slices.Repeat 90 91
+slices.Concat 90 91
+slices.Collect 90 91
+slices.Sorted 90 91
+slices.Clone 90 91
+reflect 90 91
+<nil>
+json base64 90 91
+json array 90 91
+{[90 91 3 0] [90 91 3 4]}
+buffer 90 91
+Z[cd
+[90 91 122 0]

@@ -1009,6 +1009,9 @@ func (e *Env) makeSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Valu
 	}
 	et := e.elemOf(t.td)
 	// the requested cap lands in the Go backing so Cap() reports it
+	if runtime.ByteTyp(e.peelAlias(et)) {
+		return e.boxValue(&RValue{e: e, vc: vc, val: runtime.NewByteSlice(make([]byte, l, c), t.td), td: t.td}), nil
+	}
 	elems := make([]runtime.Value, l, c)
 	for i := range elems {
 		elems[i] = e.zeroOf(vc, et)

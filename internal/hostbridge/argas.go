@@ -77,6 +77,13 @@ func Lift(x runtime.Value, td *runtime.TypeDef, h *ArgAsHooks, depth int) runtim
 				x = &runtime.TypedNil{Typ: td}
 			}
 		case *runtime.Slice:
+			if s.CompactBytes() && runtime.ByteTyp(h.ElemOf(utd)) {
+				if _, isArr := h.ArrayLen(utd); !isArr {
+					// bytes need no lifting: keep the one backing array
+					x = runtime.ReheaderSlice(s, nil)
+					break
+				}
+			}
 			// a host-projected []T (Host set: `buf.Bytes()`, a FuncMap
 			// round-trip) carries untagged elements like []any does —
 			// lift them to the declared element type.

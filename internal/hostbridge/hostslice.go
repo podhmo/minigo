@@ -166,12 +166,24 @@ func (m *Marshal) CopyIntoHostSlice(vc runtime.VMCaller, host runtime.Value, src
 	return n, nil
 }
 
+// ShareByteSlice views the script []byte s as the host slice type rt
+// (net.IP, json.RawMessage) over the same backing array, length and
+// capacity. ok is false when s does not keep its elements as bytes or rt
+// is no byte slice: only a copy could cross then.
+func ShareByteSlice(s *runtime.Slice, rt reflect.Type) (*runtime.GoValue, bool) {
+	bs, ok := s.Bytes()
+	if !ok || rt.Kind() != reflect.Slice || !reflect.TypeFor[[]byte]().ConvertibleTo(rt) {
+		return nil, false
+	}
+	return &runtime.GoValue{V: reflect.ValueOf(bs).Convert(rt).Interface()}, true
+}
+
 // hostSliceConv converts x to the host slice type of td (a bound named
 // slice such as net.IP): from a host slice of a convertible type, a script
 // slice, or — for a byte slice type — a string. Conversions between host
-// slice types share the backing as in Go; a script slice or a string is
-// copied. ok is false when td is no host slice type or x has no such
-// source.
+// slice types share the backing as in Go, and so does a script []byte;
+// any other script slice or a string is copied. ok is false when td is no
+// host slice type or x has no such source.
 func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runtime.Value) (runtime.Value, bool, error) {
 	if td.HostNew == nil {
 		return nil, false, nil
@@ -202,6 +214,9 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 	}
 	switch s := x.(type) {
 	case *runtime.Slice:
+		if gv, ok := ShareByteSlice(s, rt); ok {
+			return runtime.Tag(td, gv), true, nil
+		}
 		// a script slice that still carries its host backing (a
 		// projected buf.Bytes()) shares it like a host-to-host
 		// conversion — writes through either alias reach the same

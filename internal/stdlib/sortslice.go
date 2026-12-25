@@ -350,7 +350,7 @@ func PackCollected(el []runtime.Value, st *runtime.TypeDef) runtime.Value {
 	if len(el) == 0 && st != nil {
 		return &runtime.TypedNil{Typ: st}
 	}
-	return runtime.NewSlice(el, st)
+	return runtime.PackElems(el, st)
 }
 
 // MapKeyOperand is the stored form of key k in a map typed mt.
