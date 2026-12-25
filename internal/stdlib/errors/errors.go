@@ -3,6 +3,7 @@ package errors
 import (
 	"errors"
 	"fmt"
+	"go/ast"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -11,6 +12,7 @@ import (
 
 // asCaller is what errors.As and AsType need of the engine.
 type asCaller interface {
+	runtime.VMCaller
 	runtime.TypeAsserter
 	runtime.PointerStorer
 }
@@ -73,11 +75,30 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			if !ok {
 				return nil, errNoAsCaller
 			}
-			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), targetTyp(v, args[1]), args[1])
-			if ok {
-				m.StorePointer(args[1], sv)
+			err := hostbridge.HostErrOf(v, args[0])
+			if err == nil {
+				return false, nil
 			}
-			return ok, nil
+			want := targetTyp(v, args[1])
+			if msg := badPointer(args[1]); msg != "" {
+				panic(&runtime.Panic{Value: msg})
+			}
+			// a cause of the target's type proves that type an error, so the
+			// check waits until a cause's own As runs or nothing matched.
+			checked := false
+			check := func() {
+				if !checked && !mayBeError(m, want) {
+					panic(&runtime.Panic{Value: notError})
+				}
+				checked = true
+			}
+			sv, ok := hostbridge.FindAsTarget(m, err, want, args[1], check)
+			if !ok {
+				check()
+				return false, nil
+			}
+			m.StorePointer(args[1], sv)
+			return true, nil
 		}},
 		// AsType is the generic form of As: GenFn makes the bind
 		// instantiable (`errors.AsType[*E](err)` → a plain builtin that
@@ -105,13 +126,63 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			// target stands in for errors.As's user cell: a node's own
 			// As method writes its answer through this pointer.
 			target := &runtime.Cell{Elem: zero}
-			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), want, target)
+			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), want, target, nil)
 			if ok {
 				return &runtime.Tuple{Elems: []runtime.Value{sv, true}}, nil
 			}
 			return &runtime.Tuple{Elems: []runtime.Value{zero, false}}, nil
 		}},
 	})
+}
+
+const (
+	notPointer = "errors: target must be a non-nil pointer"
+	notError   = "errors: *target must be interface or implement error"
+)
+
+// badPointer says why errors.As cannot store through target, "" when it
+// can. A host pointer's pointee type is checked here too.
+func badPointer(target runtime.Value) string {
+	switch t := runtime.Unwrap(target).(type) {
+	case nil, runtime.Nil, *runtime.IfaceNil:
+		if runtime.BoxedNilTyp(target) == nil {
+			return "errors: target cannot be nil"
+		}
+		return notPointer
+	case *runtime.GoValue:
+		nonNil, isErr := hostbridge.ErrPointer(t.V)
+		if !nonNil {
+			return notPointer
+		}
+		if !isErr {
+			return notError
+		}
+	default:
+		if _, ok := runtime.Deref(t); !ok {
+			return notPointer
+		}
+	}
+	return ""
+}
+
+// mayBeError reports whether a target of type want can hold an error: want
+// is an interface or implements error, or this cannot be told.
+func mayBeError(v asCaller, want *runtime.TypeDef) bool {
+	if want == nil {
+		return true
+	}
+	if u, err := v.Underlying(want); err != nil || u == nil || u.Kind == runtime.KindInterface || u.IfaceBase {
+		return true
+	}
+	if hostbridge.HostValueNotError(want) {
+		return false
+	}
+	zero := v.Zero(want)
+	if _, unsure := v.MethodSetOf(zero); unsure {
+		return true
+	}
+	errTd, err := v.ResolveType(&runtime.TypeDef{}, ast.NewIdent("error"))
+	return err != nil || errTd == nil || v.AssertsTo(zero, errTd)
 }
 
 // targetTyp is the declared type of the variable, field or element

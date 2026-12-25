@@ -390,9 +390,9 @@ func (r *Resolver) TypeMethodInfoU(td *runtime.TypeDef, ptr bool) (*runtime.Meth
 			et = r.PeelAliasTd(et)
 			if et == nil {
 				unsure = true
-			} else if u, uerr := r.Underlying(et); uerr == nil && u != nil && u.Kind == runtime.KindInterface {
-				// *E for an interface type E has an empty method set —
-				// a pointer to interface carries no methods in gc.
+			} else if u, uerr := r.Underlying(et); uerr == nil && u != nil && (u.Kind == runtime.KindInterface || u.Kind == runtime.KindPointer) {
+				// *E for an interface or pointer type E has an empty
+				// method set: only one pointer hop carries methods in gc.
 				return &runtime.MethodSet{Unsure: unsure}, nil
 			} else {
 				td, ptr = et, true
