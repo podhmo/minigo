@@ -70,6 +70,19 @@ func (v *VM) assignHostSlice(x runtime.Value, td *runtime.TypeDef) (runtime.Valu
 	return v.assignSliceView(x, td)
 }
 
+// assignOperand splits x into its payload and the type its tag or typed nil
+// declares, nil for an untagged value.
+func assignOperand(x runtime.Value) (src *runtime.TypeDef, val runtime.Value, isNil bool) {
+	val = x
+	if n, ok := x.(*runtime.Named); ok {
+		src, val = n.Typ, n.V
+	}
+	if tn, ok := val.(*runtime.TypedNil); ok {
+		return tn.Typ, val, true
+	}
+	return src, val, false
+}
+
 // assignHostBytes assigns x to a slot of type td when one side is an
 // unnamed []byte and the other a named host byte slice type (net.IP,
 // json.RawMessage): identical underlying types assign without a
@@ -77,15 +90,7 @@ func (v *VM) assignHostSlice(x runtime.Value, td *runtime.TypeDef) (runtime.Valu
 // needs a conversion, so ok is false there, as it is for any other pair
 // and for a slice only a copy could carry over.
 func (v *VM) assignHostBytes(x runtime.Value, td *runtime.TypeDef) (runtime.Value, bool) {
-	var src *runtime.TypeDef
-	val := x
-	if n, ok := x.(*runtime.Named); ok {
-		src, val = n.Typ, n.V
-	}
-	tn, isNil := val.(*runtime.TypedNil)
-	if isNil {
-		src = tn.Typ
-	}
+	src, val, isNil := assignOperand(x)
 	if rt := hostByteSliceType(v.peelNamed(td)); rt != nil {
 		s, isSlice := val.(*runtime.Slice)
 		if isSlice && src == nil {
@@ -157,14 +162,9 @@ func (v *VM) sliceViewMember(recv runtime.Value, s *runtime.Slice, rt hostbridge
 // slices (sort.IntSlice, see [hostbridge.ViewedSliceType]): the same
 // assignability rule as [VM.assignHostBytes], sharing the script elements.
 func (v *VM) assignSliceView(x runtime.Value, td *runtime.TypeDef) (runtime.Value, bool) {
-	src := declaredTag(x)
-	val := x
-	if n, ok := x.(*runtime.Named); ok {
-		src, val = n.Typ, n.V
-	}
-	tn, isNil := val.(*runtime.TypedNil)
-	if isNil {
-		src = tn.Typ
+	src, val, isNil := assignOperand(x)
+	if src == nil {
+		src = declaredTag(x)
 	}
 	host, plain := v.peelNamed(td), src
 	if s, ok := val.(*runtime.Slice); ok && plain == nil {
