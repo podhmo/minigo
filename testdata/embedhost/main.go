@@ -5,6 +5,7 @@ import (
 	"bufio"
 	"bytes"
 	"io"
+	"reflect"
 )
 
 // BufWrap promotes host-bound methods through a pointer embed: the
@@ -24,11 +25,16 @@ type RWWrap struct {
 	A
 }
 
-// Rdr embeds an interface binding carrying only method names: its
-// members under-resolve rather than surfacing runtime.TypeDef's own
-// methods.
+// Rdr embeds an interface binding that carries its method specs.
 type Rdr struct {
 	io.Reader
+}
+
+// Typ embeds an interface binding carrying only method names: its
+// members under-resolve rather than surfacing runtime.TypeDef's own
+// methods.
+type Typ struct {
+	reflect.Type
 }
 
 // Reader is the requirement the promoted host Read satisfies —

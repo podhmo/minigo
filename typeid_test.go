@@ -377,8 +377,13 @@ func TestTypeIDAnonLocalLeafsDistinct(t *testing.T) {
 	e := NewEngine(".")
 	pkg := &runtime.Package{Path: "example.com/mod"}
 	f := &syntax.File{}
+	localTd := func(pos token.Pos, name string) *runtime.TypeDef {
+		l := srcTd(pkg, f, pos, name)
+		l.Name, l.Local = name, true
+		return l
+	}
 	localSlice := func(pos token.Pos) *runtime.TypeDef {
-		l := srcTd(pkg, f, pos, "L")
+		l := localTd(pos, "L")
 		return &runtime.TypeDef{
 			Kind: runtime.KindSlice, Pkg: pkg, File: f,
 			Anon:       &ast.ArrayType{Elt: ast.NewIdent("L")},
@@ -406,8 +411,9 @@ func TestTypeIDAnonLocalLeafsDistinct(t *testing.T) {
 	// a local bound differently across instantiations is a different
 	// leaf: `type L []T` inside f[int] and f[string].
 	boundSlice := func(t runtime.Value) *runtime.TypeDef {
-		l := srcTd(pkg, f, 10, "L")
+		l := localTd(10, "L")
 		l.Binds = map[string]runtime.Value{"T": t}
+		l.OuterArgs = []runtime.Value{t}
 		return &runtime.TypeDef{
 			Kind: runtime.KindSlice, Pkg: pkg, File: f,
 			Anon:       &ast.ArrayType{Elt: ast.NewIdent("L")},

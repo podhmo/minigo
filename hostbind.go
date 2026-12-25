@@ -59,6 +59,7 @@ func (e *Engine) bindTable(importPath string, symbols map[string]runtime.Value, 
 		PackageInstance: runtime.PackageInstance{
 			Globals:  runtime.NewEnv(),
 			Specials: e.specials,
+			Types:    sourceTypeResolver{e.td},
 		},
 		// bound paths without a dot in the first element stand in for GOROOT.
 		Standard: !strings.Contains(strings.SplitN(importPath, "/", 2)[0], "."),

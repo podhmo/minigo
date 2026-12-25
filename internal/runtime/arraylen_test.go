@@ -169,12 +169,20 @@ func TestSpellingFollowsFold(t *testing.T) {
 	if got, want := TypSpelling(at, nil), "[N]int"; got != want {
 		t.Fatalf("before fold: %q, want %q", got, want)
 	}
+	// a tag asked for before the length is known must not stick
+	early := &TypeDef{Kind: KindSlice, Anon: at}
+	if got, want := TypeTag(early), "[N]int"; got != want {
+		t.Fatalf("TypeTag before fold: %q, want %q", got, want)
+	}
 	FoldArrayLen(nil, at, 3)
+	if got, want := TypeTag(early), "[3]int"; got != want {
+		t.Errorf("TypeTag of the same typedef after fold: %q, want %q", got, want)
+	}
 	if got, want := TypSpelling(at, nil), "[3]int"; got != want {
 		t.Errorf("after fold: %q, want %q", got, want)
 	}
-	if got, want := anonTag(nil, at), "[3]int"; got != want {
-		t.Errorf("anonTag after fold: %q, want %q", got, want)
+	if got, want := TypeTag(&TypeDef{Kind: KindSlice, Anon: at}), "[3]int"; got != want {
+		t.Errorf("TypeTag after fold: %q, want %q", got, want)
 	}
 	if id, ok := at.Len.(*ast.Ident); !ok || id.Name != "N" {
 		t.Errorf("the AST length was rewritten: %#v", at.Len)

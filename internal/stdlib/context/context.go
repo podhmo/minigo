@@ -29,8 +29,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 	// as plain host funcs.
 	tbl := contextGenEntries()
 	for k, v := range map[string]runtime.Value{
-		"Context": &runtime.TypeDef{Name: "context.Context", Kind: runtime.KindInterface,
-			MReqs: []string{"Deadline", "Done", "Err", "Value"}},
+		"Context": stdlib.InterfaceType[stdcontext.Context]("context.Context"),
 		"CancelFunc": &runtime.TypeDef{Name: "context.CancelFunc", Kind: runtime.KindFunc,
 			Anon: &ast.FuncType{Params: &ast.FieldList{}}},
 		"CancelCauseFunc": &runtime.TypeDef{Name: "context.CancelCauseFunc", Kind: runtime.KindFunc,

@@ -1010,14 +1010,18 @@ func PromotedWalk() string {
 	}
 	// an interface binding carrying only method names under-resolves
 	// instead of surfacing the binding type's own methods.
-	rms := inspect.MethodSet(inspect.Symbol(ep, "Rdr"))
+	rms := inspect.MethodSet(inspect.Symbol(ep, "Typ"))
 	for _, m := range rms {
 		if m.Name == "ResetCaches" || m.Name == "HostType" {
 			return "typedef methods leaked into the method set"
 		}
 	}
-	if find(rms, "Read") != nil {
+	if find(rms, "Elem") != nil {
 		return "unreadable host interface gained a method"
+	}
+	// one that carries its specs promotes them.
+	if find(inspect.MethodSet(inspect.Symbol(ep, "Rdr")), "Read") == nil {
+		return "readable host interface lost its method"
 	}
 	// Implementers matches a promoted host method by shape: the spec's
 	// []byte parameter is the reflected []uint8.
@@ -1025,7 +1029,7 @@ func PromotedWalk() string {
 	for _, d := range inspect.Implementers(ep, inspect.Symbol(ep, "Reader")) {
 		im[d.Name] = true
 	}
-	if !im["Reader"] || !im["A"] || !im["BufWrap"] || !im["RWWrap"] || len(im) != 4 {
+	if !im["Reader"] || !im["A"] || !im["BufWrap"] || !im["RWWrap"] || !im["Rdr"] || len(im) != 5 {
 		return "bad reader implementers"
 	}
 	// composite aliases borrow nothing; the pointer alias borrows *T's set.

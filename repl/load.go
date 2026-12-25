@@ -423,6 +423,7 @@ func (r *REPL) initUnit(unit *loadUnit) error {
 			Scopes:   p.Scopes,
 			Imports:  p.Imports,
 			Specials: p.Specials,
+			Types:    p.Types,
 		},
 	}
 	ch, err := compile.InitFunc(vp)

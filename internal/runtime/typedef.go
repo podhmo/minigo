@@ -98,7 +98,7 @@ func TypIdentical(a, b *TypeDef) bool {
 		return a.Name != "" && canonBasicName(a.Name) == canonBasicName(b.Name) && pkgPathEq(a.Pkg, b.Pkg) && bindsEq(a.Binds, b.Binds)
 	}
 	if a.Anon != nil && b.Anon != nil {
-		return TypSpelling(a.Anon, a) == TypSpelling(b.Anon, b)
+		return typeTagOf(a) == typeTagOf(b)
 	}
 	if a.Kind == KindPointer && a.Elem != nil && b.Elem != nil {
 		// anonymous pointer typedefs fabricated from values carry no
@@ -140,28 +140,22 @@ func anonEmptyIface(td *TypeDef) bool {
 
 // TypIdenticalStrict is the identity reflect.DeepEqual uses, stricter
 // than [TypIdentical]: a declared type is identical only to the same
-// *TypeDef (predeclared basic types match by name, with byte = uint8 and
-// rune = int32), and anonymous types compare by their underlying
-// spelling, so `[]int` vs `[3]int` and `struct{X int}` vs
-// `struct{Y int}` stay distinct.
+// declaration with the same type arguments (predeclared basic types match
+// by name, with byte = uint8 and rune = int32), and types compare by their
+// [TypeTag], so `[]int` vs `[3]int`, `struct{X int}` vs `struct{Y int}`
+// and `chan int` vs `<-chan int` stay distinct.
 func TypIdenticalStrict(a, b *TypeDef) bool {
 	if a == b {
 		return true
 	}
-	if a == nil || b == nil || a.Kind != b.Kind {
+	if a == nil || b == nil || a.Kind != b.Kind || a.Spec != b.Spec {
 		return false
 	}
-	if a.Name != "" || b.Name != "" {
-		// predeclared basic typedefs are global identities — a builtin
-		// name built at different sites still names the same type, and
-		// the aliases fold: byte is uint8, rune is int32. Declared
-		// names (a `type T` decl) stay distinct objects.
-		if basicTypedefName(a.Name) && basicTypedefName(b.Name) {
-			return canonBasicName(a.Name) == canonBasicName(b.Name)
-		}
-		return false
+	if a.Name == "" && b.Name == "" && TypeExpr(a) == nil && TypeExpr(b) == nil {
+		// typedefs built from host values may only know their element
+		return a.Elem == nil || b.Elem == nil || TypIdenticalStrict(a.Elem, b.Elem)
 	}
-	return TypUnderlyingSpelling(a) == TypUnderlyingSpelling(b)
+	return typeTagOf(a) == typeTagOf(b)
 }
 
 // basicTypeNames is the predeclared basic-type set — the names the
@@ -275,6 +269,8 @@ func TypSpelling(e ast.Expr, ctx *TypeDef) string {
 // typSpelling spells e like TypSpelling; under=true renders the
 // underlying-type view instead, where channel direction is ignored
 // (`chan T`, `<-chan T` and `chan<- T` share the underlying chan T).
+// Only e itself is spelled that way: the types inside it decide the
+// underlying type by identity.
 // pkgAliasTarget resolves a non-generic package-level `type A = T` to
 // T's expression and the alias decl's spelling context.
 func pkgAliasTarget(pkg *Package, name string) (ast.Expr, *TypeDef) {
@@ -345,19 +341,19 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 		}
 		return canonBasicName(t.Name)
 	case *ast.StarExpr:
-		return "*" + typSpelling(t.X, ctx, under)
+		return "*" + typSpelling(t.X, ctx, false)
 	case *ast.ArrayType:
 		if t.Len != nil {
-			return "[" + TypLenName(ArrayLenExpr(ctxPkg(ctx), t)) + "]" + typSpelling(t.Elt, ctx, under)
+			return "[" + TypLenName(ArrayLenExpr(ctxPkg(ctx), t)) + "]" + typSpelling(t.Elt, ctx, false)
 		}
-		return "[]" + typSpelling(t.Elt, ctx, under)
+		return "[]" + typSpelling(t.Elt, ctx, false)
 	case *ast.Ellipsis:
 		// a variadic param is not a slice: func(...int) and func([]int)
 		// are different types. (Array `...` lengths spell through
 		// typLenName, never reaching here.)
-		return "..." + typSpelling(t.Elt, ctx, under)
+		return "..." + typSpelling(t.Elt, ctx, false)
 	case *ast.MapType:
-		return "map[" + typSpelling(t.Key, ctx, under) + "]" + typSpelling(t.Value, ctx, under)
+		return "map[" + typSpelling(t.Key, ctx, false) + "]" + typSpelling(t.Value, ctx, false)
 	case *ast.ChanType:
 		// direction is part of the type identity but not of the
 		// underlying type: <-chan T, chan<- T and chan T are three
@@ -365,12 +361,12 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 		if !under {
 			switch t.Dir {
 			case ast.RECV:
-				return "<-chan " + typSpelling(t.Value, ctx, under)
+				return "<-chan " + typSpelling(t.Value, ctx, false)
 			case ast.SEND:
-				return "chan<- " + typSpelling(t.Value, ctx, under)
+				return "chan<- " + typSpelling(t.Value, ctx, false)
 			}
 		}
-		return "chan " + typSpelling(t.Value, ctx, under)
+		return "chan " + typSpelling(t.Value, ctx, false)
 	case *ast.ParenExpr:
 		return typSpelling(t.X, ctx, under)
 	case *ast.SelectorExpr:
@@ -385,16 +381,16 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 			// out "bytes.bytes.Buffer").
 			return id.Name + "." + t.Sel.Name
 		}
-		return typSpelling(t.X, ctx, under) + "." + t.Sel.Name
+		return typSpelling(t.X, ctx, false) + "." + t.Sel.Name
 	case *ast.IndexExpr:
-		return typSpelling(t.X, ctx, under) + "[" + typSpelling(t.Index, ctx, under) + "]"
+		return typSpelling(t.X, ctx, false) + "[" + typSpelling(t.Index, ctx, false) + "]"
 	case *ast.IndexListExpr:
-		s := typSpelling(t.X, ctx, under) + "["
+		s := typSpelling(t.X, ctx, false) + "["
 		for i, x := range t.Indices {
 			if i > 0 {
 				s += ","
 			}
-			s += typSpelling(x, ctx, under)
+			s += typSpelling(x, ctx, false)
 		}
 		return s + "]"
 	case *ast.InterfaceType:
@@ -409,7 +405,7 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 			for _, n := range m.Names {
 				sb.WriteString(n.Name)
 			}
-			sb.WriteString(typSpelling(m.Type, ctx, under))
+			sb.WriteString(typSpelling(m.Type, ctx, false))
 			sb.WriteString(";")
 		}
 		sb.WriteString("}")
@@ -435,7 +431,7 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 					sb.WriteString("embed " + AnonFieldName(f.Type))
 				}
 				sb.WriteString(" ")
-				sb.WriteString(typSpelling(f.Type, ctx, under))
+				sb.WriteString(typSpelling(f.Type, ctx, false))
 				if tag := structTagKey(f.Tag); tag != "" {
 					sb.WriteString(" ")
 					sb.WriteString(tag)
@@ -448,9 +444,9 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 	case *ast.FuncType:
 		var sb strings.Builder
 		sb.WriteString("func(")
-		sb.WriteString(typFieldSpellings(t.Params, ctx, under))
+		sb.WriteString(typFieldSpellings(t.Params, ctx))
 		sb.WriteString(")")
-		if res := typFieldSpellings(t.Results, ctx, under); res != "" {
+		if res := typFieldSpellings(t.Results, ctx); res != "" {
 			sb.WriteString("(")
 			sb.WriteString(res)
 			sb.WriteString(")")
@@ -673,31 +669,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// this package's (`import . "strings"` spells
 			// `strings.Builder`, not `embedpkg.Builder`). Package-local
 			// decls shadow dot imports, so they keep the pkg qualifier.
-			for _, ref := range pkg.Imports[file] {
-				if ref.Alias != "." {
-					continue
-				}
-				ip, err := MaterializeImport(ref)
-				if err != nil || ip == nil {
-					continue
-				}
-				// bound packages carry no AST index — their types are
-				// TypeDef globals instead.
-				qual := ip.Name
+			if ip := dotImportOf(pkg, file, t.Name); ip != nil {
 				if ctx != nil && ctx.reflectMode {
-					qual = ip.Path
+					return ip.Path + "." + t.Name
 				}
-				if ipx := ConcreteIndex(ip.Index); ipx != nil {
-					if d, ok := ipx.Lookup(t.Name); ok && d.Kind == index.TypeDecl {
-						return qual + "." + t.Name
-					}
-				} else if ip.Globals != nil {
-					if v, ok := ip.Globals.Get(t.Name); ok {
-						if _, isTD := v.(*TypeDef); isTD {
-							return qual + "." + t.Name
-						}
-					}
-				}
+				return ip.Name + "." + t.Name
 			}
 		}
 		if pkg != nil {
@@ -750,25 +726,8 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 				// a package-level alias expands to its target — neither
 				// Type.String nor reflect's encoding ever see the alias
 				// name.
-				if file != nil && pkg != nil {
-					for _, ref := range pkg.Imports[file] {
-						// typImportPath already resolved the qualifier to
-						// this path; probing names of the file's other
-						// imports would do metadata work they never needed.
-						if ref.Path != p || ref.Alias == "." || ref.Alias == "_" {
-							continue
-						}
-						local := ref.Alias
-						if local == "" {
-							local = ImportPackageName(ref)
-						}
-						if local != id.Name {
-							continue
-						}
-						ip, err := MaterializeImport(ref)
-						if err != nil || ip == nil {
-							continue
-						}
+				if ref := importRefOf(pkg, file, id.Name); ref != nil {
+					if ip, err := MaterializeImport(ref); err == nil && ip != nil {
 						if x, actx := pkgAliasTarget(ip, t.Sel.Name); x != nil {
 							if ctx != nil && ctx.reflectMode {
 								return typReflectSpelling(x, actx, ctx.reflectIfaceSpell)
@@ -1944,8 +1903,8 @@ func boundTypedef(binds map[string]Value, name string) *TypeDef {
 // typFieldSpellings renders a signature field list as its comma-joined
 // type spellings — `a, b int` contributes `int,int` since parameter
 // names are not part of a func type's identity.
-func typFieldSpellings(fl *ast.FieldList, ctx *TypeDef, under bool) string {
-	return fieldSpellings(fl, ",", func(t ast.Expr) string { return typSpelling(t, ctx, under) })
+func typFieldSpellings(fl *ast.FieldList, ctx *TypeDef) string {
+	return fieldSpellings(fl, ",", func(t ast.Expr) string { return typSpelling(t, ctx, false) })
 }
 
 // fieldSpellings spells each field type of fl joined by sep.

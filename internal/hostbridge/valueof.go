@@ -37,11 +37,16 @@ var hostRValueType = reflect.TypeOf((*minireflect.RValue)(nil))
 // deliberately different contract host-func signatures need — nil for
 // named types rather than a fabricated identifier.
 func AnonExprOf(t reflect.Type) ast.Expr {
+	return typeExprOf(t, func(t reflect.Type) ast.Expr { return ast.NewIdent(t.Name()) })
+}
+
+// typeExprOf walks t; named spells the named types it meets.
+func typeExprOf(t reflect.Type, named func(reflect.Type) ast.Expr) ast.Expr {
 	if t == hostRValueType {
 		return ast.NewIdent("reflect.Value")
 	}
-	if n := t.Name(); n != "" {
-		return ast.NewIdent(n)
+	if t.Name() != "" {
+		return named(t)
 	}
 	switch t.Kind() {
 	case reflect.Interface:
@@ -49,16 +54,16 @@ func AnonExprOf(t reflect.Type) ast.Expr {
 			return &ast.InterfaceType{Methods: &ast.FieldList{}}
 		}
 	case reflect.Map:
-		return &ast.MapType{Key: AnonExprOf(t.Key()), Value: AnonExprOf(t.Elem())}
+		return &ast.MapType{Key: typeExprOf(t.Key(), named), Value: typeExprOf(t.Elem(), named)}
 	case reflect.Slice:
-		return &ast.ArrayType{Elt: AnonExprOf(t.Elem())}
+		return &ast.ArrayType{Elt: typeExprOf(t.Elem(), named)}
 	case reflect.Array:
 		return &ast.ArrayType{
 			Len: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(t.Len())},
-			Elt: AnonExprOf(t.Elem()),
+			Elt: typeExprOf(t.Elem(), named),
 		}
 	case reflect.Pointer:
-		return &ast.StarExpr{X: AnonExprOf(t.Elem())}
+		return &ast.StarExpr{X: typeExprOf(t.Elem(), named)}
 	case reflect.Chan:
 		var dir ast.ChanDir
 		switch t.ChanDir() {
@@ -69,12 +74,12 @@ func AnonExprOf(t reflect.Type) ast.Expr {
 		default:
 			dir = ast.RECV | ast.SEND
 		}
-		return &ast.ChanType{Dir: dir, Value: AnonExprOf(t.Elem())}
+		return &ast.ChanType{Dir: dir, Value: typeExprOf(t.Elem(), named)}
 	case reflect.Struct:
 		fl := &ast.FieldList{}
 		for i := 0; i < t.NumField(); i++ {
 			f := t.Field(i)
-			fd := &ast.Field{Type: AnonExprOf(f.Type)}
+			fd := &ast.Field{Type: typeExprOf(f.Type, named)}
 			if !f.Anonymous {
 				fd.Names = []*ast.Ident{ast.NewIdent(f.Name)}
 			}
@@ -88,7 +93,7 @@ func AnonExprOf(t reflect.Type) ast.Expr {
 		fields := func(n int, at func(i int) reflect.Type) *ast.FieldList {
 			fl := &ast.FieldList{}
 			for i := 0; i < n; i++ {
-				fl.List = append(fl.List, &ast.Field{Type: AnonExprOf(at(i))})
+				fl.List = append(fl.List, &ast.Field{Type: typeExprOf(at(i), named)})
 			}
 			return fl
 		}
@@ -103,6 +108,30 @@ func AnonExprOf(t reflect.Type) ast.Expr {
 		return ft
 	}
 	return ast.NewIdent(t.String())
+}
+
+// InterfaceTyp builds the typedef a host package binds its interface type
+// rt under. Its method signatures are spelled as source in that package
+// would: the package's own types by name, others as path.Name, so they
+// resolve when a comparison needs them and load no package before.
+func InterfaceTyp(name string, rt reflect.Type) *runtime.TypeDef {
+	named := func(t reflect.Type) ast.Expr {
+		if t.PkgPath() == "" || t.PkgPath() == rt.PkgPath() {
+			return ast.NewIdent(t.Name())
+		}
+		return &ast.SelectorExpr{X: ast.NewIdent(t.PkgPath()), Sel: ast.NewIdent(t.Name())}
+	}
+	it := &ast.InterfaceType{Methods: &ast.FieldList{}}
+	for i := range rt.NumMethod() {
+		m := rt.Method(i)
+		it.Methods.List = append(it.Methods.List, &ast.Field{
+			Names: []*ast.Ident{ast.NewIdent(m.Name)},
+			Type:  typeExprOf(m.Type, named),
+		})
+	}
+	td := &runtime.TypeDef{Name: name, Anon: it}
+	runtime.SetInterfaceShape(td, it)
+	return td
 }
 
 // AnonSliceTyp builds the anonymous []name typedef used to tag slices

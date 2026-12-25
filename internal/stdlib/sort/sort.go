@@ -18,7 +18,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Ints":         stdlib.SortInPlace("sort.Ints"),
 		"Float64s":     stdlib.SortInPlace("sort.Float64s"),
 		"Strings":      stdlib.SortInPlace("sort.Strings"),
-		"Interface":    &runtime.TypeDef{Name: "sort.Interface", Kind: runtime.KindInterface, MReqs: []string{"Len", "Less", "Swap"}},
+		"Interface":    stdlib.InterfaceType[gsort.Interface]("sort.Interface"),
 		// a script value with Len/Less/Swap methods is adapted to a host
 		// sort.Interface; see iface.go.
 		"Sort":     ifaceFunc("sort.Sort", func(d gsort.Interface) runtime.Value { gsort.Sort(d); return runtime.NIL }),

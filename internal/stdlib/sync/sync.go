@@ -27,10 +27,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		// an interface typedef: `var l sync.Locker` / parameter coercion
 		// duck-type against the reflect method set (GoValue) or the
 		// declared method set (script types).
-		"Locker": &runtime.TypeDef{
-			Name: "sync.Locker", Kind: runtime.KindInterface,
-			MReqs: []string{"Lock", "Unlock"},
-		},
+		"Locker": stdlib.InterfaceType[sync.Locker]("sync.Locker"),
 		"NewCond": &runtime.BuiltinFunc{Name: "sync.NewCond", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("sync.NewCond needs 1 arg, got %d", len(args))

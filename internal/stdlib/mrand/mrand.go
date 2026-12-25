@@ -27,7 +27,7 @@ func Install(bind stdlib.Bind) {
 	}}
 	tbl["Rand"] = stdlib.HostType("math/rand.Rand", func() any { return &rand.Rand{} })
 	tbl["Zipf"] = stdlib.HostType("math/rand.Zipf", func() any { return &rand.Zipf{} })
-	tbl["Source"] = &runtime.TypeDef{Name: "math/rand.Source", Kind: runtime.KindInterface, MReqs: []string{"Int63", "Seed"}}
-	tbl["Source64"] = &runtime.TypeDef{Name: "math/rand.Source64", Kind: runtime.KindInterface, MReqs: []string{"Int63", "Seed", "Uint64"}}
+	tbl["Source"] = stdlib.InterfaceType[rand.Source]("math/rand.Source")
+	tbl["Source64"] = stdlib.InterfaceType[rand.Source64]("math/rand.Source64")
 	bind("math/rand", tbl)
 }

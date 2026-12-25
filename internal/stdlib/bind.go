@@ -317,6 +317,12 @@ func HostType(name string, new func() any) *runtime.TypeDef {
 	return &runtime.TypeDef{Name: name, Kind: runtime.KindStruct, HostNew: new}
 }
 
+// InterfaceType is the TypeDef of a bound package's interface type I,
+// carrying the signatures of its methods. name is "pkgpath.Name".
+func InterfaceType[I any](name string) *runtime.TypeDef {
+	return hostbridge.InterfaceTyp(name, reflect.TypeFor[I]())
+}
+
 func ErrVal(err error) runtime.Value {
 	return hostbridge.ErrValOf(err)
 }

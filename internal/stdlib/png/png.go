@@ -1,7 +1,8 @@
 package png
 
 import (
-	"github.com/podhmo/minigo/internal/runtime"
+	"image/png"
+
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
@@ -9,6 +10,6 @@ import (
 // instead of interpreting the deflate compression pipeline.
 func Install(bind stdlib.Bind) {
 	tbl := imagePngGenEntries()
-	tbl["EncoderBufferPool"] = &runtime.TypeDef{Name: "image/png.EncoderBufferPool", Kind: runtime.KindInterface, MReqs: []string{"Get", "Put"}}
+	tbl["EncoderBufferPool"] = stdlib.InterfaceType[png.EncoderBufferPool]("image/png.EncoderBufferPool")
 	bind("image/png", tbl)
 }

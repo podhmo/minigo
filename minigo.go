@@ -1363,6 +1363,7 @@ func (e *Engine) newPackage(path, name, dir string) *runtime.Package {
 			Scopes:   map[*syntax.File]map[string]*runtime.ImportRef{},
 			Imports:  map[*syntax.File][]*runtime.ImportRef{},
 			Specials: e.specials,
+			Types:    sourceTypeResolver{e.td},
 			Owner:    e,
 			// host-side init runs on a fresh VM on the caller's goroutine —
 			// sharing a VM between goroutines is not safe

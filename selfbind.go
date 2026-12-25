@@ -118,8 +118,8 @@ func resolveSelfSymbols() map[string]runtime.Value {
 			Name: "resolve.GoScanOption", Kind: runtime.KindNamedBasic,
 			HostScalar: resolve.GoScanOption(nil),
 		},
-		"Resolver":         &runtime.TypeDef{Name: "resolve.Resolver", Kind: runtime.KindInterface, MReqs: []string{"Locate", "LocateDir"}},
-		"FileListResolver": &runtime.TypeDef{Name: "resolve.FileListResolver", Kind: runtime.KindInterface, MReqs: []string{"LocateFiles"}},
+		"Resolver":         stdlib.InterfaceType[resolve.Resolver]("resolve.Resolver"),
+		"FileListResolver": stdlib.InterfaceType[resolve.FileListResolver]("resolve.FileListResolver"),
 
 		"FileImportPrefix":      resolve.FileImportPrefix,
 		"ErrNoBuildableGoFiles": resolve.ErrNoBuildableGoFiles,
