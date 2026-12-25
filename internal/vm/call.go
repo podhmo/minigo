@@ -636,6 +636,9 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 			}
 			fn = inferred
 		}
+		if site != nil && site.KeepFn {
+			cf.keepFn(site, fn) // the result types need the inferred binds
+		}
 	}
 	// a method call is a value touch of the method's declaring package:
 	// under GoCompatibleInit its vars and init() must have run before
