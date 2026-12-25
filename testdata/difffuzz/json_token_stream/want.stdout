@@ -44,3 +44,8 @@ true false
 12.5 <nil> 12.5
 strconv.ParseInt: parsing "12.5": invalid syntax
 0
+"\u003cb\u003e""\u0026"
+<nil> <nil> {"a":1}[
+ 1
+]
+0 "\u003e"

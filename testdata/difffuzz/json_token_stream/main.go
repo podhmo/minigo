@@ -110,4 +110,20 @@ func main() {
 	fmt.Println(err)
 	rest, _ := io.ReadAll(json.NewDecoder(strings.NewReader("1 2")).Buffered())
 	fmt.Println(len(rest))
+	fields()
+}
+
+// fields writes to a buffer reached through a field, an element and a
+// pointer to the struct.
+func fields() {
+	type out struct{ Buf bytes.Buffer }
+	var s out
+	p := &out{}
+	bufs := make([]bytes.Buffer, 2)
+	json.HTMLEscape(&s.Buf, []byte(`"<b>"`))
+	json.HTMLEscape(&s.Buf, []byte(`"&"`))
+	fmt.Println(s.Buf.String())
+	fmt.Println(json.Compact(&p.Buf, []byte(`{ "a" : 1 }`)), json.Indent(&p.Buf, []byte(`[1]`), "", " "), p.Buf.String())
+	json.HTMLEscape(&bufs[1], []byte(`">"`))
+	fmt.Println(bufs[0].Len(), bufs[1].String())
 }

@@ -1903,6 +1903,10 @@ func jsonNextTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef {
 // must carry one.
 func jsonBufferArg(v runtime.ValTyper, fn string, arg runtime.Value) (*bytes.Buffer, error) {
 	dst, ok := hostbridge.GoNative(arg).(*bytes.Buffer)
+	if el, isRef := runtime.Deref(arg); !ok && isRef {
+		// a field's or element's address (&s.Buf) refers to the box.
+		dst, ok = hostbridge.GoNative(el).(*bytes.Buffer)
+	}
 	if !ok {
 		return nil, fmt.Errorf("json.%s needs a *bytes.Buffer dst, got %s", fn, runtime.DisplayName(v.TypeOf(arg)))
 	}
