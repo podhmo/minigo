@@ -101,6 +101,24 @@ func (ix *Index) Lookup(name string) (*Decl, bool) {
 	return nil, false
 }
 
+// BuiltinMakeType returns the result type spelled by a call to the
+// predeclared make in a package-level initializer. Its size arguments
+// do not contribute to the type.
+func (ix *Index) BuiltinMakeType(e ast.Expr) ast.Expr {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) == 0 {
+		return nil
+	}
+	fun, ok := ast.Unparen(call.Fun).(*ast.Ident)
+	if !ok || fun.Name != "make" {
+		return nil
+	}
+	if _, shadowed := ix.Lookup(fun.Name); shadowed {
+		return nil
+	}
+	return call.Args[0]
+}
+
 // TypeSpec returns the spec a package-level type name declares — nil
 // when the index has no such type decl.
 func (ix *Index) TypeSpec(name string) *ast.TypeSpec {
