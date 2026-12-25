@@ -1,0 +1,21 @@
+true false true true 0
+read runtime error: index out of range [0] with length 0
+write runtime error: index out of range [0] with length 0
+slice runtime error: slice bounds out of range [:1] with capacity 0
+| true
+<nil>
+false true 98 true
+ba "b a" "banana" 2
+0:" 1:b 2:a 3:n 4:a 5:n 6:a 7:" 
+read runtime error: index out of range [99] with length 8
+slice runtime error: slice bounds out of range [:99] with capacity 8
+"cbpana" "cbpana" cb
+<ZbpQWa> Zb false
+[0 0 0 0 0 0 0 0]
+true true 0
+true
+<nil>
+true 7,2] false
+true 7,8 true [7,8]
+{"Payload":null} <nil>
+null <nil>

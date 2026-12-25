@@ -74,45 +74,6 @@ func MakeHostType(td *runtime.TypeDef, args []runtime.Value) (runtime.Value, boo
 	return nil, false
 }
 
-// HostNamedSliceStorage reports the slice value behind a bound host type
-// whose storage box is a pointer to the value. json.RawMessage uses that
-// shape so pointer-receiver methods stay reachable; the pointee, not the
-// storage pointer, is the script value for len/cap and conversions.
-func HostNamedSliceStorage(x runtime.Value, td *runtime.TypeDef) (reflect.Value, bool) {
-	if td == nil || td.HostNew == nil {
-		return reflect.Value{}, false
-	}
-	want := runtime.HostType(td)
-	if want == nil || want.Kind() != reflect.Pointer {
-		return reflect.Value{}, false
-	}
-	gv, ok := x.(*runtime.GoValue)
-	if !ok {
-		return reflect.Value{}, false
-	}
-	rv := reflect.ValueOf(gv.V)
-	if !rv.IsValid() || rv.Type() != want || rv.IsNil() {
-		return reflect.Value{}, false
-	}
-	rv = rv.Elem()
-	if rv.Kind() != reflect.Slice {
-		return reflect.Value{}, false
-	}
-	return rv, true
-}
-
-// UnboxHostNamedSliceStorage reads a bound host type's pointer-storage
-// box as the script slice of the value it stores. Other values pass
-// through unchanged.
-func UnboxHostNamedSliceStorage(x runtime.Value, td *runtime.TypeDef) runtime.Value {
-	if rv, ok := HostNamedSliceStorage(x, td); ok {
-		if s, ok := UnboxHostSlice(&runtime.GoValue{V: rv.Interface()}); ok {
-			return s
-		}
-	}
-	return x
-}
-
 // argSize reads a make() size argument after constant materialization:
 // a native or a defined numeric value still carrying its integer.
 func argSize(v any) int64 {

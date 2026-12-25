@@ -149,7 +149,7 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 					// what the declaration adds.
 					return r.TypeMethodInfoU(n.Typ, ptr)
 				}
-				return &runtime.MethodSet{Names: hostMethodSet(gv.V)}, nil
+				return &runtime.MethodSet{Names: hostMethodSet(hostbridge.HostRefView(gv.V, ptr))}, nil
 			}
 			if n.Typ != nil && n.Typ.HostScalar != nil && len(n.Typ.Methods) == 0 {
 				// a bound host scalar (time.Duration) exposes the raw
@@ -237,7 +237,7 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 	case *runtime.GoValue:
 		// host values satisfy requirements by name alone — reflect
 		// methods carry no declared signature for the func view.
-		return &runtime.MethodSet{Names: r.HostTwinMethodSet(x.V)}, nil
+		return &runtime.MethodSet{Names: r.HostTwinMethodSet(hostbridge.HostRefView(x.V, ptr))}, nil
 	default:
 		return nil, nil
 	}
@@ -415,7 +415,7 @@ func (r *Resolver) TypeMethodInfoU(td *runtime.TypeDef, ptr bool) (*runtime.Meth
 		// `var l sync.Locker = &sync.Mutex{}` and Type.Method both see
 		// the real methods. The func view keeps the walk's result:
 		// host reflect methods carry no declared signature.
-		t := reflect.TypeOf(td.HostNew())
+		t := reflect.TypeOf(hostbridge.HostRefView(td.HostNew(), ptr))
 		set := map[string]bool{}
 		for i := 0; i < t.NumMethod(); i++ {
 			set[t.Method(i).Name] = true
@@ -566,8 +566,10 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		}
 		if !ptr && rt.Kind() == reflect.Pointer {
 			// a value embed promotes only the embedded type's value
-			// receivers; the host box is always the pointer type.
+			// receivers; a struct's host box is the pointer type.
 			rt = rt.Elem()
+		} else if ptr && rt.Kind() != reflect.Pointer {
+			rt = reflect.PointerTo(rt) // boxed by value: json.RawMessage
 		}
 		depths := hostDepths(rt)
 		names := map[string]bool{}

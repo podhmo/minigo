@@ -221,6 +221,9 @@ func HostNilEmbed(v runtime.Value) bool {
 	v = runtime.Unwrap(v)
 	if dv, ok := runtime.Deref(v); ok {
 		v = dv
+		if nilHostContainer(v) {
+			return false // the pointee is a nil net.IP, the pointer is not nil
+		}
 	}
 	switch x := v.(type) {
 	case nil, runtime.Nil, *runtime.TypedNil, *runtime.IfaceNil:
@@ -231,6 +234,21 @@ func HostNilEmbed(v runtime.Value) bool {
 		case reflect.Pointer, reflect.Interface, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan:
 			return rv.IsNil()
 		}
+	}
+	return false
+}
+
+// nilHostContainer reports whether v is the nil value of a named host
+// slice or map type.
+func nilHostContainer(v runtime.Value) bool {
+	switch x := v.(type) {
+	case *runtime.TypedNil:
+		return HostNilType(x.Typ) != nil
+	case *runtime.Named:
+		return nilHostContainer(x.V)
+	case *runtime.GoValue:
+		rv := reflect.ValueOf(x.V)
+		return (rv.Kind() == reflect.Slice || rv.Kind() == reflect.Map) && rv.IsNil()
 	}
 	return false
 }

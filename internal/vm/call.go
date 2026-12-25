@@ -947,7 +947,7 @@ func (v *VM) popArgsBuf(f *frame, argc int, mode int, pos token.Pos, args []runt
 			last = &runtime.TypedNil{Typ: in.Typ}
 		}
 		if tn, ok := last.(*runtime.TypedNil); ok {
-			if tn.Typ.Kind != runtime.KindSlice {
+			if runtime.NilKind(tn.Typ) != runtime.KindSlice {
 				f.trap("cannot use nil %s as spread argument", tdName(tn.Typ))
 			}
 			declared = tn.Typ

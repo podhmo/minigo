@@ -21,22 +21,17 @@ import (
 
 // HostSliceOf reports whether x — a bare box, a variable cell holding
 // one, or a Named tag over either — carries a host slice, and returns the
-// box and the slice itself. A declared `var raw json.RawMessage` boxes
-// *RawMessage ([HostNamedSliceStorage]); its slice is the pointee.
+// box and the slice itself.
 func HostSliceOf(x runtime.Value) (*runtime.GoValue, reflect.Value, bool) {
 	if c, ok := x.(*runtime.Cell); ok {
 		x = c.Value()
 	}
-	var td *runtime.TypeDef
 	if n, ok := x.(*runtime.Named); ok {
-		x, td = n.V, n.Typ
+		x = n.V
 	}
 	gv, ok := x.(*runtime.GoValue)
 	if !ok {
 		return nil, reflect.Value{}, false
-	}
-	if rv, ok := HostNamedSliceStorage(gv, td); ok {
-		return gv, rv, true
 	}
 	rv := reflect.ValueOf(gv.V)
 	if rv.Kind() != reflect.Slice {
@@ -185,10 +180,10 @@ func (m *Marshal) HostSliceConv(vc runtime.VMCaller, td *runtime.TypeDef, x runt
 	if rt == nil {
 		return nil, false, nil
 	}
-	// a bound type may box its *T (encoding/json.RawMessage's HostNew
-	// returns &RawMessage{}): the slice type is the pointee, and a
-	// conversion produces the VALUE box — HostSliceOf reads a slice
-	// box through len/index where a pointer box would stay opaque.
+	// a bound type may box its *T (HostNew returns &T{}): the slice type
+	// is the pointee, and a conversion produces the VALUE box —
+	// HostSliceOf reads a slice box through len/index where a pointer
+	// box would stay opaque.
 	rtp := rt
 	if rt.Kind() == reflect.Pointer {
 		rt = rt.Elem()

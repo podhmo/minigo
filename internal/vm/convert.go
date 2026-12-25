@@ -86,10 +86,24 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 	// Declared chains (`type C B`) peel like the untyped-nil path so the
 	// result carries the target's canonical zero form.
 	if tn, ok := asTypedNil(x); ok {
-		k := td.Kind
+		k, target := td.Kind, td
 		if k == runtime.KindNamedBasic || k == runtime.KindAlias {
 			if u := v.peelNamed(td); u != nil {
-				k = u.Kind
+				k, target = u.Kind, u
+			}
+		}
+		// a named host slice (net.IP) converts by its underlying slice
+		// type on either side, like a non-nil value of it.
+		if runtime.NilKind(target) == runtime.KindSlice {
+			if rt := hostbridge.HostNilType(v.peelNamed(tn.Typ)); rt != nil && rt.Kind() == hostbridge.KindSlice {
+				tn = &runtime.TypedNil{Typ: hostbridge.UnnamedSliceTypedef(rt)}
+				x = tn
+			}
+			if k != runtime.KindSlice {
+				if !v.convShapeEq(tn.Typ, hostbridge.UnnamedSliceTypedef(runtime.HostType(target))) {
+					return nil, fmt.Errorf("cannot convert %s to %s", tdName(tn.Typ), tdName(td))
+				}
+				return &runtime.TypedNil{Typ: td}, nil
 			}
 		}
 		switch k {
@@ -216,7 +230,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 	}
 	// a host value unboxes so its concrete value converts like a script
 	// value of the same shape (a []byte arriving boxed becomes a slice).
-	x = hostbridge.UnboxGoValue(hostbridge.UnboxHostNamedSliceStorage(x, srcTag))
+	x = hostbridge.UnboxGoValue(x)
 	if peeled {
 		// a tagged host named string (template.HTML("x")) holds its raw
 		// host payload; it converts as the plain string.
@@ -337,7 +351,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		case *runtime.TypedNil:
 			// string([]byte(nil)) / string([]rune(nil)) yields "" — a
 			// nilable source that isn't a slice is a convert error.
-			if sx.Typ == nil || sx.Typ.Kind == runtime.KindSlice {
+			if sx.Typ == nil || runtime.NilKind(sx.Typ) == runtime.KindSlice {
 				return "", nil
 			}
 			return nil, fmt.Errorf("cannot convert %s to string", typeNameOf(x))

@@ -451,7 +451,7 @@ func (e *ScriptError) errKids() []error {
 		}
 		return kids
 	case *runtime.TypedNil:
-		if x.Typ != nil && x.Typ.Kind == runtime.KindSlice {
+		if x.Typ != nil && runtime.NilKind(x.Typ) == runtime.KindSlice {
 			return nil // `Unwrap() []error` returned a nil slice
 		}
 	}
