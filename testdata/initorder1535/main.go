@@ -366,3 +366,51 @@ var first18 = chain1[item18]{}.a.a.a.a.a.a.a.v.Read()
 var later18 = 42
 
 func FGenericBindingDepthDep() string { return fmt.Sprint(first18, later18) }
+
+// A generic defined type does not inherit base19's own read, only the one
+// promoted from inner19. Selecting through base19 itself still finds its own.
+type inner19 struct{}
+
+func (inner19) read() int { return later19 }
+
+type base19[T any] struct{ inner19 }
+
+func (base19[T]) read() int { return 99 }
+
+type wrap19[T any] base19[T]
+
+var first19 = wrap19[int]{}.read()
+var later19 = 42
+
+func FGenericDefinedChainDep() string {
+	return fmt.Sprint(first19, later19, base19[int]{}.read())
+}
+
+// A generic alias in the chain does not make base20's own read visible again.
+type inner20 struct{}
+
+func (inner20) read() int { return later20 }
+
+type base20[T any] struct{ inner20 }
+
+func (base20[T]) read() int { return 99 }
+
+type alias20[T any] = base20[T]
+type wrap20[T any] alias20[T]
+
+var first20 = wrap20[int]{}.read()
+var later20 = 42
+
+func FGenericAliasDefinedChainDep() string { return fmt.Sprint(first20, later20) }
+
+// Selecting through a generic alias directly does reach the target's own method.
+type base21[T any] struct{}
+
+func (base21[T]) read() int { return later21 }
+
+type alias21[T any] = base21[T]
+
+var first21 = alias21[int]{}.read()
+var later21 = 42
+
+func FGenericAliasOwnMethodDep() string { return fmt.Sprint(first21, later21) }
