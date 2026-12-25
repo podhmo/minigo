@@ -16,16 +16,47 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 	if td == nil {
 		return nil
 	}
+	if ins.B > 0 {
+		if !v.concreteResult(f.keptFn(f.ch.CallSites[ins.C]), int(ins.B)-1) {
+			return nil
+		}
+		return td
+	}
 	if ins.C > 0 {
 		name := f.ch.Consts[ins.C-1].(string)
 		if td.Name[strings.LastIndexByte(td.Name, '.')+1:] != name {
 			return nil
 		}
 	}
-	if ins.B > 0 && !v.concreteResult(f.callee, int(ins.B)-1) {
-		return nil
-	}
 	return td
+}
+
+// keptCallee is the function a KeepFn call site called.
+type keptCallee struct {
+	site *bytecode.CallSite
+	fn   runtime.Value
+}
+
+// keepFn records fn as what site calls. The operands of one statement may
+// hold several such sites, so each keeps its own.
+func (f *frame) keepFn(site *bytecode.CallSite, fn runtime.Value) {
+	for i := range f.callees {
+		if f.callees[i].site == site {
+			f.callees[i].fn = fn
+			return
+		}
+	}
+	f.callees = append(f.callees, keptCallee{site, fn})
+}
+
+// keptFn is the function site called last; nil when it called none.
+func (f *frame) keptFn(site *bytecode.CallSite) runtime.Value {
+	for _, k := range f.callees {
+		if k.site == site {
+			return k.fn
+		}
+	}
+	return nil
 }
 
 // namedContainerTyp is x's type when that is a named one an unnamed value

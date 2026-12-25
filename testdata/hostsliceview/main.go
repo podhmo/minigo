@@ -118,7 +118,34 @@ func Ifaces() string {
 	return out + fmt.Sprintln(ys[0] == a, ys[1], ys[2] == 1, ys[3])
 }
 
+// Shared checks what stays shared after a method moved or changed elements.
+func Shared() string {
+	owned, name := hostsliceview.Owned()
+	var xs []hostsliceview.Item = owned
+	v := hostsliceview.Items(xs)
+	v.Rename("!")
+	v.Rename("?")
+	out := fmt.Sprintln(name(), v[0].Name)
+
+	inner, m := []string{"a"}, map[string]int{"k": 1}
+	ys := []any{inner, m, 0}
+	hostsliceview.Anys(ys).Swap(0, 2)
+	hostsliceview.Anys(ys).Swap(0, 1)
+	inner[0], m["k"] = "b", 2
+	out += fmt.Sprintln(ys)
+	loop := make([]any, 2)
+	loop[0], loop[1] = loop, 1
+	hostsliceview.Anys(loop).Swap(0, 1)
+	out += fmt.Sprintln(loop[0], loop[1].([]any)[0], len(loop[1].([]any)))
+
+	w := &word{"w"}
+	var s hostsliceview.Stringers = []fmt.Stringer{w}
+	s.Push(hostsliceview.Levels([]int{7}))
+	return out + fmt.Sprintln(len(s), s[0] == w, s.Join())
+}
+
 func main() {
 	fmt.Printf("%q\n%q\n%q\n", Methods(), Pointer(), Assign())
 	fmt.Printf("%q\n%q\n%q\n", Structs(), Pointers(), Ifaces())
+	fmt.Printf("%q\n", Shared())
 }

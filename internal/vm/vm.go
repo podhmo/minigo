@@ -64,6 +64,10 @@ type VM struct {
 	// a pointer minted on one goroutine revives on a sibling.
 	unsafePtrMint map[uint64]*mintEnt
 
+	// hostTds holds the named host types hostTypedefOf is walking the
+	// element of.
+	hostTds map[hostbridge.Type]*runtime.TypeDef
+
 	// frames is the live call stack (innermost last); recover() consults it.
 	frames []*frame
 	// vals is the goroutine's contiguous operand stack: each frame's

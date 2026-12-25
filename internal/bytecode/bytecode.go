@@ -204,9 +204,9 @@ const (
 	// The bind must not be interface-typed. B is 0 when the compiler knows
 	// that, or knows the type only as consts[C-1], an imported name the
 	// value's type must then carry (C is 0 without one). B is 1+i when the
-	// value is result i of the call the statement just made: the callee's
-	// signature decides (see [CallSite.KeepFn]).
-	OpKeepTyp       // A: local slot; B: result index + 1, or 0; C: name const + 1, or 0
+	// value is result i of the call CallSites[C] the statement just made:
+	// the callee's signature decides (see [CallSite.KeepFn]).
+	OpKeepTyp       // A: local slot; B: result index + 1, or 0; C: call site, or name const + 1, or 0
 	OpKeepGlobalTyp // A: const idx of name; B, C as in OpKeepTyp
 )
 
