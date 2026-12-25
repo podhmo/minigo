@@ -47,8 +47,6 @@ type VM struct {
 	// was filled under.
 	ifaceMemo  map[ifaceKey]bool
 	ifaceEpoch uint64
-	// sameTypMemo memoizes sameTypeDef's structural compare.
-	sameTypMemo map[[2]*runtime.TypeDef]bool
 
 	// keyCtx is the scratch resolve ctx for instTypeKey's constraint
 	// lookups — a TypeDef is ~1 KB, so the specialization key reuses

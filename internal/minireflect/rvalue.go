@@ -439,12 +439,10 @@ func (e *Env) compositeTd(kind runtime.TypeKind, et *runtime.TypeDef) *runtime.T
 func (e *Env) funcTd(v runtime.Value) *runtime.TypeDef {
 	// the signature's named types resolve in the declaring package's
 	// scope — `func F(p N)` resolves N through it.
-	sig, pkg, file, binds := runtime.FuncSigOf(v)
-	td := &runtime.TypeDef{Kind: runtime.KindFunc, Pkg: pkg, File: file, Binds: binds}
-	if sig != nil {
-		td.Anon = sig
+	if td := runtime.FuncTypeOf(v); td != nil {
+		return td
 	}
-	return td
+	return &runtime.TypeDef{Kind: runtime.KindFunc}
 }
 
 // rtypeImpl is the reflect descriptor of the facade's concrete type —

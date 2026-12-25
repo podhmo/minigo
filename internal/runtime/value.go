@@ -2943,6 +2943,10 @@ type Function struct {
 	// local type declared in the body still differs per instantiation.
 	OuterTParams []string
 
+	// LocalTypes holds the function-local types a literal's signature
+	// may name; nil for a declared function.
+	LocalTypes map[string]*TypeDef
+
 	Compile func(*Function) error // injected by the engine
 	// ConstOnly marks a synthetic constant evaluator: package-member
 	// reads bind constants without completing the package's runtime init.
@@ -2981,6 +2985,7 @@ func WithBinds(f *Function, binds map[string]Value) *Function {
 		TConstraints: f.TConstraints,
 		Binds:        binds,
 		OuterTParams: f.OuterTParams,
+		LocalTypes:   f.LocalTypes,
 		Compile:      f.Compile,
 		cerr:         f.cerr,
 		Chunk:        f.Chunk,

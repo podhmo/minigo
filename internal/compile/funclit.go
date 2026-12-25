@@ -20,6 +20,9 @@ func (c *compiler) funcLit(x *ast.FuncLit) {
 		litName = "<funclit>"
 	}
 	inner := &runtime.Function{Pkg: c.pkg, File: c.file, Name: litName, Decl: &ast.FuncDecl{Type: x.Type, Body: x.Body}}
+	if c.fs != nil {
+		inner.LocalTypes = c.fs.localTypeDefs()
+	}
 	ic := &compiler{pkg: c.pkg, file: c.file, fs: newFScope(c.fs), ch: &bytecode.Chunk{Name: litName}, labels: map[string]*labelInfo{}, binds: c.binds, symName: litName, iotaVal: -1}
 	ic.fs.pushBlock()
 	nparams := 0
