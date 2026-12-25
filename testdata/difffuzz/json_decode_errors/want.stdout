@@ -1,0 +1,141 @@
+json: cannot unmarshal string into Go struct field Rec.id of type int
+  type: "string" int off=9 struct="Rec" field="id" unwrap=<nil>
+  assert id
+  parse false
+json: cannot unmarshal number 1.5 into Go struct field Rec.id of type int
+  type: "number 1.5" int off=13 struct="Rec" field="id" unwrap=<nil>
+  assert id
+  parse false
+json: cannot unmarshal bool into Go struct field Rec.in.B of type int
+  type: "bool" int off=15 struct="Rec" field="in.B" unwrap=<nil>
+  assert in.B
+  parse false
+json: cannot unmarshal number into Rec.tags.0 of type string
+  type: "number" string off=10 struct="Rec" field="tags.0" unwrap=<nil>
+  assert tags.0
+  parse false
+json: cannot unmarshal object into Go struct field Rec.tags of type []string
+  type: "object" []string off=9 struct="Rec" field="tags" unwrap=<nil>
+  assert tags
+  parse false
+json: cannot unmarshal string into Go struct field Rec.ins.1.B of type int
+  type: "string" int off=25 struct="Rec" field="ins.1.B" unwrap=<nil>
+  assert ins.1.B
+  parse false
+json: cannot unmarshal string into Go struct field Rec.m.k of type int
+  type: "string" int off=13 struct="Rec" field="m.k" unwrap=<nil>
+  assert m.k
+  parse false
+json: cannot unmarshal array into Go struct field Rec.p.B of type int
+  type: "array" int off=11 struct="Rec" field="p.B" unwrap=<nil>
+  assert p.B
+  parse false
+json: cannot unmarshal string into Rec.arr.1 of type int
+  type: "string" int off=13 struct="Rec" field="arr.1" unwrap=<nil>
+  assert arr.1
+  parse false
+parsing time "bad" as "2006-01-02T15:04:05Z07:00": cannot parse "bad" as "2006"
+  parse true
+json: cannot unmarshal number 300 into Go struct field Rec.U8 of type uint8
+  type: "number 300" uint8 off=9 struct="Rec" field="U8" unwrap=<nil>
+  assert U8
+  parse false
+json: cannot unmarshal number 1e40 into Go struct field Rec.F of type float32
+  type: "number 1e40" float32 off=9 struct="Rec" field="F" unwrap=<nil>
+  assert F
+  parse false
+json: cannot unmarshal string "abc" into Go value of type json.Number: invalid syntax
+  type: "string \"abc\"" json.Number off=0 struct="" field="" unwrap=invalid syntax
+  assert 
+  parse false
+json: cannot unmarshal bool into Go value of type json.Number
+  type: "bool" json.Number off=0 struct="" field="" unwrap=<nil>
+  assert 
+  parse false
+json: cannot unmarshal string into Go struct field Rec.By of type []uint8: illegal base64 data at input byte 0
+  type: "string" []uint8 off=10 struct="Rec" field="By" unwrap=illegal base64 data at input byte 0
+  assert By
+  parse false
+json: cannot unmarshal number into Go struct field Rec.By of type []uint8
+  type: "number" []uint8 off=7 struct="Rec" field="By" unwrap=<nil>
+  assert By
+  parse false
+json: cannot unmarshal string into Go struct field Rec.St of type fmt.Stringer
+  type: "string" fmt.Stringer off=6 struct="Rec" field="St" unwrap=<nil>
+  assert St
+  parse false
+json: cannot unmarshal array into Go value of type main.Rec
+  type: "array" main.Rec off=1 struct="" field="" unwrap=<nil>
+  assert 
+  parse false
+json: cannot unmarshal string into Go value of type main.Rec
+  type: "string" main.Rec off=5 struct="" field="" unwrap=<nil>
+  assert 
+  parse false
+unexpected end of JSON input
+  syntax 7
+  parse false
+unexpected end of JSON input
+  syntax 0
+  parse false
+invalid character 'x' after top-level value
+  syntax 9
+  parse false
+json: cannot unmarshal string into Go value of type int
+  type: "string" int off=4 struct="" field="" unwrap=<nil>
+  assert 
+  parse false
+json: cannot unmarshal number 1.5 into Go value of type main.MyI
+  type: "number 1.5" main.MyI off=3 struct="" field="" unwrap=<nil>
+  assert 
+  parse false
+json: cannot unmarshal number a into Go struct field .a of type int
+  type: "number a" int off=4 struct="" field="a" unwrap=<nil>
+  assert a
+  parse false
+json: cannot unmarshal number into .1 of type bool
+  type: "number" bool off=6 struct="" field="1" unwrap=<nil>
+  assert 1
+  parse false
+json: cannot unmarshal string into .X.2 of type int
+  type: "string" int off=13 struct="" field="X.2" unwrap=<nil>
+  assert X.2
+  parse false
+json: cannot unmarshal string into Go struct field .1.id of type int
+  type: "string" int off=19 struct="" field="1.id" unwrap=<nil>
+  assert 1.id
+  parse false
+<nil>
+  parse false
+json: cannot unmarshal string into Go struct field Rec.id of type int
+  type: "string" int off=10 struct="Rec" field="id" unwrap=<nil>
+  assert id
+  parse false
+json: unknown field "q"
+  parse false
+EOF
+  parse false
+json: Unmarshal(nil)
+  invalid <nil>
+  parse false
+json: Unmarshal(non-pointer main.Rec)
+  invalid main.Rec
+  parse false
+json: Unmarshal(non-pointer int)
+  invalid int
+  parse false
+json: Unmarshal(nil *main.Rec)
+  invalid *main.Rec
+  parse false
+json: Unmarshal(nil *int)
+  invalid *int
+  parse false
+json: Unmarshal(non-pointer map[string]int)
+  invalid map[string]int
+  parse false
+json: Unmarshal(nil)
+  invalid <nil>
+  parse false
+json: Unmarshal(non-pointer main.Rec)
+  invalid main.Rec
+  parse false

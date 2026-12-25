@@ -150,6 +150,9 @@ type Hooks struct {
 	// unresolvable target reports false and the declaration keeps its
 	// zero-return shim.
 	Linkname func(vc runtime.ScriptCaller, fn *runtime.Function) (runtime.Value, bool, error)
+	// ReflectType returns a typedef as the script's reflect.Type value
+	// (see runtime.TypeReflector). Nil means there is no reflect facade.
+	ReflectType func(td *runtime.TypeDef) runtime.Value
 	// HostErr boxes a script error value as a host error that keeps the
 	// script value (and its Unwrap/Is/As methods) reachable: a script
 	// Write's error handed to host fmt.Fprintf, or a script error passed

@@ -18,13 +18,16 @@ type jsonDom struct {
 	// event that introduced it, counting preorder like gc's streaming
 	// decoder (0 is the first pair). A synthesized node keeps -1.
 	pos int
-	val any // nil (null), bool, string, json.Number, []jsonMember, []*jsonDom
+	// start and end delimit the value in the caller's input.
+	start, end int64
+	val        any // nil (null), bool, string, json.Number, []jsonMember, []*jsonDom
 }
 
 // jsonMember is one `"k": v` pair of a DOM object, in input order.
 type jsonMember struct {
-	key  string
-	node *jsonDom
+	key    string
+	keyEnd int64 // input offset after the key
+	node   *jsonDom
 }
 
 // domVal unwraps a node's decoded value; a nil node (a synthesized
@@ -47,7 +50,9 @@ func jsonDomParse(data []byte) (*jsonDom, error) {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	d.UseNumber()
 	n := 0
-	return jsonDomScan(d, raw, &n)
+	// raw starts at the value, past any leading whitespace.
+	base := int64(len(data) - len(bytes.TrimLeft(data, " \t\r\n")))
+	return jsonDomScan(d, raw, base, &n)
 }
 
 // jsonDomScan consumes one value off the shared decoder and wraps it
@@ -56,7 +61,7 @@ func jsonDomParse(data []byte) (*jsonDom, error) {
 // not a copy per level. Token/Decode mixing is the host decoder's
 // business: members and elements read via the token stream, numbers
 // arrive as json.Number so scalar conversion sees the literal itself.
-func jsonDomScan(d *json.Decoder, buf []byte, npos *int) (*jsonDom, error) {
+func jsonDomScan(d *json.Decoder, buf []byte, base int64, npos *int) (*jsonDom, error) {
 	// the value's span starts at its first byte: after an object key
 	// the offset sits on ':', after an array element it sits on ','
 	// — skip the separator and any whitespace.
@@ -77,14 +82,15 @@ func jsonDomScan(d *json.Decoder, buf []byte, npos *int) (*jsonDom, error) {
 				if err != nil {
 					return nil, err
 				}
+				keyEnd := base + d.InputOffset()
 				ord := *npos
 				*npos++
-				cn, err := jsonDomScan(d, buf, npos)
+				cn, err := jsonDomScan(d, buf, base, npos)
 				if err != nil {
 					return nil, err
 				}
 				cn.pos = ord
-				ms = append(ms, jsonMember{key: kt.(string), node: cn})
+				ms = append(ms, jsonMember{key: kt.(string), keyEnd: keyEnd, node: cn})
 			}
 			if _, err := d.Token(); err != nil {
 				return nil, err
@@ -95,7 +101,7 @@ func jsonDomScan(d *json.Decoder, buf []byte, npos *int) (*jsonDom, error) {
 			for d.More() {
 				ord := *npos
 				*npos++
-				cn, err := jsonDomScan(d, buf, npos)
+				cn, err := jsonDomScan(d, buf, base, npos)
 				if err != nil {
 					return nil, err
 				}
@@ -113,6 +119,7 @@ func jsonDomScan(d *json.Decoder, buf []byte, npos *int) (*jsonDom, error) {
 		n.val = t
 	}
 	end := d.InputOffset()
+	n.start, n.end = base+start, base+end
 	if start < end && end <= int64(len(buf)) {
 		n.raw = buf[start:end]
 	} else {

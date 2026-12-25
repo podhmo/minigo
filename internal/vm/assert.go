@@ -1463,6 +1463,14 @@ func (v *VM) hostElemTwin(f *frame, tag, td *runtime.TypeDef) bool {
 // a nil host *T interns to the *T of its source or bound twin (M4-4).
 func (v *VM) HostNilTwin(a, b *runtime.TypeDef) bool { return v.sameTypedef(a, b) }
 
+// ReflectType returns td as a script reflect.Type (runtime.TypeReflector).
+func (v *VM) ReflectType(td *runtime.TypeDef) runtime.Value {
+	if v.H.ReflectType == nil {
+		return nil
+	}
+	return v.H.ReflectType(td)
+}
+
 // peelAlias follows only Alias links, one hop at a time: `type A = B`
 // is the same type as B, while `type A B` defines a distinct named type
 // — peeling past it would let a B-tagged value bind an A slot and keep

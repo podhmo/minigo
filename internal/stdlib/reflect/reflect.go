@@ -13,7 +13,6 @@ import (
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
-	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -26,9 +25,8 @@ import (
 // unsafe.Pointer reinterpretation, which the host-object value model
 // cannot execute), so the package is backed by the minireflect facade
 // over runtime values instead. DeepEqual stays on the VM-side script
-// implementation.
-func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
-	syms := minireflect.Symbols(hooks)
+// implementation. syms are the facade's (minireflect.New).
+func Install(bind stdlib.Bind, syms map[string]runtime.Value) {
 	syms["DeepEqual"] = &runtime.BuiltinFunc{Name: "reflect.DeepEqual", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if len(args) != 2 {
 			return nil, errors.New("reflect.DeepEqual needs 2 args")

@@ -94,6 +94,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			}
 			return &runtime.GoValue{V: &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(buf))}}, nil
 		}},
+		// *json.InvalidUnmarshalError: a nil or non-pointer target.
+		"InvalidUnmarshalError": stdlib.HostType("encoding/json.InvalidUnmarshalError", func() any { return &json.InvalidUnmarshalError{} }),
 		// *json.UnmarshalTypeError: a field type mismatch can surface the
 		// host error, so `err.(*json.UnmarshalTypeError)` and errors.As
 		// assert on it.
@@ -143,11 +145,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			// gc: Unmarshal(nil) / Unmarshal(non-pointer T) is an
 			// InvalidUnmarshalError before any decoding happens.
 			if _, ok := runtime.Deref(args[1]); !ok {
-				atd := v.TypeOf(args[1])
-				if atd == nil {
-					return stdlib.ErrVal(fmt.Errorf("json: Unmarshal(nil)")), nil
-				}
-				return stdlib.ErrVal(fmt.Errorf("json: Unmarshal(non-pointer %s)", runtime.DisplayName(atd))), nil
+				return stdlib.ErrVal(jsonInvalidTarget(v, args[1])), nil
 			}
 			data := stdlib.ByteSlice(hostbridge.GoNative(args[0]))
 			// gc validates the input up front (checkValid): a syntax
@@ -198,7 +196,7 @@ func jsonInject(v runtime.VMCaller, data []byte, node *jsonDom, target runtime.V
 func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runtime.Value, flags jsonDecFlags, top bool, depth int) (runtime.Value, error) {
 	{
 		if prior0, _ := runtime.Deref(target); jsonNilish(prior0) {
-			if ptd := derefTyp(v.TypeOf(target)); ptd != nil && ptd.Kind == runtime.KindPointer {
+			if ptd := derefTyp(v.TypeOf(target)); ptd != nil && ptd.Kind == runtime.KindPointer && jsonIsNil(prior0, ptd) {
 				if z := jsonAllocPointee(v, ptd); z != nil {
 					runtime.SetRef(target, z)
 				}
@@ -227,7 +225,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 				return r, err
 			}
 		}
-		if dv, isRef := runtime.Deref(prior); isRef {
+		if _, isRef := runtime.Deref(prior); isRef {
 			// gc's indirect: an interface descends into a held
 			// pointer for any non-null literal — under `null` only
 			// when the pointee is itself a pointer — while a plain
@@ -237,13 +235,12 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			// the interpreter stack.
 			var descend bool
 			if isIfaceSlot {
-				_, dvIsPtr := runtime.Deref(dv)
-				descend = domVal(node) != nil || dvIsPtr
+				descend = domVal(node) != nil || jsonPtrPtrElem(v, prior) != nil
 			} else {
 				descend = domVal(node) != nil
 			}
 			if descend {
-				if depth >= 64 {
+				if depth >= jsonMaxPointerHops {
 					return nil, fmt.Errorf("json: pointer indirection exceeds depth limit (self-referencing value?)")
 				}
 				return jsonInjectLevel(v, data, node, prior, flags, false, depth+1)
@@ -255,13 +252,14 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 				// gc refuses the literal outright (NumMethod>0 never
 				// reaches value()) — a fmt.Stringer cell does not
 				// take a string.
-				return stdlib.ErrVal(&jsonUnmarshalTypeError{
-					value: jsonValueName(domVal(node)),
-					typ:   runtime.DisplayName(it),
+				return stdlib.ErrVal(&json.UnmarshalTypeError{
+					Value:  jsonValueName(domVal(node)),
+					Type:   scriptTypeOf(v, it, runtime.DisplayName(it)),
+					Offset: node.start,
 				}), nil
 			}
 		}
-		ectx := &jsonErrCtx{keepNum: flags.Number, strict: flags.Strict}
+		ectx := &jsonErrCtx{c: v, keepNum: flags.Number, strict: flags.Strict, root: node}
 		// decode type: the declared pointee, except an interface-typed
 		// cell decodes as the interface itself — TypeOf reports the
 		// held value's type (time.Time), where gc replaces the cell's
@@ -270,11 +268,11 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 		if isIfaceSlot {
 			decTyp = target.(*runtime.Cell).DeclaredTyp()
 		}
-		if std := decTyp; std != nil && std.Kind == runtime.KindStruct && std.Name != "" {
+		if std := decTyp; std != nil && std.Name != "" {
 			ectx.strct = jsonBareName(std)
 		}
 		sv := jsonShape(v, node, decTyp, prior, ectx)
-		if !runtime.SetRef(target, sv) {
+		if !jsonSameStorage(sv, prior) && !runtime.SetRef(target, sv) {
 			return nil, fmt.Errorf("json: cannot assign to %T", target)
 		}
 		// Like gc, the shaped value is written even on type errors —
@@ -323,13 +321,17 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 // for type *T: <err>` (gc's encoder always invokes through an
 // address, so the named type spells *T even for a value receiver).
 func jsonMarshalerErr(c runtime.TypeMemberCaller, se *jsonScriptErr) error {
+	var pt *runtime.TypeDef
 	name := "unknown"
 	if vt := c.TypeOf(se.operand); vt != nil {
-		name = "*" + runtime.DisplayName(derefTyp(vt))
+		if vt = derefTyp(vt); vt != nil {
+			pt = &runtime.TypeDef{Kind: runtime.KindPointer, Elem: vt}
+		}
+		name = "*" + runtime.DisplayName(vt)
 	}
 	// the script error stays the cause — errors.Is/As reach it like
 	// MarshalerError's Unwrap.
-	me := &json.MarshalerError{Type: scriptReflectType{name: name, kind: reflect.Pointer}, Err: hostbridge.HostErrOf(c, se.sv)}
+	me := &json.MarshalerError{Type: scriptTypeOf(c, pt, name), Err: hostbridge.HostErrOf(c, se.sv)}
 	if se.method == "MarshalJSON" {
 		return me
 	}
@@ -467,6 +469,7 @@ type orderedObject struct {
 // collects every recorded one with its path — the reported error is
 // the earliest in input order like gc (a map decode has lost it).
 type jsonErrCtx struct {
+	c     runtime.VMCaller
 	strct string
 	path  []string
 	err   error
@@ -478,16 +481,22 @@ type jsonErrCtx struct {
 	strict  bool
 	// callErrs records every non-nil error a script UnmarshalJSON /
 	// UnmarshalText returned — script Values (not
-	// *jsonUnmarshalTypeError), each tagged with its member path. gc
+	// *json.UnmarshalTypeError), each tagged with its member path. gc
 	// reports the first error in INPUT order across all error kinds,
 	// so each call error competes against the by-shape candidates by
 	// position — a second failing member must not replace the first.
 	callErrs []jsonCallErr
-	// poss tracks the input position of the member pair / array
-	// element currently being decoded — each error inherits the
-	// innermost enclosing pair's stream ordinal, which is what gc's
-	// sequential decoder would report as "first".
-	poss []int
+	// nodes tracks the member value / array element currently being
+	// decoded below root — each error inherits the innermost node's
+	// stream ordinal, which is what gc's sequential decoder would report
+	// as "first", and its input offset.
+	root  *jsonDom
+	nodes []*jsonDom
+	// keyEnd is the offset after the object key being parsed into a map
+	// key; 0 while decoding a value.
+	keyEnd int64
+	// hops counts the pointers followed out of interfaces so far.
+	hops int
 	// fatal records a failed METHOD CALL itself (a script panic
 	// surfacing as a call error) — gc lets it propagate, so it must
 	// not be swallowed into by-shape decoding.
@@ -587,13 +596,45 @@ type jsonMarshalTextErr struct {
 }
 
 // scriptReflectType is a reflect.Type stand-in carrying a script type's
-// display spelling — a *json.MarshalerError or *json.UnsupportedTypeError
-// needs a Type. It answers String, for the Error text, and Kind; any other
-// method panics on the embedded nil.
+// display spelling — the package's error structs need a Type, and their
+// Error texts call String, and InvalidUnmarshalError's calls Kind to tell
+// a pointer. Any other method panics on the embedded nil: a script that
+// reads the Type field gets val, its own reflect.Type (runtime.ScriptBoxed).
 type scriptReflectType struct {
 	reflect.Type
 	name string
 	kind reflect.Kind
+	val  runtime.Value
+}
+
+// scriptTypeOf describes td, spelled name in error texts. c is the VM,
+// which supplies the script-side type.
+func scriptTypeOf(c any, td *runtime.TypeDef, name string) scriptReflectType {
+	t := scriptReflectType{name: name}
+	if td != nil && td.Kind == runtime.KindPointer {
+		t.kind = reflect.Pointer
+	}
+	r, ok := c.(runtime.TypeReflector)
+	if !ok || td == nil {
+		return t
+	}
+	t.val = r.ReflectType(td)
+	if gv, ok := t.val.(*runtime.GoValue); ok {
+		if k, ok := gv.V.(interface{ Kind() reflect.Kind }); ok {
+			t.kind = k.Kind()
+		}
+	}
+	return t
+}
+
+// jsonInvalidTarget is gc's error for a decode target that is not a
+// non-nil pointer.
+func jsonInvalidTarget(c runtime.ValTyper, target runtime.Value) error {
+	td := c.TypeOf(target)
+	if td == nil {
+		return &json.InvalidUnmarshalError{}
+	}
+	return &json.InvalidUnmarshalError{Type: scriptTypeOf(c, td, runtime.DisplayName(td))}
 }
 
 // jsonMarshalResult extracts the ([]byte, error) a script MarshalJSON
@@ -769,8 +810,9 @@ func unmarshalRecv(prior runtime.Value, c runtime.Zeroer, td *runtime.TypeDef) (
 	switch p := prior.(type) {
 	case *runtime.Cell:
 		// a typaless slot stores `*t = underlying` uncoerced — the decode
-		// target's declared type is td, so fill it in.
-		if p.DeclaredTyp() == nil {
+		// target's declared type is td, so fill it in. Under an interface
+		// p is the pointer held, whose variable has its own type.
+		if p.DeclaredTyp() == nil && !jsonTypIsIface(td) {
 			p.Typ = td
 		}
 		return p, nil
@@ -899,10 +941,29 @@ type jsonErrAt struct {
 // currently decoding; -1 outside any member (a root-level failure has
 // no input position, so it competes only through record order).
 func (x *jsonErrCtx) posTop() int {
-	if len(x.poss) == 0 {
+	if len(x.nodes) == 0 {
 		return -1
 	}
-	return x.poss[len(x.poss)-1]
+	return x.nodes[len(x.nodes)-1].pos
+}
+
+// cur is the innermost value being decoded.
+func (x *jsonErrCtx) cur() *jsonDom {
+	if len(x.nodes) == 0 {
+		return x.root
+	}
+	return x.nodes[len(x.nodes)-1]
+}
+
+// push enters the member or element named elem; pop leaves it.
+func (x *jsonErrCtx) push(elem string, n *jsonDom) {
+	x.path = append(x.path, elem)
+	x.nodes = append(x.nodes, n)
+}
+
+func (x *jsonErrCtx) pop() {
+	x.path = x.path[:len(x.path)-1]
+	x.nodes = x.nodes[:len(x.nodes)-1]
 }
 
 // jsonInputErr picks the error whose path is earliest in the raw
@@ -922,18 +983,6 @@ func jsonInputErr(errs []jsonErrAt) error {
 		}
 	}
 	return pick.err
-}
-
-// jsonUnmarshalTypeError renders encoding/json's UnmarshalTypeError text.
-// The bound decoder cannot build a reflect.Type, so the message is the
-// contract — including go1.27's heuristic that elides "Go struct field"
-// when the path's last element is a numeric index.
-type jsonUnmarshalTypeError struct {
-	value string // "bool", "number 1.5", "string", "array", "object"
-	strct string // root struct's bare name, "" otherwise
-	field string // dotted path from the root
-	typ   string // display spelling of the failing typedef
-	cause error  // underlying error (e.g. illegal base64 data)
 }
 
 // jsonValueName is the Value half of UnmarshalTypeError — the JSON kind
@@ -1406,12 +1455,12 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 	if u := jsonUnderlyingName(td); u == "any" || u == "interface{}" {
 		isIface = true
 	}
+	if isIface {
+		return jsonShapeIface(c, node, td, prior, ectx)
+	}
 	if dec == nil {
-		if isIface {
-			return c.Zero(td)
-		}
 		switch td.Kind {
-		case runtime.KindPointer, runtime.KindSlice, runtime.KindMap, runtime.KindInterface:
+		case runtime.KindPointer, runtime.KindSlice, runtime.KindMap:
 			if td.Kind == runtime.KindSlice && stdlib.IsArrayTyp(td) {
 				// gc ignores null for fixed arrays: the value stays.
 				return priorOr(prior, c, td)
@@ -1427,14 +1476,15 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			ectx.fail(jsonValueName(dec), td, nil)
 			return priorOr(prior, c, td)
 		}
-		z, ok := c.Zero(td).(*runtime.Struct)
+		// an existing struct decodes in place: fields the input does not
+		// name keep their values, and a pointer into it stays valid.
+		z, ok := jsonPriorStruct(prior, td)
+		if !ok {
+			z, ok = c.Zero(td).(*runtime.Struct)
+		}
 		if !ok {
 			ectx.fail("object", td, nil)
 			return priorOr(prior, c, td)
-		}
-		var pf []runtime.Value
-		if ps, ok := runtime.Unwrap(prior).(*runtime.Struct); ok && ps.Def == td {
-			pf = ps.Fields
 		}
 		ents := jsonStructFields(c, td)
 		// gc reduces each exact-name group by dominantField (dead
@@ -1451,7 +1501,6 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				exact[ents[i].key] = i
 			}
 		}
-		seen := map[int]bool{}
 		for _, mb := range ms {
 			i, kok := exact[mb.key]
 			if !kok {
@@ -1476,9 +1525,8 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			e := &ents[i]
 			// errors path on the input's member spelling like gc's
 			// UnmarshalTypeError (.a, not the Go field name A).
-			ectx.path = append(ectx.path, mb.key)
-			ectx.poss = append(ectx.poss, mb.node.pos)
-			cur, curTd, curPf := z, td, pf
+			ectx.push(mb.key, mb.node)
+			cur, curTd := z, td
 			reach := true
 			for h := 0; h < len(e.path)-1 && reach; h++ {
 				// walk into the embedded field at path[h], allocating a
@@ -1488,38 +1536,18 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				if etd == nil {
 					etd = stdlib.FieldTypOf(curTd, idx)
 				}
-				var pf2 runtime.Value
-				if curPf != nil && idx < len(curPf) {
-					pf2 = curPf[idx]
-				}
 				next, ok := jsonEmbedStruct(c, cur, idx, etd)
 				if !ok {
 					reach = false
 					break
 				}
 				cur, curTd = next, jsonPeelPtr(c, etd)
-				if ps2, ok := runtime.Unwrap(pf2).(*runtime.Struct); ok {
-					curPf = ps2.Fields
-				} else if pc, ok := runtime.Unwrap(pf2).(*runtime.Cell); ok {
-					if ps3, ok3 := runtime.Unwrap(pc.Value()).(*runtime.Struct); ok3 {
-						curPf = ps3.Fields
-					} else {
-						curPf = nil
-					}
-				} else {
-					curPf = nil
-				}
 			}
 			if reach {
 				leaf := e.path[len(e.path)-1]
-				var lpf runtime.Value
-				if seen[i] {
-					// a repeated key decodes into the value the earlier
-					// occurrence produced, like gc's second pass.
-					lpf = cur.Fields[leaf]
-				} else if curPf != nil && leaf < len(curPf) {
-					lpf = curPf[leaf]
-				}
+				// the field's current value is the prior: a repeated key
+				// decodes into what the earlier occurrence produced.
+				lpf := cur.Fields[leaf]
 				// the DECLARED field typedef: an `any` field must keep
 				// decoding through interface{} on a repeated key —
 				// the stored value's own typedef is the earlier tree.
@@ -1535,10 +1563,8 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				} else {
 					cur.Fields[leaf] = jsonShape(c, mb.node, ltd, lpf, ectx)
 				}
-				seen[i] = true
 			}
-			ectx.path = ectx.path[:len(ectx.path)-1]
-			ectx.poss = ectx.poss[:len(ectx.poss)-1]
+			ectx.pop()
 		}
 		return z
 	case runtime.KindSlice:
@@ -1546,7 +1572,12 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		// array is a number list like any other array (gc has no
 		// base64 special case for arrays).
 		if s, ok := dec.(string); ok && stdlib.ByteSliceTyp(td) && !stdlib.IsArrayTyp(td) {
-			b, err := base64.StdEncoding.DecodeString(s)
+			// like gc, spare capacity of the existing slice is reused.
+			var buf []byte
+			if ps, ok := runtime.Unwrap(prior).(*runtime.Slice); ok {
+				buf, _ = ps.Bytes()
+			}
+			b, err := base64.StdEncoding.AppendDecode(buf[:0], []byte(s))
 			if err != nil {
 				ectx.fail("string", td, err)
 				return priorOr(prior, c, td)
@@ -1564,49 +1595,44 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			// the element in place (a failed position keeps the prior
 			// value), positions past the JSON array reset to zero, and
 			// extra JSON elements are skipped without error.
+			// An existing array is written in place, so pointers to its
+			// elements stay valid.
+			ps, _ := runtime.Unwrap(prior).(*runtime.Slice)
 			n, ok := c.ArrayLenOf(td)
 			if !ok {
-				var pe []runtime.Value
-				if ps, ok := prior.(*runtime.Slice); ok {
-					pe = ps.Elems()
-				}
-				if len(pe) > len(arr) {
-					n = int64(len(pe))
-				} else {
-					n = int64(len(arr))
+				n = int64(len(arr))
+				if ps != nil {
+					n = max(n, ps.Len())
 				}
 			}
-			el := make([]runtime.Value, n)
-			var pe []runtime.Value
-			if ps, ok := prior.(*runtime.Slice); ok {
-				pe = ps.Elems()
+			inPlace := ps != nil && !ps.Virtual() && ps.Len() == n
+			var el []runtime.Value
+			if !inPlace {
+				el = make([]runtime.Value, n)
 			}
-			for i := range el {
-				if i < len(arr) {
-					ectx.path = append(ectx.path, strconv.Itoa(i))
-					ectx.poss = append(ectx.poss, arr[i].pos)
-					el[i] = jsonShape(c, arr[i], et, stdlib.ElemAt(pe, i), ectx)
-					ectx.path = ectx.path[:len(ectx.path)-1]
-					ectx.poss = ectx.poss[:len(ectx.poss)-1]
+			for i := range n {
+				var ev runtime.Value
+				if i < int64(len(arr)) {
+					var pe runtime.Value
+					if ps != nil && i < ps.Len() {
+						pe = ps.Elem(i)
+					}
+					ev = jsonShapeElem(c, arr, int(i), et, pe, ectx)
 				} else {
-					el[i] = c.ElemZero(td)
+					ev = c.ElemZero(td)
 				}
+				if inPlace {
+					ps.SetElem(i, ev)
+				} else {
+					el[i] = ev
+				}
+			}
+			if inPlace {
+				return ps
 			}
 			return runtime.PackElems(el, td)
 		}
-		el := make([]runtime.Value, len(arr))
-		var pe []runtime.Value
-		if ps, ok := prior.(*runtime.Slice); ok {
-			pe = ps.Elems()
-		}
-		for i := range arr {
-			ectx.path = append(ectx.path, strconv.Itoa(i))
-			ectx.poss = append(ectx.poss, arr[i].pos)
-			el[i] = jsonShape(c, arr[i], et, stdlib.ElemAt(pe, i), ectx)
-			ectx.path = ectx.path[:len(ectx.path)-1]
-			ectx.poss = ectx.poss[:len(ectx.poss)-1]
-		}
-		return runtime.PackElems(el, td)
+		return jsonShapeSlice(c, arr, td, et, prior, ectx)
 	case runtime.KindMap:
 		ms, ok := dec.([]jsonMember)
 		if !ok {
@@ -1614,13 +1640,12 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			return priorOr(prior, c, td)
 		}
 		et := c.TypeOf(c.ElemZero(td))
-		rm := runtime.NewMap(td, false)
-		if pm, ok := prior.(*runtime.Map); ok {
-			// gc decodes into the existing map: prior pairs stay unless a
-			// decoded key overwrites them.
-			for i := 0; i < pm.Len(); i++ {
-				rm.Insert(pm.At(i))
-			}
+		// gc decodes into the existing map: prior pairs stay unless a
+		// decoded key overwrites them, and every holder of the map sees
+		// the new ones.
+		rm, ok := runtime.Unwrap(prior).(*runtime.Map)
+		if !ok {
+			rm = runtime.NewMap(td, false)
 		}
 		kt := jsonMapKeyTyp(c, td)
 		for _, mb := range ms {
@@ -1629,26 +1654,26 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			// fresh zero it decoded into (gc's mapElem), so the element
 			// shape runs only after the key is known to fit. Members go
 			// in input order — a duplicate key's later value wins.
-			ectx.path = append(ectx.path, mb.key)
-			ectx.poss = append(ectx.poss, mb.node.pos)
-			if kv, kok := jsonMapKey(c, mb.key, kt, ectx); kok {
+			ectx.push(mb.key, mb.node)
+			ectx.keyEnd = mb.keyEnd
+			kv, kok := jsonMapKey(c, mb.key, kt, ectx)
+			ectx.keyEnd = 0
+			if kok {
 				rm.Insert(kv, jsonShape(c, mb.node, et, nil, ectx))
 			}
-			ectx.path = ectx.path[:len(ectx.path)-1]
-			ectx.poss = ectx.poss[:len(ectx.poss)-1]
+			ectx.pop()
 		}
 		return rm
 	case runtime.KindPointer:
-		var ep runtime.Value
-		var pc *runtime.Cell
-		if c2, ok := prior.(*runtime.Cell); ok {
-			pc, ep = c2, c2.Value()
-		}
-		// *T implementing json.Unmarshaler decodes itself — gc
-		// allocates a nil pointer first, then calls the method on it.
-		if pc == nil {
+		// a non-nil pointer keeps its identity: the pointee decodes in
+		// place, so every holder of the pointer sees the result.
+		pc := prior
+		if _, ok := runtime.Deref(pc); !ok {
 			pc = &runtime.Cell{Elem: c.ElemZero(td)}
 		}
+		pointee, _ := runtime.Deref(pc)
+		// *T implementing json.Unmarshaler decodes itself — gc
+		// allocates a nil pointer first, then calls the method on it.
 		if m, ok := runtime.IfaceMember(c, pc, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
 			if !jsonCallMethod(c, m, node.raw, ectx) {
 				return pc
@@ -1660,7 +1685,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				// the pointee is already allocated, so the fresh cell
 				// stays like gc's — and gc names T, not *T, in the
 				// must-be-string report.
-				et := c.TypeOf(pc.Value())
+				et := c.TypeOf(pointee)
 				if et == nil {
 					et = td
 				}
@@ -1672,12 +1697,10 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			}
 			return pc
 		}
-		return &runtime.Cell{Elem: jsonShape(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx)}
-	case runtime.KindInterface:
-		return stdlib.ScriptVal(jsonDomDeep(node, ectx))
-	}
-	if isIface {
-		return stdlib.ScriptVal(jsonDomDeep(node, ectx))
+		if v := jsonShape(c, node, c.TypeOf(c.ElemZero(td)), pointee, ectx); !jsonSameStorage(v, pointee) {
+			runtime.SetRef(pc, v)
+		}
+		return pc
 	}
 	return jsonScalar(c, dec, td, prior, ectx)
 }
@@ -1779,20 +1802,36 @@ func (t scriptReflectType) String() string { return t.name }
 
 func (t scriptReflectType) Kind() reflect.Kind { return t.kind }
 
+func (t scriptReflectType) ScriptValue() runtime.Value {
+	if t.val == nil {
+		return &runtime.GoValue{V: t}
+	}
+	return t.val
+}
+
 // fail records the first type-mismatch error the way saveError does:
-// later failures are ignored while decoding continues.
+// later failures are ignored while decoding continues. gc has read a
+// whole scalar but only the opening bracket of an object or array by
+// then, and Offset says so.
 func (x *jsonErrCtx) fail(value string, td *runtime.TypeDef, cause error) {
-	err := &jsonUnmarshalTypeError{
-		value: value,
-		strct: x.strct,
-		field: strings.Join(x.path, "."),
-		typ:   runtime.DisplayName(td),
-		cause: cause,
+	off := x.keyEnd
+	if n := x.cur(); off == 0 && n != nil {
+		off = n.end
+		switch n.val.(type) {
+		case []jsonMember, []*jsonDom:
+			off = n.start + 1
+		}
 	}
-	x.errs = append(x.errs, jsonErrAt{err: err, path: append([]string{}, x.path...), pos: x.posTop()})
-	if x.err == nil {
-		x.err = err
+	x.failAt(off, value, td, cause)
+}
+
+func (x *jsonErrCtx) failAt(off int64, value string, td *runtime.TypeDef, cause error) {
+	err := &json.UnmarshalTypeError{Value: value, Type: scriptTypeOf(x.c, td, runtime.DisplayName(td)), Offset: off, Err: cause}
+	if len(x.path) > 0 {
+		// a failure of the root itself has no field context.
+		err.Struct, err.Field = x.strct, strings.Join(x.path, ".")
 	}
+	x.failErr(err)
 }
 
 // failErr records a ready-made error verbatim — for failures whose
@@ -1803,27 +1842,6 @@ func (x *jsonErrCtx) failErr(err error) {
 	if x.err == nil {
 		x.err = err
 	}
-}
-
-func (e *jsonUnmarshalTypeError) Error() string {
-	var s string
-	// gc names a struct field only when the failure sits INSIDE one —
-	// a root-level mismatch reports "into Go value" even when the
-	// target is a struct.
-	if e.field != "" {
-		intoWhat := "Go struct field "
-		i := strings.LastIndexByte(e.field, '.') + 1
-		if len(e.field[i:]) > 0 && strings.TrimRight(e.field[i:], "0123456789") == "" {
-			intoWhat = "" // likely a Go slice or array
-		}
-		s = "json: cannot unmarshal " + e.value + " into " + intoWhat + e.strct + "." + e.field + " of type " + e.typ
-	} else {
-		s = "json: cannot unmarshal " + e.value + " into Go value of type " + e.typ
-	}
-	if e.cause != nil {
-		s += ": " + e.cause.Error()
-	}
-	return s
 }
 
 // derefTyp peels the pointer level off a value's typedef — json.Unmarshal
