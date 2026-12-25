@@ -114,6 +114,11 @@ type PackageMeta struct {
 	Lang string
 }
 
+// ErrNoBuildableGoFiles marks directories whose constraint-filtered file
+// list is empty. Callers need errors.Is because the message carries file
+// and constraint detail.
+var ErrNoBuildableGoFiles = errors.New("no buildable Go source files")
+
 // ErrUnresolved matches, under errors.Is, an error from
 // [GoScanResolver.Locate] when no directory is found for the import path;
 // the error message is not changed. A package that is found but cannot be
