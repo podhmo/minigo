@@ -1,0 +1,51 @@
+delim { { { 1 "{" json.Delim
+string "a"
+delim [ [ [ 2 "[" json.Delim
+float 1
+float 2.5
+string "x"
+null
+bool true
+delim ] ] ] 1 "]" json.Delim
+string "b"
+delim { { { 2 "{" json.Delim
+delim } } } 1 "}" json.Delim
+delim } } } 0 "}" json.Delim
+delim [ [ [ 1 "[" json.Delim
+number 1 1 <nil>
+number 2.5 0 strconv.ParseInt: parsing "2.5": invalid syntax
+delim ] ] ] 0 "]" json.Delim
+delim [ [ [ 1 "[" json.Delim
+float 1
+<nil>
+<nil> {1} 9
+<nil> {2} 18
+<nil>
+want [, got {
+want [, got s
+true {
+0 [ 93
+[[ x 1.5 <nil>] 4
+2
+{"a":"\u003cb\u003e\u0026\u2028"}
+<nil>
+{
+> "h": "<&>",
+> "l": [
+>  1
+> ]
+>}
+[
+	1,
+	{},
+	[]
+] <nil>
+true false
+12.5 <nil> 12.5
+strconv.ParseInt: parsing "12.5": invalid syntax
+0
+"\u003cb\u003e""\u0026"
+<nil> <nil> {"a":1}[
+ 1
+]
+0 "\u003e"
