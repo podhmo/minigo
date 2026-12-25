@@ -15,6 +15,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -385,6 +386,10 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		return
 	}
 
+	var binds []ast.Expr
+	if isDefine {
+		binds = c.newBinds(st.Lhs)
+	}
 	n := len(st.Lhs)
 	// Go assigns in two phases: index/pointer/selector operands on the
 	// left resolve BEFORE the right side evaluates (`x[i], i = 100, 1`
@@ -408,7 +413,7 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		if n == 2 && c.commaOkRhs(st.Rhs[0]) {
 			c.emit3(bytecode.OpUnpack, 2, 0, 0, st.Pos())
 			c.storeAll(st.Lhs, isDefine, useRefs, st.Pos())
-			c.noteIfaceBinds(st)
+			c.noteIfaceBinds(binds, st.Rhs)
 			return
 		}
 		if _, isCall := ast.Unparen(st.Rhs[0]).(*ast.CallExpr); isCall {
@@ -425,7 +430,7 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		}
 	}
 	c.storeAll(st.Lhs, isDefine, useRefs, st.Pos())
-	c.noteIfaceBinds(st)
+	c.noteIfaceBinds(binds, st.Rhs)
 }
 
 // commaOkRhs emits the two-valued form of a comma-ok RHS — `m[k]`,
@@ -475,36 +480,34 @@ func (c *compiler) storeAll(lhs []ast.Expr, isDefine, useRefs bool, pos token.Po
 // (`any(x)`, `v.(I)`) so an interface-tag switch later picks strict
 // pair equality. A multi-value RHS marks every bound name — `v, ok :=`
 // forms keep the value slot's type on name[0].
-func (c *compiler) noteIfaceBinds(st *ast.AssignStmt) {
-	if st.Tok != token.DEFINE {
-		return
-	}
-	for i, l := range st.Lhs {
+// lhs is nil for a plain assignment, which declares nothing (see newBinds).
+func (c *compiler) noteIfaceBinds(lhs, rhs []ast.Expr) {
+	for i, l := range lhs {
 		id, ok := l.(*ast.Ident)
 		if !ok || id.Name == "_" {
 			continue
 		}
-		rhs := st.Rhs[0]
-		if len(st.Rhs) == len(st.Lhs) {
-			rhs = st.Rhs[i]
+		r := rhs[0]
+		if len(rhs) == len(lhs) {
+			r = rhs[i]
 		}
-		if c.isIfaceExpr(rhs) {
+		if c.isIfaceExpr(r) {
 			c.fs.markIface(id.Name)
 		}
 		// the assignability gate learns a `:=` name's type from its RHS:
 		// `x := Duration(0)` compares like a declared Duration. The
 		// second name of a comma-ok bind is always bool; a multi-result
 		// call types each name from the callee's signature.
-		if len(st.Rhs) == len(st.Lhs) {
-			c.noteDeclTyp(id.Name, nil, false, st.Rhs[i], nil)
-		} else if len(st.Rhs) == 1 && commaOkStatic(st.Rhs[0]) {
+		if len(rhs) == len(lhs) {
+			c.noteDeclTyp(id.Name, nil, false, rhs[i], nil)
+		} else if len(rhs) == 1 && commaOkStatic(rhs[0]) {
 			if i == 0 {
-				c.noteDeclTyp(id.Name, nil, false, st.Rhs[0], nil)
+				c.noteDeclTyp(id.Name, nil, false, rhs[0], nil)
 			} else {
 				c.fs.noteDeclTyp(id.Name, &ast.Ident{Name: "bool"}, nil)
 			}
-		} else if len(st.Rhs) == 1 {
-			if t := c.nthResultOpTyp(st.Rhs[0], i); t.te != nil || t.iface {
+		} else if len(rhs) == 1 {
+			if t := c.nthResultOpTyp(rhs[0], i); t.te != nil || t.iface {
 				if t.iface {
 					c.fs.markIface(id.Name)
 				}
@@ -512,16 +515,30 @@ func (c *compiler) noteIfaceBinds(st *ast.AssignStmt) {
 			} else if t.deferred {
 				// `a, b := p.F()` where p is unindexed — the name's type
 				// is the call's i-th declared result, a deferred fact.
-				if src := c.deferOperandOf(st.Rhs[0]); src != nil {
+				if src := c.deferOperandOf(rhs[0]); src != nil {
 					c.fs.noteDeferTyp(id.Name, &ast.IndexExpr{X: src,
 						Index: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(i)}})
 				}
 			} else if i == 0 {
-				c.noteDeclTyp(id.Name, nil, false, st.Rhs[0], nil)
+				c.noteDeclTyp(id.Name, nil, false, rhs[0], nil)
 			}
 		}
 	}
-	c.stampInferredTyps(st.Lhs, st.Rhs)
+	c.stampInferredTyps(lhs, rhs)
+}
+
+// newBinds is lhs of a `:=` with each name the current block already
+// declares replaced by a blank: `:=` only assigns to such a name, so its
+// type stays what its own declaration made it. Call it before the stores
+// declare the new names.
+func (c *compiler) newBinds(lhs []ast.Expr) []ast.Expr {
+	out := slices.Clone(lhs)
+	for i, l := range lhs {
+		if id, ok := l.(*ast.Ident); ok && c.fs.inCurrentBlock(id.Name) {
+			out[i] = &ast.Ident{Name: "_", NamePos: id.NamePos}
+		}
+	}
+	return out
 }
 
 // commaOkStatic reports whether e is a comma-ok-producing expression
@@ -605,7 +622,7 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 		for i := len(c.ch.CallSites) - 1; i >= 0; i-- {
 			if s := c.ch.CallSites[i]; s.Pos == call.Pos() && s.Sym < 0 && s.Expr == nil {
 				s.KeepFn = true
-				c.emit3(op, a, res+1, 0, pos)
+				c.emit3(op, a, res+1, i, pos)
 				return
 			}
 		}
