@@ -104,6 +104,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// UnmarshalJSON), so the nested unmarshaler probe stores raw
 		// literals into it.
 		"RawMessage": stdlib.HostType("encoding/json.RawMessage", func() any { return json.RawMessage{} }),
+		// Token's results: Delim carries its host String method, and Token
+		// is an empty interface.
+		"Delim": &runtime.TypeDef{Name: "encoding/json.Delim", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("rune"), HostScalar: json.Delim(0)},
+		"Token": &runtime.TypeDef{Name: "encoding/json.Token", Kind: runtime.KindInterface},
 		// Marshal/MarshalIndent take raw runtime args — h.fn's hostbridge.GoNative
 		// would stringify *runtime.Struct before goJSON can field-map it.
 		"Marshal": &runtime.BuiltinFunc{Name: "json.Marshal", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -159,9 +163,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			}
 			return jsonInject(v, data, node, args[1], jsonDecFlags{})
 		}},
-		"Valid":   h.Fn("json.Valid", func(a []any) (any, error) { return json.Valid(stdlib.ByteSlice(a[0])), nil }, json.Valid),
-		"Indent":  indentBind,
-		"Compact": compactBind,
+		"Valid":      h.Fn("json.Valid", func(a []any) (any, error) { return json.Valid(stdlib.ByteSlice(a[0])), nil }, json.Valid),
+		"Indent":     indentBind,
+		"Compact":    compactBind,
+		"HTMLEscape": htmlEscapeBind,
 	})
 }
 
@@ -1852,18 +1857,26 @@ func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeD
 	return nil
 }
 
-// Indent/Compact take a *bytes.Buffer destination like gc — a generic
-// io.Writer would diverge, so the box must carry one.
+// jsonBufferArg reads the *bytes.Buffer destination Indent, Compact and
+// HTMLEscape take — a generic io.Writer would diverge from gc, so the box
+// must carry one.
+func jsonBufferArg(v runtime.ValTyper, fn string, arg runtime.Value) (*bytes.Buffer, error) {
+	dst, ok := hostbridge.GoNative(arg).(*bytes.Buffer)
+	if !ok {
+		return nil, fmt.Errorf("json.%s needs a *bytes.Buffer dst, got %s", fn, runtime.DisplayName(v.TypeOf(arg)))
+	}
+	return dst, nil
+}
 
 var indentBind = &runtime.BuiltinFunc{Name: "json.Indent", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if len(args) != 4 {
 		return nil, fmt.Errorf("json.Indent needs 4 args, got %d", len(args))
 	}
-	dst, ok := hostbridge.GoNative(args[0]).(*bytes.Buffer)
-	if !ok {
-		return nil, fmt.Errorf("json.Indent needs a *bytes.Buffer dst, got %s", runtime.DisplayName(v.TypeOf(args[0])))
+	dst, err := jsonBufferArg(v, "Indent", args[0])
+	if err != nil {
+		return nil, err
 	}
-	err := json.Indent(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])),
+	err = json.Indent(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])),
 		stdlib.Str(hostbridge.GoNative(args[2])), stdlib.Str(hostbridge.GoNative(args[3])))
 	return stdlib.ErrVal(err), nil
 }}
@@ -1872,10 +1885,22 @@ var compactBind = &runtime.BuiltinFunc{Name: "json.Compact", Fn: func(v runtime.
 	if len(args) != 2 {
 		return nil, fmt.Errorf("json.Compact needs 2 args, got %d", len(args))
 	}
-	dst, ok := hostbridge.GoNative(args[0]).(*bytes.Buffer)
-	if !ok {
-		return nil, fmt.Errorf("json.Compact needs a *bytes.Buffer dst, got %s", runtime.DisplayName(v.TypeOf(args[0])))
+	dst, err := jsonBufferArg(v, "Compact", args[0])
+	if err != nil {
+		return nil, err
 	}
-	err := json.Compact(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])))
+	err = json.Compact(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])))
 	return stdlib.ErrVal(err), nil
+}}
+
+var htmlEscapeBind = &runtime.BuiltinFunc{Name: "json.HTMLEscape", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("json.HTMLEscape needs 2 args, got %d", len(args))
+	}
+	dst, err := jsonBufferArg(v, "HTMLEscape", args[0])
+	if err != nil {
+		return nil, err
+	}
+	json.HTMLEscape(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])))
+	return runtime.NIL, nil
 }}
