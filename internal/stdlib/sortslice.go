@@ -699,6 +699,9 @@ func SortInterface(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 		sort.Sort(ifc)
 		return runtime.NIL, nil
 	}
+	if done, err := vm.SortSliceView(vc, args[0]); done {
+		return runtime.NIL, err // sort.IntSlice(xs) reorders xs
+	}
 	lenFn, lok := runtime.IfaceMember(vc, args[0], "Len")
 	lessFn, sok := runtime.IfaceMember(vc, args[0], "Less")
 	swapFn, wok := runtime.IfaceMember(vc, args[0], "Swap")

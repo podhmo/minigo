@@ -1106,7 +1106,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			v.sameTypedef(n.Typ, td) && v.peelNamed(td).Kind == runtime.KindSlice {
 			return stampContainerTyp(s, td)
 		}
-		if r, ok := v.assignHostBytes(x, td); ok {
+		if r, ok := v.assignHostSlice(x, td); ok {
 			return r
 		}
 		f.trap("cannot use %s as %s", tdName(n.Typ), tdName(td))
@@ -1179,7 +1179,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			// accepted.
 			return v.zeroValue(f, td)
 		}
-		if r, ok := v.assignHostBytes(x, td); ok {
+		if r, ok := v.assignHostSlice(x, td); ok {
 			return r
 		}
 		f.trap("cannot use nil %s as %s", tdName(tn.Typ), tdName(td))
@@ -1280,7 +1280,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		if td.Name != "" && typeNameOf(x) == td.Name {
 			return runtime.Tag(td, x)
 		}
-		if r, ok := v.assignHostBytes(x, td); ok {
+		if r, ok := v.assignHostSlice(x, td); ok {
 			return r
 		}
 		f.trap("cannot use %s as %s", typeNameOf(x), tdName(td))

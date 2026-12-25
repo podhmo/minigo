@@ -11,7 +11,9 @@ import (
 )
 
 // hostSliceBase is the host slice an append starts from: a boxed one, or
-// the typed nil of a bound host slice type (`var ip net.IP`).
+// the typed nil of a bound host slice type (`var ip net.IP`). A nil
+// sort.IntSlice starts from a nil script slice under its tag instead (see
+// [hostbridge.NilSliceView]).
 func hostSliceBase(x runtime.Value) (runtime.Value, bool) {
 	if _, _, ok := vm.HostSliceOf(x); ok {
 		return x, true
@@ -26,6 +28,9 @@ func hostSliceBase(x runtime.Value) (runtime.Value, bool) {
 	rt := hostbridge.HostNilType(td)
 	if rt == nil || rt.Kind() != reflect.Slice {
 		return nil, false
+	}
+	if base, ok := hostbridge.NilSliceView(td, rt); ok {
+		return base, true
 	}
 	zero := &runtime.GoValue{V: reflect.Zero(rt).Interface()}
 	if td.HostNew != nil {

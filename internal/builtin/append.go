@@ -5,12 +5,16 @@ import (
 	"slices"
 
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if _, plain := args[0].(*runtime.Slice); !plain {
 		if base, ok := hostSliceBase(args[0]); ok {
-			return appendHostSlice(v, base, args[1:])
+			if _, _, boxed := vm.HostSliceOf(base); boxed {
+				return appendHostSlice(v, base, args[1:])
+			}
+			args = append([]runtime.Value{base}, args[1:]...)
 		}
 	}
 	var s *runtime.Slice
@@ -158,6 +162,9 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		// appending nothing to a nil slice keeps the nil — Go's
 		// append(nilSlice) is still nil, not an empty slice.
 		res := runtime.Value(&runtime.TypedNil{Typ: rtyp})
+		if tag != nil && tag.HostNew != nil {
+			return &runtime.TypedNil{Typ: tag}, nil // the nil a zero sort.IntSlice is
+		}
 		if tag != nil {
 			return runtime.Tag(tag, res), nil
 		}

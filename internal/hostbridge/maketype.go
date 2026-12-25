@@ -67,7 +67,7 @@ func MakeHostType(td *runtime.TypeDef, args []runtime.Value) (runtime.Value, boo
 		if c < n || c > math.MaxInt32 {
 			panic(runtime.MakeslicePanic("cap"))
 		}
-		return runtime.Tag(td, &runtime.GoValue{V: reflect.MakeSlice(rt, int(n), int(c)).Interface()}), true
+		return madeSlice(td, reflect.MakeSlice(rt, int(n), int(c))), true
 	case reflect.Map:
 		return runtime.Tag(td, &runtime.GoValue{V: reflect.MakeMap(rt).Interface()}), true
 	}
