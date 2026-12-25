@@ -686,7 +686,7 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 func (v *VM) promotedValue(f *frame, name string, pr *promoted) runtime.Value {
 	switch {
 	case pr.host != nil:
-		if mv, ok := promotedAddrMethod(pr, name); ok {
+		if mv, ok := v.promotedAddrMethod(pr, name); ok {
 			return mv
 		}
 		return v.selectMember(f, pr.host, name)
@@ -1090,7 +1090,7 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 			return mv, nil
 		}
 		if td != nil && td.HostNew != nil {
-			if mv, ok := hostAddrMethod(recv, hostbridge.TypeOf(gv.V), name); ok {
+			if mv, ok := v.hostAddrMethod(recv, hostbridge.TypeOf(gv.V), name); ok {
 				return mv, nil
 			}
 		}

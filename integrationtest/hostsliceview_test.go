@@ -23,6 +23,7 @@ func TestHostSliceView(t *testing.T) {
 		"[a1 [] b2 [t] c3 []] 1 a\n[a!9 [] b!2 [t] c!3 []] 3 a! 3 3\n[a!5 [] c!3 [] b!2 [t]] false\n4 3 d\n[z2 [t] a!5 []]\n",
 		"true true true first\ntrue true a\nnew 4 true true 3\n",
 		"true true true b;a;\nB B;a;\nhostsliceview.Levels Levels[7] true\ntrue [1] true map[k:1]\n",
+		"a!? a!?\n[map[k:2] 0 [b]]\n1 1 2\n2 true w;Levels[7];\n",
 	}
 	byValue := func(zero any) *runtime.TypeDef {
 		return &runtime.TypeDef{Name: fmt.Sprintf("%T", zero), Kind: runtime.KindStruct, HostNew: func() any { return zero }}
@@ -51,13 +52,14 @@ func TestHostSliceView(t *testing.T) {
 				"Item":   minigo.HostTypeOf(hostsliceview.Item{}),
 				"Count":  &runtime.GoValue{V: hostsliceview.Count},
 
+				"Owned":     &runtime.GoValue{V: hostsliceview.Owned},
 				"Items":     c.typedef(hostsliceview.Items{}),
 				"Ptrs":      c.typedef(hostsliceview.Ptrs{}),
 				"Stringers": c.typedef(hostsliceview.Stringers{}),
 				"Anys":      c.typedef(hostsliceview.Anys{}),
 			})
 			var got []any
-			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces"} {
+			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared"} {
 				got = append(got, run(t, e, "../testdata/hostsliceview", fn))
 			}
 			if diff := cmp.Diff(want, got); diff != "" {

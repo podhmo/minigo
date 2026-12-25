@@ -1,0 +1,25 @@
+int name="int" pkg="" kind=int true false false
+[]string name="" pkg="" kind=slice elem=(string name="string" pkg="" kind=string) false false false
+main.In name="In" pkg="main" kind=struct nf=1 B false false true
+map[string]int name="" pkg="" kind=map elem=(int name="int" pkg="" kind=int) false false false
+main.In name="In" pkg="main" kind=struct nf=1 B false false true
+[2]int name="" pkg="" kind=array elem=(int name="int" pkg="" kind=int) false false false
+time.Duration name="Duration" pkg="time" kind=int64 false false false
+main.MyI name="MyI" pkg="main" kind=int false true false
+func() name="" pkg="" kind=func false false false
+fmt.Stringer name="Stringer" pkg="fmt" kind=interface false false false
+*main.In name="" pkg="" kind=ptr elem=(main.In name="In" pkg="main" kind=struct nf=1 B)
+int name="int" pkg="" kind=int
+main.In name="In" pkg="main" kind=struct nf=1 B
+**int name="" pkg="" kind=ptr elem=(*int name="" pkg="" kind=ptr elem=(int name="int" pkg="" kind=int))
+map[string]int name="" pkg="" kind=map elem=(int name="int" pkg="" kind=int)
+true
+func() name="" pkg="" kind=func
+0 0
+chan main.In name="" pkg="" kind=chan
+main.In chan
+func(int) main.In name="" pkg="" kind=func
+1 1
+chan<- int name="" pkg="" kind=chan
+int chan<-
+*main.bad name="" pkg="" kind=ptr elem=(main.bad name="bad" pkg="main" kind=struct nf=1 X)

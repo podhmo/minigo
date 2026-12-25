@@ -170,6 +170,9 @@ type sessionState struct {
 	// for every VM of this engine (vm.Hooks.SigMemo).
 	sigMemo runtime.SigMemo
 
+	// reflectBind is the reflect binding (see Engine.reflectFacade).
+	reflectBind reflectFacade
+
 	// iterSeqTds caches the iter.Seq / iter.Seq2 instantiations intrinsic
 	// seqs are tagged with (see iterSeqTd).
 }
@@ -425,6 +428,7 @@ func (e *Engine) newVM() *vm.VM {
 		HostTwin:         e.hostTwin,
 		Linkname:         e.linknameTarget,
 		HostErr:          hostbridge.HostErrOf,
+		ReflectType:      e.reflectTypeValue,
 		CwdAbs:           e.cwdAbs,
 		TracebackAbs:     e.tracebackAbs,
 		TracebackMode:    e.traceMode,

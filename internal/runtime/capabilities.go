@@ -32,6 +32,12 @@ type HostNilTwiner interface {
 	HostNilTwin(a, b *TypeDef) bool
 }
 
+// TypeReflector returns a typedef as the value reflect.TypeOf answers for
+// it in the script, nil when the engine has no reflect facade.
+type TypeReflector interface {
+	ReflectType(td *TypeDef) Value
+}
+
 // HostNamedTwinner reports whether td is the typedef the host type rt
 // resolves to — the interned-descriptor answer an engine with a type
 // intern table gives where [HostNamedIs] only compares name and path.

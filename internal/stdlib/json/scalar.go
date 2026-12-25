@@ -99,12 +99,12 @@ func jsonScalar(c runtime.VMCaller, dec any, td *runtime.TypeDef, prior runtime.
 		case string:
 			if !jsonIsValidNumber(x) {
 				// gc reports a json.Number mismatch without field context.
-				ectx.failErr(&json.UnmarshalTypeError{Value: "string " + strconv.Quote(x), Type: scriptTypeOf(td), Err: strconv.ErrSyntax})
+				ectx.failErr(&json.UnmarshalTypeError{Value: "string " + strconv.Quote(x), Type: scriptTypeOf(ectx.c, td, runtime.DisplayName(td)), Err: strconv.ErrSyntax})
 				return priorOr(prior, c, td)
 			}
 			return conv(x)
 		}
-		ectx.failErr(&json.UnmarshalTypeError{Value: jsonValueName(dec), Type: scriptTypeOf(td)})
+		ectx.failErr(&json.UnmarshalTypeError{Value: jsonValueName(dec), Type: scriptTypeOf(ectx.c, td, runtime.DisplayName(td))})
 		return priorOr(prior, c, td)
 	}
 	if jsonIntName(td.Name) {
@@ -242,7 +242,9 @@ func jsonStringOpt(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		if !ok {
 			prior = &runtime.Cell{Elem: c.ElemZero(td)}
 		}
-		runtime.SetRef(prior, jsonStringOpt(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx))
+		if v := jsonStringOpt(c, node, c.TypeOf(c.ElemZero(td)), ep, ectx); !jsonSameStorage(v, ep) {
+			runtime.SetRef(prior, v)
+		}
 		return prior
 	}
 	conv := func(x any) runtime.Value {

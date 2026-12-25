@@ -171,6 +171,8 @@ func (c *viewCopy) writeBack() {
 			// the new value
 			if box := structBox(old, ev.Type()); box.IsValid() {
 				box.Set(ev)
+				// a slice over a host array has the value there as well
+				c.full.SetElem(int64(i), old)
 				continue
 			}
 			c.full.SetElem(int64(i), boxStructLike(old, ev))
@@ -204,13 +206,35 @@ func (c *viewCopy) byIdentity() map[any]runtime.Value {
 }
 
 // hostIdentity is a map key equal for two host pointers or interface values
-// that are the same value; nil when rv has none (a nil, or a dynamic type
-// that does not compare).
+// that are the same value; nil when rv has none (a nil, an empty slice, or a
+// dynamic type that neither compares nor is a reference).
 func hostIdentity(rv reflect.Value) any {
-	if rv.IsNil() || !rv.Comparable() {
+	if rv.IsNil() {
 		return nil
 	}
-	return rv.Interface()
+	if rv.Comparable() {
+		return rv.Interface()
+	}
+	if rv.Kind() != reflect.Interface {
+		return nil
+	}
+	switch e := rv.Elem(); e.Kind() {
+	case reflect.Slice:
+		if e.Cap() == 0 {
+			return nil // all empty arrays may share one address
+		}
+		return headerKey{e.Type(), e.Pointer(), e.Len(), e.Cap()}
+	case reflect.Map, reflect.Func:
+		return headerKey{typ: e.Type(), ptr: e.Pointer()}
+	}
+	return nil
+}
+
+// headerKey identifies a slice, map or func by what an assignment copies.
+type headerKey struct {
+	typ      reflect.Type
+	ptr      uintptr
+	len, cap int
 }
 
 // structBox is the host struct of type rt a script element holds boxed as
@@ -307,15 +331,16 @@ func (m *Marshal) ViewMethod(vc runtime.VMCaller, s *runtime.Slice, rt reflect.T
 // returned store takes the slice the method left there and writes changed
 // elements back; it reports the script slice that now stands for it, or ok
 // false when the method moved to another array (an append that grew), which
-// the script slice no longer shares.
-func (m *Marshal) LoadView(n *runtime.Named, dst reflect.Value) (store func(reflect.Value) (*runtime.Slice, bool), ok bool) {
+// the script slice no longer shares. An element the host type cannot hold
+// panics: the method must not run on a slice that misses elements.
+func (m *Marshal) LoadView(vc runtime.VMCaller, n *runtime.Named, dst reflect.Value) (store func(reflect.Value) (*runtime.Slice, bool), ok bool) {
 	s, rt, ok := SliceViewOf(n)
 	if !ok || dst.Type() != rt {
 		return nil, false
 	}
-	c, err := m.copyView(s, rt, nil)
+	c, err := m.copyView(s, rt, vc)
 	if err != nil {
-		return nil, false
+		panic(&runtime.Panic{Value: &runtime.GoValue{V: err}})
 	}
 	dst.Set(c.host)
 	return func(rv reflect.Value) (*runtime.Slice, bool) {

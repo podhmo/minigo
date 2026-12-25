@@ -31,7 +31,10 @@ type Profiler struct {
 	tick   atomic.Uint64
 	start  time.Time
 	stop   chan struct{}
-	done   chan struct{}
+	// stopped freezes the tick: an engine keeps its profiler across runs,
+	// and a VM moves the tick itself, so ending the clock is not enough.
+	stopped atomic.Bool
+	done    chan struct{}
 
 	mu      sync.Mutex
 	samples map[string]*profSample
@@ -101,6 +104,9 @@ func (p *Profiler) clock() {
 // the fires its goroutine was scheduled too late for, and on a loaded
 // machine (or one P) that loses most of the run.
 func (p *Profiler) advance() uint64 {
+	if p.stopped.Load() {
+		return p.tick.Load()
+	}
 	now := 1 + uint64(time.Since(p.start)/p.period) // 0 marks a VM that has not checked in yet
 	for {
 		t := p.tick.Load()
@@ -118,6 +124,7 @@ func (p *Profiler) Stop() {
 	p.mu.Lock()
 	if p.end.IsZero() {
 		p.end = time.Now()
+		p.stopped.Store(true)
 		close(p.stop)
 	}
 	p.mu.Unlock()
@@ -127,7 +134,14 @@ func (p *Profiler) Stop() {
 // profCheck is the safepoint hook: cheap when the tick has not moved.
 func (v *VM) profCheck() {
 	v.profCheckFlushing(true)
+}
 
+// profCheckNow is profCheck for a point where the innermost frame is
+// about to change: it reads the time itself, because ticks a late clock
+// delivers after the change would be charged to the wrong function.
+func (v *VM) profCheckNow() {
+	v.H.Prof.advance()
+	v.profCheck()
 }
 
 func (v *VM) profCheckFlushing(alloc bool) {

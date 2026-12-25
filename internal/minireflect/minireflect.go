@@ -84,8 +84,7 @@ type Hooks struct {
 }
 
 // Env is the state shared by the members one [Symbols] call returns:
-// the [Hooks] and the table that interns [RType] values. Symbols creates
-// it; callers do not use it directly.
+// the [Hooks] and the table that interns [RType] values.
 //
 // Named types intern by package-qualified name, for script and host types
 // alike, which is what makes RTypes compare equal across domains;
@@ -126,6 +125,13 @@ func (e *Env) caller() runtime.VMCaller {
 // keyed by name, to bind under the "reflect" import path. DeepEqual is not
 // included; the caller adds its own.
 func Symbols(h Hooks) map[string]runtime.Value {
+	_, syms := New(h)
+	return syms
+}
+
+// New is [Symbols] that also returns the Env the symbols share, for
+// callers that hand out type descriptors of their own ([Env.TypeValue]).
+func New(h Hooks) (*Env, map[string]runtime.Value) {
 	// Interpreting reflect's own source is not an option: reflect.TypeOf
 	// bottoms out in internal/abi and unsafe.Pointer reinterpretation,
 	// which the host-object value model cannot execute.
@@ -301,7 +307,13 @@ func Symbols(h Hooks) map[string]runtime.Value {
 	} {
 		syms[d.name] = &runtime.GoValue{V: d.dir}
 	}
-	return syms
+	return e, syms
+}
+
+// TypeValue returns td as the reflect.Type value scripts see, equal to
+// what the Env's own TypeOf and TypeFor answer for the type.
+func (e *Env) TypeValue(td *runtime.TypeDef) runtime.Value {
+	return &runtime.GoValue{V: e.rtypeOf(td)}
 }
 
 // fn wraps a facade function as a BuiltinFunc.
