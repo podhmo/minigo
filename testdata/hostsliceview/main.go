@@ -5,6 +5,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/podhmo/minigo/integrationtest/hostsliceview"
 )
@@ -54,6 +55,70 @@ func Assign() string {
 	return fmt.Sprintln(l, plain[0], names, s) + fmt.Sprintf("%T %v %d %#v", s, s, s, s)
 }
 
+func show(xs []hostsliceview.Item) (out []string) {
+	for _, x := range xs {
+		out = append(out, fmt.Sprint(x.Name, x.N, x.Tags))
+	}
+	return out
+}
+
+func Structs() string {
+	xs := []hostsliceview.Item{{Name: "b", N: 2, Tags: []string{"t"}}, {Name: "a", N: 1}, {Name: "c", N: 3}}
+	p := &xs[0]
+	sort.Sort(hostsliceview.Items(xs))
+	out := fmt.Sprintln(show(xs), p.N, p.Name)
+	var v hostsliceview.Items = xs
+	v.Rename("!")
+	v[0].N = 9
+	out += fmt.Sprintln(show(xs), len(v), p.Name, hostsliceview.Count(xs), hostsliceview.Count(v))
+	p.N = 5
+	sort.Sort(sort.Reverse(v))
+	out += fmt.Sprintln(show(xs), v.Less(0, 1))
+	v.Add(hostsliceview.Item{Name: "d"})
+	out += fmt.Sprintln(len(v), len(xs), v[3].Name)
+	xs = append(xs[:1], xs[2:]...)
+	hostsliceview.Items(xs).Swap(0, 1)
+	var plain []hostsliceview.Item = hostsliceview.Items(xs)
+	plain[0].Name = "z"
+	return out + fmt.Sprintln(show(xs))
+}
+
+func Pointers() string {
+	a, b, c := &hostsliceview.Item{Name: "a", N: 3}, &hostsliceview.Item{Name: "b", N: 2}, &hostsliceview.Item{Name: "c", N: 1}
+	xs := []*hostsliceview.Item{a, b, c}
+	sort.Sort(hostsliceview.Ptrs(xs))
+	xs[0].Name = "first"
+	out := fmt.Sprintln(xs[0] == c, xs[1] == b, xs[2] == a, c.Name)
+	var v hostsliceview.Ptrs = xs
+	v.Swap(0, 2)
+	out += fmt.Sprintln(xs[0] == a, v[2] == c, v[0].Name)
+	v.Replace()
+	xs[0].N = 4
+	return out + fmt.Sprintln(v[0].Name, v[0].N, xs[1] == b, xs[2] == nil, len(v))
+}
+
+type word struct{ s string }
+
+func (w *word) String() string { return w.s }
+
+func Ifaces() string {
+	a, b := &word{"a"}, &word{"b"}
+	xs := []fmt.Stringer{a, b, nil}
+	v := hostsliceview.Stringers(xs[:2])
+	v.Reverse()
+	out := fmt.Sprintln(xs[0] == b, xs[1] == a, xs[2] == nil, v.Join())
+	xs[0].(*word).s = "B"
+	out += fmt.Sprintln(b.s, v.Join())
+	v.Fill()
+	out += fmt.Sprintf("%T %v %v\n", xs[0], xs[0], xs[1] == a)
+	m := map[string]int{"k": 1}
+	ys := []any{1, m, a, []int{1}}
+	hostsliceview.Anys(ys).Swap(0, 2)
+	hostsliceview.Anys(ys).Swap(1, 3)
+	return out + fmt.Sprintln(ys[0] == a, ys[1], ys[2] == 1, ys[3])
+}
+
 func main() {
 	fmt.Printf("%q\n%q\n%q\n", Methods(), Pointer(), Assign())
+	fmt.Printf("%q\n%q\n%q\n", Structs(), Pointers(), Ifaces())
 }

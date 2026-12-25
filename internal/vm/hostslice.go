@@ -208,14 +208,33 @@ func (v *VM) unnamedSliceOf(td *runtime.TypeDef, et hostbridge.Type) bool {
 	if td == nil || td.Kind != runtime.KindSlice || tagIsNamed(td) || runtime.ArrayTypedef(td) {
 		return false
 	}
-	etd := v.peelAlias(v.elemTypedef(v.topFrame(), td))
-	if etd == nil || etd.Spec != nil {
+	return v.isHostType(v.elemTypedef(v.topFrame(), td), et)
+}
+
+// isHostType reports whether td is the host type rt.
+func (v *VM) isHostType(td *runtime.TypeDef, rt hostbridge.Type) bool {
+	td = v.peelAlias(td)
+	if td == nil {
+		return false
+	}
+	if rt.Kind() == hostbridge.KindInterface {
+		if rt.Name() == "" && rt.NumMethod() == 0 {
+			return td.Kind == runtime.KindInterface && !tagIsNamed(td) && len(td.MReqs) == 0 ||
+				td.Pkg == nil && td.Name == "any"
+		}
+		exact, decided := v.hostNamedIfaceExact(td, rt)
+		return exact && decided
+	}
+	if td.Spec != nil {
 		return false // a script type is no host type
 	}
-	if rt := hostTypedefIdentity(etd); rt != nil {
-		return rt == et
+	if rt.Kind() == hostbridge.KindPointer && rt.Name() == "" {
+		return td.Kind == runtime.KindPointer && !tagIsNamed(td) && v.isHostType(v.elemTypedef(v.topFrame(), td), rt.Elem())
 	}
-	return hostbridge.HostBasicTypes[runtime.BasicNameOf(etd)] == et
+	if ht := hostTypedefIdentity(td); ht != nil {
+		return ht == rt
+	}
+	return hostbridge.HostBasicTypes[runtime.BasicNameOf(td)] == rt
 }
 
 // unnamedBytes reports whether td is the unnamed type []byte.

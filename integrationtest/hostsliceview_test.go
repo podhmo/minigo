@@ -1,6 +1,7 @@
 package integrationtest
 
 import (
+	"fmt"
 	"go/ast"
 	"testing"
 
@@ -19,34 +20,44 @@ func TestHostSliceView(t *testing.T) {
 		"[2 4 6] Levels[2 4 6] 12\n[11 5 7] 23 hostsliceview.Levels Levels[11 5 7]\nfail [0 -1 7]\n",
 		"Levels[1 0 5] [1 0] [1 0 5]\nLevels[2 0 5] [1 0] 6 3\n18 [3 8] [3 8 7]\n",
 		"Levels[9 2] 9 [a! b] Levels[9 2]\nhostsliceview.Levels Levels[9 2] [9 2] hostsliceview.Levels{9, 2}",
+		"[a1 [] b2 [t] c3 []] 1 a\n[a!9 [] b!2 [t] c!3 []] 3 a! 3 3\n[a!5 [] c!3 [] b!2 [t]] false\n4 3 d\n[z2 [t] a!5 []]\n",
+		"true true true first\ntrue true a\nnew 4 true true 3\n",
+		"true true true b;a;\nB B;a;\nhostsliceview.Levels Levels[7] true\ntrue [1] true map[k:1]\n",
 	}
-	byValue := func(name string, zero any) *runtime.TypeDef {
-		return &runtime.TypeDef{Name: name, Kind: runtime.KindStruct, HostNew: func() any { return zero }}
+	byValue := func(zero any) *runtime.TypeDef {
+		return &runtime.TypeDef{Name: fmt.Sprintf("%T", zero), Kind: runtime.KindStruct, HostNew: func() any { return zero }}
 	}
 	name := &runtime.TypeDef{
 		Name: "hostsliceview.Name", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"),
 		HostNew: func() any { return hostsliceview.Name("") },
 	}
 	for _, c := range []struct {
-		name          string
-		levels, names *runtime.TypeDef
+		name    string
+		typedef func(zero any) *runtime.TypeDef
 	}{
-		{"HostTypeOf", minigo.HostTypeOf(hostsliceview.Levels{}), minigo.HostTypeOf(hostsliceview.Names{})},
-		{"value", byValue("hostsliceview.Levels", hostsliceview.Levels{}), byValue("hostsliceview.Names", hostsliceview.Names{})},
+		{"HostTypeOf", minigo.HostTypeOf},
+		{"value", byValue},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			e := newEngine(t)
 			e.Bind("github.com/podhmo/minigo/integrationtest/hostsliceview", map[string]runtime.Value{
-				"Levels": c.levels,
-				"Names":  c.names,
+				"Levels": c.typedef(hostsliceview.Levels{}),
+				"Names":  c.typedef(hostsliceview.Names{}),
 				"Name":   name,
 				"Total":  &runtime.GoValue{V: hostsliceview.Total},
 				"Zero":   &runtime.GoValue{V: hostsliceview.Zero},
 				"Kind":   &runtime.GoValue{V: hostsliceview.Kind},
 				"Make":   &runtime.GoValue{V: hostsliceview.Make},
+				"Item":   minigo.HostTypeOf(hostsliceview.Item{}),
+				"Count":  &runtime.GoValue{V: hostsliceview.Count},
+
+				"Items":     c.typedef(hostsliceview.Items{}),
+				"Ptrs":      c.typedef(hostsliceview.Ptrs{}),
+				"Stringers": c.typedef(hostsliceview.Stringers{}),
+				"Anys":      c.typedef(hostsliceview.Anys{}),
 			})
 			var got []any
-			for _, fn := range []string{"Methods", "Pointer", "Assign"} {
+			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces"} {
 				got = append(got, run(t, e, "../testdata/hostsliceview", fn))
 			}
 			if diff := cmp.Diff(want, got); diff != "" {
