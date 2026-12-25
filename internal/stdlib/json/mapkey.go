@@ -112,15 +112,39 @@ func jsonMapKeyTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef
 	return kt
 }
 
+// jsonStringKey returns the string a string-kinded key holds, following
+// pointers to it (bounded: they may form a cycle).
+func jsonStringKey(k runtime.Value) (string, bool) {
+	for range 1000 {
+		u := runtime.Unwrap(k)
+		if s, ok := u.(string); ok {
+			return s, true
+		}
+		if !jsonIsPtrValue(u) {
+			return "", false
+		}
+		el, ok := runtime.Deref(u)
+		if !ok {
+			return "", false
+		}
+		k = el
+	}
+	return "", false
+}
+
 // jsonMapKeyName renders one map key the way gc's marshaler does: a
-// key type offering MarshalText names itself through the text
-// interface — map keys are not addressable, so only the value method
-// set applies. Every other key stringifies by kind. A script method
+// string-kinded key, also behind a pointer or in an interface, is the name
+// itself. Any other key type offering MarshalText names itself through the
+// text interface — map keys are not addressable, so only the value method
+// set applies — and the rest stringify by kind. A script method
 // error surfaces as a *jsonScriptErr so it can ride out through
 // encoding/json's error channel like a top-level failure, and a key of a
 // kind that cannot name a member as a jsonBadMapKey. A pointer names the
 // member by its pointee; depth counts those hops, which may be a cycle.
 func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef, depth int) any {
+	if name, ok := jsonStringKey(k); ok {
+		return name
+	}
 	probe := k
 	isNil := runtime.NilDeclaredTyp(k) != nil
 	if isNil && kt != nil && kt.Spec != nil {
@@ -136,7 +160,7 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 		// keys are not addressable in gc either).
 		probe = runtime.Tag(kt, k)
 	}
-	// gc names the key through TextMarshaler first: for a declared key
+	// gc prefers TextMarshaler to the key's kind: for a declared key
 	// type the resolved typedef supplies the method set, and for an
 	// interface-typed key the stored value's own tag does.
 	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok {
@@ -153,10 +177,6 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 		}
 	}
 	switch u := runtime.Unwrap(k).(type) {
-	case string:
-		// gc uses a string-kinded key directly when no MarshalText
-		// applies.
-		return u
 	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
 		if el, ok := runtime.Deref(u); ok && depth < 1000 {
 			return jsonMapKeyName(c, el, nil, depth+1)
