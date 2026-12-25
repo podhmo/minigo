@@ -76,7 +76,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/path":          {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/png":           {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/race":          {"internal/runtime", "internal/stdlib"},
-	"internal/stdlib/reflect":       {"internal/hostbridge", "internal/minireflect", "internal/runtime", "internal/stdlib"},
+	"internal/stdlib/reflect":       {"internal/hostbridge", "internal/runtime", "internal/stdlib"},
 	"internal/stdlib/reflectlite":   {"internal/minireflect", "internal/runtime"},
 	"internal/stdlib/regexp":        {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/sha256":        {"internal/runtime", "internal/stdlib"},

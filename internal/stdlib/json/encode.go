@@ -522,7 +522,15 @@ func jsonUnsupportedValue(c runtime.ExprResolver, v any) (jsonUnsupported, bool)
 		rt = runtime.HostIterSeqType(n.Typ)
 	}
 	if rt == nil {
-		rt = scriptReflectType{name: typeStrOf(v), kind: kind}
+		td := runtime.NilDeclaredTyp(inner)
+		if tt, ok := c.(runtime.ValTyper); ok && td == nil {
+			td = tt.TypeOf(v)
+		}
+		st := scriptTypeOf(c, td, typeStrOf(v))
+		if st.kind == reflect.Invalid {
+			st.kind = kind
+		}
+		rt = st
 	}
 	return jsonUnsupported{&json.UnsupportedTypeError{Type: rt}}, true
 }

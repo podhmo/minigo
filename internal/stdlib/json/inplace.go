@@ -109,6 +109,19 @@ func jsonGrownCap(c runtime.VMCaller, td *runtime.TypeDef, oldCap, n int) int {
 	return oldCap
 }
 
+// jsonPtrPtrElem returns *T when v is a **T, else nil. The declared type
+// decides, so an inner pointer that is nil already counts.
+func jsonPtrPtrElem(c runtime.VMCaller, v runtime.Value) *runtime.TypeDef {
+	pt := c.TypeOf(v)
+	if pt == nil || pt.Kind != runtime.KindPointer {
+		return nil
+	}
+	if et, err := c.ElemOf(pt); err == nil && et != nil && et.Kind == runtime.KindPointer {
+		return et
+	}
+	return nil
+}
+
 // jsonShapeIface decodes into an interface slot: through a pointer it
 // already holds (null only when that points at another pointer), else by
 // replacing the content with the literal's own shape — which an interface
@@ -116,8 +129,16 @@ func jsonGrownCap(c runtime.VMCaller, td *runtime.TypeDef, oldCap, n int) int {
 func jsonShapeIface(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior runtime.Value, ectx *jsonErrCtx) runtime.Value {
 	dec := domVal(node)
 	if pointee, ok := runtime.Deref(prior); ok {
-		_, ptrptr := runtime.Deref(pointee)
-		if pt := c.TypeOf(prior); (dec != nil || ptrptr) && pt != nil && pt.Kind == runtime.KindPointer {
+		if dec == nil {
+			if et := jsonPtrPtrElem(c, prior); et != nil {
+				// the interface keeps its pointer; what it points at is
+				// the pointer that becomes nil.
+				if v := jsonShape(c, node, et, pointee, ectx); !jsonSameStorage(v, pointee) {
+					runtime.SetRef(prior, v)
+				}
+				return prior
+			}
+		} else if pt := c.TypeOf(prior); pt != nil && pt.Kind == runtime.KindPointer {
 			if ectx.hops >= jsonMaxPointerHops {
 				if ectx.fatal == nil {
 					ectx.fatal = fmt.Errorf("json: pointer indirection exceeds depth limit (self-referencing value?)")

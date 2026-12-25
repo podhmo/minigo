@@ -10,6 +10,7 @@ package minigo
 import (
 	"go/ast"
 	"reflect"
+	"sync"
 
 	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -86,7 +87,7 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("internal/stringslite", func() { stdlibstringslite.Install(e.bindBound, h) })
 	e.pending.Register("html", func() { stdlibhtml.Install(e.bindBound) })
 	e.pending.Register("path", func() { stdlibpath.Install(e.bindBound) })
-	e.pending.Register("reflect", func() { stdreflect.Install(e.bindBound, e.reflectHooks()) })
+	e.pending.Register("reflect", func() { stdreflect.Install(e.bindBound, e.reflectFacade().syms) })
 	e.pending.Register("internal/reflectlite", func() { stdreflectlite.Install(e.bindBound, e.reflectHooks()) })
 	e.pending.Register("sort", func() { stdlibsort.Install(e.bindBound, h) })
 	e.pending.Register("slices", func() { stdlibslices.Install(e.bindBound, h, e.td.TypedSeq) })
@@ -110,6 +111,27 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, e.templateFuncMap()) })
 	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, e.templateFuncMap()) })
+}
+
+// reflectFacade is the engine's reflect binding: its symbols and the type
+// table behind them.
+type reflectFacade struct {
+	once sync.Once
+	env  *minireflect.Env
+	syms map[string]runtime.Value
+}
+
+// reflectFacade builds the facade on first use — by the reflect package's
+// install, or by an intrinsic that reports a type (json's decode errors).
+func (e *Engine) reflectFacade() *reflectFacade {
+	f := &e.reflectBind
+	f.once.Do(func() { f.env, f.syms = minireflect.New(e.reflectHooks()) })
+	return f
+}
+
+// reflectTypeValue returns td as the script's reflect.Type value.
+func (e *Engine) reflectTypeValue(td *runtime.TypeDef) runtime.Value {
+	return e.reflectFacade().env.TypeValue(td)
 }
 
 // reflectHooks returns the engine's type machinery in the facade's

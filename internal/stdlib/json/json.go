@@ -196,7 +196,7 @@ func jsonInject(v runtime.VMCaller, data []byte, node *jsonDom, target runtime.V
 func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runtime.Value, flags jsonDecFlags, top bool, depth int) (runtime.Value, error) {
 	{
 		if prior0, _ := runtime.Deref(target); jsonNilish(prior0) {
-			if ptd := derefTyp(v.TypeOf(target)); ptd != nil && ptd.Kind == runtime.KindPointer {
+			if ptd := derefTyp(v.TypeOf(target)); ptd != nil && ptd.Kind == runtime.KindPointer && jsonIsNil(prior0, ptd) {
 				if z := jsonAllocPointee(v, ptd); z != nil {
 					runtime.SetRef(target, z)
 				}
@@ -225,7 +225,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 				return r, err
 			}
 		}
-		if dv, isRef := runtime.Deref(prior); isRef {
+		if _, isRef := runtime.Deref(prior); isRef {
 			// gc's indirect: an interface descends into a held
 			// pointer for any non-null literal — under `null` only
 			// when the pointee is itself a pointer — while a plain
@@ -235,8 +235,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			// the interpreter stack.
 			var descend bool
 			if isIfaceSlot {
-				_, dvIsPtr := runtime.Deref(dv)
-				descend = domVal(node) != nil || dvIsPtr
+				descend = domVal(node) != nil || jsonPtrPtrElem(v, prior) != nil
 			} else {
 				descend = domVal(node) != nil
 			}
@@ -255,12 +254,12 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 				// take a string.
 				return stdlib.ErrVal(&json.UnmarshalTypeError{
 					Value:  jsonValueName(domVal(node)),
-					Type:   scriptTypeOf(it),
+					Type:   scriptTypeOf(v, it, runtime.DisplayName(it)),
 					Offset: node.start,
 				}), nil
 			}
 		}
-		ectx := &jsonErrCtx{keepNum: flags.Number, strict: flags.Strict, root: node}
+		ectx := &jsonErrCtx{c: v, keepNum: flags.Number, strict: flags.Strict, root: node}
 		// decode type: the declared pointee, except an interface-typed
 		// cell decodes as the interface itself — TypeOf reports the
 		// held value's type (time.Time), where gc replaces the cell's
@@ -322,13 +321,17 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 // for type *T: <err>` (gc's encoder always invokes through an
 // address, so the named type spells *T even for a value receiver).
 func jsonMarshalerErr(c runtime.TypeMemberCaller, se *jsonScriptErr) error {
+	var pt *runtime.TypeDef
 	name := "unknown"
 	if vt := c.TypeOf(se.operand); vt != nil {
-		name = "*" + runtime.DisplayName(derefTyp(vt))
+		if vt = derefTyp(vt); vt != nil {
+			pt = &runtime.TypeDef{Kind: runtime.KindPointer, Elem: vt}
+		}
+		name = "*" + runtime.DisplayName(vt)
 	}
 	// the script error stays the cause — errors.Is/As reach it like
 	// MarshalerError's Unwrap.
-	me := &json.MarshalerError{Type: scriptReflectType{name: name, kind: reflect.Pointer}, Err: hostbridge.HostErrOf(c, se.sv)}
+	me := &json.MarshalerError{Type: scriptTypeOf(c, pt, name), Err: hostbridge.HostErrOf(c, se.sv)}
 	if se.method == "MarshalJSON" {
 		return me
 	}
@@ -466,6 +469,7 @@ type orderedObject struct {
 // collects every recorded one with its path — the reported error is
 // the earliest in input order like gc (a map decode has lost it).
 type jsonErrCtx struct {
+	c     runtime.VMCaller
 	strct string
 	path  []string
 	err   error
@@ -594,17 +598,31 @@ type jsonMarshalTextErr struct {
 // scriptReflectType is a reflect.Type stand-in carrying a script type's
 // display spelling — the package's error structs need a Type, and their
 // Error texts call String, and InvalidUnmarshalError's calls Kind to tell
-// a pointer. Any other method panics on the embedded nil.
+// a pointer. Any other method panics on the embedded nil: a script that
+// reads the Type field gets val, its own reflect.Type (runtime.ScriptBoxed).
 type scriptReflectType struct {
 	reflect.Type
 	name string
-	kind reflect.Kind // Pointer, Func or Chan, or Invalid when not known
+	kind reflect.Kind
+	val  runtime.Value
 }
 
-func scriptTypeOf(td *runtime.TypeDef) scriptReflectType {
-	t := scriptReflectType{name: runtime.DisplayName(td)}
+// scriptTypeOf describes td, spelled name in error texts. c is the VM,
+// which supplies the script-side type.
+func scriptTypeOf(c any, td *runtime.TypeDef, name string) scriptReflectType {
+	t := scriptReflectType{name: name}
 	if td != nil && td.Kind == runtime.KindPointer {
 		t.kind = reflect.Pointer
+	}
+	r, ok := c.(runtime.TypeReflector)
+	if !ok || td == nil {
+		return t
+	}
+	t.val = r.ReflectType(td)
+	if gv, ok := t.val.(*runtime.GoValue); ok {
+		if k, ok := gv.V.(interface{ Kind() reflect.Kind }); ok {
+			t.kind = k.Kind()
+		}
 	}
 	return t
 }
@@ -616,7 +634,7 @@ func jsonInvalidTarget(c runtime.ValTyper, target runtime.Value) error {
 	if td == nil {
 		return &json.InvalidUnmarshalError{}
 	}
-	return &json.InvalidUnmarshalError{Type: scriptTypeOf(td)}
+	return &json.InvalidUnmarshalError{Type: scriptTypeOf(c, td, runtime.DisplayName(td))}
 }
 
 // jsonMarshalResult extracts the ([]byte, error) a script MarshalJSON
@@ -792,8 +810,9 @@ func unmarshalRecv(prior runtime.Value, c runtime.Zeroer, td *runtime.TypeDef) (
 	switch p := prior.(type) {
 	case *runtime.Cell:
 		// a typaless slot stores `*t = underlying` uncoerced — the decode
-		// target's declared type is td, so fill it in.
-		if p.DeclaredTyp() == nil {
+		// target's declared type is td, so fill it in. Under an interface
+		// p is the pointer held, whose variable has its own type.
+		if p.DeclaredTyp() == nil && !jsonTypIsIface(td) {
 			p.Typ = td
 		}
 		return p, nil
@@ -1783,6 +1802,13 @@ func (t scriptReflectType) String() string { return t.name }
 
 func (t scriptReflectType) Kind() reflect.Kind { return t.kind }
 
+func (t scriptReflectType) ScriptValue() runtime.Value {
+	if t.val == nil {
+		return &runtime.GoValue{V: t}
+	}
+	return t.val
+}
+
 // fail records the first type-mismatch error the way saveError does:
 // later failures are ignored while decoding continues. gc has read a
 // whole scalar but only the opening bracket of an object or array by
@@ -1800,7 +1826,7 @@ func (x *jsonErrCtx) fail(value string, td *runtime.TypeDef, cause error) {
 }
 
 func (x *jsonErrCtx) failAt(off int64, value string, td *runtime.TypeDef, cause error) {
-	err := &json.UnmarshalTypeError{Value: value, Type: scriptTypeOf(td), Offset: off, Err: cause}
+	err := &json.UnmarshalTypeError{Value: value, Type: scriptTypeOf(x.c, td, runtime.DisplayName(td)), Offset: off, Err: cause}
 	if len(x.path) > 0 {
 		// a failure of the root itself has no field context.
 		err.Struct, err.Field = x.strct, strings.Join(x.path, ".")
