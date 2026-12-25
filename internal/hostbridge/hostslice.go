@@ -21,17 +21,22 @@ import (
 
 // HostSliceOf reports whether x — a bare box, a variable cell holding
 // one, or a Named tag over either — carries a host slice, and returns the
-// box and the slice itself.
+// box and the slice itself. A declared `var raw json.RawMessage` boxes
+// *RawMessage ([HostNamedSliceStorage]); its slice is the pointee.
 func HostSliceOf(x runtime.Value) (*runtime.GoValue, reflect.Value, bool) {
 	if c, ok := x.(*runtime.Cell); ok {
 		x = c.Value()
 	}
+	var td *runtime.TypeDef
 	if n, ok := x.(*runtime.Named); ok {
-		x = n.V
+		x, td = n.V, n.Typ
 	}
 	gv, ok := x.(*runtime.GoValue)
 	if !ok {
 		return nil, reflect.Value{}, false
+	}
+	if rv, ok := HostNamedSliceStorage(gv, td); ok {
+		return gv, rv, true
 	}
 	rv := reflect.ValueOf(gv.V)
 	if rv.Kind() != reflect.Slice {
