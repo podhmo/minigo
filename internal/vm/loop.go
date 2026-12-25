@@ -1040,11 +1040,7 @@ func (v *VM) loop(f *frame) {
 			if defIdx >= 0 {
 				chosen, recvd, open = hostbridge.Select(cases)
 			} else {
-				unpark := v.park(wake)
-				func() {
-					defer unpark()
-					chosen, recvd, open = hostbridge.Select(cases)
-				}()
+				chosen, recvd, open = v.parkedSelect(wake, cases)
 			}
 			switch {
 			case chosen == doneIdx:

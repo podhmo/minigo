@@ -91,7 +91,24 @@ func (p *Profiler) clock() {
 		case <-p.stop:
 			return
 		case <-t.C:
-			p.tick.Add(1)
+			p.advance()
+		}
+	}
+}
+
+// advance moves the tick to the current time and returns it. The tick
+// follows elapsed time rather than counting ticker fires: a ticker drops
+// the fires its goroutine was scheduled too late for, and on a loaded
+// machine (or one P) that loses most of the run.
+func (p *Profiler) advance() uint64 {
+	now := 1 + uint64(time.Since(p.start)/p.period) // 0 marks a VM that has not checked in yet
+	for {
+		t := p.tick.Load()
+		if now <= t {
+			return t
+		}
+		if p.tick.CompareAndSwap(t, now) {
+			return now
 		}
 	}
 }
@@ -142,16 +159,19 @@ func (v *VM) profAllocFlush() {
 }
 
 // profResync drops the ticks a goroutine spent blocked in a parked op.
-// Every channel op parks, even one that completes at once (a receive on
-// a closed channel), and the op's own work is real run time — so only an
-// op that spanned more than one tick counts as blocked. A real wait
-// loses at most one tick of run time to this; a quick op loses none.
+// A host join parks even when it completes at once (locking a free
+// mutex), and the op's own work is real run time — so only an op that
+// spanned more than one tick counts as blocked. A real wait is charged
+// at most one tick for this. Channel ops that are ready never park (see
+// parkedSelect).
 func (v *VM) profResync() {
 	p := v.H.Prof
 	if p == nil {
 		return
 	}
-	if t := p.tick.Load(); t-v.profTick > 1 {
+	// advance: a tick left stale by a late clock would be charged to
+	// the frame at the next safepoint.
+	if t := p.advance(); t-v.profTick > 1 {
 		v.profTick = t
 	}
 }

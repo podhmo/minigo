@@ -42,8 +42,9 @@ _, err = p.WriteTo(f)
 
 ### What the samples mean
 
-- **The samples measure wall time, not CPU time.** A clock goroutine advances a
-  tick every period. Each script goroutine checks the tick at its safepoints
+- **The samples measure wall time, not CPU time.** A clock goroutine moves a
+  tick to the elapsed time every period, so a clock that runs late on a loaded
+  machine loses no time. Each script goroutine checks the tick at its safepoints
   and records its script call stack, weighted by the number of ticks since its
   last check.
 - **The safepoints** are before a frame is pushed, before it is popped, at loop
@@ -56,12 +57,11 @@ _, err = p.WriteTo(f)
 - **A host call is charged to the line that made it.** A host call (for example
   `strings.Builder.WriteString` or `time.Sleep`) has no script frame of its own.
 - **Blocked time is excluded.** Time a goroutine spends blocked on a channel
-  operation, a `select`, or a blocking host-call join is not counted. Every
-  channel op parks, even one that completes at once, so an op only counts as
-  blocked when it spans more than one tick. A real wait therefore loses at
-  most one tick of run time, and a quick op (a receive on a closed channel, a
-  `select` with a ready case) is counted as run time. Host sleeps are counted,
-  because they are host calls.
+  operation, a `select`, or a blocking host-call join is not counted. A ready
+  channel op (a receive on a closed channel, a `select` with a ready case) does
+  not block, so it is counted as run time. A host-call join, such as locking a
+  mutex, counts as blocked when it spans more than one tick. Host sleeps are
+  counted, because they are host calls.
 - **Deferred calls are charged to the function that defers them.** That
   includes a deferred host call such as `defer time.Sleep(d)`, which has no
   script frame of its own.

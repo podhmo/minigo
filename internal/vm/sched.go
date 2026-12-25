@@ -299,7 +299,9 @@ func (v *VM) park(w process.Wake) func() {
 	}
 	if v.H.Prof != nil {
 		// record the run up to the op: the resync on unpark drops only
-		// the time the op spent actually blocked.
+		// the time the op spent actually blocked. A stale tick here would
+		// make that run look like part of the block.
+		v.H.Prof.advance()
 		v.profCheck()
 	}
 	gid := v.callGid

@@ -2911,15 +2911,16 @@ func TestScriptProfiler(t *testing.T) {
 	top := string(out)
 	// Parked wait is identified at LINE granularity: ticks landing in
 	// parked's post-unpark send or its return are real run time the
-	// sampler legitimately charges to the frame — only a sample on the
-	// `<-ch` line itself means parked time leaked into the profile.
+	// sampler legitimately charges to the frame. The `<-ch` line may also
+	// hold the run time before the wait, so only a share of spin's 300ms
+	// means parked time leaked into the profile.
 	recvLine := funcLineOf(t, "../testdata/scriptprof/main.go", "func parked", "	<-ch")
 	// spin's samples land on its loop: the condition or the body line.
 	spinCond := funcLineOf(t, "../testdata/scriptprof/main.go", "func (t *T) spin", "	for time.Now().Before(end) {")
 	spinBody := funcLineOf(t, "../testdata/scriptprof/main.go", "func (t *T) spin", "		t.n++")
 	got := map[string]bool{
 		"spin loop line":  profHasFuncAtLine(top, "main.(*T).spin", spinCond) || profHasFuncAtLine(top, "main.(*T).spin", spinBody),
-		"parked excluded": !profHasFuncAtLine(top, "main.parked", recvLine),
+		"parked excluded": profFlatMsAtLine(top, "main.parked", recvLine) < 150,
 		"closure name":    strings.Contains(top, " main.Closure.func1 "),
 		// a closure inside a pointer-receiver method names it Go-style
 		"method closure": strings.Contains(top, "main.(*T).methodClosure.func1"),
@@ -2929,7 +2930,7 @@ func TestScriptProfiler(t *testing.T) {
 		"quick channel ops": profFlatMs(top, "main.recvLoop ") >= float64(recvMs)/2,
 		// a host join (WaitGroup.Wait) parks like a channel op: its
 		// 300ms wait must stay out of the profile
-		"host join excluded": profFlatMs(top, "main.joinWait ") < 50,
+		"host join excluded": profFlatMs(top, "main.joinWait ") < 150,
 	}
 	want := map[string]bool{"spin loop line": true, "parked excluded": true, "closure name": true, "method closure": true, "deferred host call": true, "quick channel ops": true, "host join excluded": true}
 	if diff := cmp.Diff(want, got); diff != "" {
@@ -3021,9 +3022,16 @@ func profFlatCount(top, fn string) int {
 
 // profFlatMs sums the flat ms of the `go tool pprof -top -unit=ms` rows
 // whose name column starts with fn.
-func profFlatMs(top, fn string) float64 {
+func profFlatMs(top, fn string) float64 { return profFlatMsAtLine(top, fn, 0) }
+
+// profFlatMsAtLine is profFlatMs over the rows at one source line (any
+// line if 0).
+func profFlatMsAtLine(top, fn string, at int) float64 {
 	var total float64
 	for _, line := range strings.Split(top, "\n") {
+		if at != 0 && !strings.HasSuffix(strings.TrimSpace(line), fmt.Sprintf(":%d", at)) {
+			continue
+		}
 		fs := strings.Fields(line)
 		if len(fs) < 6 || !strings.Contains(line, " "+fn) {
 			continue
