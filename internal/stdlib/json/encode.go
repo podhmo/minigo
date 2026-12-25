@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"reflect"
+	"sort"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -190,8 +191,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 					}
 				}
 			}
-			o.keys = append(o.keys, e.key)
-			o.vals = append(o.vals, fv)
+			o.add(e.key, fv)
 		}
 		return o
 	case *runtime.Slice:
@@ -238,6 +238,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 		}
 		defer delete(seen, x)
 		m := make(map[string]any, x.Len())
+		var all orderedObject // every member, once two share a name
 		kt := jsonMapKeyTyp(c, x.Typ)
 		for i := 0; i < x.Len(); i++ {
 			k, e := x.At(i)
@@ -247,7 +248,22 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 				return kk
 			}
 			// a map value is a copy — never addressable
-			m[name] = goJSONSeen(c, e, seen, false)
+			ev := goJSONSeen(c, e, seen, false)
+			if _, dup := m[name]; dup && all.keys == nil {
+				// two keys share a name (their MarshalText agrees, or one
+				// is a string): gc writes both members.
+				for n, v := range m {
+					all.add(n, v)
+				}
+			}
+			if all.keys != nil {
+				all.add(name, ev)
+			}
+			m[name] = ev
+		}
+		if all.keys != nil {
+			sort.Stable(byKey(all))
+			return all
 		}
 		return m
 	case *runtime.GoValue:
@@ -289,6 +305,21 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	default:
 		return v
 	}
+}
+
+func (o *orderedObject) add(key string, val any) {
+	o.keys = append(o.keys, key)
+	o.vals = append(o.vals, val)
+}
+
+// byKey sorts an orderedObject's members by name.
+type byKey orderedObject
+
+func (o byKey) Len() int           { return len(o.keys) }
+func (o byKey) Less(i, j int) bool { return o.keys[i] < o.keys[j] }
+func (o byKey) Swap(i, j int) {
+	o.keys[i], o.keys[j] = o.keys[j], o.keys[i]
+	o.vals[i], o.vals[j] = o.vals[j], o.vals[i]
 }
 
 // jsonSliceIsByte reports whether td's element type is byte/uint8 —

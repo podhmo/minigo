@@ -1,6 +1,6 @@
 // json names a member after a string-kinded map key itself, whatever its
 // MarshalText says, also behind a pointer or in an interface. Other kinds
-// use their MarshalText, and a key read back goes through UnmarshalText.
+// use their MarshalText, keys that share a name all appear, and a key read back goes through UnmarshalText.
 package main
 
 import (
@@ -35,6 +35,11 @@ func (p *Ptr) MarshalText() ([]byte, error) { return []byte("P-" + string(*p)), 
 type N int
 
 func (n N) MarshalText() ([]byte, error) { return []byte(fmt.Sprint("N-", int(n))), nil }
+
+// Same names every key alike: each key still writes its own member.
+type Same int
+
+func (Same) MarshalText() ([]byte, error) { return []byte("s"), nil }
 
 type St struct{ A, B string }
 
@@ -81,6 +86,10 @@ func main() {
 	show(map[*St]int{&s: 1})
 	n := N(5)
 	show(map[*N]int{&n: 1})
+
+	show(map[Same]int{1: 5, 2: 5, 3: 5})
+	show(map[encoding.TextMarshaler]any{TK("N-4"): "v", N(4): "v", N(1): 1, N(9): 9})
+	show(map[string]any{"z": map[Same][]int{1: {5}, 2: {5}}, "a": nil})
 
 	var any1 any = map[TK]any{"a": map[Bad]int{"b": 1}}
 	show(any1)
