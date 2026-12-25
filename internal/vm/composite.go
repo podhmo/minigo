@@ -1197,7 +1197,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 					ft = fts[i]
 				}
 				nv := v.coerce(f, val, ft)
-				if !overwriteInPlace(b.Fields[i], nv) {
+				if !v.overwriteInPlace(ft, b.Fields[i], nv) {
 					b.Fields[i] = nv
 				}
 				return
@@ -1225,7 +1225,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 						ft = fts[fi]
 					}
 					nv := v.coerce(f, val, ft)
-					if !overwriteInPlace(st.Fields[fi], nv) {
+					if !v.overwriteInPlace(ft, st.Fields[fi], nv) {
 						st.Fields[fi] = nv
 					}
 					return
@@ -1254,7 +1254,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 				ft = fts[pr.idx]
 			}
 			nv := v.coerce(f, val, ft)
-			if !overwriteInPlace(pr.st.Fields[pr.idx], nv) {
+			if !v.overwriteInPlace(ft, pr.st.Fields[pr.idx], nv) {
 				pr.st.Fields[pr.idx] = nv
 			}
 			return
@@ -2451,7 +2451,8 @@ func (v *VM) setIndex(f *frame, base, idx, val runtime.Value) {
 			panic(runtime.BoundsPanic(uint64(i), int(b.Len())))
 		}
 		// the slice's declared element type constrains the write.
-		if et := v.elemTypedef(f, b.Typ); et != nil {
+		et := v.elemTypedef(f, b.Typ)
+		if et != nil {
 			val = v.coerce(f, val, et)
 		}
 		if b.Virtual() {
@@ -2462,7 +2463,7 @@ func (v *VM) setIndex(f *frame, base, idx, val runtime.Value) {
 			}
 			return
 		}
-		if i < 0 || i >= b.Len() || !overwriteInPlace(b.Elem(i), val) {
+		if i < 0 || i >= b.Len() || !v.overwriteInPlace(et, b.Elem(i), val) {
 			b.SetElem(i, val)
 		}
 	case *runtime.Map:

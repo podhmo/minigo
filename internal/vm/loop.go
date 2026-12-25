@@ -700,27 +700,15 @@ func (v *VM) loop(f *frame) {
 			// runs at frame teardown, LIFO. The site's arg recipes resolve
 			// at registration — the calling frame they read is gone by the
 			// time the deferred call runs.
-			site := f.ch.CallSites[ins.C]
-			args, hints, spreadTd := v.popArgsCallSite(f, int(ins.A), int(ins.B), ins.Pos, site)
-			fn := f.pop()
-			var statics []*runtime.TypeDef
-			if len(hints) > 0 {
-				statics = v.resolveArgHints(f, hints)
-			}
-			f.defers = append(f.defers, deferredCall{fn: fn, args: args, pos: ins.Pos, typs: callTyps{statics: statics, spreadTd: spreadTd}})
+			fn, args, typs := v.popLaterCall(f, ins)
+			f.defers = append(f.defers, deferredCall{fn: fn, args: args, pos: ins.Pos, typs: typs})
 		case bytecode.OpGo:
 			// `go f(x)` spawns a real goroutine in this process: callee and
 			// args are evaluated now; the call runs concurrently. Like
 			// OpDefer, the site's recipes resolve against this frame — the
 			// spawned frame cannot read them.
-			site := f.ch.CallSites[ins.C]
-			args, hints, spreadTd := v.popArgsCallSite(f, int(ins.A), int(ins.B), ins.Pos, site)
-			fn := f.pop()
-			var statics []*runtime.TypeDef
-			if len(hints) > 0 {
-				statics = v.resolveArgHints(f, hints)
-			}
-			v.spawn(fn, args, statics, spreadTd, true)
+			fn, args, typs := v.popLaterCall(f, ins)
+			v.spawn(fn, args, typs.statics, typs.spreadTd, true)
 		case bytecode.OpEvalFragment:
 			frag := consts[ins.A].(*bytecode.ASTFragment)
 			if v.H.CompileExpr == nil {

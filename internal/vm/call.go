@@ -21,6 +21,7 @@ package vm
 import (
 	"fmt"
 	"go/token"
+	"slices"
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -378,7 +379,7 @@ func (v *VM) callWindow(f *frame, callee runtime.Value, args []runtime.Value, wi
 				if err != nil {
 					return nil, fmt.Errorf("%s %w", name, err)
 				}
-				return callReflectFunc(name, fv, v, margs)
+				return callReflectFunc(name, fv, v, ownArrays(margs))
 			}
 			return nil, fmt.Errorf("value of type %T is not callable", callee)
 		default:
@@ -468,10 +469,24 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 	} else if c.RetainsArgs {
 		args = append([]runtime.Value{}, args...)
 	}
+	if slices.ContainsFunc(args, holdsArray) && !v.predeclared(c) {
+		// the host may keep an argument (context.WithValue, errors.Join).
+		args = ownArrays(args)
+	}
 	if c.SyncCallbacks {
 		return c.Fn(ownerCaller{v}, args)
 	}
 	return c.Fn(bindCaller(v), args)
+}
+
+// predeclared reports whether c is one of the language's own builtins
+// (len, append), which keep no argument uncopied.
+func (v *VM) predeclared(c *runtime.BuiltinFunc) bool {
+	if runtime.BuiltinOwner(c) != nil || c.Target != nil || v.H.Builtin == nil {
+		return false
+	}
+	b, ok := v.H.Builtin(c.Name)
+	return ok && b == runtime.Value(c)
 }
 
 // linknameDecl returns the bodiless *runtime.Function behind a callable —
@@ -908,6 +923,19 @@ func (v *VM) popArgsCallSite(f *frame, argc int, mode int, pos token.Pos, site *
 		hints = hints[:argc-1]
 	}
 	return args, hints, spreadTd
+}
+
+// popLaterCall pops the callee and args of a defer or go statement, whose
+// call runs after this frame has moved on.
+func (v *VM) popLaterCall(f *frame, ins bytecode.Instruction) (runtime.Value, []runtime.Value, callTyps) {
+	args, hints, spreadTd := v.popArgsCallSite(f, int(ins.A), int(ins.B), ins.Pos, f.ch.CallSites[ins.C])
+	args = ownArrays(args)
+	fn := f.pop()
+	typs := callTyps{spreadTd: spreadTd}
+	if len(hints) > 0 {
+		typs.statics = v.resolveArgHints(f, hints)
+	}
+	return fn, args, typs
 }
 
 // popArgsBuf pops into the caller-provided buffer (sized at least
