@@ -1,0 +1,141 @@
+# Runs oapi-codegen's examples under minigo on a schedule, keeps the timings
+# on the bench-data branch and shows them in an HTML artifact of one issue.
+# See tools/oapibench/README.md.
+name: oapi-codegen benchmark
+
+on:
+  schedule:
+    - cron: '23 18 * * *' # 03:23 JST
+  workflow_dispatch:
+
+# one at a time: two runs would race to push bench-data
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+env:
+  # The probe's reference point. Changing it breaks the ratio series: rows
+  # before and after compare with different commits.
+  BASELINE: 255334c2390e53c3c88737b28e2381d5213e9d4a
+  # The issue artifact that shows the charts; every run saves a new version.
+  ISSUE: '1609'
+  ARTIFACT: '1'
+
+jobs:
+  measure:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      measured: ${{ steps.check.outputs.measured }}
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        fetch-depth: 0 # the baseline commit and bench-data
+
+    - name: Skip a commit that already has a row
+      id: check
+      run: |
+        measured=true
+        if [ "$GITHUB_EVENT_NAME" = schedule ] &&
+          git show origin/bench-data:history.jsonl 2>/dev/null | grep -q "\"commit\":\"$GITHUB_SHA\""; then
+          measured=false
+        fi
+        echo "measured=$measured" >> "$GITHUB_OUTPUT"
+
+    - uses: actions/checkout@v7
+      if: steps.check.outputs.measured == 'true'
+      with:
+        repository: podhmo/minigo-usecasefuzz
+        path: .bench/usecasefuzz
+
+    - name: Set up Go and restore the cache
+      if: steps.check.outputs.measured == 'true'
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
+
+    - name: Measure
+      if: steps.check.outputs.measured == 'true'
+      run: |
+        git worktree add --detach .bench/baseline "$BASELINE"
+        go -C .bench/baseline build -o "$PWD/.bench/baseline-minigo" ./cmd/minigo
+        go run ./tools/oapibench measure -where ci \
+          -harness .bench/usecasefuzz/realworld -src-dir .bench/targets \
+          -baseline .bench/baseline-minigo -baseline-commit "$BASELINE" > .bench/row.json
+        cat .bench/row.json
+
+    - name: Upload the row
+      if: steps.check.outputs.measured == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: row
+        path: .bench/row.json
+        include-hidden-files: true
+
+    - name: Upload the harness output
+      if: always() && steps.check.outputs.measured == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: harness-output
+        path: |
+          .bench/usecasefuzz/realworld/out/*.want
+          .bench/usecasefuzz/realworld/out/*.got
+        include-hidden-files: true
+        if-no-files-found: ignore
+
+  # Separate from measure so that the write token never sits next to the
+  # third-party code being run.
+  publish:
+    needs: measure
+    if: needs.measure.outputs.measured == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push bench-data
+      issues: write # edit the issue's artifact
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: row
+        path: ${{ runner.temp }}/row
+
+    - name: Append the row
+      run: |
+        data="$RUNNER_TEMP/bench-data"
+        if [ -n "$(git ls-remote --heads origin bench-data)" ]; then
+          git fetch --depth 1 origin bench-data
+          git worktree add -B bench-data "$data" FETCH_HEAD
+        else
+          git worktree add --orphan -b bench-data "$data"
+          cp tools/oapibench/seed.jsonl "$data/history.jsonl"
+        fi
+        cat "$RUNNER_TEMP/row/row.json" >> "$data/history.jsonl"
+        cd "$data"
+        git add history.jsonl
+        git -c user.name='github-actions[bot]' \
+          -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit -m "bench: oapi-codegen at ${GITHUB_SHA::7}"
+        git push origin bench-data
+
+    - name: Update the issue artifact
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        go run ./tools/oapibench html -history "$RUNNER_TEMP/bench-data/history.jsonl" > "$RUNNER_TEMP/chart.html"
+        gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE/artifacts/$ARTIFACT" \
+          -F body=@"$RUNNER_TEMP/chart.html" -q '"[Charts](\(.html_url))"' >> "$GITHUB_STEP_SUMMARY"
+
+    - name: Fail when the output differs from native
+      run: |
+        verdict="$(jq -r .verdict "$RUNNER_TEMP/row/row.json")"
+        echo "verdict: $verdict"
+        [ "$verdict" = PASS ]
