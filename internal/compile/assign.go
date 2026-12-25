@@ -94,6 +94,19 @@ func (c *compiler) refRef(name string, pos token.Pos) {
 	}
 }
 
+func newGlobalFlags(isConst bool, vs *ast.ValueSpec, d *index.Decl) int {
+	if isConst {
+		return bytecode.NewGlobalReadOnly
+	}
+	// A //go:embed declaration has no source initializer, but compile
+	// synthesizes one; it must overwrite preinitialized zero storage like
+	// any other initializer.
+	if len(vs.Values) == 0 && embedPatterns(d.Gen, vs) == nil {
+		return bytecode.NewGlobalNoInit
+	}
+	return 0
+}
+
 // valueSpec emits a whole var/const spec: all of its names are bound.
 // Vars become package cells (OpNewGlobal); consts read-only cells
 // (NewGlobalReadOnly) so a later `k = v` store traps like Go.

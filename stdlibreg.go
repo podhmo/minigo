@@ -3,13 +3,16 @@
 package minigo
 
 import (
+	"github.com/podhmo/minigo/internal/minireflect"
 	stdatomic "github.com/podhmo/minigo/internal/stdlib/atomic"
 	stdlibbase64 "github.com/podhmo/minigo/internal/stdlib/base64"
 	stdlibbufio "github.com/podhmo/minigo/internal/stdlib/bufio"
 	stdlibbytealg "github.com/podhmo/minigo/internal/stdlib/bytealg"
 	stdlibbytes "github.com/podhmo/minigo/internal/stdlib/bytes"
+	stdlibcolor "github.com/podhmo/minigo/internal/stdlib/color"
 	stdlibcontext "github.com/podhmo/minigo/internal/stdlib/context"
 	stdlibcrand "github.com/podhmo/minigo/internal/stdlib/crand"
+	stdlibcrc32 "github.com/podhmo/minigo/internal/stdlib/crc32"
 	stdlibcsv "github.com/podhmo/minigo/internal/stdlib/csv"
 	stdliberrors "github.com/podhmo/minigo/internal/stdlib/errors"
 	stdlibfilepath "github.com/podhmo/minigo/internal/stdlib/filepath"
@@ -22,11 +25,14 @@ import (
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
 	stdlibmaps "github.com/podhmo/minigo/internal/stdlib/maps"
+	stdlibmath "github.com/podhmo/minigo/internal/stdlib/math"
+	stdlibmrand "github.com/podhmo/minigo/internal/stdlib/mrand"
 	stdlibnet "github.com/podhmo/minigo/internal/stdlib/net"
 	stdlibnetip "github.com/podhmo/minigo/internal/stdlib/netip"
 	stdlibos "github.com/podhmo/minigo/internal/stdlib/os"
 	stdlibosexec "github.com/podhmo/minigo/internal/stdlib/osexec"
 	stdlibpath "github.com/podhmo/minigo/internal/stdlib/path"
+	stdlibpng "github.com/podhmo/minigo/internal/stdlib/png"
 	stdlibrace "github.com/podhmo/minigo/internal/stdlib/race"
 	stdreflect "github.com/podhmo/minigo/internal/stdlib/reflect"
 	stdreflectlite "github.com/podhmo/minigo/internal/stdlib/reflectlite"
@@ -95,4 +101,33 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, e.templateFuncMap()) })
 	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, e.templateFuncMap()) })
+}
+
+// reflectHooks returns the engine's type machinery in the facade's
+// hook shape — the wiring installReflect builds the reflect bind with,
+// also used where intrinsics need declared-type layout (unsafe.Offsetof).
+func (e *Engine) reflectHooks() minireflect.Hooks {
+	return minireflect.Hooks{
+		ElemOf:      e.td.ElemOf,
+		ResolveType: e.td.ResolveTypeRef,
+		FieldTypes:  e.td.FieldTypes,
+		TypeMethods: e.td.TypeMethods,
+		IfaceReqs:   e.td.IfaceReqs,
+		Underlying:  e.td.Underlying,
+		AliasOf:     e.td.AliasOf,
+		MethodSet:   e.td.MethodSet,
+		TypeAlias:   proxyHostType,
+		UnwrapHost:  proxyUnwrapHost,
+	}
+}
+
+// registerStdlibMedia registers numeric, hash and image packages whose
+// source implementations bottom out in architecture-specific or compression
+// internals unsuitable for interpretation.
+func (e *Engine) registerStdlibMedia(h *hostHelpers) {
+	e.pending.Register("math", func() { stdlibmath.Install(e.bindBound, h) })
+	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound) })
+	e.pending.Register("hash/crc32", func() { stdlibcrc32.Install(e.bindBound) })
+	e.pending.Register("image/color", func() { stdlibcolor.Install(e.bindBound) })
+	e.pending.Register("image/png", func() { stdlibpng.Install(e.bindBound) })
 }
