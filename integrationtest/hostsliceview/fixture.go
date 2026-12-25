@@ -122,6 +122,9 @@ func (s Stringers) Reverse() {
 // Fill replaces the first element.
 func (s Stringers) Fill() { s[0] = Levels{7} }
 
+// Push appends through the pointer receiver.
+func (s *Stringers) Push(x fmt.Stringer) { *s = append(*s, x) }
+
 // Join reads the elements.
 func (s Stringers) Join() (out string) {
 	for _, x := range s {
@@ -135,6 +138,12 @@ type Anys []any
 
 // Swap swaps two elements.
 func (s Anys) Swap(i, j int) { s[i], s[j] = s[j], s[i] }
+
+// Owned returns an Items the host keeps and a func that reads it.
+func Owned() (Items, func() string) {
+	s := Items{{Name: "a"}}
+	return s, func() string { return s[0].Name }
+}
 
 // Count takes an Items as itself.
 func Count(s Items) int { return len(s) }

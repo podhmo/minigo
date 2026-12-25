@@ -12,7 +12,7 @@ func (v *VM) hostRefMember(f *frame, ref runtime.Value, gv *runtime.GoValue, nam
 	if mv, ok := v.hostMember(f, gv.V, name, site); ok {
 		return mv, true
 	}
-	return hostAddrMethod(ref, hostbridge.TypeOf(gv.V), name)
+	return v.hostAddrMethod(ref, hostbridge.TypeOf(gv.V), name)
 }
 
 // hostAddrMethod binds the pointer-receiver method name of the host type
@@ -21,7 +21,7 @@ func (v *VM) hostRefMember(f *frame, ref runtime.Value, gv *runtime.GoValue, nam
 // reach (*RawMessage).UnmarshalJSON. The call runs on a pointer to a copy
 // of the current value and stores the pointee back. ok is false when rt
 // has no such method, or when ref is no variable.
-func hostAddrMethod(ref runtime.Value, rt hostbridge.Type, name string) (runtime.Value, bool) {
+func (v *VM) hostAddrMethod(ref runtime.Value, rt hostbridge.Type, name string) (runtime.Value, bool) {
 	if rt == nil || rt.Kind() == hostbridge.KindPointer {
 		return nil, false // the box is the address already
 	}
@@ -41,7 +41,7 @@ func hostAddrMethod(ref runtime.Value, rt hostbridge.Type, name string) (runtime
 	fn, m, ok := hostbridge.AddrMethod(rt, name, func(dst hostbridge.Value) func(hostbridge.Value) {
 		cur, _ := runtime.Deref(ref)
 		if n, ok := cur.(*runtime.Named); ok {
-			if store, ok := marshalHost.LoadView(n, dst); ok {
+			if store, ok := marshalHost.LoadView(v, n, dst); ok {
 				return func(rv hostbridge.Value) {
 					if s, ok := store(rv); ok {
 						runtime.SetRef(ref, runtime.Tag(n.Typ, s))
@@ -105,7 +105,7 @@ func hostAddrValue(td *runtime.TypeDef, rv hostbridge.Value) runtime.Value {
 // promotedAddrMethod binds a pointer method promoted through an embedded
 // host value boxed by value (`struct{ json.RawMessage }`) to the embedded
 // field. A name the value's own method set answers stays with it.
-func promotedAddrMethod(pr *promoted, name string) (runtime.Value, bool) {
+func (v *VM) promotedAddrMethod(pr *promoted, name string) (runtime.Value, bool) {
 	var rt hostbridge.Type
 	switch x := pr.host.(type) {
 	case *runtime.GoValue:
@@ -121,5 +121,5 @@ func promotedAddrMethod(pr *promoted, name string) (runtime.Value, bool) {
 	if _, ok := rt.MethodByName(name); ok {
 		return nil, false
 	}
-	return hostAddrMethod(pr.hostRef, rt, name)
+	return v.hostAddrMethod(pr.hostRef, rt, name)
 }
