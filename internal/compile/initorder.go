@@ -538,7 +538,10 @@ func (o *initTypeOracle) instantiatedMember(file *syntax.File, x ast.Expr, args 
 	for i, name := range names {
 		env2[name] = initTypeRef{Expr: args[i], File: file, Env: env}
 	}
-	return o.memberEnv(tsfile, ts.Type, sel, depth-1, env2, skipDefinedMethods)
+	// A defined type does not inherit methods declared on the type in its
+	// underlying chain; an alias keeps whatever the caller could see.
+	skip := skipDefinedMethods || !ts.Assign.IsValid()
+	return o.memberEnv(tsfile, ts.Type, sel, depth-1, env2, skip)
 }
 
 // memberEnv resolves sel on te just far enough to distinguish a field from
