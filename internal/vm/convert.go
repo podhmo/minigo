@@ -1365,3 +1365,261 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 	}
 	return x
 }
+
+// convertHostFunc converts a boxed host function when its reflected
+// signature matches the target's underlying signature. Bound func results
+// (context.CancelFunc) ride GoValue boxes, unlike script function values.
+func (v *VM) convertHostFunc(td *runtime.TypeDef, x runtime.Value) (runtime.Value, bool) {
+	gv, ok := x.(*runtime.GoValue)
+	if !ok {
+		return nil, false
+	}
+	rt := hostbridge.TypeOf(gv.V)
+	if rt == nil || rt.Kind() != hostbridge.KindFunc {
+		return nil, false
+	}
+	matches := td.Name != "" && rt.String() == runtime.DisplayName(td)
+	if !matches {
+		if sig := v.reflectFuncTypedef(rt); sig != nil {
+			ut := v.peelNamed(td)
+			if ut == nil {
+				ut = td
+			}
+			matches = v.sigTypEq(ut, sig)
+		}
+	}
+	if !matches {
+		return nil, false
+	}
+	return runtime.Tag(td, x), true
+}
+
+// convertShared shares the container a map/chan typedef conversion
+// aliases: cur is the value's declared shape when one is known.
+func (v *VM) convertShared(td *runtime.TypeDef, x runtime.Value, cur *runtime.TypeDef, ok bool) (runtime.Value, error) {
+	if !ok {
+		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
+	}
+	if cur != nil && !v.convShapeEq(cur, td) {
+		return nil, fmt.Errorf("cannot convert %s to %s", tdName(cur), tdName(td))
+	}
+	return runtime.Tag(td, x), nil
+}
+
+// convertContainer implements map and chan typedef conversions: identical
+// underlying shapes share the same backing (keys are part of a map's
+// shape). The Named wrap keeps the declared tag while operations resolve
+// through to the shared container — Go's conversion aliases both.
+func (v *VM) convertContainer(td *runtime.TypeDef, x runtime.Value) (runtime.Value, error) {
+	var cur *runtime.TypeDef
+	ok := false
+	switch td.Kind {
+	case runtime.KindMap:
+		if c, isMap := x.(*runtime.Map); isMap {
+			cur, ok = c.Typ, true
+		}
+	case runtime.KindChan:
+		if c, isChan := x.(*runtime.Chan); isChan {
+			cur, ok = c.Typ, true
+		}
+	}
+	return v.convertShared(td, x, cur, ok)
+}
+
+// convertStruct implements `S(x)` on struct typedefs: legal when the
+// source is a struct whose field list matches the target's (the
+// approximation of Go's identical-underlying rule — field types and tags
+// are not modeled). The result is a copy carrying the target's typedef.
+// srcTag is the declared tag convert peeled off x, when it had one.
+func (v *VM) convertStruct(td *runtime.TypeDef, x runtime.Value, srcTag *runtime.TypeDef) (runtime.Value, error) {
+	s, ok := x.(*runtime.Struct)
+	if !ok {
+		if dv, isRef := runtime.Deref(x); isRef {
+			s, ok = dv.(*runtime.Struct)
+		}
+	}
+	if !ok {
+		// a host struct box converts to a declared type over the same
+		// host struct — `type MyBuf bytes.Buffer; MyBuf(b)` — or to
+		// the bound type itself; gc copies the struct, so the tagged
+		// result wraps a snapshot, not the shared box. The source must
+		// BE the value: `var b bytes.Buffer` reads with the struct's
+		// declared tag, while a real host pointer (NewBufferString's
+		// *bytes.Buffer) has no value tag — `MyBuf(p)` stays a convert
+		// error like gc.
+		if u := v.peelNamed(td); u != nil && u.HostNew != nil {
+			if gv, isGV := v.hostStructBox(x, u, srcTag); isGV {
+				want := hostbridge.TypeOf(u.HostNew())
+				wantPtr := want != nil && want.Kind() == hostbridge.KindPtr
+				if nv, ok := runtime.HostStructSnapshot(gv, wantPtr); ok {
+					return &runtime.Named{Typ: td, V: nv}, nil
+				}
+			}
+		}
+		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
+	}
+	if s.Def != nil && s.Def != td && !runtime.StructFieldsEq(s.Def, td) {
+		return nil, fmt.Errorf("cannot convert %s to %s", tdName(s.Def), tdName(td))
+	}
+	return &runtime.Struct{Def: td, Fields: append([]runtime.Value{}, s.Fields...)}, nil
+}
+
+// hostStructBox reports whether x boxes the host struct value u names,
+// returning the box. A `var b bytes.Buffer` slot carries the struct's
+// declared tag, so the tag convert peeled off (srcTag) must name u's
+// chain. An untagged box is only the value when it holds T itself (a
+// host call returning the struct); one holding *T is a real host
+// pointer — `MyBuf(p)` must fail like gc.
+func (v *VM) hostStructBox(x runtime.Value, u, srcTag *runtime.TypeDef) (*runtime.GoValue, bool) {
+	gv, ok := runtime.Unwrap(x).(*runtime.GoValue)
+	if !ok {
+		return nil, false
+	}
+	want := hostbridge.TypeOf(u.HostNew())
+	if want == nil {
+		return nil, false
+	}
+	// a bound type's HostNew spells its struct either as T (time.Time)
+	// or *T (bytes.Buffer); the value a T box may hold is T either way.
+	wantT := want
+	if want.Kind() == hostbridge.KindPtr {
+		wantT = want.Elem()
+	}
+	if wantT.Kind() != hostbridge.KindStruct {
+		return nil, false
+	}
+	rt := hostbridge.TypeOf(gv.V)
+	// a T-typed source's box holds T or *T — `var b T` storage and a
+	// snapshot alike are the struct's storage either way.
+	rtT := rt
+	if rt != nil && rt.Kind() == hostbridge.KindPtr {
+		rtT = rt.Elem()
+	}
+	if srcTag != nil {
+		// the declared tag names the source's type: a `var b T` slot
+		// tags T (peels to u); a *T tag peels to a pointer, not u.
+		tag := v.peelNamed(srcTag)
+		if tag == nil {
+			tag = srcTag
+		}
+		// a `*p` read tags the source with the pointee's interned
+		// typedef — it spells the same host struct by HostIdent, not
+		// the bound type's declared name (`Tpl(*t)`).
+		same := sameTypeDef(tag, u)
+		if !same && tag.HostIdent != nil {
+			same = tag.HostIdent == wantT
+		}
+		if !same || rtT != wantT {
+			return nil, false
+		}
+		return gv, true
+	}
+	if rt == wantT {
+		return gv, true
+	}
+	return nil, false
+}
+
+// hostPtrConv reports whether x is a host pointer box whose type is
+// exactly the pointer type td spells: td's element is a bound host
+// type, so `P(x)` is Go's identical-underlying-type conversion.
+func (v *VM) hostPtrConv(td *runtime.TypeDef, x runtime.Value) bool {
+	if !hostPtrBox(x) || v.H.ElemOf == nil {
+		return false
+	}
+	et, err := v.H.ElemOf(v.peelNamed(td))
+	if err != nil || et == nil {
+		return false
+	}
+	if a := v.peelAlias(et); a != nil {
+		et = a
+	}
+	// a declared pointee (`type MyBuf bytes.Buffer`) peels to the host
+	// type it names before the identity check — `(*MyBuf)(p)` shares
+	// p's box like gc shares the pointer.
+	if u := v.peelNamed(et); u != nil {
+		et = u
+	}
+	if et.HostNew == nil {
+		return false
+	}
+	rt := hostbridge.TypeOf(et.HostNew())
+	if rt == nil {
+		return false
+	}
+	if rt.Kind() != hostbridge.KindPointer {
+		rt = hostbridge.PointerTo(rt)
+	}
+	return rt == hostbridge.TypeOf(x.(*runtime.GoValue).V)
+}
+
+// convShapeEq reports whether two typedefs have identical underlying
+// shape for a conversion: both peel through declared chains to their
+// structural spelling — `type C B` gives B's shape, `Wrap[int]` gives
+// []int — while element positions compare by written identity, so []MyInt
+// does not spell []int.
+func (v *VM) convShapeEq(a, b *runtime.TypeDef) bool {
+	return runtime.NewShapeEq(sigResolver{v}).Conv(a, b)
+}
+
+// underlyingShape spells a typedef's underlying shape. Declared chain
+// heads (type C B, aliases) peel away; composite shapes spell their type
+// expression with generic binds substituted.
+func (v *VM) underlyingShape(td *runtime.TypeDef) string {
+	return runtime.NewShapeEq(sigResolver{v}).UnderlyingShape(td)
+}
+
+// elemFamily classifies a slice element typedef for the special string
+// conversions: 'b' when its underlying is byte-family (byte, uint8, or a
+// named type on them like `type MyByte byte`), 'r' for rune-family, else
+// 0 — mirroring Go's `[]byte(s)` / `[]rune(s)` rule.
+func (v *VM) elemFamily(et *runtime.TypeDef) byte {
+	u := v.peelNamed(et)
+	if u == nil {
+		return 0
+	}
+	name := u.Name
+	if name == "" {
+		if id, ok := u.Anon.(*ast.Ident); ok {
+			name = id.Name
+		}
+	}
+	switch name {
+	case "byte", "uint8":
+		return 'b'
+	case "rune", "int32":
+		return 'r'
+	}
+	return 0
+}
+
+func toFloat(v runtime.Value) float64 {
+	switch x := v.(type) {
+	case float64:
+		return x
+	case int64:
+		return float64(x)
+	case *runtime.Named:
+		return toFloat(x.V)
+	}
+	return 0
+}
+func stringFromInt(sx int64) string {
+	if sx < 0 || sx > utf8.MaxRune {
+		return "�"
+	}
+	return string(rune(sx))
+}
+func convComplex(x runtime.Value) (complex128, bool) {
+	switch n := x.(type) {
+	case int64:
+		return complex(float64(n), 0), true
+	case float64:
+		return complex(n, 0), true
+	case *runtime.GoValue:
+		if cv, _, ok := asComplex(n); ok {
+			return cv, true
+		}
+	}
+	return 0, false
+}
