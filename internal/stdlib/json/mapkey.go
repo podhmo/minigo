@@ -117,7 +117,8 @@ func jsonMapKeyTyp(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef
 // interface — map keys are not addressable, so only the value method
 // set applies. Every other key stringifies by kind. A script method
 // error surfaces as a *jsonScriptErr so it can ride out through
-// encoding/json's error channel like a top-level failure.
+// encoding/json's error channel like a top-level failure, and a key of a
+// kind that cannot name a member as a jsonBadMapKey.
 func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef) any {
 	probe := k
 	if kt != nil && kt.Kind != runtime.KindInterface && kt.Spec != nil && runtime.TagOf(k) != kt {
@@ -143,10 +144,13 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 			}
 		}
 	}
-	if s, ok := runtime.Unwrap(k).(string); ok {
+	switch u := runtime.Unwrap(k).(type) {
+	case string:
 		// gc uses a string-kinded key directly when no MarshalText
 		// applies.
-		return s
+		return u
+	case *runtime.Struct, *runtime.Slice, *runtime.Cell:
+		return jsonBadMapKey{true: nil}
 	}
 	nk := hostbridge.GoNative(k)
 	// an integer key spells its number even when its host type has a
@@ -156,6 +160,8 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 		return strconv.FormatInt(rv.Int(), 10)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		return strconv.FormatUint(rv.Uint(), 10)
+	case reflect.Float32, reflect.Float64, reflect.String:
+		return stdlib.Str(nk)
 	}
-	return stdlib.Str(nk)
+	return jsonBadMapKey{true: nil}
 }
