@@ -116,6 +116,16 @@ func (v *VM) methodExprDeref(td *runtime.TypeDef, m *runtime.Function) runtime.V
 	}
 }
 
+func (v *VM) strictMember(base runtime.Value, name string) (runtime.Value, bool) {
+	fr := &frame{fn: &runtime.Function{Name: "<member>"}, v: v, base: len(v.vals)}
+	return v.selectMember(fr, base, name), true
+}
+
+// StrictMember implements [runtime.StrictMemberLookup].
+func (v *VM) StrictMember(base runtime.Value, name string) (runtime.Value, bool) {
+	return v.strictMember(base, name)
+}
+
 // selectMember implements base.name for import refs, packages, structs,
 // typedefs, and cells.
 func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*bytecode.GlobalSite) runtime.Value {
