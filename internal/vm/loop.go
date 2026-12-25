@@ -606,6 +606,22 @@ func (v *VM) loop(f *frame) {
 					c.Typ = td
 				}
 			}
+		case bytecode.OpKeepTyp:
+			slot := int(ins.A)
+			if td := v.keepTyp(f, f.localVal(slot), ins); td != nil && f.localTyp(slot) == nil {
+				if c, boxed := f.boxedCell(slot); boxed {
+					c.Typ = td
+				} else {
+					f.ltyps[slot] = td
+				}
+			}
+		case bytecode.OpKeepGlobalTyp:
+			if gv, ok := f.fn.Pkg.Globals.Get(consts[ins.A].(string)); ok {
+				if c, isCell := gv.(*runtime.Cell); isCell && c.Typ == nil {
+					c.Prepare()
+					c.Typ = v.keepTyp(f, c.Elem, ins)
+				}
+			}
 		case bytecode.OpSpecialCall:
 			// the site's Sym/Quote index the sym id and the quoted
 			// call in Consts (P4-4a).
@@ -660,6 +676,9 @@ func (v *VM) loop(f *frame) {
 			}
 			if v.H.Prof != nil {
 				v.profCheck() // a long host call lands on its call line
+			}
+			if site.KeepFn {
+				f.callee = fn
 			}
 			if err != nil {
 				panic(trapErr(ins.Pos, err))

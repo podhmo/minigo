@@ -543,22 +543,13 @@ func commaOkStatic(e ast.Expr) bool {
 // int8 tag, x = otherNamed traps) and an interface-typed RHS keeps the
 // cell's type loose instead of adopting the stored dynamic tag.
 func (c *compiler) stampInferredTyps(lhs, rhs []ast.Expr) {
-	for i, l := range lhs {
-		id, ok := l.(*ast.Ident)
-		if !ok || id.Name == "_" {
-			continue
-		}
-		t := c.inferredBindTyp(len(lhs), rhs, i)
-		if t == nil {
-			continue
-		}
+	c.stampBinds(lhs, rhs, bytecode.OpCoerce, bytecode.OpKeepTyp, func(id *ast.Ident) (int, bool) {
 		b := c.fs.lookupBinding(id.Name)
 		if b == nil || b.slot < 0 {
-			continue
+			return 0, false
 		}
-		c.typeExpr(t)
-		c.emit(bytecode.OpCoerce, b.slot, 0, id.Pos())
-	}
+		return b.slot, true
+	})
 }
 
 // stampVarTyps is stampInferredTyps for package-level `var x = e`
@@ -567,17 +558,73 @@ func (c *compiler) stampInferredTyps(lhs, rhs []ast.Expr) {
 // field of type *I accepts it, where an untagged cell would hand back
 // the contained concrete type.
 func (c *compiler) stampVarTyps(lhs, rhs []ast.Expr) {
+	c.stampBinds(lhs, rhs, bytecode.OpCoerceGlobal, bytecode.OpKeepGlobalTyp, func(id *ast.Ident) (int, bool) {
+		return c.nameIdx(id.Name), true
+	})
+}
+
+// stampBinds declares the type of each name lhs binds: coerce applies a type
+// the RHS spells, keep the one its value carries (see keepTyp). operand is
+// how both ops address the name's variable.
+func (c *compiler) stampBinds(lhs, rhs []ast.Expr, coerce, keep bytecode.Op, operand func(*ast.Ident) (int, bool)) {
 	for i, l := range lhs {
 		id, ok := l.(*ast.Ident)
 		if !ok || id.Name == "_" {
 			continue
 		}
-		t := c.inferredBindTyp(len(lhs), rhs, i)
-		if t == nil {
+		a, ok := operand(id)
+		if !ok {
 			continue
 		}
-		c.typeExpr(t)
-		c.emit(bytecode.OpCoerceGlobal, c.nameIdx(id.Name), 0, id.Pos())
+		if t := c.inferredBindTyp(len(lhs), rhs, i); t != nil {
+			c.typeExpr(t)
+			c.emit(coerce, a, 0, id.Pos())
+			continue
+		}
+		r, res := rhs[0], i
+		if len(rhs) == len(lhs) {
+			r, res = rhs[i], 0
+		}
+		c.keepTyp(keep, a, c.identOpTyp(id), r, res, id.Pos())
+	}
+}
+
+// keepTyp emits op, an OpKeepTyp, for a variable whose static type is t and
+// whose value is result res of rhs. It emits nothing for a type the VM needs
+// no help with (a basic or unnamed one) and for one that may be an interface.
+func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int, pos token.Pos) {
+	if t.iface || t.untyped {
+		return
+	}
+	if t.te == nil {
+		// an opaque call: the signature of the callee decides at run time
+		call, ok := ast.Unparen(rhs).(*ast.CallExpr)
+		if !ok {
+			return
+		}
+		for i := len(c.ch.CallSites) - 1; i >= 0; i-- {
+			if s := c.ch.CallSites[i]; s.Pos == call.Pos() && s.Sym < 0 && s.Expr == nil {
+				s.KeepFn = true
+				c.emit3(op, a, res+1, 0, pos)
+				return
+			}
+		}
+		return
+	}
+	te := ast.Unparen(t.te)
+	switch te.(type) {
+	case *ast.Ident, *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
+	default:
+		return // no named type
+	}
+	switch c.unfoldScopedTypExpr(te, t.teFile, 8).(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StructType:
+		c.emit3(op, a, 0, 0, pos)
+	case *ast.SelectorExpr:
+		// a bound host type, whose kind the compiler does not know
+		if sel, ok := te.(*ast.SelectorExpr); ok {
+			c.emit3(op, a, 0, c.constIdx(sel.Sel.Name)+1, pos)
+		}
 	}
 }
 

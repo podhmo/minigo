@@ -197,6 +197,17 @@ const (
 	// sides resolving to distinct named typedefs traps
 	// "mismatched types X and Y" in source order; anything else runs on.
 	OpTypGate // A: CallSites index; B: CallSites index; C: value-site mask
+
+	// OpKeepTyp declares a variable bound without a spelled type (`ip :=
+	// f()`) with the named slice, map, chan, func or struct type its
+	// value carries, so a later store of an unnamed value converts to it.
+	// The bind must not be interface-typed. B is 0 when the compiler knows
+	// that, or knows the type only as consts[C-1], an imported name the
+	// value's type must then carry (C is 0 without one). B is 1+i when the
+	// value is result i of the call the statement just made: the callee's
+	// signature decides (see [CallSite.KeepFn]).
+	OpKeepTyp       // A: local slot; B: result index + 1, or 0; C: name const + 1, or 0
+	OpKeepGlobalTyp // A: const idx of name; B, C as in OpKeepTyp
 )
 
 // OpNewGlobal B operand bits.

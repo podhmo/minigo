@@ -1,0 +1,75 @@
+host: 4.3.2.1
+net.IP
+hostn: 4.3.2.1 1.0.0.0/8 <nil>
+mk: hi 2
+var: hi 2
+i8: -56 int8
+any: []uint8
+ints: [1 2] sort.IntSlice
+raw: 12 <nil>
+method: hi 2
+field: hi 2
+ident: hi 2
+index: hi 2
+range: hi 2
+map: hi 2 true
+chan: hi 2
+lit: hi 2
+nil: 1.2.3.4
+mask: 8 32
+cap: 1.2.3.4
+g: hi 2
+gip: 1.2.3.4
+deref: hi 2
+hm: 1.2.3.4
+if: hi 1
+tworet: hi 2 <nil>
+nilt: net.IP true
+net.IP
+setnil: main.B
+setnilh: net.IP
+mapany: []uint8
+mapok: []uint8 true
+idxany: []uint8
+chany: []uint8
+fldany: []uint8
+derany: []uint8
+two: []uint8 1
+clany: []uint8
+methany: []uint8
+ifmany: []uint8
+gen: []uint8
+genret: []uint8
+genel: []uint8
+hostany: []uint8
+atomic: []uint8
+rangeany: []uint8
+rangemap: []uint8
+rangeseq: []uint8
+rangef: []uint8
+other: main.C
+map: 2
+mapnil: 0
+1
+fn: 4
+fnd: 4
+ch: 3
+arr: 3
+url: 2
+urlv: 2
+struct: 3
+share: zbc hi 3
+[]uint8
+sharei: [1 2 3]
+alias: main.B
+main.B
+rev: []uint8
+revh: []uint8
+multi: hi 1 hi 2
+ptr: hi 2 hi 2
+typedsw: hi 2
+swany: []uint8
+nested: 2
+poolany: []uint8
+ganys: []uint8
+ganyi: []uint8

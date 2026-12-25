@@ -61,6 +61,9 @@ type CallSite struct {
 	// site is not a special form.
 	Sym   int
 	Quote int
+	// KeepFn makes the call leave its callee in the frame for the
+	// OpKeepTyp that follows.
+	KeepFn bool
 	// Cache stores the resolution result, written once and read by
 	// every goroutine running the chunk.
 	Cache atomic.Value

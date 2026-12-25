@@ -494,6 +494,9 @@ func (c *compiler) noteBindVar(e ast.Expr, te ast.Expr, teFile *syntax.File, def
 		}
 	}
 	c.pkgScopeTyp = nil
+	if b := c.fs.lookupBinding(id.Name); !iface && b != nil && b.slot >= 0 {
+		c.keepTyp(bytecode.OpKeepTyp, b.slot, opTyp{te: te, teFile: teFile}, nil, 0, id.Pos())
+	}
 }
 
 // noteDeferBindVar is noteBindVar for a bind whose operand type is a
@@ -1203,6 +1206,9 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		if varName != "" && varName != "_" {
 			slot := c.fs.declare(varName, clause.Pos())
 			c.emit(bytecode.OpNewLocal, slot, 0, clause.Pos())
+			if len(clause.List) == 1 && !c.isIfaceTypeExpr(clause.List[0]) {
+				c.keepTyp(bytecode.OpKeepTyp, slot, opTyp{te: clause.List[0]}, nil, 0, clause.Pos())
+			}
 		} else {
 			c.emit(bytecode.OpPop, 0, 0, clause.Pos())
 		}
