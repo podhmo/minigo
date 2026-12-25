@@ -1,0 +1,22 @@
+<nil>
+<nil> map[a:[1 2] b:x]
+<nil> [1, 2]
+<nil> {[1 2] x}
+true
+<nil> {"a":[1,2],"b":"x"}
+<nil> {
+  "a": [
+    1,
+    2
+  ],
+  "b": "x"
+}
+true <nil>
+{"a": [1, 2], "b": "x"}
+<nil> [3]
+<nil> [3]
+<nil>
+<nil> map[n:1]
+[3] <nil>
+unexpected end of JSON input
+false
