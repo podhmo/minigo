@@ -7,6 +7,11 @@ import (
 	stdlibbase64 "github.com/podhmo/minigo/internal/stdlib/base64"
 	stdlibbufio "github.com/podhmo/minigo/internal/stdlib/bufio"
 	stdlibbytealg "github.com/podhmo/minigo/internal/stdlib/bytealg"
+	stdlibpng "github.com/podhmo/minigo/internal/stdlib/png"
+	stdlibmrand "github.com/podhmo/minigo/internal/stdlib/mrand"
+	stdlibmath "github.com/podhmo/minigo/internal/stdlib/math"
+	stdlibcrc32 "github.com/podhmo/minigo/internal/stdlib/crc32"
+	stdlibcolor "github.com/podhmo/minigo/internal/stdlib/color"
 	stdlibbytes "github.com/podhmo/minigo/internal/stdlib/bytes"
 	stdlibcontext "github.com/podhmo/minigo/internal/stdlib/context"
 	stdlibcrand "github.com/podhmo/minigo/internal/stdlib/crand"
@@ -95,4 +100,15 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, e.templateFuncMap()) })
 	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, e.templateFuncMap()) })
+}
+
+// registerStdlibMedia registers numeric, hash and image packages whose
+// source implementations bottom out in architecture-specific or compression
+// internals unsuitable for interpretation.
+func (e *Engine) registerStdlibMedia(h *hostHelpers) {
+	e.pending.Register("math", func() { stdlibmath.Install(e.bindBound, h) })
+	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound) })
+	e.pending.Register("hash/crc32", func() { stdlibcrc32.Install(e.bindBound) })
+	e.pending.Register("image/color", func() { stdlibcolor.Install(e.bindBound) })
+	e.pending.Register("image/png", func() { stdlibpng.Install(e.bindBound) })
 }
