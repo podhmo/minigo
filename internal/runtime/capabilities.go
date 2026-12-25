@@ -39,6 +39,16 @@ type SlotOverwriter interface {
 	OverwriteSlot(td *TypeDef, old, val Value) bool
 }
 
+// TypeAsserter reports whether the type assertion x.(td) succeeds.
+type TypeAsserter interface {
+	AssertsTo(x Value, td *TypeDef) bool
+}
+
+// PointerStorer runs `*ptr = val`, val already assignable to the pointee.
+type PointerStorer interface {
+	StorePointer(ptr, val Value)
+}
+
 // TypeReflector returns a typedef as the value reflect.TypeOf answers for
 // it in the script, nil when the engine has no reflect facade.
 type TypeReflector interface {
@@ -229,7 +239,7 @@ type ConvertTyper interface {
 }
 
 // ElemZeroTyper types values and builds element zeros — the
-// errors-matcher and json-alloc helpers' capability.
+// json-alloc helper's capability.
 type ElemZeroTyper interface {
 	ValTyper
 	ElemZeroer
@@ -247,13 +257,6 @@ type TypeMemberCaller interface {
 type MemberShapeTyper interface {
 	MemberShapeCaller
 	ValTyper
-}
-
-// ErrMatchCaller probes members and types/zeros values — the
-// errors.As/Is target matcher's capability.
-type ErrMatchCaller interface {
-	MemberLookup
-	ElemZeroTyper
 }
 
 // ElemOperandTyper converts values and answers element typedefs — the

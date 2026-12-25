@@ -68,7 +68,7 @@ import (
 func (e *Engine) registerStdlib() {
 	h := &hostHelpers{env: bindEnv{e}}
 	e.pending.Register("fmt", func() { stdfmt.Install(e.bindBound, h, h.ioAdapters(), h.out) })
-	e.pending.Register("errors", func() { stdliberrors.Install(e.bindBound, h, e.td.IfaceReqSet) })
+	e.pending.Register("errors", func() { stdliberrors.Install(e.bindBound, h) })
 	e.pending.Register("strings", func() { stdlibstrings.Install(e.bindBound, h, e.td.TypedSeq) })
 	e.pending.Register("strconv", func() { stdlibstrconv.Install(e.bindBound) })
 	e.pending.Register("bytes", func() { stdlibbytes.Install(e.bindBound) })

@@ -9,11 +9,17 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
+// asCaller is what errors.As and AsType need of the engine.
+type asCaller interface {
+	runtime.TypeAsserter
+	runtime.PointerStorer
+}
+
+var errNoAsCaller = errors.New("errors.As requires a caller that asserts types")
+
 // Install binds the errors intrinsics: New plus the chain-walking
-// Is/As/Unwrap and the AsType generic. ifaceReqSet supplies the
-// interface typedef's requirement keys (see iface_reqs.go in the root
-// package) — an engine responsibility the caller hands in.
-func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeDef) map[string]bool) {
+// Is/As/Unwrap and the AsType generic.
+func Install(bind stdlib.Bind, h stdlib.Helpers) {
 	bind("errors", map[string]runtime.Value{
 		"New": h.Fn("errors.New", func(a []any) (any, error) { return errors.New(stdlib.Str(a[0])), nil }, errors.New),
 		// sentinel vars ride GoValue boxes so `err == errors.ErrUnsupported`
@@ -63,12 +69,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			if len(args) != 2 {
 				return nil, fmt.Errorf("errors.As needs 2 args")
 			}
-			want := cellElemTyp(args[1])
-			sv, ok := hostbridge.FindAsTarget(v, hostbridge.HostErrOf(v, args[0]), want, ifaceReqSet(want), args[1])
-			if ok && runtime.SetRef(args[1], sv) {
-				return true, nil
+			m, ok := v.(asCaller)
+			if !ok {
+				return nil, errNoAsCaller
 			}
-			return false, nil
+			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), targetTyp(v, args[1]), args[1])
+			if ok {
+				m.StorePointer(args[1], sv)
+			}
+			return ok, nil
 		}},
 		// AsType is the generic form of As: GenFn makes the bind
 		// instantiable (`errors.AsType[*E](err)` → a plain builtin that
@@ -82,6 +91,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			if len(args) != 1 {
 				return nil, fmt.Errorf("errors.AsType needs 1 arg")
 			}
+			m, ok := v.(asCaller)
+			if !ok {
+				return nil, errNoAsCaller
+			}
 			want, _ := targs[0].(*runtime.TypeDef)
 			// gc returns E's zero on a miss — a typed nil so a
 			// pointer-receiver Error() on the result still runs.
@@ -92,7 +105,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 			// target stands in for errors.As's user cell: a node's own
 			// As method writes its answer through this pointer.
 			target := &runtime.Cell{Elem: zero}
-			sv, ok := hostbridge.FindAsTarget(v, hostbridge.HostErrOf(v, args[0]), want, ifaceReqSet(want), target)
+			sv, ok := hostbridge.FindAsTarget(m, hostbridge.HostErrOf(v, args[0]), want, target)
 			if ok {
 				return &runtime.Tuple{Elems: []runtime.Value{sv, true}}, nil
 			}
@@ -101,29 +114,41 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ifaceReqSet func(*runtime.TypeD
 	})
 }
 
-// cellElemTyp reads the declared type held by a cell (the target of
-// errors.As's &x): its TypedNil/IfaceNil/Struct tag.
-func cellElemTyp(v runtime.Value) *runtime.TypeDef {
-	c, ok := v.(*runtime.Cell)
-	if !ok {
-		return nil
-	}
-	switch e := c.Value().(type) {
+// targetTyp is the declared type of the variable, field or element
+// errors.As's target points at — what the stored cause's type has to
+// match. Nil when it is unknown, which accepts any cause.
+func targetTyp(v runtime.VMCaller, target runtime.Value) *runtime.TypeDef {
+	switch r := target.(type) {
+	case *runtime.Named:
+		// a converted pointer (`(*B)(&a)`) has its own pointee type.
+		if pt, err := v.Underlying(r.Typ); err == nil && pt != nil && pt.Kind == runtime.KindPointer {
+			if et, err := v.ElemOf(pt); err == nil && et != nil {
+				return et
+			}
+		}
+		return targetTyp(v, r.V)
+	case *runtime.DerefRef:
+		if loc, ok := runtime.Deref(r.Ptr); ok {
+			return targetTyp(v, loc)
+		}
+	case *runtime.FieldRef:
+		if st, idx, ok := r.Find(); ok && st != nil && st.Def != nil {
+			if fts, err := v.FieldTypes(st.Def); err == nil && idx < len(fts) {
+				return fts[idx]
+			}
+		}
+	case *runtime.IndexRef:
+		if s := r.Slice(); s != nil && s.Typ != nil {
+			if et, err := v.ElemOf(s.Typ); err == nil {
+				return et
+			}
+		}
 	case *runtime.Cell:
-		// the variable's VALUE is itself a pointer (a cell): `&p` where
-		// p is declared `*T` — the assignable target type is T.
-		if typ := e.DeclaredTyp(); typ != nil {
-			return typ
+		if td := r.DeclaredTyp(); td != nil {
+			return td
 		}
-		if s, ok := e.Value().(*runtime.Struct); ok {
-			return s.Def
-		}
-		return nil
-	case *runtime.Slice, *runtime.Map, *runtime.Chan:
-		// a container-typed target carries no usable element typedef for
-		// As — nil keeps the matcher permissive (a nil want accepts
-		// anything).
-		return nil
+		// an inferred variable (`p := &E{}`) has only its value's type.
+		return v.TypeOf(r.Value())
 	}
-	return stdlib.ValueDeclTyp(c.Value())
+	return nil
 }

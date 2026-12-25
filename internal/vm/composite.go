@@ -117,8 +117,7 @@ func (v *VM) methodExprDeref(td *runtime.TypeDef, m *runtime.Function) runtime.V
 }
 
 func (v *VM) strictMember(base runtime.Value, name string) (runtime.Value, bool) {
-	fr := &frame{fn: &runtime.Function{Name: "<member>"}, v: v, base: len(v.vals)}
-	return v.selectMember(fr, base, name), true
+	return v.selectMember(v.memberFrame(), base, name), true
 }
 
 // StrictMember implements [runtime.StrictMemberLookup].

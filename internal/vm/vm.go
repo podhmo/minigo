@@ -601,8 +601,22 @@ func (v *VM) Member(base runtime.Value, name string) (m runtime.Value, ok bool) 
 			m, ok = nil, false
 		}
 	}()
-	fr := &frame{fn: &runtime.Function{Name: "<member>"}, v: v, base: len(v.vals)}
-	return v.selectMember(fr, base, name), true
+	return v.selectMember(v.memberFrame(), base, name), true
+}
+
+// memberFrame is a frame for running an operation outside script code.
+func (v *VM) memberFrame() *frame {
+	return &frame{fn: &runtime.Function{Name: "<member>"}, v: v, base: len(v.vals)}
+}
+
+// AssertsTo implements [runtime.TypeAsserter].
+func (v *VM) AssertsTo(x runtime.Value, td *runtime.TypeDef) bool {
+	return v.typeMatches(v.memberFrame(), td, x)
+}
+
+// StorePointer implements [runtime.PointerStorer].
+func (v *VM) StorePointer(ptr, val runtime.Value) {
+	v.assignRef(v.memberFrame(), &runtime.DerefRef{Ptr: &runtime.Cell{Elem: ptr}}, val)
 }
 
 // MethodSetOf implements [runtime.VMCaller]. The set is nil when [Hooks]
