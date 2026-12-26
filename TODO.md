@@ -17,6 +17,10 @@ migration; history above that point lives in the source repository.
 
 - [x] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
 
+- [ ] **`math/rand/v2`: `rand.IntN` can trap with `unsupported types: uint64 & int64`** (found by running `go-classic-mpa-sample`'s `internal/avatar` under `minigo test`): the operands of an `&` in `math/bits` get different types, although `rand.IntN` works in a small script. Reduce it and pin it.
+
+- [ ] **generic inference takes the dynamic type of a host function's result** (left over from inferring from the static interface type): with `func Name[T any](v T) string { return fmt.Sprintf("%T", new(T)) }`, `Name(context.Background())` prints `*context.backgroundCtx` where go prints `*context.Context`; `io.LimitReader` and `c := context.Background()` do the same. The argument hint and the declared type of the variable should come from the function's reflected signature.
+
 - [ ] **a constant shift by `^uint(0)>>63` is treated as non-constant** (found by generating bindings for target-dependent constants): with `const W = 1<<100 + 32<<(^uint(0)>>63)`, `W>>70` prints 0 where go prints 1073741824, because the shift result is kept modulo 2^64.
 
 - [ ] **minigo built for a 32-bit target prints a wide `int64` as 0** (found by running generated bindings with `GOARCH=386`): `x := int64(1<<40); fmt.Println(x)` prints 0, although `x>>30` is 1024. CI does not run a 32-bit target.
@@ -152,7 +156,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo test`: treat an import path as an empty package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): a blank import of `modernc.org/sqlite` anywhere in the dependencies traps in package init (`cannot use [1042]uint32 as struct{}`), even for tests that never run SQL. Binding the driver as an empty package through `x/testkit` makes all 5 `internal/export` tests of `go-classic-mpa-sample` pass. Add a CLI option for it. Tests that execute SQL are out of scope and stay with `go test`.
 
-- [ ] **`minigo test`: run `go-classic-mpa-sample`'s `internal/web`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): with the driver emptied, its tests still stop at the bodiless `cpu.cpuid` of `golang.org/x/sys/cpu` and at `all goroutines are asleep - deadlock!`, and the run hangs. Reduce each cause and pin it. Done when the tests that use the fake store match `go test`.
+- [-] **`minigo test`: run `go-classic-mpa-sample`'s `internal/web`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): with the driver emptied and `golang.org/x/crypto/argon2` bound to the host through `x/testkit`, every test that does not open the database matches `go test` (144 of 154). Left: plain `minigo test` still stops at the bodiless `cpu.cpuid` of `golang.org/x/sys/cpu`, and interpreting argon2 at its production cost takes minutes, so the command needs a way to run such a package on the host.
 
 - [ ] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
 

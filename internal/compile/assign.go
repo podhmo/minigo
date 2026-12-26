@@ -22,6 +22,7 @@ import (
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/syntax"
 )
 
 func (c *compiler) getRef(name string, pos token.Pos) {
@@ -510,6 +511,7 @@ func (c *compiler) noteIfaceBinds(lhs, rhs []ast.Expr) {
 			if t := c.nthResultOpTyp(rhs[0], i); t.te != nil || t.iface {
 				if t.iface {
 					c.fs.markIface(id.Name)
+					t.te, t.teFile = t.ifaceTe, t.ifaceFile
 				}
 				c.fs.noteDeclTyp(id.Name, c.declTypCanon(t.te), t.teFile)
 			} else if t.deferred {
@@ -593,8 +595,8 @@ func (c *compiler) stampBinds(lhs, rhs []ast.Expr, coerce, keep bytecode.Op, ope
 		if !ok {
 			continue
 		}
-		if t := c.inferredBindTyp(len(lhs), rhs, i); t != nil {
-			c.typeExpr(t)
+		if t, file := c.inferredBindTyp(len(lhs), rhs, i); t != nil {
+			c.typeExprAt(t, file)
 			c.emit(coerce, a, 0, id.Pos())
 			continue
 		}
@@ -661,7 +663,7 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 // name's RHS spells: the conversion/assert/literal type, or an empty
 // interface when the RHS is interface-typed (any(v), an iface var, a
 // .(I) assert). nil means the bind carries no static type.
-func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) ast.Expr {
+func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) (ast.Expr, *syntax.File) {
 	var r ast.Expr
 	switch {
 	case len(rhs) == nlhs:
@@ -669,27 +671,27 @@ func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) ast.Expr {
 	case len(rhs) == 1 && i == 0:
 		// a multi-value RHS types only its first result — `x, ok :=
 		// v.(T)` binds x to T.
-		if _, isAssert := rhs[0].(*ast.TypeAssertExpr); !isAssert {
-			return nil
+		if !commaOkStatic(rhs[0]) {
+			return nil, nil
 		}
 		r = rhs[0]
 	default:
-		return nil
+		return nil, nil
 	}
-	t := c.inferredTypExpr(r)
-	if t == nil && c.isIfaceExpr(r) {
-		// an interface-typed RHS (any(v), an iface var, a .(I)
-		// assert) declares an interface type with no literal. An ident
-		// keeps its statically-known declared type — `var j = i` binds
-		// i's I, not interface{} — so `&j` still builds *I.
-		if id, ok := ast.Unparen(r).(*ast.Ident); ok {
-			t = c.ifaceIdentTypExpr(id, 4)
-		}
-		if t == nil {
-			t = &ast.InterfaceType{Interface: r.Pos(), Methods: &ast.FieldList{}}
-		}
+	if t := c.inferredTypExpr(r); t != nil {
+		return t, nil
 	}
-	return t
+	// an interface-typed RHS (any(v), an iface var, a call or a field)
+	// declares an interface type with no literal: `var j = i` binds i's
+	// I, not interface{}, so `&j` still builds *I.
+	ot := c.ifaceOpTyp(r)
+	if !ot.iface {
+		return nil, nil
+	}
+	if ot.ifaceTe == nil {
+		return &ast.InterfaceType{Interface: r.Pos(), Methods: &ast.FieldList{}}, nil
+	}
+	return ot.ifaceTe, ot.ifaceFile
 }
 
 // ifaceIdentTypExpr resolves an interface-typed identifier's declared
@@ -697,32 +699,38 @@ func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) ast.Expr {
 // package var's written type, or an inferred global's own spelled type
 // (`var j = i` follows i's `var i = I(s)` to I). nil when unknown.
 // fuel bounds the global-initializer recursion.
-func (c *compiler) ifaceIdentTypExpr(id *ast.Ident, fuel int) ast.Expr {
+func (c *compiler) ifaceIdentTypExpr(id *ast.Ident, fuel int) (ast.Expr, *syntax.File) {
 	if fuel <= 0 {
-		return nil
+		return nil, nil
 	}
 	if b := c.fs.lookupBinding(id.Name); b != nil {
-		return b.declTyp
+		return b.declTyp, b.declTypFile
 	}
 	if c.pkg != nil && c.pkg.Index != nil {
 		if vd := runtime.ConcreteIndex(c.pkg.Index).Vars[id.Name]; vd != nil {
 			if vs, ok := vd.Spec.(*ast.ValueSpec); ok {
 				if vs.Type != nil {
-					return vs.Type
+					return vs.Type, vd.File
 				}
 				if len(vs.Values) == len(vs.Names) && vd.NameIdx < len(vs.Values) {
 					rhs := vs.Values[vd.NameIdx]
 					if t := c.inferredTypExpr(rhs); t != nil {
-						return t
+						return t, vd.File
 					}
 					if rid, ok := ast.Unparen(rhs).(*ast.Ident); ok {
 						return c.ifaceIdentTypExpr(rid, fuel-1)
+					}
+					if t := c.identOpTyp(id); t.iface && t.ifaceTe != nil {
+						if t.ifaceFile == nil {
+							t.ifaceFile = vd.File
+						}
+						return t.ifaceTe, t.ifaceFile
 					}
 				}
 			}
 		}
 	}
-	return nil
+	return nil, nil
 }
 
 // inferredTypExpr returns the type expression an RHS spells when its

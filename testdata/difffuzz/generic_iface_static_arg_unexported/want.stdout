@@ -1,0 +1,6 @@
+*p.sealed
+1 *p.sealed
+1 *p.sealed <nil>
+1 *p.sealed *p.sealed 1
+{}
+{} true

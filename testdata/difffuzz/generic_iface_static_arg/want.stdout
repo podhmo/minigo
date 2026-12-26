@@ -1,0 +1,22 @@
+*main.BP call
+*main.BP callargs
+*error err
+**main.a ptr
+*main.BP define
+*main.BP var
+*main.BP field
+*main.BP index
+*main.BP method
+*main.BP *error multi
+*main.BP global
+*main.BP globalcopy
+*main.BP true true fielddefine
+*main.BP *main.BP addr
+*main.BP ptrfield
+*main.BP *main.BP true map
+*main.BP deref
+*main.BP methoddefine
+*main.BP true nil
+*main.BP *main.BP *main.BP shadow
+*main.BP range
+*main.BP conv

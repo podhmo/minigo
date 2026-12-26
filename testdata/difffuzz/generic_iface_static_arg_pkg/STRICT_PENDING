@@ -1,0 +1,1 @@
+strict lazy leaves the type of a package var declared from another package's call undecided, so inference takes the dynamic type
