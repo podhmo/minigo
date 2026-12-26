@@ -525,11 +525,14 @@ func (c *compiler) typeExpr(e ast.Expr) {
 	case *ast.Ident:
 		c.typeIdent(e, t.Name)
 	case *ast.SelectorExpr:
-		if c.pkgScopeTyp != nil || !t.X.Pos().IsValid() {
+		if mintedSel(t) {
+			// a scoped type's minted qualifier has no position for
+			// the VM to find its file's imports by, and the type it
+			// names may be unexported.
+			c.emit(bytecode.OpDeferredTyp, c.exprSite(t, e.Pos()), 0, e.Pos())
+		} else if c.pkgScopeTyp != nil {
 			// pkg.Type spelled in the decl's file — the use site
-			// may not import pkg at all. A qualifier that a scoped
-			// type minted has no position for the VM to find its
-			// file's imports by.
+			// may not import pkg at all.
 			c.emit(bytecode.OpEvalFragment, c.constIdx(&bytecode.ASTFragment{Expr: t, File: file}), 0, e.Pos())
 		} else {
 			c.trapMissingHostTypeMember(t)

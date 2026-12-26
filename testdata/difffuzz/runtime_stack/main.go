@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -19,4 +20,6 @@ func main() {
 	fmt.Println(runtime.Stack(nil, false), runtime.Stack(make([]byte, 9), false))
 	d := string(debug.Stack())
 	fmt.Println(strings.Contains(d, "main.main("), strings.HasSuffix(d, "\n"))
+	ip := net.ParseIP("192.0.2.1")
+	fmt.Println(runtime.Stack(ip, false), string(ip[:10]))
 }
