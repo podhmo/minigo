@@ -79,6 +79,11 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 				hv, ok := runtime.HostScalarOf(hn.Typ, hn.V)
 				return ok && reflect.TypeOf(raw) == reflect.TypeOf(hv) && any(raw) == hv
 			}
+			// reflect's setters store a string tagged as string, where
+			// other code stores it bare; both have the same type.
+			if bt := bareTypedef(raw); bt != nil && hn.Typ != nil && runtime.TypIdenticalStrict(hn.Typ, bt) {
+				return deepEqlSeen(hn.V, raw, seen, twin)
+			}
 			return false
 		}
 		if aNamed {
@@ -227,6 +232,21 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		}
 	}
 	return reflect.DeepEqual(hostbridge.GoNative(a), hostbridge.GoNative(b))
+}
+
+// bareTypedef is the type of a scalar stored without a tag, or nil.
+func bareTypedef(v runtime.Value) *runtime.TypeDef {
+	switch v.(type) {
+	case string:
+		return runtime.BasicTypedef("string")
+	case int64:
+		return runtime.BasicTypedef("int")
+	case float64:
+		return runtime.BasicTypedef("float64")
+	case bool:
+		return runtime.BasicTypedef("bool")
+	}
+	return nil
 }
 
 // deepNilTyp is the dynamic type of a nil v: a typed nil's own type or
