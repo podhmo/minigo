@@ -206,20 +206,26 @@ func asMatchVal(e error) runtime.Value {
 // element satisfying the target. An element matches want, the target's
 // element typedef, when a type assertion to it succeeds (nil accepts
 // anything); target is the destination pointer a node's As method writes
-// through (errors.As's own argument, AsType's result cell).
-func FindAsTarget(v runtime.TypeAsserter, err error, want *runtime.TypeDef, target runtime.Value) (runtime.Value, bool) {
+// through (errors.As's own argument, AsType's result cell). check, when
+// non-nil, runs before each such method.
+func FindAsTarget(v runtime.TypeAsserter, err error, want *runtime.TypeDef, target runtime.Value, check func()) (runtime.Value, bool) {
 	for err != nil {
 		sv := asMatchVal(err)
 		if want == nil || v.AssertsTo(sv, want) {
 			return sv, true
 		}
-		if xa, ok := err.(interface{ As(any) bool }); ok && xa.As(target) {
-			// the node's own As wrote the answer through the target
-			// pointer — read it back for the result value.
-			if tv, ok := runtime.Deref(target); ok {
-				return tv, true
+		if xa, ok := err.(interface{ As(any) bool }); ok {
+			if check != nil {
+				check()
 			}
-			return sv, true
+			if xa.As(target) {
+				// the node's own As wrote the answer through the target
+				// pointer — read it back for the result value.
+				if tv, ok := runtime.Deref(target); ok {
+					return tv, true
+				}
+				return sv, true
+			}
 		}
 		switch kids := errKids(err); {
 		case len(kids) == 0:
@@ -228,7 +234,7 @@ func FindAsTarget(v runtime.TypeAsserter, err error, want *runtime.TypeDef, targ
 			err = kids[0]
 		default:
 			for _, kid := range kids {
-				if rv, ok := FindAsTarget(v, kid, want, target); ok {
+				if rv, ok := FindAsTarget(v, kid, want, target, check); ok {
 					return rv, true
 				}
 			}
@@ -295,6 +301,60 @@ func errEqual(err, target error) bool {
 		return g0 && g1 && k0 == k1
 	}
 	return err == target
+}
+
+// ErrPointer reports whether v is a non-nil pointer, and whether errors.As
+// can store an error through it: its pointee is an interface or an error.
+func ErrPointer(v any) (nonNil, isErr bool) {
+	rv := reflect.ValueOf(v)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return false, false
+	}
+	return true, HoldsError(rv.Type().Elem())
+}
+
+// HoldsError reports whether a variable of type t can hold an error: t is
+// an interface or implements error.
+func HoldsError(t Type) bool {
+	return t.Kind() == reflect.Interface || t.Implements(reflect.TypeFor[error]())
+}
+
+// HostFieldType is the type of the field r refers to when its base is a
+// host struct or a pointer to one, else nil.
+func HostFieldType(r *runtime.FieldRef) Type {
+	base := runtime.Unwrap(r.Base)
+	for range 100 { // a pointer chain may be cyclic
+		if gv, ok := base.(*runtime.GoValue); ok {
+			rt := reflect.TypeOf(gv.V)
+			for rt != nil && rt.Kind() == reflect.Pointer {
+				rt = rt.Elem()
+			}
+			if rt == nil || rt.Kind() != reflect.Struct {
+				return nil
+			}
+			if f, ok := rt.FieldByName(r.Name); ok {
+				return f.Type
+			}
+			return nil
+		}
+		next, ok := runtime.Deref(base)
+		if !ok {
+			return nil
+		}
+		base = runtime.Unwrap(next)
+	}
+	return nil
+}
+
+// HostValueNotError reports whether td is a bound host type T of which only
+// *T is an error (strconv.NumError). A script value of T is boxed as *T, so
+// its own method set does not tell.
+func HostValueNotError(td *runtime.TypeDef) bool {
+	if td.HostNew == nil {
+		return false
+	}
+	rt := runtime.HostType(td)
+	return rt != nil && rt.Kind() == reflect.Pointer && !HoldsError(rt.Elem())
 }
 
 // errKids returns an error node's children — Unwrap() error's single

@@ -1,0 +1,121 @@
+nil: panic string errors: target cannot be nil
+nil err: false
+nil err int: false
+value: panic string errors: target must be a non-nil pointer
+int: panic string errors: target must be a non-nil pointer
+string: panic string errors: target must be a non-nil pointer
+slice: panic string errors: target must be a non-nil pointer
+map: panic string errors: target must be a non-nil pointer
+func: panic string errors: target must be a non-nil pointer
+chan: panic string errors: target must be a non-nil pointer
+nil ptr: panic string errors: target must be a non-nil pointer
+nil ptrptr: panic string errors: target must be a non-nil pointer
+nil *error: panic string errors: target must be a non-nil pointer
+nil PE: panic string errors: target must be a non-nil pointer
+PE: false
+nil PE match: panic string errors: target must be a non-nil pointer
+nil ptr match: panic string errors: target must be a non-nil pointer
+own As: panic string errors: *target must be interface or implement error
+As called
+own As ok: true
+own As wrapped: panic string errors: *target must be interface or implement error
+*int: panic string errors: *target must be interface or implement error
+*int field: panic string errors: *target must be interface or implement error
+*string: panic string errors: *target must be interface or implement error
+*string field: panic string errors: *target must be interface or implement error
+*NoErr: panic string errors: *target must be interface or implement error
+*NoErr field: panic string errors: *target must be interface or implement error
+**NoErr: panic string errors: *target must be interface or implement error
+**NoErr field: panic string errors: *target must be interface or implement error
+*P: panic string errors: *target must be interface or implement error
+*P field: panic string errors: *target must be interface or implement error
+**P: false
+**P field: false
+***P: panic string errors: *target must be interface or implement error
+***P field: panic string errors: *target must be interface or implement error
+*E: false
+*E field: false
+**E: false
+**E field: false
+***E: panic string errors: *target must be interface or implement error
+***E field: panic string errors: *target must be interface or implement error
+*IntErr: panic string errors: *target must be interface or implement error
+*IntErr field: panic string errors: *target must be interface or implement error
+*Emb: false
+*Emb field: false
+*EmbP: false
+*EmbP field: false
+*EmbI: false
+*EmbI field: false
+**EmbI: false
+**EmbI field: false
+*Str: false
+*Str field: false
+*Fn: false
+*Fn field: false
+*Sl: false
+*Sl field: false
+*Gen: false
+*Gen field: false
+**Gen: false
+**Gen field: false
+*Alias: false
+*Alias field: false
+*Iface: false
+*Iface field: false
+*NamedErr: true
+*NamedErr field: true
+*error: true
+*error field: true
+*any: true
+*any field: true
+*timeout: false
+*timeout field: false
+*[]error: panic string errors: *target must be interface or implement error
+*[]error field: panic string errors: *target must be interface or implement error
+*[1]E: panic string errors: *target must be interface or implement error
+*[1]E field: panic string errors: *target must be interface or implement error
+*map: panic string errors: *target must be interface or implement error
+*map field: panic string errors: *target must be interface or implement error
+*func: panic string errors: *target must be interface or implement error
+*func field: panic string errors: *target must be interface or implement error
+*struct: false
+*struct field: false
+*bool: panic string errors: *target must be interface or implement error
+*bool field: panic string errors: *target must be interface or implement error
+**PathError: false
+**PathError field: false
+*PathError: panic string errors: *target must be interface or implement error
+*PathError field: panic string errors: *target must be interface or implement error
+**LinkError: false
+**LinkError field: false
+**SyscallError: false
+**SyscallError field: false
+**NumError: false
+**NumError field: false
+*NumError: panic string errors: *target must be interface or implement error
+*NumError field: panic string errors: *target must be interface or implement error
+**SyntaxError: false
+**SyntaxError field: false
+**UnmarshalTypeError: false
+**UnmarshalTypeError field: false
+**MarshalerError: false
+**MarshalerError field: false
+**url.Error: false
+**url.Error field: false
+**exec.Error: false
+**exec.Error field: false
+**ExitError: false
+**ExitError field: false
+**ParseError: false
+**ParseError field: false
+*Duration: panic string errors: *target must be interface or implement error
+*Duration field: panic string errors: *target must be interface or implement error
+**Time: panic string errors: *target must be interface or implement error
+**Time field: panic string errors: *target must be interface or implement error
+*Context: false
+*Context field: false
+new: panic string errors: *target must be interface or implement error
+ptr value: panic string errors: *target must be interface or implement error
+match: true
+false
