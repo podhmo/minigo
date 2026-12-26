@@ -53,6 +53,9 @@ type compiler struct {
 	// var/const initializers (a named cycle would not terminate).
 	opTypDepth int
 
+	// namedDepth bounds namedIdentOf on aliases that name each other.
+	namedDepth int
+
 	// deferCallTemps maps a hoist scratch name to its undecidable member
 	// call — `p.T(x)` under IndexedOnly, where conversion-vs-call is a
 	// run-time question: the ident emits the member-shape branch

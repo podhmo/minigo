@@ -1014,7 +1014,7 @@ func TestMismatchedImportedAliasTraps(t *testing.T) {
 	dir := t.TempDir()
 	for name, src := range map[string]string{
 		"go.mod": "module example.com/m\n\ngo 1.24\n",
-		"r/r.go": "package r\n\ntype Int = int\ntype B struct{}\ntype PB = *B\ntype W struct{}\n",
+		"r/r.go": "package r\n\ntype Int = int\ntype B struct{}\ntype PB = *B\ntype W struct{}\ntype Value = any\n",
 		"main.go": `package main
 
 import "example.com/m/r"
@@ -1025,6 +1025,7 @@ func ptr() r.PB  { return nil }
 func IntString() bool { s := "a"; return one() == s }
 func Pointer() bool   { w := &r.W{}; return ptr() == w }
 func PtrPtr() bool    { b, w := &r.B{}, &r.W{}; return b == w }
+func PtrIface() bool  { var p *r.Value; var q *int; return p == q }
 func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
 `,
 	} {
@@ -1044,6 +1045,7 @@ func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
 			"IntString": "nt and string", // r.Int, or int once resolved at run time
 			"Pointer":   " and *r.W",     // r.PB, or *r.B once resolved at run time,
 			"PtrPtr":    "mismatched types *r.B and *r.W",
+			"PtrIface":  "mismatched types *any and *int",
 			"PtrInt":    "mismatched types *r.B and int",
 		} {
 			// a new engine each time: r is not loaded yet when fn compiles
@@ -1051,6 +1053,52 @@ func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: %s: want %q, got %v", name, fn, want, err)
 			}
+		}
+	}
+}
+
+// TestImportedAliasIfaceCompare: comparing an operand of an imported alias
+// of an interface compares dynamic types, so a float64(1) is not an int 1.
+// Strict lazy compile does not know the alias yet (TODO.md).
+func TestImportedAliasIfaceCompare(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.24\n",
+		"r/r.go": "package r\n\ntype Value = any\n\ntype A = B\ntype B = A\n\nfunc Cycle() A { return 1 }\n",
+		"main.go": `package main
+
+import "example.com/m/r"
+
+func value(x any) r.Value { return x }
+
+func Eql() bool { f, n := 1.0, 1; return value(f) == n }
+func Neq() bool { f, n := 1.0, 1; return value(f) != n }
+func Same() bool { n := 1; return value(n) == n }
+func Switch() bool {
+	f, n := 1.0, 1
+	switch value(f) {
+	case n:
+		return true
+	}
+	return false
+}
+
+// not valid Go: compiling it must end
+func Cycle() bool { x := 1; return x == 2 && r.Cycle() == x }
+`,
+	} {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	e := minigo.NewEngine(dir, testAssets)
+	for fn, want := range map[string]bool{"Eql": false, "Neq": true, "Same": true, "Switch": false, "Cycle": false} {
+		if diff := cmp.Diff(want, run(t, e, dir, fn)); diff != "" {
+			t.Errorf("%s() mismatch (-want +got):\n%s", fn, diff)
 		}
 	}
 }

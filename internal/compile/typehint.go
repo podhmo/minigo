@@ -144,6 +144,31 @@ func (c *compiler) isIfaceExpr(e ast.Expr) bool {
 	return false
 }
 
+// isIfaceOperand reports whether e is a comparison operand of interface
+// type. It extends isIfaceExpr by the static type of e, such as the result
+// of a method or a type that another package declares.
+func (c *compiler) isIfaceOperand(e ast.Expr) bool {
+	if c.isIfaceExpr(e) {
+		return true
+	}
+	ot := c.staticOpTyp(e)
+	return ot.iface || !ot.untyped && c.isIfaceTyp(ot.te, ot.teFile)
+}
+
+// isIfaceTyp reports whether the type te, spelled in file (nil for the file
+// being compiled), is an interface, following declarations and aliases.
+func (c *compiler) isIfaceTyp(te ast.Expr, file *syntax.File) bool {
+	if te == nil {
+		return false
+	}
+	if file != nil {
+		saved := c.pkgScopeTyp
+		c.pkgScopeTyp = file
+		defer func() { c.pkgScopeTyp = saved }()
+	}
+	return c.ifaceShape(c.unfoldTypExpr(te, 8), 8)
+}
+
 // unaliasTypExpr follows alias declarations (`type A = uint8`) to the
 // aliased type expression; any other type expression returns as is.
 func (c *compiler) unaliasTypExpr(te ast.Expr, depth int) ast.Expr {
@@ -1952,6 +1977,11 @@ type namedTypID struct {
 // its canonical name (byte→uint8, rune→int32 — the same type in gc).
 // Type parameters, interface types, and unnamed forms report none.
 func (c *compiler) namedIdentOf(te ast.Expr) (namedTypID, bool) {
+	if c.namedDepth >= 32 {
+		return namedTypID{}, false // `type A = B; type B = A`
+	}
+	c.namedDepth++
+	defer func() { c.namedDepth-- }()
 	switch t := ast.Unparen(te).(type) {
 	case *ast.Ident:
 		if t.NamePos == token.NoPos && predeclaredTypeNames[t.Name] {

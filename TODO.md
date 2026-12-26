@@ -25,6 +25,10 @@ migration; history above that point lives in the source repository.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
 
+- [ ] **strict lazy compile compares an imported interface alias by value** (found in the review of [PR #1644](https://github.com/podhmo/minigo/pull/1644)): with `type Value = any` in a package that is not loaded yet, `value(1.0) == n` for an int `n` of 1 is true; go and the default mode answer false. The equality op is chosen at compile time, before the type is known.
+
+- [ ] **aliases that name each other exhaust memory** (found in the review of [PR #1644](https://github.com/podhmo/minigo/pull/1644)): for the invalid `type A = B; type B = A`, calling a function that returns `A` recurses in `Resolver.aliasOf` (`internal/typedef`) without a cycle check. It should trap.
+
 - [ ] **`==`/`switch`: type interface method results** ([#724](https://github.com/podhmo/minigo/issues/724)): interface method results stay opaque, so comparisons such as `f.Tag == s` via `reflect.TypeOf` evaluate where gc rejects the static operand types. Add result typing through interface method sets while preserving untyped-constant and legal-interface comparison behavior.
 
 - [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
