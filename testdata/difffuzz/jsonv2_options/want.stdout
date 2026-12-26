@@ -1,0 +1,90 @@
+nilslice: {"name":"a<b>& ","age":3,"f":1.5,"tags":null,"attr":{},"opt":null} <nil>
+nilmap: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":null,"opt":null} <nil>
+omitzero: {} <nil>
+strnum: {"name":"a<b>& ","age":"3","f":"1.5","tags":[],"attr":{},"opt":null} <nil>
+html: {"name":"a\u003cb\u003e\u0026 ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+js: {"name":"a<b>&\u2028","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+multi: {
+	"name": "a<b>& ",
+	"age": 3,
+	"f": 1.5,
+	"tags": [],
+	"attr": {},
+	"opt": null
+} <nil>
+colon: {"name": "a<b>& ","age": 3,"f": 1.5,"tags": [],"attr": {},"opt": null} <nil>
+comma: {"name":"a<b>& ", "age":3, "f":1.5, "tags":[], "attr":{}, "opt":null} <nil>
+utf8: "a�b" <nil>
+case: {Name:x Age:4 F:0 Tags:[] Attr:map[] Opt:<nil> Zero:0} <nil>
+unknown: {Name:x Age:0 F:0 Tags:[] Attr:map[] Opt:<nil> Zero:0} json: cannot unmarshal JSON string into Go main.U: unknown object member name "zz"
+ semantic /zz 12 string main.U true
+strnum: {Name: Age:4 F:2.5 Tags:[] Attr:map[] Opt:<nil> Zero:0} <nil>
+dup: map[a:2] <nil>
+utf8: a�b <nil>
+rawfloat: {"b":1.5,"a":10000000000000000000001,"s":"A/"} <nil>
+rawint: {"b":1.50,"a":1e+22,"s":"A/"} <nil>
+rawstr: {"b":1.50,"a":10000000000000000000001,"s":"\u0041\/"} <nil>
+reorder: {"a":10000000000000000000001,"b":1.50,"s":"A/"} <nil>
+nilslice: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+nilmap: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+omitzero: {"A":0,"B":"","T":"0001-01-01T00:00:00Z","P":null} <nil>
+strnum: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+html: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+js: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+multi: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+colon: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+comma: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+utf8:  jsontext: invalid UTF-8
+case: {Name: Age:4 F:0 Tags:[] Attr:map[] Opt:<nil> Zero:0} <nil>
+unknown: {Name:x Age:0 F:0 Tags:[] Attr:map[] Opt:<nil> Zero:0} <nil>
+strnum: {Name: Age:0 F:0 Tags:[] Attr:map[] Opt:<nil> Zero:0} json: cannot unmarshal JSON string into Go int within "/age"
+ semantic /age 7 string int false
+dup: map[a:1] jsontext: duplicate object member name "a"
+ syntactic /a 7 true
+utf8:  jsontext: invalid UTF-8 after offset 2
+ syntactic  2 false
+rawfloat: {"b":1.50,"a":10000000000000000000001,"s":"A/"} <nil>
+rawint: {"b":1.50,"a":10000000000000000000001,"s":"A/"} <nil>
+rawstr: {"b":1.50,"a":10000000000000000000001,"s":"A/"} <nil>
+reorder: {"b":1.50,"a":10000000000000000000001,"s":"A/"} <nil>
+det: {"a":2,"b":3,"c":1} <nil>
+det: {"-1":true,"10":true,"9":false} <nil>
+indent: {
+  "name": "a<b>& ",
+  "age": 3,
+  "f": 1.5,
+  "tags": [],
+  "attr": {},
+  "opt": null
+} <nil>
+prefix: {
+			"a": [
+				1,
+				2
+			]
+		} <nil>
+join: {"name":"a<b>& ","age":3,"f":1.5,"tags":null,"attr":{},"opt":null} <nil>
+v2: {"name":"a<b>& ","age":3,"f":1.5,"tags":[],"attr":{},"opt":null} <nil>
+marshalers: ["A","skip","T",1] <nil>
+unmarshalers: {Name:<n> Age:5 F:0 Tags:[<a>] Attr:map[] Opt:<nil> Zero:0} <nil>
+true true
+false true
+"  " true
+"" false
+true true
+<nil>
+<nil>
+{"a": null}
+{"a": []}
+<nil> map[a:2]
+<nil> q
+jsontext: invalid character 'x' at start of value after offset 27
+<nil> 1
+<nil> {
+	"a": [
+		1
+	],
+	"b": 1.0
+}
+{"b":1} <nil>
+json: invalid character 'x' in indent

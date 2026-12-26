@@ -49,6 +49,8 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`%T` names minigo's wrapper for a failing `MarshalText`** (found while testing the position reported for an unencodable map key): `fmt.Printf("%T", err)` prints `*stdjson.jsonMarshalTextErr`; go prints `*json.MarshalerError`. `errors.As` and the message match go. The wrapper exists because `MarshalerError.sourceFunc` is unexported (`jsonMarshalerErr`, `internal/stdlib/json/json.go`).
 
+- [ ] **`json.Number` is a string under `encoding/json/v2`** (found while making the options of `encoding/json` usable with v2): `jsonv2.Marshal(json.Number("12.50"))` gives `"12.50"` instead of `12.50`, and unmarshaling a number into one fails. v2 runs from source and looks for the `MarshalJSONTo` and `UnmarshalJSONFrom` methods, which the bound type lacks. Pinned as `testdata/difffuzz/jsonv2_v1_number`; `--src encoding/json` works.
+
 - [ ] **a slice the host keeps from a view does not alias the script slice** (left over from sharing named host slices of slices and maps with script slices): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
 
 - [ ] **a host `[]string` result loses its spare capacity** (found in the review of [PR #1645](https://github.com/podhmo/minigo/pull/1645)): when a host method or a `minigo.WrapFuncResults` function returns a slice with `cap > len`, the script slice has `cap == len`, so `xs[:cap]` panics and an `append` does not write into the host's array.
