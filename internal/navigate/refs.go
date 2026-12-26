@@ -71,16 +71,20 @@ func same(target, d *Decl) bool { return d != nil && d.Symbol == target.Symbol }
 func (n *Navigator) fileRefs(target *Decl, f *file, out *Refs) {
 	r := &refScan{n: n, target: target, f: f, out: out, defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
 	for _, decl := range f.ast.Decls {
+		gd, _ := decl.(*ast.GenDecl)
 		if fd, ok := decl.(*ast.FuncDecl); ok {
 			d := &Decl{name: fd.Name.Name}
-			if fd.Recv != nil {
+			if fd.Recv != nil && len(fd.Recv.List) > 0 {
 				d.owner = syntax.AnonFieldName(fd.Recv.List[0].Type)
 			}
 			r.in = f.pkg.path + "." + d.local()
 			ast.Inspect(fd, r.visit)
 			continue
 		}
-		for _, spec := range decl.(*ast.GenDecl).Specs {
+		if gd == nil {
+			continue // a syntax error
+		}
+		for _, spec := range gd.Specs {
 			r.in = ""
 			switch s := spec.(type) {
 			case *ast.TypeSpec:
@@ -190,11 +194,17 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 	case memberUnknown:
 		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is not fully known", oneLine(x.X)))
 	case memberAbsent:
-		// The code compiles, so a defined type without the member was
-		// inferred wrongly, or declares it in a file that was not read.
-		if _, d, _ := r.n.strip(t); d != nil {
-			r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("%s has no such member here", d.Symbol))
+		// Unless the code is broken, the type was inferred wrongly, or
+		// declares the member in a file that was not read.
+		s, d, _ := r.n.strip(t)
+		if id, ok := s.expr.(*ast.Ident); ok && d == nil && id.Name == "error" {
+			return
 		}
+		name := oneLine(s.expr)
+		if d != nil {
+			name = d.Symbol
+		}
+		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("%s has no such member here", name))
 	}
 }
 

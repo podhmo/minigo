@@ -285,6 +285,135 @@ var y = x.Name // field
 	}
 }
 
+// TestRefsBrokenCode: code that does not compile still answers, and does
+// not crash or hang the search.
+func TestRefsBrokenCode(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"a.go": `package m
+
+type T struct{}
+
+func (T) FindMe() {}
+
+type Cycle[P any] = Cycle[P]
+
+type Self = Self
+
+func use(t T, c Cycle[int], s Self) {
+	t.FindMe() // ref
+	c.FindMe() // undecided
+	s.FindMe() // undecided
+	type Loop struct{ *Loop }
+	var l Loop
+	l.FindMe() // undecided
+}
+`,
+		"b.go": `package m
+
+func () FindMe() {}
+
+func before(t T) {
+	t.FindMe() // ref
+}
+
+FindMe()
+
+var after = T{}.FindMe // ref
+`,
+	}
+	n := writeModule(t, files)
+	r, err := n.Refs("T.FindMe", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(marked(files, "// ref"), lines(r.Refs)); diff != "" {
+		t.Errorf("references mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(marked(files, "// undecided"), lines(r.Undecided)); diff != "" {
+		t.Errorf("undecided mismatch (-want +got):\n%s", diff)
+	}
+	if notes := strings.Join(n.Notes(), "\n"); !strings.Contains(notes, "b.go: syntax error") {
+		t.Errorf("notes do not mention the syntax error: %q", notes)
+	}
+}
+
+// TestRefsStaticType covers a variable that := assigns to again, and type
+// aliases that reorder or fix the arguments of a generic type.
+func TestRefsStaticType(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"a.go": `package m
+
+type I interface{ M() }
+
+type L struct{}
+
+func (L) M() {}
+
+type R struct{}
+
+func (R) M() {}
+
+type Pair[A, B any] struct {
+	X A
+	Y B
+}
+
+type Flip[A, B any] = Pair[B, A]
+
+type WithL[A any] = Flip[A, L]
+
+func open() (L, error) { return L{}, nil }
+
+func f(param I, p Flip[L, R], q WithL[R]) {
+	var i I
+	i, err := open()
+	i.M()
+	param, err2 := open()
+	param.M()
+	if i, err := open(); err != nil {
+		i.M() // ref
+	}
+	{
+		i, _ := open()
+		i.M() // ref
+	}
+	_, _ = err, err2
+	p.X.M()
+	p.Y.M() // ref
+	q.X.M() // ref
+	q.Y.M()
+}
+`,
+	}
+	r, err := writeModule(t, files).Refs("L.M", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(marked(files, "// ref"), lines(r.Refs)); diff != "" {
+		t.Errorf("references mismatch (-want +got):\n%s", diff)
+	}
+	if len(r.Undecided) > 0 {
+		t.Errorf("undecided %v", lines(r.Undecided))
+	}
+}
+
+// TestDefInDependencyTests: following types reads a dependency without its
+// tests, which must not hide them from a later question.
+func TestDefInDependencyTests(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	if _, err := n.Refs("a.T.Get", 0); err != nil {
+		t.Fatal(err)
+	}
+	if n.dirs[filepath.Join(n.ctx.GOROOT, "src", "slices")] == nil {
+		t.Fatal("slices was not read while following types")
+	}
+	if _, err := n.Def("slices_test.ExampleSortFunc_multiField"); err != nil {
+		t.Error(err)
+	}
+}
+
 func TestRefsOfDependency(t *testing.T) {
 	n := writeModule(t, refsFiles)
 	r, err := n.Refs("slices.Values", 0)

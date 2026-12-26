@@ -52,6 +52,18 @@ type LocalBinding struct {
 // NewLocalScopes collects the local bindings of f.
 func NewLocalScopes(f *ast.File) *LocalScopes {
 	s := &LocalScopes{spans: map[string][]span{}, local: map[string][]span{}, binds: map[string][]LocalBinding{}}
+	// declared holds the names each block declares itself.
+	declared := map[ast.Node]map[string]bool{}
+	declare := func(block ast.Node, name string) (isNew bool) {
+		if declared[block][name] {
+			return false
+		}
+		if declared[block] == nil {
+			declared[block] = map[string]bool{}
+		}
+		declared[block][name] = true
+		return true
+	}
 	bind := func(name string, from, to token.Pos, b LocalBinding) {
 		if name == "_" || to == token.NoPos {
 			return
@@ -73,23 +85,24 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 		}
 		for _, f := range fl.List {
 			for _, n := range f.Names {
+				declare(body, n.Name)
 				bind(n.Name, body.Pos(), body.End(), LocalBinding{Type: f.Type})
 			}
 		}
 	}
 	var stack []ast.Node
-	// scopeEnd is the end of the innermost node on the stack that opens
-	// a scope.
-	scopeEnd := func() token.Pos {
+	// scope is the innermost node on the stack that opens a scope, and
+	// where it ends.
+	scope := func() (ast.Node, token.Pos) {
 		for i := len(stack) - 1; i >= 0; i-- {
 			switch n := stack[i].(type) {
 			case *ast.BlockStmt, *ast.IfStmt, *ast.ForStmt, *ast.RangeStmt,
 				*ast.SwitchStmt, *ast.TypeSwitchStmt, *ast.SelectStmt,
 				*ast.CaseClause, *ast.CommClause:
-				return n.End()
+				return n, n.End()
 			}
 		}
-		return token.NoPos
+		return nil, token.NoPos
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if n == nil {
@@ -117,15 +130,18 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 		case *ast.AssignStmt:
 			if x.Tok == token.DEFINE {
 				oneToOne := len(x.Lhs) == len(x.Rhs)
+				block, end := scope()
 				for i, lhs := range x.Lhs {
-					if id, ok := lhs.(*ast.Ident); ok {
+					// A name the block already declares is assigned to and
+					// keeps its type.
+					if id, ok := lhs.(*ast.Ident); ok && declare(block, id.Name) {
 						b := LocalBinding{}
 						if oneToOne {
 							b.Value = x.Rhs[i]
 						} else if len(x.Rhs) == 1 {
 							b.Tuple, b.Index = x.Rhs[0], i
 						}
-						bind(id.Name, x.End(), scopeEnd(), b)
+						bind(id.Name, x.End(), end, b)
 					}
 				}
 			}
@@ -139,6 +155,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 			if sw, ok := stack[len(stack)-2].(*ast.TypeSwitchStmt); ok {
 				if as, ok := sw.Assign.(*ast.AssignStmt); ok {
 					if id, ok := as.Lhs[0].(*ast.Ident); ok {
+						declare(x, id.Name)
 						bind(id.Name, x.Colon, x.End(), LocalBinding{Type: x.List[0]})
 					}
 				}
@@ -153,7 +170,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 			}
 		case *ast.DeclStmt:
 			if gd, ok := x.Decl.(*ast.GenDecl); ok {
-				end := scopeEnd()
+				block, end := scope()
 				for _, spec := range gd.Specs {
 					switch sp := spec.(type) {
 					case *ast.ValueSpec:
@@ -165,6 +182,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 							} else if len(sp.Values) == 1 {
 								b.Tuple, b.Index = sp.Values[0], i
 							}
+							declare(block, id.Name)
 							bind(id.Name, sp.End(), end, b)
 						}
 					case *ast.TypeSpec:

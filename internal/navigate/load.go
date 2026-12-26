@@ -33,13 +33,14 @@ type Navigator struct {
 	// for a package it interprets from source. Nil leaves bindings out.
 	Bound func(path string) (names []string, ok bool)
 
-	cwd    string
-	ctx    build.Context
-	loc    *locator.Locator
-	fset   *token.FileSet
-	dirs   map[string][]*pkg
-	module []*pkg // the module's packages, once scanned
-	notes  []string
+	cwd     string
+	ctx     build.Context
+	loc     *locator.Locator
+	fset    *token.FileSet
+	dirs    map[string][]*pkg
+	noTests map[string]bool // the dirs read without their test files
+	module  []*pkg          // the module's packages, once scanned
+	notes   []string
 	// excluded are the files build constraints leave out, over all of dirs.
 	excluded []string
 	// following is set while types are traced into packages nobody asked
@@ -87,7 +88,7 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 		ctx:  cfg.Context(),
 		loc:  loc,
 		fset: token.NewFileSet(),
-		dirs: map[string][]*pkg{},
+		dirs: map[string][]*pkg{}, noTests: map[string]bool{},
 	}, nil
 }
 
@@ -126,10 +127,11 @@ func importPath(dir string) string {
 
 // load reads the packages of dir: the package itself first, then its
 // external tests. path overrides the import path derived from go.mod. A
-// directory without Go files yields nothing. Test files are read only inside
-// the module.
+// directory without Go files yields nothing. While types are followed, the
+// test files of a dependency are not read.
 func (n *Navigator) load(dir, path string) ([]*pkg, error) {
-	if ps, ok := n.dirs[dir]; ok {
+	noTests := n.following && !n.inModule(dir)
+	if ps, ok := n.dirs[dir]; ok && (noTests || !n.noTests[dir]) {
 		return ps, nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -148,8 +150,8 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || name[0] == '_' || name[0] == '.' {
 			continue
 		}
-		if strings.HasSuffix(name, "_test.go") && !n.inModule(dir) {
-			continue // a dependency's tests answer nothing here
+		if noTests && strings.HasSuffix(name, "_test.go") {
+			continue
 		}
 		// A file MatchFile cannot judge is broken near its package clause:
 		// read it, and let parse report what is wrong.
@@ -183,7 +185,7 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 			ps = append(ps, p)
 		}
 	}
-	n.dirs[dir] = ps
+	n.dirs[dir], n.noTests[dir] = ps, noTests
 	return ps, nil
 }
 

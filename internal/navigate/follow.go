@@ -164,9 +164,17 @@ func (n *Navigator) strip(t typ) (_ typ, decl *Decl, ok bool) {
 		case *ast.StarExpr:
 			t.expr = x.X
 		case *ast.IndexExpr:
-			return n.instance(t, x.X, []ast.Expr{x.Index})
+			g, d, done := n.instance(t, x.X, []ast.Expr{x.Index})
+			if done {
+				return g, d, d != nil
+			}
+			t = g
 		case *ast.IndexListExpr:
-			return n.instance(t, x.X, x.Indices)
+			g, d, done := n.instance(t, x.X, x.Indices)
+			if done {
+				return g, d, d != nil
+			}
+			t = g
 		case *ast.Ident:
 			if arg, ok := t.args[x.Name]; ok {
 				t = arg
@@ -222,19 +230,28 @@ func aliasTarget(t typ, d *Decl) (_ typ, done bool) {
 	return t, true
 }
 
-// instance strips a generic type and binds its type parameters.
-func (n *Navigator) instance(t typ, base ast.Expr, args []ast.Expr) (typ, *Decl, bool) {
-	g, d, ok := n.strip(typ{expr: base, file: t.file})
-	if !ok || d == nil {
-		return g, nil, false
+// instance resolves the generic type base names and binds its type
+// parameters. done is false for an alias, which leaves the type it stands
+// for to strip; d is nil when base is unknown.
+func (n *Navigator) instance(t typ, base ast.Expr, args []ast.Expr) (_ typ, d *Decl, done bool) {
+	switch x := ast.Unparen(base).(type) {
+	case *ast.Ident:
+		d = n.topLevel(t.file, x.Name)
+	case *ast.SelectorExpr:
+		_, d, _ = n.qualified(t.file, x)
 	}
-	g.args = map[string]typ{}
+	if d == nil || d.Kind != "type" {
+		return t, nil, true
+	}
+	bound := map[string]typ{}
 	for i, name := range syntax.TypeParamNames(d.node.(*ast.TypeSpec).TypeParams) {
 		if i < len(args) {
-			g.args[name] = typ{expr: args[i], file: t.file, args: t.args}
+			bound[name] = typ{expr: args[i], file: t.file, args: t.args}
 		}
 	}
-	return g, d, true
+	t, done = aliasTarget(typ{expr: base, file: t.file}, d)
+	t.args = bound
+	return t, d, done
 }
 
 // constraint returns the constraint of the type parameter id names, or
@@ -315,7 +332,7 @@ const (
 // member of an unnamed struct or interface.
 func (n *Navigator) member(t typ, name string) (owner *Decl, of typ, res found) {
 	level, res := []typ{t}, memberAbsent
-	seen := map[*Decl]bool{}
+	seen := map[ast.Node]bool{}
 	for len(level) > 0 {
 		var next []typ
 		for _, t := range level {
@@ -324,11 +341,15 @@ func (n *Navigator) member(t typ, name string) (owner *Decl, of typ, res found) 
 				res = memberUnknown
 				continue
 			}
+			node := ast.Node(s.expr) // of a local or unnamed type
 			if d != nil {
-				if seen[d] {
-					continue
-				}
-				seen[d] = true
+				node = d.node
+			}
+			if seen[node] {
+				continue
+			}
+			seen[node] = true
+			if d != nil {
 				if m := d.pkg.owned[d.name][name]; m != nil {
 					fn := m.node.(*ast.FuncDecl)
 					return d, typ{expr: fn.Type, file: m.file, args: receiverArgs(d, fn, s.args)}, memberFound
