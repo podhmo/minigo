@@ -113,6 +113,23 @@ func TestIfaceRejectDoesNotInstall(t *testing.T) {
 	}
 }
 
+type hostLevel int
+
+// TestBoundScalarWithoutTypeKeepsItsIdentity: a bound value may have a
+// named host type that nothing binds. reflect gives it one type, however
+// the script reaches the value.
+func TestBoundScalarWithoutTypeKeepsItsIdentity(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/host", map[string]runtime.Value{"Level": hostLevel(4)})
+	got, err := e.Run(context.Background(), "./testdata/boundscalar", "Types")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "true minigo.hostLevel minigo.hostLevel truehostLevel"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // TestPackageNameOfBoundAlias: a source-less bound package answers its
 // registered name, not the import path's last element — the spelling
 // layer matches unaliased qualifiers by it.
