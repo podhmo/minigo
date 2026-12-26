@@ -125,6 +125,16 @@ Like the go tool it skips vendor, testdata and names starting with "."
 or "_". -timeout applies to each package; -failfast also stops before
 the next package.
 
+A package that passed is not run again until something it read changes;
+its output is printed again with "(cached)" in place of the time. What
+counts are its sources and those of the packages it loads, the files and
+environment variables its tests read, the flags, and minigo itself. A run
+that starts a process, looks one up, or connects to another machine is
+never kept, nor is a failure. The clock, modification times, and output
+to os.Stderr are not tracked. -count 1 runs everything again. Tests read
+an empty standard input unless -count is given. See 'minigo help env' for
+where passes are kept.
+
 --changed-since rev runs only the packages that changes since the git
 revision rev affect: commits after the merge base of rev and HEAD,
 uncommitted edits, and untracked files that git does not ignore. That is
@@ -139,7 +149,7 @@ flags (accepted before or after dir):
   -v                stream === RUN / --- lines and test output
   -run pat          run only tests whose name matches the unanchored
                     regexp; "/" separates levels (like go test -run)
-  -count n          run the suite n times (default 1)
+  -count n          run the suite n times (default 1), ignoring earlier passes
   -timeout d        fail after a duration like 30s; t.Cleanup functions not yet run are skipped
   -short            bound to testing.Short()
   -failfast         stop scheduling tests after the first failure
@@ -220,8 +230,12 @@ Profile a run (see minigo help env for the environment-variable forms):
                         profile of the script's own functions and lines
   MINIGO_TRACEBACK      set to all to show interpreted stdlib frames
                         that tracebacks fold by default
+  MINIGO_CACHE          absolute directory for the passes minigo test
+                        keeps, or off to keep and use none (default:
+                        minigo in the user's cache directory). Deleting
+                        it is safe; entries go after 5 days without use
 
-Command-line flags override these defaults. The environment variables
+Command-line flags override the first four. The environment variables
 are useful when minigo is launched by a wrapper or executable script and
 editing its command line is inconvenient.
 `,

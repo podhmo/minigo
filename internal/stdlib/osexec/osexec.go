@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	intbind "github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -23,6 +25,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 				if len(a) == 0 {
 					return nil, errors.New("exec.Command needs a name")
 				}
+				inputlog.Unknown("exec.Command")
 				cmd := exec.Command(stdlib.Str(a[0]), stdlib.StrSlice(a[1:])...)
 				cmd.Dir = env.Cwd()
 				return &runtime.GoValue{V: cmd}, nil
@@ -35,12 +38,14 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 				if err != nil {
 					return nil, err
 				}
+				inputlog.Unknown("exec.CommandContext")
 				cmd := exec.CommandContext(ctx, stdlib.Str(a[1]), stdlib.StrSlice(a[2:])...)
 				cmd.Dir = env.Cwd()
 				return &runtime.GoValue{V: cmd}, nil
 			}),
 			"LookPath": h.Fn1("exec.LookPath", func(a []any) (any, error) {
 				name := stdlib.Str(a[0])
+				inputlog.Unknown("exec.LookPath")
 				// A separator-bearing relative name is checked against the
 				// caller's cwd — here the engine's virtual one — but Go returns
 				// the name in the shape it was given, so don't absolutize the

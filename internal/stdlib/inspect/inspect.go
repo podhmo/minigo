@@ -21,6 +21,8 @@ import (
 	goruntime "runtime"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	xinspect "github.com/podhmo/minigo/inspect"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/index"
@@ -175,6 +177,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 			if err != nil {
 				return nil, err
 			}
+			inputlog.Tree(root)
 			pkgs, err := resolve.ScanRepo(root)
 			if err != nil {
 				return nil, err

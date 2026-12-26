@@ -4,6 +4,10 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strings"
+
+	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/inputlog"
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
@@ -20,7 +24,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 	// concrete values arrive as GoValue boxes whose methods dispatch
 	// through reflection, and script pointers (e.g. &net.TCPAddr{...})
 	// unbox via hostbridge.GoNative at call boundaries.
-	bind("net", map[string]runtime.Value{
+	tbl := map[string]runtime.Value{
 		"Addr":             stdlib.InterfaceType[net.Addr]("net.Addr"),
 		"Conn":             stdlib.InterfaceType[net.Conn]("net.Conn"),
 		"Listener":         stdlib.InterfaceType[net.Listener]("net.Listener"),
@@ -144,7 +148,46 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 		"IPv6linklocalallnodes":      &runtime.GoValue{V: net.IPv6linklocalallnodes},
 		"IPv6linklocalallrouters":    &runtime.GoValue{V: net.IPv6linklocalallrouters},
 		"IPv6loopback":               &runtime.GoValue{V: net.IPv6loopback},
-	})
+	}
+	for name, v := range tbl {
+		if fn, ok := v.(*runtime.BuiltinFunc); ok {
+			logInputs(name, fn)
+		}
+	}
+	bind("net", tbl)
+}
+
+// logInputs makes a function that asks something outside the process say so.
+// Listening does not.
+func logInputs(name string, fn *runtime.BuiltinFunc) {
+	call := fn.Fn
+	switch {
+	case strings.HasPrefix(name, "Dial"):
+		fn.Fn = func(vm runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			inputlog.Dial("net."+name, dialAddr(args))
+			return call(vm, args)
+		}
+	case strings.HasPrefix(name, "Lookup"), strings.HasPrefix(name, "Interface"), strings.HasPrefix(name, "Resolve"):
+		fn.Fn = func(vm runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			inputlog.Unknown("net." + name)
+			return call(vm, args)
+		}
+	}
+}
+
+// dialAddr returns the remote address of a Dial call: the second argument of
+// Dial and DialTimeout, a string, and the last one of the others, a net.Addr.
+func dialAddr(args []runtime.Value) string {
+	if len(args) < 2 {
+		return ""
+	}
+	if s, ok := runtime.Unwrap(args[1]).(string); ok {
+		return s
+	}
+	if addr, ok := hostbridge.GoNative(args[len(args)-1]).(net.Addr); ok {
+		return addr.String()
+	}
+	return ""
 }
 
 // net pointer/addr unwrappers: a script &net.TCPAddr{...} arrives at a

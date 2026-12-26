@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +25,7 @@ func runTest(ctx context.Context, args []string) error {
 	o := testrun.Options{Out: os.Stdout, Count: 1}
 	var denys, srcs, empties, tags []string
 	dir := ""
+	useCache := true      // off with an explicit -count, as in go test
 	changedSince := false // an empty value, as from an unset variable, must not test everything
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -79,7 +81,7 @@ func runTest(ctx context.Context, args []string) error {
 			if err != nil {
 				return usageErrorf("invalid -count %q: %v", args[i], err)
 			}
-			o.Count = n
+			o.Count, useCache = n, false
 		case is("-timeout", "--timeout", "-test.timeout"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {
@@ -140,7 +142,7 @@ func runTest(ctx context.Context, args []string) error {
 				if err != nil {
 					return usageErrorf("invalid -count %q: %v", s, err)
 				}
-				o.Count = n
+				o.Count, useCache = n, false
 			} else if s, ok := val("-timeout", "--timeout", "-test.timeout"); ok {
 				d, err := time.ParseDuration(s)
 				if err != nil {
@@ -189,7 +191,43 @@ func runTest(ctx context.Context, args []string) error {
 	}
 	o.Empty = empties
 	o.Tags = tags
+	if useCache {
+		o.CacheDir = testCacheDir()
+	}
+	if o.CacheDir != "" {
+		// What a test reads from standard input could not be checked later.
+		// go test hands its tests an empty one too.
+		null, err := os.Open(os.DevNull)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = null.Close() }()
+		stdin := os.Stdin
+		os.Stdin = null
+		defer func() { os.Stdin = stdin }()
+	}
 	return testrun.Run(ctx, o)
+}
+
+// testCacheDir returns where minigo test keeps passes: $MINIGO_CACHE, or a
+// directory in the user's cache. It is "" when MINIGO_CACHE is off or there
+// is no such directory.
+func testCacheDir() string {
+	dir := os.Getenv("MINIGO_CACHE")
+	switch {
+	case dir == "off":
+		return ""
+	case dir == "":
+		base, err := os.UserCacheDir()
+		if err != nil {
+			return ""
+		}
+		dir = filepath.Join(base, "minigo")
+	}
+	if !filepath.IsAbs(dir) {
+		return ""
+	}
+	return filepath.Join(dir, "test")
 }
 
 // testPackageModes converts the repeated --deny/--src flag values into

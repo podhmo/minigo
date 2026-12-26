@@ -21,7 +21,10 @@ package vm
 import (
 	"fmt"
 	"go/ast"
+	"strings"
 	"unsafe"
+
+	"github.com/podhmo/minigo/internal/inputlog"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -402,6 +405,10 @@ func funcMapElem(x runtime.Value, vc runtime.VMCaller) (hostbridge.Value, error)
 	switch fx := x.(type) {
 	case *runtime.BuiltinFunc:
 		if rv := hostbridge.RVOf(fx.Target); rv.Kind() == hostbridge.KindFunc {
+			if strings.HasPrefix(fx.Name, "net.") {
+				// the template calls the host function past its binding
+				inputlog.Unknown(fx.Name)
+			}
 			return wrap(rv), nil
 		}
 		// an intrinsic without a host Target (strings.Split): a

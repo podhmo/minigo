@@ -21,6 +21,7 @@ type report struct {
 	verbose bool
 
 	inTree     bool // one package of a dir/... run: print what go test prints for a package list
+	cached     bool // the package did not run: the trailer says so instead of its duration
 	noTestsRan bool // noTests was called; finish marks the trailer when inTree
 }
 
@@ -117,7 +118,11 @@ func (r *report) finish(importPath string, failed bool, elapsed time.Duration) {
 	if !r.inTree || r.verbose {
 		fmt.Fprintln(r.w, "PASS")
 	}
-	fmt.Fprintf(r.w, "ok  \t%s\t%s%s\n", importPath, fmtDur(elapsed), suffix)
+	took := fmtDur(elapsed)
+	if r.cached {
+		took = "(cached)"
+	}
+	fmt.Fprintf(r.w, "ok  \t%s\t%s%s\n", importPath, took, suffix)
 }
 
 // buildFailed reports a package that never built/initialized —
