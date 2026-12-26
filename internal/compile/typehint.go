@@ -144,15 +144,41 @@ func (c *compiler) isIfaceExpr(e ast.Expr) bool {
 	return false
 }
 
+// ifaceExprOpTyp is the static type of an expression isIfaceExpr accepts.
+func (c *compiler) ifaceExprOpTyp(e ast.Expr) opTyp {
+	t := opTyp{iface: true}
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CallExpr:
+		if c.conversionCall(x) {
+			t.ifaceTe = x.Fun
+		} else if lit, ok := x.Fun.(*ast.FuncLit); ok {
+			t.ifaceTe = lit.Type.Results.List[0].Type
+		} else {
+			return c.callOpTyp(x)
+		}
+	case *ast.TypeAssertExpr:
+		t.ifaceTe = x.Type
+	case *ast.Ident:
+		t.ifaceTe, t.ifaceFile = c.ifaceIdentTypExpr(x, 4)
+	}
+	return t
+}
+
+// ifaceOpTyp is staticOpTyp with iface also set when te names an interface,
+// as the type of an element or a pointee can.
+func (c *compiler) ifaceOpTyp(e ast.Expr) opTyp {
+	t := c.staticOpTyp(e)
+	if !t.iface && !t.untyped && c.isIfaceTyp(t.te, t.teFile) {
+		return opTyp{iface: true, ifaceTe: t.te, ifaceFile: t.teFile}
+	}
+	return t
+}
+
 // isIfaceOperand reports whether e is a comparison operand of interface
 // type. It extends isIfaceExpr by the static type of e, such as the result
 // of a method or a type that another package declares.
 func (c *compiler) isIfaceOperand(e ast.Expr) bool {
-	if c.isIfaceExpr(e) {
-		return true
-	}
-	ot := c.staticOpTyp(e)
-	return ot.iface || !ot.untyped && c.isIfaceTyp(ot.te, ot.teFile)
+	return c.isIfaceExpr(e) || c.ifaceOpTyp(e).iface
 }
 
 // isIfaceTyp reports whether the type te, spelled in file (nil for the file
@@ -239,6 +265,11 @@ type opTyp struct {
 	// use-site local type or const of the same name cannot shadow
 	// the decl's spelling.
 	teFile *syntax.File
+	// ifaceTe spells the interface type of an operand whose iface is set,
+	// and ifaceFile is to it what teFile is to te. It is apart from te
+	// because the comparison gates read a set te as a concrete type.
+	ifaceTe   ast.Expr
+	ifaceFile *syntax.File
 	// maybeUntyped marks a deferred operand whose package is not yet
 	// materialized (IndexedOnly): compile cannot tell whether the
 	// member is an untyped const, so the run-time gate treats an
@@ -261,7 +292,7 @@ func (c *compiler) staticOpTyp(e ast.Expr) opTyp {
 	c.opTypDepth++
 	defer func() { c.opTypDepth-- }()
 	if c.isIfaceExpr(e) {
-		return opTyp{iface: true}
+		return c.ifaceExprOpTyp(e)
 	}
 	switch x := ast.Unparen(e).(type) {
 	case *ast.BasicLit:
@@ -327,8 +358,12 @@ func (c *compiler) staticOpTyp(e ast.Expr) opTyp {
 			// &x answers a pointer to x's static type — `i == &d`
 			// mismatches int and *D. An operand without a static
 			// type keeps the address opaque.
-			if t := c.staticOpTyp(x.X); t.te != nil {
+			t := c.staticOpTyp(x.X)
+			if t.te != nil {
 				return opTyp{te: &ast.StarExpr{X: t.te}}
+			}
+			if t.ifaceTe != nil {
+				return opTyp{te: &ast.StarExpr{X: t.ifaceTe}, teFile: t.ifaceFile}
 			}
 			return opTyp{}
 		}
@@ -650,7 +685,7 @@ func (c *compiler) selOpTyp(x *ast.SelectorExpr) opTyp {
 		return opTyp{}
 	}
 	if c.isIfaceTypeExpr(te) {
-		return opTyp{iface: true}
+		return opTyp{iface: true, ifaceTe: te, ifaceFile: teFile}
 	}
 	return opTyp{te: te, teFile: teFile}
 }
@@ -681,7 +716,7 @@ func (c *compiler) valueSpecMemberOpTyp(p *runtime.Package, d *index.Decl, isCon
 			return opTyp{}
 		}
 		if c.isIfaceTypeExpr(te) {
-			return opTyp{iface: true}
+			return opTyp{iface: true, ifaceTe: te}
 		}
 		return opTyp{te: te}
 	}
@@ -1062,7 +1097,7 @@ func (c *compiler) funcTypeResultOpTyp(ft *ast.FuncType, file *syntax.File) opTy
 		iface = c.isIfaceTypeExprPkg(te)
 	}
 	if iface {
-		return opTyp{iface: true}
+		return opTyp{iface: true, ifaceTe: te, ifaceFile: file}
 	}
 	return opTyp{te: te, teFile: file}
 }
@@ -1207,7 +1242,7 @@ func (c *compiler) nthResultOpTyp(e ast.Expr, i int) opTyp {
 				iface = c.isIfaceTypeExprPkg(te)
 			}
 			if iface {
-				return opTyp{iface: true}
+				return opTyp{iface: true, ifaceTe: te, ifaceFile: ftFile}
 			}
 			return opTyp{te: te, teFile: ftFile}
 		}
@@ -2159,7 +2194,10 @@ func (c *compiler) noteDeclTyp(name string, effType ast.Expr, isConst bool, rhs 
 				// type for the gate but still declares one — `var
 				// i = I(v)` binds i as I, so `var j = i` inherits
 				// I instead of interface{}.
-				te = c.inferredBindTyp(1, []ast.Expr{rhs}, 0)
+				te, teFile = c.inferredBindTyp(1, []ast.Expr{rhs}, 0)
+				if t.iface {
+					c.fs.markIface(name)
+				}
 			}
 		}
 		if te == nil && isConst && t.untyped {
@@ -2268,11 +2306,8 @@ func (c *compiler) argHint(e ast.Expr) bytecode.ArgHint {
 			}
 			// a declared callee's single result type is the argument's
 			// static type — `MyBuf(makeBuffer())` sees bytes.Buffer.
-			if ot := c.callOpTyp(x); ot.te != nil {
-				return bytecode.ArgHint{Kind: bytecode.HintDeferredTyp, A: int32(c.exprSiteAt(ot.te, ot.teFile, e.Pos()))}
-			}
+			return c.opTypHint(c.callOpTyp(x), e.Pos())
 		}
-		return bytecode.ArgHint{Kind: bytecode.HintNil}
 	case *ast.CompositeLit:
 		// T{...} — the static type is the literal's own type, the same
 		// recipe a conversion T(v) spells.
@@ -2283,7 +2318,13 @@ func (c *compiler) argHint(e ast.Expr) bytecode.ArgHint {
 	}
 	id, ok := e.(*ast.Ident)
 	if !ok {
-		return bytecode.ArgHint{Kind: bytecode.HintNil}
+		// the value of a field, an element or a pointee carries its own
+		// type unless that type is an interface
+		ot := c.ifaceOpTyp(e)
+		if !ot.iface {
+			return bytecode.ArgHint{Kind: bytecode.HintNil}
+		}
+		return c.opTypHint(ot, e.Pos())
 	}
 	isUp, idx, found := c.fs.find(id.Name)
 	switch {
@@ -2298,11 +2339,28 @@ func (c *compiler) argHint(e ast.Expr) bytecode.ArgHint {
 			// the marker expr at run time instead of answering NIL.
 			return bytecode.ArgHint{Kind: bytecode.HintDeferredValueTyp, A: int32(c.exprSite(b.declDefer, id.Pos()))}
 		}
+		if b := c.fs.lookupBinding(id.Name); b != nil && b.ifaceVar && b.declTypFile != nil {
+			// `v, err := f()` stamps no cell: the callee's signature
+			// spells the interface.
+			return bytecode.ArgHint{Kind: bytecode.HintDeferredTyp, A: int32(c.exprSiteAt(b.declTyp, b.declTypFile, id.Pos()))}
+		}
 		if !isUp {
 			return bytecode.ArgHint{Kind: bytecode.HintLocalTyp, A: int32(idx)}
 		}
 		return bytecode.ArgHint{Kind: bytecode.HintUpvalTyp, A: int32(idx)}
 	}
+}
+
+// opTypHint is argHint for an argument whose static type is ot.
+func (c *compiler) opTypHint(ot opTyp, pos token.Pos) bytecode.ArgHint {
+	te, file := ot.te, ot.teFile
+	if ot.iface {
+		te, file = ot.ifaceTe, ot.ifaceFile
+	}
+	if te == nil {
+		return bytecode.ArgHint{Kind: bytecode.HintNil}
+	}
+	return bytecode.ArgHint{Kind: bytecode.HintDeferredTyp, A: int32(c.exprSiteAt(te, file, pos))}
 }
 
 // selTypRef resolves a `pkg.Name` expression to its import reference

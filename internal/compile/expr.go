@@ -23,6 +23,7 @@ import (
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // namedBoolTyp returns t's type expression when it is a typed operand
@@ -496,6 +497,17 @@ func (c *compiler) pureOperand(x ast.Expr) bool {
 	}
 }
 
+// typeExprAt is typeExpr for a type expression spelled in the package
+// decl file teFile; nil means the scope being compiled.
+func (c *compiler) typeExprAt(e ast.Expr, teFile *syntax.File) {
+	if teFile != nil {
+		saved := c.pkgScopeTyp
+		c.pkgScopeTyp = teFile
+		defer func() { c.pkgScopeTyp = saved }()
+	}
+	c.typeExpr(e)
+}
+
 // typeExpr emits a push of *runtime.TypeDef for a type expression.
 func (c *compiler) typeExpr(e ast.Expr) {
 	// under pkgScopeTyp the spelling belongs to a package decl: its
@@ -513,9 +525,11 @@ func (c *compiler) typeExpr(e ast.Expr) {
 	case *ast.Ident:
 		c.typeIdent(e, t.Name)
 	case *ast.SelectorExpr:
-		if c.pkgScopeTyp != nil {
+		if c.pkgScopeTyp != nil || !t.X.Pos().IsValid() {
 			// pkg.Type spelled in the decl's file — the use site
-			// may not import pkg at all.
+			// may not import pkg at all. A qualifier that a scoped
+			// type minted has no position for the VM to find its
+			// file's imports by.
 			c.emit(bytecode.OpEvalFragment, c.constIdx(&bytecode.ASTFragment{Expr: t, File: file}), 0, e.Pos())
 		} else {
 			c.trapMissingHostTypeMember(t)
