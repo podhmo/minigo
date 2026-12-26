@@ -7,12 +7,13 @@ package storybook
 import (
 	"fmt"
 	"go/ast"
-	"go/build"
 	"go/parser"
 	"go/token"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/podhmo/minigo/resolve"
 )
 
 // StoryKind distinguishes the two story shapes.
@@ -102,9 +103,9 @@ func (b *Book) Excluded() ([]Story, error) {
 // scanDir walks dir's Go files once, splitting Story-prefixed funcs
 // into discovered stories and skipped ones.
 func scanDir(dir, tag string) (stories, excluded []Story, err error) {
-	plain := build.Default
-	tagged := build.Default
-	tagged.BuildTags = append(slices.Clone(tagged.BuildTags), tag)
+	// the same rules as the engine that renders the stories
+	plain := resolve.BuildConfig{}.Context()
+	tagged := resolve.BuildConfig{Tags: []string{tag}}.Context()
 	matches, err := filepath.Glob(filepath.Join(dir, "*.go"))
 	if err != nil {
 		return nil, nil, err
