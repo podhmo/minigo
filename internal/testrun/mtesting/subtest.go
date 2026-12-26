@@ -204,6 +204,22 @@ func safeHostCall(f func()) (err error) {
 	return nil
 }
 
+// Queue hands top-level tests to the bound __run, which sends on Done after
+// each one and returns when Tests is closed.
+type Queue struct {
+	Tests chan *TopTest
+	Done  chan struct{}
+
+	// Ended is set before __run returns if the process ended on its own.
+	Ended bool
+}
+
+// NewQueue returns a Queue. Done has room for one test, so that a process
+// that ends just after a test does not wait for the runner.
+func NewQueue() *Queue {
+	return &Queue{Tests: make(chan *TopTest), Done: make(chan struct{}, 1)}
+}
+
 // ErrExitZero is how a test that calls os.Exit(0) fails. The process ends
 // without an error then, but the test did not finish.
 var ErrExitZero = errors.New("unexpected call to os.Exit(0) during test")
@@ -213,6 +229,9 @@ type TopTest struct {
 	T   *T
 	Pkg *runtime.Package // declares Fn; initialized before the test runs
 	Fn  runtime.Value
+
+	// Started is set once the process, still alive, takes the test.
+	Started bool
 
 	// InitErr is how initializing Pkg failed; the test then did not run.
 	InitErr error
