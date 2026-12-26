@@ -1,0 +1,135 @@
+# Runs the tests of pinned public libraries under minigo on a schedule and
+# keeps the list of tests that differ from go test on the libtests-data
+# branch. A run fails when a difference is new. The harness is
+# https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests
+name: library tests
+
+on:
+  schedule:
+    - cron: '41 18 * * *' # 03:41 JST
+  workflow_dispatch:
+
+# one at a time: two runs would race to push libtests-data
+concurrency:
+  group: ${{ github.workflow }}
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      inputs: ${{ steps.check.outputs.inputs }}
+      changed: ${{ steps.check.outputs.changed }}
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/checkout@v7
+      with:
+        repository: podhmo/minigo-usecasefuzz
+        path: .bench/usecasefuzz
+
+    - name: Skip when neither minigo nor the harness changed
+      id: check
+      run: |
+        inputs="$GITHUB_SHA $(git -C .bench/usecasefuzz rev-parse HEAD)"
+        changed=true
+        if [ "$GITHUB_EVENT_NAME" = schedule ] && [ -n "$(git ls-remote --heads origin libtests-data)" ]; then
+          git fetch --depth 1 origin libtests-data
+          if [ "$(git show FETCH_HEAD:inputs)" = "$inputs" ]; then
+            changed=false
+          fi
+        fi
+        echo "inputs=$inputs" >> "$GITHUB_OUTPUT"
+        echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+    - name: Set up Go and restore the cache
+      if: steps.check.outputs.changed == 'true'
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
+
+    - name: Run the library tests
+      if: steps.check.outputs.changed == 'true'
+      run: |
+        go build -o .bench/minigo ./cmd/minigo
+        go -C .bench/usecasefuzz/libtests run ./ run \
+          -minigo "$PWD/.bench/minigo" -commit "$GITHUB_SHA" > .bench/results.json
+
+    - name: Upload the results
+      if: steps.check.outputs.changed == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: results
+        path: .bench/results.json
+        include-hidden-files: true
+
+    - name: Upload the output of minigo test
+      if: always() && steps.check.outputs.changed == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: logs
+        path: .bench/usecasefuzz/libtests/out/logs
+        include-hidden-files: true
+        if-no-files-found: ignore
+
+  # Separate from run so that the write token never sits next to the
+  # third-party code being run.
+  publish:
+    needs: run
+    if: needs.run.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # push libtests-data
+    steps:
+    - uses: actions/checkout@v7
+
+    - uses: actions/checkout@v7
+      with:
+        repository: podhmo/minigo-usecasefuzz
+        path: .bench/usecasefuzz
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
+
+    - uses: actions/download-artifact@v4
+      with:
+        name: results
+        path: ${{ runner.temp }}/results
+
+    - name: Update the list
+      env:
+        INPUTS: ${{ needs.run.outputs.inputs }}
+      run: |
+        data="$RUNNER_TEMP/libtests-data"
+        if [ -n "$(git ls-remote --heads origin libtests-data)" ]; then
+          git fetch --depth 1 origin libtests-data
+          git worktree add -B libtests-data "$data" FETCH_HEAD
+        else
+          git worktree add --orphan -b libtests-data "$data"
+        fi
+        go -C .bench/usecasefuzz/libtests build -o "$RUNNER_TEMP/libtests" .
+        status=0
+        "$RUNNER_TEMP/libtests" report -results "$RUNNER_TEMP/results/results.json" \
+          -dir "$data" > "$RUNNER_TEMP/changes.md" || status=$?
+        if [ "$status" -ne 0 ] && [ "$status" -ne 2 ]; then
+          exit "$status"
+        fi
+        cat "$RUNNER_TEMP/changes.md" >> "$GITHUB_STEP_SUMMARY"
+        echo "[All differences](https://github.com/$GITHUB_REPOSITORY/tree/libtests-data)" >> "$GITHUB_STEP_SUMMARY"
+        echo "$INPUTS" > "$data/inputs"
+        cd "$data"
+        git add -A
+        git -c user.name='github-actions[bot]' \
+          -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+          commit --allow-empty -m "libtests: results at ${GITHUB_SHA::7}"
+        git push origin libtests-data
+        if [ "$status" -eq 2 ]; then
+          echo "::error::There are new differences from go test; see the summary."
+        fi
+        exit "$status"
