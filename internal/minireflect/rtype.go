@@ -1319,7 +1319,11 @@ func (t *RType) Implements(u *RType) bool {
 		// method set directly (no intern: the td and its host
 		// spelling share a key, so hostTypeOf could hand back
 		// this same td-based RType and loop).
-		return u.scriptImplements(&RType{e: t.e, rt: rt})
+		if u.scriptImplements(&RType{e: t.e, rt: rt}) {
+			return true
+		}
+		// a bound type may also declare methods in script terms
+		// (json.Number for encoding/json/v2): check those below.
 	}
 	if len(u.td.MReqs) == 0 && len(u.td.IEmbeds) == 0 {
 		return true

@@ -34,10 +34,10 @@ func typeStrOf(x runtime.Value) string {
 	return typeStr.Load().(func(runtime.Value) string)(x)
 }
 
-func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string, src func(name string) (runtime.Value, error)) {
+func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string, src SourceMembers) {
 	typeStr.Store(ts)
-	bind("encoding/json", withOptions(src, map[string]runtime.Value{
-		"Number": &runtime.TypeDef{Name: "encoding/json.Number", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostNew: func() any { return json.Number("") }},
+	bind("encoding/json", withOptions(src.Member, map[string]runtime.Value{
+		"Number": numberType(src),
 		// the Marshaler/Unmarshaler interface types — gc dispatches
 		// through an interface-holding target (`var i json.Unmarshaler
 		// = new(U); json.Unmarshal(data, &i)`), which reaches the same

@@ -64,6 +64,7 @@ import (
 	stdlibunicode "github.com/podhmo/minigo/internal/stdlib/unicode"
 	stdunsafe "github.com/podhmo/minigo/internal/stdlib/unsafe"
 	stdlibutf8 "github.com/podhmo/minigo/internal/stdlib/utf8"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // registerStdlib registers the per-path installers without running
@@ -82,7 +83,12 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("encoding/base64", func() { stdlibbase64.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("encoding/hex", func() { stdlibhex.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("encoding/json", func() {
-		stdjson.Install(e.bindBound, h, h.ioAdapters(), stdfmt.ScriptTypeString, e.sourceMember("encoding/json"))
+		stdjson.Install(e.bindBound, h, h.ioAdapters(), stdfmt.ScriptTypeString, stdjson.SourceMembers{
+			Member: e.sourceMember("encoding/json"),
+			Declare: func(src string, scope map[string]runtime.Value) map[string]*runtime.Function {
+				return e.declareMethods("encoding/json", src, scope)
+			},
+		})
 	})
 	e.pending.Register("internal/godebug", func() { stdlibgodebug.Install(e.bindBound, h) })
 	e.pending.Register("internal/testenv", func() { stdlibtestenv.Install(e.bindBound, h) })
@@ -134,6 +140,32 @@ func (e *Engine) sourceMember(path string) func(name string) (runtime.Value, err
 		}
 		return e.materialize(pkg, d)
 	}
+}
+
+// declareMethods builds the methods that the Go file src declares for a
+// bound type of the package path, by name. They run in a package of their
+// own whose globals are scope. src is part of the binding, so an error in it
+// panics.
+func (e *Engine) declareMethods(path, src string, scope map[string]runtime.Value) map[string]*runtime.Function {
+	f, err := syntax.ParseFile(e.fset, path+"/minigo_bound.go", []byte(src))
+	if err != nil {
+		panic(fmt.Sprintf("methods of %s: %v", path, err))
+	}
+	p := e.newPackage(path, f.AST.Name.Name, "")
+	p.Standard = true
+	if err := e.indexFiles(p, []*syntax.File{f}, true); err != nil {
+		panic(fmt.Sprintf("methods of %s: %v", path, err))
+	}
+	for name, v := range scope {
+		p.Globals.Set(name, v)
+	}
+	methods := map[string]*runtime.Function{}
+	for recv, info := range runtime.ConcreteIndex(p.Index).Types {
+		for name, md := range info.Methods {
+			methods[name] = e.methodFunc(p, recv, md)
+		}
+	}
+	return methods
 }
 
 // reflectFacade is the engine's reflect binding: its symbols and the type

@@ -1,1 +1,0 @@
-encoding/json/v2 runs from source and does not find the MarshalJSONTo and UnmarshalJSONFrom methods of the bound json.Number, so it treats the type as a string.
