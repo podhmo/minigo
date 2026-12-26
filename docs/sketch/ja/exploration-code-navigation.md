@@ -1,6 +1,6 @@
 # 検討: コードベースの情報を引く `minigo inspect`
 
-- status: `proposed`
+- status: `accepted` — gopls と重なる検索も部品として入れる（§8）。作業項目の正本は [TODO.md](../../../TODO.md)
 - 日付: 2026-12-26（main 4778889、gopls v0.25.0、Go 1.27.5、4 コアで計測）
 - 参考にしたもの: [.NET Agent IDE](https://github.com/nuskey8/DotnetAgentIde)、[gom](https://github.com/podhmo/gom) の `gom inspect`、[MoonBit Agent IDE](https://docs.moonbitlang.com/en/stable/toolchain/moonide/index.html)（`moon ide`）
 
@@ -151,12 +151,11 @@ minigo は `go/types` と `go/packages` を使わない。それで参照を正�
 
 ## 7. 位置付けとの関係
 
-[minigo-positioning.md](../../ja/minigo-positioning.md) には、この案とぶつかりうる記述が 2 つある。採用するなら、あわせて書き換える。
+[minigo-positioning.md](../../ja/minigo-positioning.md) には、この案とぶつかる記述が 2 つあったので、あわせて書き換えた。
 
-- **「LSP/fmt 等の再実装はしない」:** LSP の代わりは目指さず、§6 のものは作らない。ただし、段階 1 と 2 が gopls と一部重なることは認める必要がある。
-- **「リポジトリ全体のフルスキャンは範囲外」:** 根拠は、スクリプトで全体を走査したときの遅さにある。段階 2 は走査を Go で行うので、この理由は当てはまらない。「スクリプトでのフルスキャンは範囲外」と書き直すのがよい。
+- **「LSP/fmt 等の再実装はしない」:** LSP の代わりは目指さず、§6 のものは作らない。ただし、段階 1 と 2 は gopls と一部重なる。
+- **「リポジトリ全体のフルスキャンは範囲外」:** 根拠は、スクリプトで全体を走査したときの遅さにある。段階 2 は走査を Go で行うので、対象外にするのはスクリプトでの走査だけにした。
 
-## 8. 決めたいこと
+## 8. 判断の記録
 
-- **gopls と重なる部分も minigo に入れるか。** 段階 1 と 2 を部品として入れることを推す。重複を避けるなら、gopls を使う前提で、段階 3 と minigo 固有の情報だけを作る案になる。
-- **今のロードマップとの順序。** [roadmap-post-v0.1.0.md](./roadmap-post-v0.1.0.md) は、文脈を束ねる道具を「段階 1 の後で、実験として別に始める」としている。この案はその前に部品をそろえる形になる。
+- **gopls と重なる検索も、部品として minigo に入れる。** podhmo が決定（2026-12-26）。gopls に任せて、段階 3 と minigo 固有の情報だけを作る案は採らなかった。
