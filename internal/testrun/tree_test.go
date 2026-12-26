@@ -69,14 +69,14 @@ func TestTree(t *testing.T) {
 	}
 }
 
-// A package whose files cannot be read fails alone; the next one still runs.
-func TestTreeSetupFailed(t *testing.T) {
+const passingTest = "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n"
+
+// writeModule writes a module m with files and returns its directory.
+func writeModule(t *testing.T, files map[string]string) string {
+	t.Helper()
 	dir := t.TempDir()
-	for name, src := range map[string]string{
-		"go.mod":      "module m\n\ngo 1.27\n",
-		"a/a.go":      "//go:build a b\n\npackage a\n",
-		"b/b_test.go": "package b\n\nimport \"testing\"\n\nfunc TestB(t *testing.T) {}\n",
-	} {
+	files["go.mod"] = "module m\n\ngo 1.27\n"
+	for name, src := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 			t.Fatal(err)
@@ -85,6 +85,71 @@ func TestTreeSetupFailed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return dir
+}
+
+// A package without tests must still parse.
+func TestTreeBuildFailedWithoutTests(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"a/a.go":      "package a\n\nfunc F() {\n",
+		"b/b_test.go": passingTest,
+	})
+	got, err := run(t, dir+"/...", nil)
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Errorf("Run err = %v, want ErrFailed", err)
+	}
+	for _, want := range []string{"FAIL\tm/a\t0.00s [build failed]\n", "ok  \tm/b\t0.00s\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
+	}
+}
+
+// The go.mod of a nested module is not read.
+func TestTreeBrokenNestedModule(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"b/b_test.go":    passingTest,
+		"scratch/go.mod": "module\n",
+		"scratch/s.go":   "package s\n",
+	})
+	got, err := run(t, dir+"/...", nil)
+	if err != nil {
+		t.Errorf("Run: %v", err)
+	}
+	if diff := cmp.Diff("ok  \tm/b\t0.00s\n", got); diff != "" {
+		t.Errorf("output mismatch (-want +got):\n%s", diff)
+	}
+}
+
+// A directory that cannot be read fails the run, but not the other packages.
+func TestTreeUnreadableDir(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"a/a.go":      "package a\n",
+		"b/b_test.go": passingTest,
+	})
+	a := filepath.Join(dir, "a")
+	if err := os.Chmod(a, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(a, 0o755) })
+	if _, err := os.ReadDir(a); err == nil {
+		t.Skip("permissions do not stop this user")
+	}
+	got, err := run(t, dir+"/...", nil)
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Errorf("Run err = %v, want ErrFailed", err)
+	}
+	if !strings.Contains(got, "permission denied") || !strings.Contains(got, "ok  \tm/b\t0.00s\nFAIL\n") {
+		t.Errorf("unexpected report:\n%s", got)
+	}
+}
+
+// A package whose files cannot be read fails alone; the next one still runs.
+func TestTreeSetupFailed(t *testing.T) {
+	dir := writeModule(t, map[string]string{
+		"a/a.go":      "//go:build a b\n\npackage a\n",
+		"b/b_test.go": passingTest,
+	})
 	got, err := run(t, dir+"/...", nil)
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Errorf("Run err = %v, want ErrFailed", err)
