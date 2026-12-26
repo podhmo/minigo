@@ -119,7 +119,7 @@ func TestHelpCarriesCLIOperationalFacts(t *testing.T) {
 		{"run", "os.Args[1:]"},
 		{"repl", ":doc <pkg>[.<sym>]"},
 		{"repl", "a bound package may expose fewer symbols"},
-		{"vet", "static registration check"},
+		{"vet", "without running it"},
 		{"gen-intrinsics", "not runtime reflection"},
 	} {
 		if !strings.Contains(helps[tc.topic], tc.want) {

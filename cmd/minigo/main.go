@@ -435,15 +435,15 @@ func vet(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	stubs := 0
+	problems := 0
 	for _, f := range findings {
 		fmt.Fprintln(os.Stderr, f)
 		if !f.IsHint() {
-			stubs++
+			problems++
 		}
 	}
-	if stubs > 0 {
-		return fmt.Errorf("%d unregistered stub call(s)", stubs)
+	if problems > 0 {
+		return fmt.Errorf("%d problem(s) found", problems)
 	}
 	return nil
 }
