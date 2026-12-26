@@ -81,6 +81,13 @@ type CallSiteLister interface {
 	CallSites() []CallSite
 }
 
+// ProcessCaller reports whether the script process of the caller has ended.
+// A host loop that calls script functions stops there: further calls return
+// without running.
+type ProcessCaller interface {
+	ProcessEnded() bool
+}
+
 // CallerFrame is one live script frame as host diagnostics see it: the
 // function running there and its current script position. Position is
 // zero when the frame carries no valid source position.
