@@ -49,7 +49,7 @@ const (
 	OpGlobalRef // push the package cell for name (address-of a package var)
 
 	// composite access
-	OpSelect   // A: const idx of field/method name; pop base -> push base.name; C indexes Chunk.Sites
+	OpSelect   // A: const idx of field/method name; pop base -> push base.name; B=1: leave base for the statement's OpKeepTyp; C indexes Chunk.Sites
 	OpSetField // A: const idx of name; pop value, pop base -> base.name = value
 	OpIndex    // pop index, pop base -> push base[index]; B=1: container operand of a nested store or address-of (a boxed host map/slice element stays boxed over its storage)
 	OpIndexOK  // pop index, pop base -> push Tuple{value, ok} (comma-ok map access)
@@ -205,8 +205,10 @@ const (
 	// that, or knows the type only as consts[C-1], an imported name the
 	// value's type must then carry (C is 0 without one). B is 1+i when the
 	// value is result i of the call CallSites[C] the statement just made:
-	// the callee's signature decides (see [CallSite.KeepFn]).
-	OpKeepTyp       // A: local slot; B: result index + 1, or 0; C: call site, or name const + 1, or 0
+	// the callee's signature decides (see [CallSite.KeepFn]). B is -1 when
+	// the value is the member that the OpSelect of Sites[C] just read: the
+	// field's declaration decides.
+	OpKeepTyp       // A: local slot; B: result index + 1, 0, or -1; C: call or select site, or name const + 1, or 0
 	OpKeepGlobalTyp // A: const idx of name; B, C as in OpKeepTyp
 )
 

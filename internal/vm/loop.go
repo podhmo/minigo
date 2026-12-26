@@ -303,7 +303,11 @@ func (v *VM) loop(f *frame) {
 			}
 		case bytecode.OpSelect:
 			base := f.pop()
-			f.push(v.selectMember(f, base, consts[ins.A].(string), v.selSite(f, ins)))
+			site := v.selSite(f, ins)
+			if ins.B == 1 {
+				f.keepOperand(site, base, consts[ins.A].(string))
+			}
+			f.push(v.selectMember(f, base, consts[ins.A].(string), site))
 		case bytecode.OpSelectCall:
 			base := f.pop()
 			res := v.selectMember(f, base, consts[ins.A].(string), v.selSite(f, ins))
@@ -676,7 +680,7 @@ func (v *VM) loop(f *frame) {
 				// vals keeps the args — the callee's window covers
 				// them; the next push drops the dead callee slot too.
 				if site.KeepFn {
-					f.keepFn(site, fn)
+					f.keepOperand(site, fn, "")
 				}
 				r, err = v.callInPlace(f, fn, argc, site.Args, site)
 			} else {
@@ -684,7 +688,7 @@ func (v *VM) loop(f *frame) {
 				args, hints, spreadTd = v.popArgsCallSite(f, int(ins.A), int(ins.B), ins.Pos, site)
 				fn = f.pop()
 				if site.KeepFn {
-					f.keepFn(site, fn)
+					f.keepOperand(site, fn, "")
 				}
 				r, err = v.callHints(f, fn, args, hints, spreadTd, site)
 			}

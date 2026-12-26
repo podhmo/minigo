@@ -614,8 +614,20 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 		return
 	}
 	if t.te == nil {
-		// an opaque call: the signature of the callee decides at run time
-		call, ok := ast.Unparen(rhs).(*ast.CallExpr)
+		// an opaque call or field: the signature of the callee, or the
+		// field's declaration, decides at run time
+		rhs = ast.Unparen(rhs)
+		if sel, ok := rhs.(*ast.SelectorExpr); ok {
+			for i := len(c.ch.Code) - 1; i >= 0; i-- {
+				if ins := &c.ch.Code[i]; ins.Op == bytecode.OpSelect && ins.Pos == sel.Sel.Pos() {
+					ins.B = 1
+					c.emit3(op, a, -1, int(ins.C), pos)
+					return
+				}
+			}
+			return
+		}
+		call, ok := rhs.(*ast.CallExpr)
 		if !ok {
 			return
 		}

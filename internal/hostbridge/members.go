@@ -5,6 +5,8 @@ package hostbridge
 
 import (
 	"reflect"
+
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // hostMemberInner reports how deeply name is promoted inside the boxed
@@ -131,4 +133,33 @@ func MethodInner(t reflect.Type, name string, seen map[reflect.Type]bool) int {
 		return best
 	}
 	return 0
+}
+
+// FieldTypeOf is the declared type of the field, promoted ones included,
+// of the host struct that v is or points to.
+func FieldTypeOf(v runtime.Value, name string) (Type, bool) {
+	for {
+		if n, ok := v.(*runtime.Named); ok {
+			v = n.V
+			continue
+		}
+		if gv, ok := v.(*runtime.GoValue); ok {
+			v = gv.V
+			break
+		}
+		el, ok := runtime.Deref(v)
+		if !ok {
+			return nil, false
+		}
+		v = el
+	}
+	t := reflect.TypeOf(v)
+	if t != nil && t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t == nil || t.Kind() != reflect.Struct {
+		return nil, false
+	}
+	f, ok := t.FieldByName(name)
+	return f.Type, ok
 }

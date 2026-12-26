@@ -1,0 +1,26 @@
+field: 01020304
+call result: 2
+script pointer: 2
+host type in script struct: 0405
+interface in script struct: []string
+element's field: 01020304
+header and values: 1
+1
+{}
+promoted: 01020304
+through an embed: 01020304
+two at once: 1.2.3.4 ff000000
+interface field: z
+scanner.ErrorList
+package var: ff000000
+captured: 01020304
+loop: ff000000
+01020300
+ff000000
+01020301
+assert: false
+nil field: true <nil>
+01020304
+range: 4.3.2.1
+var and if: 01020304
+net.IP <nil>
