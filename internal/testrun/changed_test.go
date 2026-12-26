@@ -62,6 +62,15 @@ func TestChangedSince(t *testing.T) {
 	check("...", "HEAD", "minigo test: 1 of 3 packages affected since HEAD\nok  \tm/c\t0.00s\n")
 	check("...", "main", "minigo test: 3 of 3 packages affected since main\n"+aAndB+"ok  \tm/c\t0.00s\n")
 
+	// a module of its own leaves the import of its former path behind
+	git("add", ".")
+	git("commit", "-qm", "add c")
+	write("a/go.mod", "module other\n")
+	got, err := run(t, dir+"/...", func(o *testrun.Options) { o.ChangedSince = "HEAD" })
+	if err == nil || !strings.HasPrefix(got, "minigo test: 1 of 2 packages affected since HEAD\n") || !strings.Contains(got, "FAIL\tm/b") {
+		t.Errorf("module split: err = %v, output:\n%s", err, got)
+	}
+
 	for _, rev := range []string{"nosuch", "--all"} {
 		got, err := run(t, dir+"/...", func(o *testrun.Options) { o.ChangedSince = rev })
 		if err == nil || !strings.Contains(err.Error(), "not a commit") || got != "" {

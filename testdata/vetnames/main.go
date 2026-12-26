@@ -28,10 +28,15 @@ loop:
 		}
 		_ = v.Get
 	}
+	_ = map[Pair[string, int]][]string{{Key: "k", Val: 1}: {iota1: "x"}}
+	key := "local"
+	_ = map[string]int{key: 1, later: 2}
 	return Sqrt(Pi) + sub.Exported + float64(iota1)
 }
 
 const iota1 = iota
+
+var later = "declared below its use"
 
 func broken() {
 	undefinedThing()
@@ -41,6 +46,7 @@ func broken() {
 	bytes.TrimLeftFunc(nil, nil)
 	nopkg.Call()
 	var _ NoType
+	_ = map[string][]*Pair[string, int]{noKey: {noIndex: {Key: "k"}}}
 }
 
 func main() { _, _ = valid, broken }

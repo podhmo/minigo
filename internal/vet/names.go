@@ -75,11 +75,13 @@ func scanNames(ctx context.Context, p *runtime.Package, sf *syntax.File, imports
 		switch n := n.(type) {
 		case *ast.CallExpr:
 			// a special form gets its arguments as syntax
-			if sel, ok := n.Fun.(*ast.SelectorExpr); ok {
+			if sel, ok := callee(n).(*ast.SelectorExpr); ok {
 				if x, ok := sel.X.(*ast.Ident); ok && unresolved[x] && deps.Special(imports.paths[x.Name], sel.Sel.Name) {
 					return false
 				}
 			}
+		case *ast.CompositeLit:
+			markKeys(n, n.Type, unresolved)
 		case *ast.SelectorExpr:
 			x, ok := n.X.(*ast.Ident)
 			if !ok || !unresolved[x] || declared(x.Name) {
@@ -106,6 +108,58 @@ func scanNames(ctx context.Context, p *runtime.Package, sf *syntax.File, imports
 		}
 		return true
 	})
+}
+
+// callee returns the function of a call without parentheses and type
+// arguments, as the compiler looks for a special form.
+func callee(call *ast.CallExpr) ast.Expr {
+	fun := call.Fun
+	for {
+		switch x := fun.(type) {
+		case *ast.ParenExpr:
+			fun = x.X
+		case *ast.IndexExpr:
+			fun = x.X
+		case *ast.IndexListExpr:
+			fun = x.X
+		default:
+			return fun
+		}
+	}
+}
+
+// markKeys adds the unresolved keys of a literal of type typ. The parser
+// leaves a key out of File.Unresolved because it may be a field name, which it
+// is not when the type is spelled as a map, slice or array.
+func markKeys(lit *ast.CompositeLit, typ ast.Expr, unresolved map[*ast.Ident]bool) {
+	var keyType, elem ast.Expr
+	switch t := ast.Unparen(typ).(type) {
+	case *ast.MapType:
+		keyType, elem = t.Key, t.Value
+	case *ast.ArrayType:
+		elem = t.Elt
+	default:
+		return
+	}
+	// a nested literal may leave its type out
+	nested := func(e, typ ast.Expr) {
+		if in, ok := e.(*ast.CompositeLit); ok && in.Type == nil && typ != nil {
+			if ptr, ok := ast.Unparen(typ).(*ast.StarExpr); ok {
+				typ = ptr.X
+			}
+			markKeys(in, typ, unresolved)
+		}
+	}
+	for _, e := range lit.Elts {
+		if kv, ok := e.(*ast.KeyValueExpr); ok {
+			if id, ok := kv.Key.(*ast.Ident); ok && id.Obj == nil {
+				unresolved[id] = true
+			}
+			nested(kv.Key, keyType)
+			e = kv.Value
+		}
+		nested(e, elem)
+	}
 }
 
 // missingMember returns why path.name does not resolve, or "" when it does
