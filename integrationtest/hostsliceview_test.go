@@ -24,6 +24,7 @@ func TestHostSliceView(t *testing.T) {
 		"true true true first\ntrue true a\nnew 4 true true 3\n",
 		"true true true b;a;\nB B;a;\nhostsliceview.Levels Levels[7] true\ntrue [1] true map[k:1]\n",
 		"a!? a!?\n[map[k:2] 0 [b]]\n1 1 2\n2 true w;Levels[7];\n",
+		"{a 1 []} &{a 1 []} [{a 1 []} { 0 [t]}] map[k:{a 1 []}]\n{Name:a N:1 Tags:[]} {{a 1 []}} hostsliceview.Item\n",
 	}
 	byValue := func(zero any) *runtime.TypeDef {
 		return &runtime.TypeDef{Name: fmt.Sprintf("%T", zero), Kind: runtime.KindStruct, HostNew: func() any { return zero }}
@@ -59,7 +60,7 @@ func TestHostSliceView(t *testing.T) {
 				"Anys":      c.typedef(hostsliceview.Anys{}),
 			})
 			var got []any
-			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared"} {
+			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared", "Printed"} {
 				got = append(got, run(t, e, "../testdata/hostsliceview", fn))
 			}
 			if diff := cmp.Diff(want, got); diff != "" {

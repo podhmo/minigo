@@ -1,0 +1,55 @@
+val: {<nil> 3 } {1.2.3.4 ff000000}
+ptr: 1.2.3.4/8
+verbs: {<nil> 3 }|{IP:<nil> Port:3 Zone:}|net.TCPAddr{IP:net.IP(nil), Port:3, Zone:""}|{<nil> %!s(int=3) }|{[] 3 %!d(string=)}|net.TCPAddr
+pverbs: :3|:3|:3|*net.TCPAddr
+slice: [{<nil> 3 } {<nil> 4 }] map[x:{<nil> 3 }] [{<nil> 3 }]
+slicev: [{<nil> 3 }] map[x:{IP:<nil> Port:3 Zone:}]
+struct: {{<nil> 3 } <nil> {<nil> 3 } (0,0)}
+structv: {A:{IP:<nil> Port:3 Zone:} P:<nil> E:{IP:<nil> Port:3 Zone:} U:(0,0)}
+any: {<nil> 3 }
+net.TCPAddr {<nil> 3 }
+false
+anyp: :3
+true
+deref: {<nil> 3 } :3
+sprint: {<nil> 3 } {1.2.3.4 ff000000}
+url: s://h
+{s   h      false false}
+s://h
+{Scheme:s Opaque: User: Host:h Path: Fragment: RawQuery: RawPath: RawFragment: ForceQuery:false OmitHost:false}
+userinfo: {x  false} x
+point: (1,2) (1,2)
+(1,2) (1,2)-(3,4) {1 2}
+pos: a:1:2 a:1:2
+a:1:2 {%!d(string=a) 0 1 2}
+err: {t x}
+invalid t: x
+{t x}
+eq: true true
+dnserr: {<nil> x n  false false false}
+{o u z}
+pslice: false
+panic: PANIC {<nil> 3 }
+errorf: e {<nil> 3 }
+append: {<nil> 3 } {<nil> 3 }
+println: {<nil> 3 }
+{<nil> 3 } {<nil> 3 }
+func: {<nil> 3 } :3
+plain: {0 x <nil>} x 1
+{ColorModel:<nil> Width:1 Height:0} &{ColorModel:<nil> Width:2 Height:0}
+{<nil> 3 4} &{<nil> 3 4} {<nil> 3 4} &{<nil> 3 4} [{<nil> 3 4}] true
+&{<nil> 3 4} &{ColorModel:<nil> Width:3 Height:4} &image.Config{ColorModel:color.Model(nil), Width:3, Height:4}
+stored: &{<nil> 1 0} &{<nil> 1 0} &{<nil> 1 0} &{<nil> 1 0} &[{<nil> 1 0}] &{{<nil> 1 0}}
+&{<nil> 2 0} {<nil> 2 0}
+&{<nil> 2 0} {<nil> 2 0}
+{<nil> 2 0} {{<nil> 2 0}}
+asserts: false
+false
+false
+false
+true
+false
+true
+true
+d
+missing: PANIC interface conversion: net.TCPAddr is not fmt.Stringer: missing method String

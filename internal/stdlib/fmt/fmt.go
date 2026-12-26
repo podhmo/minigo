@@ -2070,6 +2070,9 @@ func fmtArg(v runtime.MemberCaller, x runtime.Value) any {
 		// field-wise and the native box must stay wrapped.
 		if gv, ok := x.V.(*runtime.GoValue); ok {
 			td := x.Typ
+			if hv, ok := hostbridge.HostStructValue(x); ok {
+				return hv
+			}
 			if _, isRV := gv.V.(*minireflect.RValue); isRV || td == nil || td.HostNew != nil || td.HostIdent != nil {
 				return fmtArg(v, gv)
 			}
@@ -2339,6 +2342,11 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 				return fmt.Sprintf(formatOf(f, verb), cv)
 			}
 		}
+		if verb != 'p' {
+			if hv, ok := hostbridge.HostStructValue(v); ok {
+				return fmt.Sprintf(formatOf(f, verb), hv)
+			}
+		}
 		// a script-declared type over a host box inherits no host
 		// methods: gc renders it field-wise, so the native payload
 		// must not reach Sprintf where its String() would run
@@ -2406,9 +2414,10 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 		if s.depth == 0 {
 			if n, isNamed := dv.(*runtime.Named); isNamed && (composite(n.V) || declaredHostComposite(n)) {
 				px := n.V
-				if td := n.Typ; td != nil && td.File != nil {
+				if td := n.Typ; td != nil && td.File != nil || hostbridge.HostStructType(n) != nil {
 					// a declared-over-host value keeps its tag through
-					// the descent so hostFields renders the fields.
+					// the descent so hostFields renders the fields, and
+					// a host struct so its box adds no second `&`.
 					px = dv
 				}
 				return "&" + (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: px, depth: s.depth + 1}).render(verb, nested(f))
@@ -2741,6 +2750,9 @@ func declaredOverHost(td *runtime.TypeDef) bool {
 // kind decides (`type MyBuf bytes.Buffer` is a struct) — a declared
 // pointer type (`type P *T`) and an interface tag are not composite.
 func declaredHostComposite(n *runtime.Named) bool {
+	if hostbridge.HostStructType(n) != nil {
+		return true
+	}
 	td := n.Typ
 	if td == nil || td.Kind == runtime.KindPointer ||
 		td.Kind == runtime.KindInterface || td.IfaceBase || td.File == nil {
