@@ -242,20 +242,12 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		// gc's `type PathError = fs.PathError`. LinkError/SyscallError
 		// box the host struct: field writes in &os.LinkError{Err: ...}
 		// reach the host fields through reflection.
-		"PathError": &runtime.TypeDef{
-			Name: "io/fs.PathError",
-			Kind: runtime.KindAlias,
-			Anon: &ast.SelectorExpr{X: ast.NewIdent("io/fs"), Sel: ast.NewIdent("PathError")},
-		},
+		"PathError": fsAlias("PathError"),
 		"LinkError": stdlib.HostType("os.LinkError", func() any { return &os.LinkError{} }),
 		// FileMode aliases io/fs's typedef like gc's
 		// `type FileMode = fs.FileMode` — a host-typed binding would
 		// mismatch the source-interpreted fs values (fs.ModeDir).
-		"FileMode": &runtime.TypeDef{
-			Name: "io/fs.FileMode",
-			Kind: runtime.KindAlias,
-			Anon: &ast.SelectorExpr{X: ast.NewIdent("io/fs"), Sel: ast.NewIdent("FileMode")},
-		},
+		"FileMode":     fsAlias("FileMode"),
 		"SyscallError": stdlib.HostType("os.SyscallError", func() any { return &os.SyscallError{} }),
 		"NewSyscallError": &runtime.BuiltinFunc{
 			Name:   "os.NewSyscallError",
@@ -313,11 +305,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		"SeekStart":         &runtime.UConst{V: constant.MakeInt64(io.SeekStart)},
 		"SeekCurrent":       &runtime.UConst{V: constant.MakeInt64(io.SeekCurrent)},
 		"SeekEnd":           &runtime.UConst{V: constant.MakeInt64(io.SeekEnd)},
-		// marker interface typedefs so `os.DirEntry`/`os.FileInfo` resolve
-		// in callback signatures (filepath.WalkDir's funclit); member
-		// access on the host values behind them dispatches by reflection.
-		"DirEntry": &runtime.TypeDef{Name: "DirEntry", Kind: runtime.KindInterface},
-		"FileInfo": &runtime.TypeDef{Name: "FileInfo", Kind: runtime.KindInterface},
+		"DirEntry":          fsAlias("DirEntry"),
+		"FileInfo":          fsAlias("FileInfo"),
 	}
 	bindLinkOps(ospkg, h, env)
 
@@ -493,4 +482,13 @@ func EngineFileOf(v any) *os.File {
 	}
 	t, _ := v.(*os.File)
 	return t
+}
+
+// fsAlias binds an os type that os declares as an alias of io/fs's.
+func fsAlias(name string) *runtime.TypeDef {
+	return &runtime.TypeDef{
+		Name: "io/fs." + name,
+		Kind: runtime.KindAlias,
+		Anon: &ast.SelectorExpr{X: ast.NewIdent("io/fs"), Sel: ast.NewIdent(name)},
+	}
 }

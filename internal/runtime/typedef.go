@@ -266,10 +266,18 @@ func TypSpelling(e ast.Expr, ctx *TypeDef) string {
 	return typSpelling(e, ctx, false)
 }
 
-// pkgAliasTarget resolves a non-generic package-level `type A = T` to
-// T's expression and the alias decl's spelling context.
+// pkgAliasTarget resolves a non-generic package-level `type A = T`, bound
+// ones included, to T's expression and the alias decl's spelling context.
 func pkgAliasTarget(pkg *Package, name string) (ast.Expr, *TypeDef) {
 	if pkg.Index == nil {
+		if pkg.Globals == nil {
+			return nil, nil
+		}
+		if v, ok := pkg.Globals.Get(name); ok {
+			if td, ok := v.(*TypeDef); ok && td.Kind == KindAlias && len(td.TParams) == 0 && td.Anon != nil {
+				return td.Anon, td
+			}
+		}
 		return nil, nil
 	}
 	info := ConcreteIndex(pkg.Index).Types[name]
@@ -305,7 +313,7 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 	if under {
 		switch x := ast.Unparen(e).(type) {
 		case *ast.ChanType:
-			return "chan " + t.expr(x.Value, ctx)
+			return chanTag(ast.SEND|ast.RECV, t.expr(x.Value, ctx))
 		case *ast.Ident:
 			if td := ctx.LocalTypes[x.Name]; td != nil && td.Anon != nil {
 				return typSpelling(td.Anon, td, true)
@@ -558,13 +566,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.MapType:
 		return "map[" + TypGoSpelling(t.Key, ctx) + "]" + TypGoSpelling(t.Value, ctx)
 	case *ast.ChanType:
-		switch t.Dir {
-		case ast.RECV:
-			return "<-chan " + TypGoSpelling(t.Value, ctx)
-		case ast.SEND:
-			return "chan<- " + TypGoSpelling(t.Value, ctx)
-		}
-		return "chan " + TypGoSpelling(t.Value, ctx)
+		return chanTag(t.Dir, TypGoSpelling(t.Value, ctx))
 	case *ast.ParenExpr:
 		return TypGoSpelling(t.X, ctx)
 	case *ast.SelectorExpr:
@@ -619,7 +621,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// an unresolved ident qualifier is a package reference, not
 			// a typename — requalifying it through the ident arm would
 			// double the prefix (`bytes.bytes.Buffer` for bound pkgs).
-			return id.Name + "." + t.Sel.Name
+			// A bound type's own expressions qualify by import path.
+			if ctx != nil && ctx.reflectMode {
+				return id.Name + "." + t.Sel.Name
+			}
+			return id.Name[strings.LastIndex(id.Name, "/")+1:] + "." + t.Sel.Name
 		}
 		return TypGoSpelling(t.X, ctx) + "." + t.Sel.Name
 	case *ast.IndexExpr:

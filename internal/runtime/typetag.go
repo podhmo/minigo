@@ -150,6 +150,14 @@ func (t *typeTagger) expr(e ast.Expr, ctx *TypeDef) string {
 		}
 		n := ArrayLenExpr(ctx.Pkg, x)
 		if _, ok := n.(*ast.BasicLit); !ok {
+			// resolving the type evaluates and records its constant length
+			if res := tagResolver(ctx); res != nil {
+				if _, err := res.ResolveType(ctx, x); err == nil {
+					n = ArrayLenExpr(ctx.Pkg, x)
+				}
+			}
+		}
+		if _, ok := n.(*ast.BasicLit); !ok {
 			t.partial = true
 		}
 		return "[" + arrayLenTag(n) + "]" + t.expr(x.Elt, ctx)
