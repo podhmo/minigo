@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -127,7 +128,7 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 	importPath := "<dir>" + dir // LocateDir's spelling for a module-less directory
 	if mp, root := r.inner.ModulePath(), r.inner.RootDir(); mp != "" && root != "" {
 		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			importPath = mp + "/" + filepath.ToSlash(rel)
+			importPath = path.Join(mp, filepath.ToSlash(rel)) // rel is "." at the module root
 		}
 	}
 	files := append([]string{}, r.testFiles...)
@@ -142,17 +143,28 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 	}
 }
 
-// Run executes `minigo test <dir>`: build the package's test variant and
-// external test package, discover TestXxx functions, run them one Engine.Call each, and write
-// the `go test -v` shaped report to o.Out. It returns nil on all-pass,
-// [ErrFailed] on any failure outcome, and another error for
-// operational failures (the directory cannot be scanned, ...).
+// Run executes `minigo test <dir>`, or `minigo test <dir>/...` for every
+// package below dir. It returns nil on all-pass, [ErrFailed] on any
+// failure outcome, and another error for operational failures (the
+// directory cannot be scanned, ...).
 func Run(ctx context.Context, o Options) error {
+	if root, ok := patternRoot(o.Dir); ok {
+		return runTree(ctx, o, root)
+	}
+	return runPackage(ctx, o, false)
+}
+
+// runPackage tests one package directory: build the package's test variant and
+// external test package, discover TestXxx functions, run them one Engine.Call each, and write
+// the `go test -v` shaped report to o.Out. inTree selects the terser
+// quiet report of a multi-package run.
+func runPackage(ctx context.Context, o Options, inTree bool) error {
 	out := o.Out
 	if out == nil {
 		out = io.Discard
 	}
 	rep := newReport(out, o.Verbose)
+	rep.inTree = inTree
 	start := time.Now()
 
 	abs, err := filepath.Abs(o.Dir)
@@ -256,9 +268,9 @@ func Run(ctx context.Context, o Options) error {
 	// scripts, but its bound package has no syntax index to scan for
 	// TestXxx declarations.
 	modes := map[string]minigo.PackageMode{importPath: minigo.ModeSource}
-	for path, mode := range o.Modes {
-		if path != importPath {
-			modes[path] = mode
+	for p, mode := range o.Modes {
+		if p != importPath {
+			modes[p] = mode
 		}
 	}
 	opts := engineOptions(o, out, abs, buildCfg, modes)
@@ -268,7 +280,7 @@ func Run(ctx context.Context, o Options) error {
 	e.Bind("flag", mtesting.FlagSymbols(suite))
 	if o.Setup != nil {
 		if err := o.Setup(e); err != nil {
-			return fmt.Errorf("minigo test: setup failed: %w", err)
+			return &setupError{err}
 		}
 	}
 

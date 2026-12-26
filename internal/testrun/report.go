@@ -19,6 +19,9 @@ const indent = "    "
 type report struct {
 	w       io.Writer
 	verbose bool
+
+	inTree     bool // one package of a dir/... run: print what go test prints for a package list
+	noTestsRan bool // noTests was called; finish marks the trailer when inTree
 }
 
 func newReport(w io.Writer, verbose bool) *report {
@@ -87,6 +90,10 @@ func (r *report) excludedByTag(name, tag string) {
 
 // noTests prints go's "no tests to run" warning.
 func (r *report) noTests() {
+	r.noTestsRan = true
+	if r.inTree && !r.verbose {
+		return // finish says so on the package line
+	}
 	fmt.Fprintln(r.w, "testing: warning: no tests to run")
 }
 
@@ -103,8 +110,14 @@ func (r *report) finish(importPath string, failed bool, elapsed time.Duration) {
 		fmt.Fprintf(r.w, "FAIL\t%s\t%s\n", importPath, fmtDur(elapsed))
 		return
 	}
-	fmt.Fprintln(r.w, "PASS")
-	fmt.Fprintf(r.w, "ok  \t%s\t%s\n", importPath, fmtDur(elapsed))
+	suffix := ""
+	if r.inTree && r.noTestsRan {
+		suffix = " [no tests to run]"
+	}
+	if !r.inTree || r.verbose {
+		fmt.Fprintln(r.w, "PASS")
+	}
+	fmt.Fprintf(r.w, "ok  \t%s\t%s%s\n", importPath, fmtDur(elapsed), suffix)
 }
 
 // buildFailed reports a package that never built/initialized —

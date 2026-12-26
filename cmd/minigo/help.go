@@ -8,7 +8,7 @@ usage:
   minigo run file.go... [Func] [flags] [-- script args...]
   minigo <ref> [Func] [-- script args...]                  shorthand for run
   minigo repl                                             interactive exploration
-  minigo test [dir] [flags]                               run internal script tests
+  minigo test [dir | dir/...] [flags]                     run *_test.go files
   minigo vet <ref> [--special import/path.Sym]...         check stub registration
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
   minigo version                                          print build version
@@ -104,7 +104,7 @@ time parked on channels and select). All three are pprof profiles: read
 them with go tool pprof. The env defaults let a wrapper script that runs
 minigo be profiled without editing its command line.
 `,
-	"test": `usage: minigo test [dir] [flags]
+	"test": `usage: minigo test [dir | dir/...] [flags]
 
 Run the *_test.go files of the package directory dir (default: .),
 the way 'go test -v' reports them: === RUN / --- PASS|FAIL|SKIP lines,
@@ -118,6 +118,12 @@ its tests run after the internal ones. Each
 'func TestXxx(t *testing.T)' runs as its own call. A bound host
 "testing" provides *testing.T, testing.Short and testing.Verbose; a
 bound "flag" provides package-level flag constructors.
+
+dir/... runs every package below dir that belongs to the same module,
+one after another, each with its own directory as the working directory.
+Like the go tool it skips vendor, testdata and names starting with "."
+or "_". -timeout applies to each package; -failfast also stops before
+the next package.
 
 flags (accepted before or after dir):
   -v                stream === RUN / --- lines and test output
