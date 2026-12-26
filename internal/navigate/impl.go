@@ -139,6 +139,9 @@ func (n *Navigator) implementsAll(d *Decl, iface typ) implResult {
 		res = implResult{match: unknown, reason: err.Error()}
 	}
 	self := typ{expr: d.node.(*ast.TypeSpec).Name, file: d.file, args: ownParams(d)}
+	if u, _ := n.underlyingOf(self, true); isPointer(u) {
+		return implResult{} // type P *T has no methods
+	}
 	cmp := comparison{n: n, bound: map[ast.Expr]typ{}}
 	for _, spec := range specs {
 		m, found := n.member(self, spec.name)
@@ -195,7 +198,7 @@ func (n *Navigator) required(iface typ) ([]spec, error) {
 			fail("a constraint, which no type implements")
 			return
 		}
-		u, ok := n.underlying(t)
+		u, ok := n.underlyingOf(t, true)
 		if !ok {
 			fail("the embedded %s is not known", oneLine(t.expr))
 			return
@@ -220,10 +223,7 @@ func (n *Navigator) required(iface typ) ([]spec, error) {
 			case x.Name == "error":
 				if !seen["Error"] {
 					seen["Error"] = true
-					out = append(out, spec{"Error", typ{file: u.file, expr: &ast.FuncType{
-						Params:  &ast.FieldList{},
-						Results: &ast.FieldList{List: []*ast.Field{{Type: ast.NewIdent("string")}}},
-					}}})
+					out = append(out, spec{"Error", typ{expr: errorMethod, file: u.file}})
 				}
 			case x.Name == "comparable" || depth > 0:
 				fail("a constraint, which no type implements")
@@ -419,6 +419,11 @@ func isTypeParam(t typ) bool {
 	}
 	b, ok := t.file.localScopes().BindingAt(id.Name, id.Pos())
 	return ok && b.TypeParam
+}
+
+func isPointer(t typ) bool {
+	_, ok := t.expr.(*ast.StarExpr)
+	return ok
 }
 
 func predeclared(name string) string {

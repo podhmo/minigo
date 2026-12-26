@@ -131,6 +131,19 @@ func use(s api.Store, w Wider, e EmbedsIface, v Value, anon interface{ Close() e
 `,
 }
 
+// typeNames lists the types found, with * where only a pointer fits.
+func typeNames(r *Impls) []string {
+	var out []string
+	for _, i := range r.Types {
+		star := ""
+		if i.Pointer {
+			star = "*"
+		}
+		out = append(out, star+i.name)
+	}
+	return out
+}
+
 func TestImpl(t *testing.T) {
 	n := writeModule(t, implFiles)
 	for symbol, want := range map[string][]string{
@@ -145,14 +158,7 @@ func TestImpl(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got []string
-		for _, i := range r.Types {
-			star := ""
-			if i.Pointer {
-				star = "*"
-			}
-			got = append(got, star+i.name)
-		}
+		got := typeNames(r)
 		for _, i := range r.Undecided {
 			if i.Reason == "" {
 				t.Errorf("Impl(%s): %s is undecided without a reason", symbol, i.Symbol)
@@ -180,6 +186,93 @@ func TestImpl(t *testing.T) {
 		if _, err := n.Impl(symbol, 0); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("Impl(%s): error %v, want one with %q", symbol, err, want)
 		}
+	}
+}
+
+// TestImplEmbedding covers how methods reach a type through what it embeds.
+func TestImplEmbedding(t *testing.T) {
+	n := writeModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"a.go": `package m
+
+type I interface{ M() }
+
+type J interface{ I }
+
+type T struct{}
+
+func (*T) M() {}
+
+type W struct{ T }
+
+type Shallow struct { // J.M is shallower than W.T.M
+	J
+	W
+}
+
+type Clash struct { // J.M and T.M are at the same depth
+	J
+	T
+}
+
+type Twice interface { // the same method twice is no clash
+	I
+	J
+}
+
+type EmbedsTwice struct{ Twice }
+
+type PtrAlias = *T
+
+type ViaAlias struct{ PtrAlias }
+
+type Loop interface{ Loop }
+
+type EmbedsLoop struct{ Loop }
+
+type PtrI *I
+
+type PtrS *ViaAlias
+
+type Err interface{ Error() string }
+
+type EmbedsErr struct{ error }
+
+type MyErr struct{}
+
+func (MyErr) Error() string { return "" }
+
+func use(err error, e EmbedsErr) string {
+	return err.Error() +
+		e.Error()
+}
+`,
+	})
+	for symbol, want := range map[string][]string{
+		"I":   {"J", "*T", "*W", "Shallow", "Twice", "EmbedsTwice", "ViaAlias"},
+		"Err": {"EmbedsErr", "MyErr"},
+	} {
+		r, err := n.Impl(symbol, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := typeNames(r)
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Impl(%s) mismatch (-want +got):\n%s", symbol, diff)
+		}
+		if len(r.Undecided) > 0 {
+			t.Errorf("Impl(%s): %d undecided", symbol, len(r.Undecided))
+		}
+	}
+	if _, err := n.Impl("PtrI", 0); err == nil || !strings.Contains(err.Error(), "not an interface") {
+		t.Errorf("Impl(PtrI): error %v", err)
+	}
+	r, err := n.Refs("MyErr.Error", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Via) != 2 || r.Via[0].Interface != "error" || r.Via[1].Interface != "error" {
+		t.Errorf("calls through error: %v", lines(r.Via))
 	}
 }
 

@@ -209,9 +209,6 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 		// Unless the code is broken, the type was inferred wrongly, or
 		// declares the member in a file that was not read.
 		s, d, _ := r.n.strip(t)
-		if id, ok := s.expr.(*ast.Ident); ok && d == nil && id.Name == "error" {
-			return
-		}
 		name := oneLine(s.expr)
 		if d != nil {
 			name = d.Symbol
