@@ -1459,7 +1459,13 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 				// declared identity inside `[]E` (TypSpelling, not the
 				// underlying view, which would expand a named E).
 				el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
-				return runtime.TypSpelling(t.X, el) == v.underlyingShape(u)
+				want := runtime.TypSpelling(t.X, el)
+				if _, ok := ast.Unparen(t.X).(*ast.ChanType); ok {
+					// the underlying view drops the channel's direction
+					x := runtime.TypeExpr(u)
+					return x != nil && want == runtime.TypSpelling(x, u)
+				}
+				return want == v.underlyingShape(u)
 			}
 			return false
 		}

@@ -1,0 +1,13 @@
+true false
+true
+true
+true
+true
+fs.FileMode
+1
+[]fs.FileInfo map[string]*fs.PathError
+chan (<-chan int)
+chan chan<- int
+<-chan <-chan int
+main.Both main.Recv
+0 true 0
