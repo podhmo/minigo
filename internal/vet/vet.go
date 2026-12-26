@@ -25,20 +25,37 @@ const stubPanic = "minigo intrinsic"
 
 // Deps wires the scanner to the engine: Package resolves an import path
 // (indexed, not initialized), Position maps a token.Pos, Registered
-// reports symbols handled by special forms or host bindings.
+// reports symbols handled by special forms or host bindings, and Special
+// those handled by special forms alone. Bound lists the symbols of a
+// host-bound package, Source loads a package's Go source even when it is
+// bound, and Builtin reports predeclared names.
 type Deps struct {
 	Package    func(ctx context.Context, path string) (*runtime.Package, error)
 	Position   func(pos token.Pos) token.Position
 	Registered func(path, name string) bool
+	Special    func(path, name string) bool
+	Bound      func(path string) (names []string, ok bool)
+	Source     func(ctx context.Context, path string) (*runtime.Package, error)
+	Builtin    func(name string) bool
 }
 
-// Kind names the check a [Result] came from: KindStubCall fails the
-// run, KindHint is advisory only.
+// Kind names the check a [Result] came from: KindStubCall and KindUndefined
+// fail the run, KindHint is advisory only.
 type Kind string
 
 const (
-	KindStubCall Kind = "stub-call"
-	KindHint     Kind = "hint"
+	KindStubCall  Kind = "stub-call"
+	KindUndefined Kind = "undefined"
+	KindHint      Kind = "hint"
+)
+
+// Reason says why a name of a KindUndefined result does not resolve.
+type Reason string
+
+const (
+	ReasonUndefined  Reason = "undefined"  // nothing declares it
+	ReasonUnexported Reason = "unexported" // another package's private name
+	ReasonUnbound    Reason = "unbound"    // Go has it, the host binding does not
 )
 
 // Result is one [Scan] finding.
@@ -47,13 +64,15 @@ type Result struct {
 	Pos      token.Position
 	Call     string // "pkg.Sym" as written (alias.Sym form)
 	Resolved string // canonical "import/path.Sym" it resolves to
+	Reason   Reason // for KindUndefined
 }
 
 // IsHint reports whether this finding is advisory-only (a KindHint).
 func (r Result) IsHint() bool { return r.Kind == KindHint }
 
 // Scan checks an already-loaded package for calls that would fail at
-// run time because nothing handles them: `pkgAlias.Sym(...)` where Sym
+// run time because nothing handles them, and for names that do not resolve ([KindUndefined]).
+// The first are calls `pkgAlias.Sym(...)` where Sym
 // is a stub (its body is exactly `panic("minigo intrinsic")`) that is
 // neither a registered special form nor a bound host symbol. Calls
 // through dot imports are not checked, and an import name shadowed
@@ -71,7 +90,11 @@ func Scan(ctx context.Context, p *runtime.Package, deps Deps) ([]Result, error) 
 			}
 		}
 		imports := map[string]string{} // local name -> import path
+		names := fileImports{paths: imports}
 		for i, im := range sf.Imports {
+			if im.Alias == "." {
+				names.dots = append(names.dots, im.Path)
+			}
 			if im.Alias == "_" || im.Alias == "." {
 				continue
 			}
@@ -85,9 +108,14 @@ func Scan(ctx context.Context, p *runtime.Package, deps Deps) ([]Result, error) 
 						name = n
 					}
 				}
+				if _, bound := deps.Bound(im.Path); !bound && !names.unnamed {
+					_, err := deps.Source(ctx, im.Path)
+					names.unnamed = err != nil
+				}
 			}
 			imports[name] = im.Path
 		}
+		scanNames(ctx, p, sf, names, deps, &out)
 		for _, decl := range sf.AST.Decls {
 			scanStubCalls(ctx, decl, imports, locals, &out, deps)
 			scanReadFileHints(decl, imports, locals, deps.Position, &out)

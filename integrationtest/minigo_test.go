@@ -3833,15 +3833,69 @@ func TestVet(t *testing.T) {
 		resolved = append(resolved, r.Resolved)
 	}
 	want := []string{
+		"example.com/dsl.Unregistered",
 		"github.com/podhmo/minigo/testdata/vetstub.Unreg",
+		"example.com/dsl.Cfg",
 		"github.com/podhmo/minigo/testdata/vetstub2.Unreg2",
 		"github.com/podhmo/minigo/testdata/vetstub2.Unreg2",
 	}
 	if diff := cmp.Diff(want, resolved); diff != "" {
 		t.Errorf("findings mismatch (-want +got):\n%s", diff)
 	}
-	if len(got) == 3 && !strings.HasSuffix(got[0].Pos.Filename, "vetmain/main.go") {
+	if len(got) == len(want) && !strings.HasSuffix(got[0].Pos.Filename, "vetmain/main.go") {
 		t.Errorf("finding position: got %v", got[0].Pos)
+	}
+}
+
+func TestVetNames(t *testing.T) {
+	e := newEngine(t)
+	findings, err := e.Vet(context.Background(), "../testdata/vetnames")
+	if err != nil {
+		t.Fatalf("Vet: %v", err)
+	}
+	var got []string
+	for _, r := range findings {
+		if r.Kind != minigo.VetKindUndefined || r.IsHint() {
+			t.Errorf("unexpected finding: %v", r)
+		}
+		_, msg, _ := strings.Cut(r.String(), "main.go:")
+		got = append(got, msg)
+	}
+	want := []string{
+		"37:2: undefined: undefinedThing",
+		"38:14: undefined: undefinedValue",
+		"38:38: undefined: strings.NoSuch",
+		"39:6: undefined: sub.Missing",
+		"40:6: cannot refer to unexported name sub.private",
+		"41:8: bytes.TrimLeftFunc exists in Go but is not bound to the host (see minigo help discovery)",
+		"42:2: undefined: nopkg",
+		"43:8: undefined: NoType",
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("findings mismatch (-want +got):\n%s", diff)
+	}
+}
+
+// The arguments of a special form are syntax, not names to resolve.
+func TestVetNamesInSpecialForm(t *testing.T) {
+	dir := t.TempDir()
+	writeFile := func(name, src string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile("go.mod", "module m\n\ngo 1.27\n")
+	writeFile("main.go", "package main\n\nimport \"example.com/dsl\"\n\nfunc main() { dsl.Rule(anything, other.Name) }\n")
+	e := minigo.NewEngine(dir)
+	e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/dsl", Name: "Rule"},
+		func(runtime.SpecialContext, *runtime.QuotedCall) (runtime.Value, error) { return nil, nil })
+	got, err := e.Vet(context.Background(), dir)
+	if err != nil {
+		t.Fatalf("Vet: %v", err)
+	}
+	if len(got) != 0 {
+		t.Errorf("unexpected findings: %v", got)
 	}
 }
 

@@ -71,7 +71,9 @@ PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階�
 
 **判断済み: v0.1.0 には含めない。post-v0.1.0 は「どの問題を解くのか」の整理と prototype 調査が先で、最終形は `minigo vet --deep` 寄りだが確定ではない。** `docs/sketch/ja/improvement-ideas.md` の F1 はこの問題整理から再評価する。
 
-**追記（2026-12-26）:** `OpTrap` の列挙を試作したところ、未定義の名前を見逃し、正しい関数の `missing return` を誤って報告した。名前を index と束縛表に直接照合する方式を推す。根拠は [roadmap-post-v0.1.0.md](../sketch/ja/roadmap-post-v0.1.0.md) §6。コマンド形は未決のまま。
+**追記（2026-12-26）:** `OpTrap` の列挙を試作したところ、未定義の名前を見逃し、正しい関数の `missing return` を誤って報告した。名前を index と束縛表に直接照合する方式を推す。根拠は [roadmap-post-v0.1.0.md](../sketch/ja/roadmap-post-v0.1.0.md) §6。
+
+**解決済み（2026-12-26）: 名前の照合は `minigo vet` の既定の検査にする。** 対象パッケージの構文木と、直接 import するパッケージの index だけで答えが出る。関数を compile せず、1 パッケージあたり数十 ms で終わるので、`--deep` で分ける理由がない。報告する名前はどれも実行すれば必ず止まるため、stub call と同じく exit 1 とする。フィールド、メソッド、型は検査しない。それらは `go vet` か gopls で分かる。
 
 ### perf-gate: どの性能契約を CI で強制するか？
 

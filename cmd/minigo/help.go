@@ -9,7 +9,7 @@ usage:
   minigo <ref> [Func] [-- script args...]                  shorthand for run
   minigo repl                                             interactive exploration
   minigo test [dir | dir/...] [flags]                     run *_test.go files
-  minigo vet <ref> [--special import/path.Sym]...         check stub registration
+  minigo vet <ref> [--special import/path.Sym]...         find names that will not resolve
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
   minigo version                                          print build version
   minigo help [topic]                                     command details
@@ -176,10 +176,14 @@ inventory is below; :help inside the session prints the same commands.
 ` + replHelp,
 	"vet": `usage: minigo vet <ref> [--special import/path.Sym]...
 
-List calls in <ref> to stub declarations (body: panic("minigo intrinsic"))
-that are neither bound nor registered as special forms. Exits 1 if any
-are found. This is a static registration check, not a general deep trap
-enumerator.
+Report what would fail in <ref> once a run reaches it, without running it:
+  - names that nothing declares
+  - pkg.Name where the imported package has no such member, or where the
+    host binding of the package lacks it
+  - calls to stub declarations (body: panic("minigo intrinsic")) that are
+    neither bound nor registered as special forms
+Exits 1 if any are found. Fields, methods and types are not checked, nor
+are *_test.go files. An import that cannot be located is not reported.
 
 flags:
   --special import/path.Sym   treat Sym as registered, as an embedding
