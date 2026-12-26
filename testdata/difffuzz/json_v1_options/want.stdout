@@ -1,0 +1,48 @@
+default: {"s":"\"x\\u003cy\"","b":[0,0,0],"m":null,"l":null,"d":0} <nil>
+dur: 1000000000 <nil>
+dur off:  json: cannot marshal from Go time.Duration: no default representation
+bytearr: [1,2,3] <nil>
+omitempty: {"A":false,"B":0} <nil>
+omitempty: {} <nil>
+string: {"A":"\"q\""} <nil>
+call: [{"N":1},"ptr"] <nil>
+call: {"a":{"N":1}} <nil>
+bytes: "AQI=" <nil>
+bytes: [1,2] <nil>
+overrides: {"a":[]} <nil>
+join: {
+ "a": null,
+ "b": null
+} <nil>
+true true
+false true
+false false
+arr: {FooBar:0 Arr:[1 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+arr: {FooBar:0 Arr:[1 2] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+arr: {FooBar:0 Arr:[1 2] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} json: cannot unmarshal JSON array into Go [2]int within "/Arr": too many array elements
+case: {FooBar:1 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+case: {FooBar:0 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+case: {FooBar:1 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+merge: {FooBar:0 Arr:[0 0] T:[] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} <nil>
+time: {FooBar:0 Arr:[0 0] T:[1 2 3] Dur:0s When:2020-01-02 03:04:05 +0000 UTC Raw:[]} <nil>
+time: {FooBar:0 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} json: cannot unmarshal JSON string into Go time.Time within "/When": parsing time "2020-01-02T3:04:05Z" as "2006-01-02T15:04:05Z07:00": cannot parse "3" as "15"
+raw: {FooBar:0 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[1 2]} <nil>
+raw: {FooBar:0 Arr:[0 0] T:[1 2 3] Dur:0s When:0001-01-01 00:00:00 +0000 UTC Raw:[]} json: cannot unmarshal JSON string into Go []uint8 within "/Raw": illegal character '\r' at offset 2
+-- errors
+*json.MarshalerError json: error calling MarshalJSON for type *main.Bad: bad
+true
+*main.Bad bad
+*json.MarshalerError json: error calling MarshalText for type *main.BadText: badtext
+*json.UnsupportedTypeError json: unsupported type: chan int
+true
+*json.UnsupportedValueError json: unsupported value: NaN
+true
+*json.UnmarshalTypeError json: cannot unmarshal string into Go struct field In.FooBar of type int
+string int 13 In FooBar
+true
+*json.SyntaxError unexpected end of JSON input
+11
+*json.InvalidUnmarshalError json: Unmarshal(non-pointer main.In)
+true
+*errors.errorString json: unknown field "zz"
+<nil> {"a":"\u003c","b":1}

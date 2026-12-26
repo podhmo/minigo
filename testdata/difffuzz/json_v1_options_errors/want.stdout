@@ -1,0 +1,16 @@
+syntax 1 unexpected end of JSON input | syntax 1 unexpected end of JSON input
+type FooBar string int | type FooBar string int
+ok | ok
+type  array main.In | type  array main.In
+invalid <nil>
+marshaler bad
+unsupported func()
+syntax 1 unexpected end of JSON input | syntax 1 unexpected end of JSON input
+type FooBar string int | type FooBar string int
+ok | ok
+type  array main.In | type  array main.In
+invalid <nil>
+marshaler bad
+unsupported func()
+json: error calling MarshalJSON for type *main.Bad: bad *main.Bad
+1 bad

@@ -34,9 +34,9 @@ func typeStrOf(x runtime.Value) string {
 	return typeStr.Load().(func(runtime.Value) string)(x)
 }
 
-func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string) {
+func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string, src func(name string) (runtime.Value, error)) {
 	typeStr.Store(ts)
-	bind("encoding/json", map[string]runtime.Value{
+	bind("encoding/json", withOptions(src, map[string]runtime.Value{
 		"Number": &runtime.TypeDef{Name: "encoding/json.Number", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostNew: func() any { return json.Number("") }},
 		// the Marshaler/Unmarshaler interface types — gc dispatches
 		// through an interface-holding target (`var i json.Unmarshaler
@@ -169,7 +169,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		"Indent":     indentBind,
 		"Compact":    compactBind,
 		"HTMLEscape": htmlEscapeBind,
-	})
+	}))
 }
 
 // jsonInject writes the already-decoded dec into the pointer target —

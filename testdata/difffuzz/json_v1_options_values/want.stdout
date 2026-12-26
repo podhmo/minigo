@@ -1,0 +1,17 @@
+{"r":{"x":[1,2]},"s":[]} <nil>
+{"k":[1]} <nil>
+{"r":{"x":[1,2]},"s":null} <nil>
+{"k":[1]} <nil>
+true true
+{} <nil>
+2 true
+{
+ "a": [
+  1
+ ],
+ "b": null
+} <nil>
+<nil> <nil>
+"\u003c"
+null
+{"a":null} <nil>

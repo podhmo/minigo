@@ -788,7 +788,19 @@ func TestREPLImportNameRefs(t *testing.T) {
 	}
 
 	// :ls takes an import-bound name or a quoted path like an import spec
-	want := []string{"host Compact", "host Decoder", "host Delim", "host Encoder", "host HTMLEscape", "host Indent", "host InvalidUnmarshalError", "host Marshal", "host MarshalIndent", "host Marshaler", "host MarshalerError", "host NewDecoder", "host NewEncoder", "host Number", "host RawMessage", "host SyntaxError", "host Token", "host Unmarshal", "host UnmarshalTypeError", "host Unmarshaler", "host UnsupportedTypeError", "host UnsupportedValueError", "host Valid"}
+	want := []string{
+		"host CallMethodsWithLegacySemantics", "host Compact", "host Decoder", "host DefaultOptionsV1",
+		"host Delim", "host Encoder", "host FormatByteArrayAsArray",
+		"host FormatBytesWithLegacySemantics", "host FormatDurationAsNano", "host HTMLEscape",
+		"host Indent", "host InvalidUnmarshalError", "host Marshal", "host MarshalIndent",
+		"host Marshaler", "host MarshalerError", "host MatchCaseSensitiveDelimiter",
+		"host MergeWithLegacySemantics", "host NewDecoder", "host NewEncoder", "host Number",
+		"host OmitEmptyWithLegacySemantics", "host Options", "host ParseBytesWithLooseRFC4648",
+		"host ParseTimeWithLooseRFC3339", "host RawMessage", "host ReportErrorsWithLegacySemantics",
+		"host StringifyWithLegacySemantics", "host SyntaxError", "host Token", "host Unmarshal",
+		"host UnmarshalArrayFromAnyLength", "host UnmarshalTypeError", "host Unmarshaler",
+		"host UnsupportedTypeError", "host UnsupportedValueError", "host Valid",
+	}
 	for _, ref := range []string{"foo", `"encoding/json"`} {
 		lines, err := r.List(ctx, ref)
 		if err != nil {

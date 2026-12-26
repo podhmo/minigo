@@ -633,7 +633,7 @@ func (e *Engine) hostTwin(rt reflect.Type) *runtime.TypeDef {
 			continue
 		}
 		for _, name := range bp.Globals.Names() {
-			v, ok := bp.Globals.Get(name)
+			v, ok := bp.Globals.Peek(name)
 			if !ok {
 				continue
 			}

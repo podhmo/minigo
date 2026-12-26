@@ -65,11 +65,36 @@ type Env struct {
 func NewEnv() *Env { return &Env{m: map[string]Value{}} }
 
 // Get returns the value bound to name; ok is false when name is unbound.
+// It builds a [Deferred] binding, which may load packages: a caller that
+// holds an engine lock, or that scans bindings it was not asked for, uses
+// [Env.Peek].
 func (e *Env) Get(name string) (Value, bool) {
+	v, ok := e.Peek(name)
+	if d, is := v.(*Deferred); is {
+		return d.value(), true
+	}
+	return v, ok
+}
+
+// Peek is [Env.Get] without building: a deferred binding answers its
+// *[Deferred].
+func (e *Env) Peek(name string) (Value, bool) {
 	e.mu.RLock()
 	defer e.mu.RUnlock()
 	v, ok := e.m[name]
 	return v, ok
+}
+
+// Deferred is a binding whose value is built when it is first read. A
+// host-bound package uses it for a member that comes from Go source, so
+// that importing the package does not load the source.
+type Deferred struct {
+	value func() Value
+}
+
+// NewDeferred returns a binding that calls build once, on the first read.
+func NewDeferred(build func() Value) *Deferred {
+	return &Deferred{value: sync.OnceValue(build)}
 }
 
 // Set binds name to v.
@@ -431,6 +456,14 @@ func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (V
 		return nil, fmt.Errorf("package %s failed to load", p.Name)
 	}
 	if v, ok := p.Globals.Get(name); ok {
+		// A bound package may serve a function of another package's source
+		// ([Deferred]): touching it initializes the package that declares
+		// it, as touching a member of that package does.
+		if fn, isFn := v.(*Function); isFn && run != nil && ix == nil && fn.Pkg != nil && !fn.Pkg.LazyInit {
+			if err := EnsureReadyRun(fn.Pkg, run); err != nil {
+				return nil, err
+			}
+		}
 		// A cell bound by the const-only pass reads like an initialized
 		// global, but the package never ran its initializers — serving it
 		// to running VM code would break Go's guarantee that an imported

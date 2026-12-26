@@ -61,7 +61,7 @@ func (e *Engine) registeredVetSymbol(path, name string) bool {
 		return true
 	}
 	if b := e.names.Lookup(path); b != nil {
-		if _, ok := b.Globals.Get(name); ok {
+		if _, ok := b.Globals.Peek(name); ok {
 			return true
 		}
 	}

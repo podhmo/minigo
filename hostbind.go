@@ -85,7 +85,7 @@ func (e *Engine) bindTable(importPath string, symbols map[string]runtime.Value, 
 func (e *Engine) bindPublishLocked(importPath string, p *runtime.Package) ([]string, uint64) {
 	var tdKeys []string
 	for _, k := range p.Globals.Names() {
-		v, _ := p.Globals.Get(k)
+		v, _ := p.Globals.Peek(k)
 		if bf, ok := v.(*runtime.BuiltinFunc); ok {
 			runtime.AdoptBuiltinOwner(bf, p)
 		}
@@ -120,7 +120,7 @@ func (e *Engine) bindInternTypedefs(p *runtime.Package, keys []string, seq uint6
 	}
 	var pending []internEntry
 	for _, k := range keys {
-		if v, ok := p.Globals.Get(k); ok {
+		if v, ok := p.Globals.Peek(k); ok {
 			if td, ok := v.(*runtime.TypeDef); ok {
 				if tid := e.typeIDOf(td); tid != "" && tid != "?" {
 					pending = append(pending, internEntry{tid, td})
