@@ -234,6 +234,15 @@ func (v *VM) isHostType(td *runtime.TypeDef, rt hostbridge.Type) bool {
 	if ht := hostTypedefIdentity(td); ht != nil {
 		return ht == rt
 	}
+	switch rt.Kind() {
+	case hostbridge.KindSlice:
+		return rt.Name() == "" && v.unnamedSliceOf(td, rt.Elem())
+	case hostbridge.KindMap:
+		if rt.Name() != "" || td.Kind != runtime.KindMap || tagIsNamed(td) {
+			return false
+		}
+		return v.isHostType(v.mapKeyTypedef(v.topFrame(), td), rt.Key()) && v.isHostType(v.elemTypedef(v.topFrame(), td), rt.Elem())
+	}
 	return hostbridge.HostBasicTypes[runtime.BasicNameOf(td)] == rt
 }
 

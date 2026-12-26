@@ -147,3 +147,67 @@ func Owned() (Items, func() string) {
 
 // Count takes an Items as itself.
 func Count(s Items) int { return len(s) }
+
+// Rows is a slice of slices.
+type Rows [][]string
+
+// Set writes one cell.
+func (r Rows) Set(i, j int, s string) { r[i][j] = s }
+
+// Swap swaps two rows.
+func (r Rows) Swap(i, j int) { r[i], r[j] = r[j], r[i] }
+
+// Grow appends a cell to a row.
+func (r Rows) Grow(i int, s string) { r[i] = append(r[i], s) }
+
+// Clear drops a row.
+func (r Rows) Clear(i int) { r[i] = nil }
+
+// Next removes the first row through the pointer receiver.
+func (r *Rows) Next() []string {
+	first := (*r)[0]
+	*r = (*r)[1:]
+	return first
+}
+
+// Alias makes row i share the tail of row j.
+func (r Rows) Alias(i, j int) { r[i] = r[j][1:] }
+
+// Tables is a slice of maps.
+type Tables []map[string]int
+
+// Bump adds, changes and deletes entries of the first map.
+func (t Tables) Bump() {
+	t[0]["a"]++
+	t[0]["new"] = 5
+	delete(t[0], "gone")
+}
+
+// Same makes the last map the first one.
+func (t Tables) Same() { t[len(t)-1] = t[0] }
+
+// Groups nests both.
+type Groups []map[string][]int
+
+// Scale writes the elements of every slice.
+func (g Groups) Scale(k int) {
+	for _, m := range g {
+		for _, xs := range m {
+			for i := range xs {
+				xs[i] *= k
+			}
+		}
+	}
+}
+
+// Tree is a slice of itself.
+type Tree []Tree
+
+// Size counts the nodes.
+func (t Tree) Size() int {
+	n := 1
+	for _, c := range t {
+		n += c.Size()
+	}
+	return n
+}

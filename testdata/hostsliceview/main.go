@@ -152,8 +152,66 @@ func Printed() string {
 	return out + fmt.Sprintf("%+v %v %T\n", x, struct{ X hostsliceview.Item }{x}, x)
 }
 
+// Rows checks a slice of slices.
+func Rows() string {
+	xs := [][]string{{"a", "b"}, {"c"}, nil, make([]string, 1, 4)}
+	row, spare := xs[0], xs[3]
+	var v hostsliceview.Rows = xs
+	v.Set(0, 1, "B")
+	v.Swap(0, 1)
+	row[0] = "A"
+	out := fmt.Sprintln(xs, row, xs[2] == nil)
+	v.Grow(3, "x")
+	v.Grow(2, "y")
+	out += fmt.Sprintln(xs, len(spare), spare[:2], len(v[3]))
+	v.Alias(2, 1)
+	xs[2][0] = "shared"
+	v.Clear(0)
+	out += fmt.Sprintln(row, xs[0] == nil, v)
+	first := v.Next()
+	next := v.Next()
+	v[0][0] = "again"
+	out += fmt.Sprintln(first == nil, len(next), len(v), row, xs)
+
+	flat := []string{"0", "1", "2", "3"}
+	parts := [][]string{flat[2:], flat[:2], flat[1:3]}
+	hostsliceview.Rows(parts).Set(2, 1, "two")
+	hostsliceview.Rows(parts).Set(1, 1, "one")
+	return out + fmt.Sprintln(flat, parts)
+}
+
+// Maps checks a slice of maps, also with slices in them, and a recursive
+// type.
+func Maps() string {
+	m := map[string]int{"a": 1, "gone": 2, "keep": 3}
+	xs := []map[string]int{m, m, nil}
+	hostsliceview.Tables(xs).Bump()
+	out := fmt.Sprintln(m, xs)
+	var v hostsliceview.Tables = xs
+	v.Same()
+	xs[2]["a"] = 9
+	out += fmt.Sprintln(m, len(v))
+
+	ns := []int{1, 2}
+	hostsliceview.Groups([]map[string][]int{{"n": ns}, {"m": {3}}}).Scale(3)
+	t := []hostsliceview.Tree{nil, nil}
+	return out + fmt.Sprintln(ns, hostsliceview.Tree(t).Size())
+}
+
+// Zero checks nil, made and literal values.
+func Zero() string {
+	var l hostsliceview.Levels
+	out := fmt.Sprintln(l == nil, len(l), hostsliceview.Levels{1, 2}, make(hostsliceview.Levels, 2, 3))
+	l = []int{1}
+	l = nil
+	l.Push(4)
+	l = append(l, 5)
+	return out + fmt.Sprintln(l, len(l))
+}
+
 func main() {
 	fmt.Printf("%q\n%q\n%q\n", Methods(), Pointer(), Assign())
 	fmt.Printf("%q\n%q\n%q\n", Structs(), Pointers(), Ifaces())
 	fmt.Printf("%q\n%q\n", Shared(), Printed())
+	fmt.Printf("%q\n%q\n%q\n", Rows(), Maps(), Zero())
 }

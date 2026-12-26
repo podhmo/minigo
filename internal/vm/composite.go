@@ -2664,7 +2664,11 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 	}
 	base = v.materialize(f, base) // `const s = "x"; s[i:j]` slices a UConst
 	if n, ok := base.(*runtime.Named); ok {
-		return v.slice(f, n.V, lo, hi, max)
+		part := v.slice(f, n.V, lo, hi, max)
+		if _, _, isView := hostbridge.SliceViewOf(n); isView {
+			return runtime.Tag(n.Typ, part) // part of a net.Buffers is one
+		}
+		return part
 	}
 	three := max != runtime.NIL && max != nil
 	switch b := base.(type) {

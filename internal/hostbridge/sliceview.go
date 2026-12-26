@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 	"sort"
+	"unsafe"
 
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -17,7 +18,9 @@ import (
 // script slice and only tags it: Named{T, *Slice} is a view, and every
 // script operation (index, append, range, copy) runs on the shared backing.
 // Only host code needs a real T: a method call or an argument gets a copy,
-// and the elements the callee changed are written back afterwards.
+// and the elements the callee changed are written back afterwards. Elements
+// that are slices or maps are copied and written back the same way (see
+// viewCopier).
 //
 // A T produced by the host stays a boxed host slice, and so do a literal
 // T{...} and make(T, n), whose methods then need no copy. The slice types of
@@ -27,8 +30,7 @@ import (
 
 // ViewedSliceType is the host slice type T that td binds when a script
 // slice converts to T as a view, nil otherwise: byte slices share their
-// array instead, and the copy of an element that is itself a container would
-// need its own write-back.
+// array instead.
 func ViewedSliceType(td *runtime.TypeDef) reflect.Type {
 	if td == nil || td.HostNew == nil {
 		return nil
@@ -41,7 +43,8 @@ func ViewedSliceType(td *runtime.TypeDef) reflect.Type {
 		return nil
 	}
 	switch k := rt.Elem().Kind(); {
-	case basicClass(k) != 0, k == reflect.Struct, k == reflect.Pointer, k == reflect.Interface:
+	case basicClass(k) != 0, k == reflect.Struct, k == reflect.Pointer, k == reflect.Interface,
+		k == reflect.Slice, k == reflect.Map:
 		return rt
 	}
 	return nil
@@ -110,53 +113,46 @@ func SliceViewHost(x runtime.Value) (any, bool) {
 	if !ok {
 		return nil, false
 	}
-	hv, err := scalarMarshal.ToReflect(s, rt, nil)
+	c, err := scalarMarshal.copyView(s, rt, nil)
 	if err != nil {
 		return nil, false
 	}
-	return hv.Interface(), true
+	return c.host.Interface(), true
 }
 
 // viewCopy is a host copy of a script slice for one host call. It covers
 // the slice's capacity, so a callee that appends in place writes the spare
 // elements a script reslice can reach, as it would in Go.
 type viewCopy struct {
-	full *runtime.Slice // the script slice up to its capacity
-	host reflect.Value  // the copy, with the length and capacity of the slice
-	pre  reflect.Value  // what host held before the call
+	owner *viewCopier
+	full  *runtime.Slice // the script slice up to its capacity
+	host  reflect.Value  // the copy, with the length and capacity of the slice
+	pre   reflect.Value  // what host held before the call
 	// elems are the script elements before the call; nil for basic ones,
 	// which have no identity to keep.
 	elems []runtime.Value
 }
 
 func (m *Marshal) copyView(s *runtime.Slice, rt reflect.Type, vc runtime.VMCaller) (*viewCopy, error) {
-	n, c := int(s.Len()), int(s.Cap())
-	full := s.Reslice(0, int64(c), int64(c), s.Typ, false)
-	host := reflect.MakeSlice(rt, c, c)
-	for i := range c {
-		e := full.Elem(int64(i))
-		if e == nil {
-			continue // spare capacity nothing wrote yet
-		}
-		ev, err := m.ToReflect(e, rt.Elem(), vc)
-		if err != nil {
-			return nil, err
-		}
-		host.Index(i).Set(ev)
-	}
-	pre := reflect.MakeSlice(rt, c, c)
-	reflect.Copy(pre, host)
-	vw := &viewCopy{full: full, host: host.Slice(0, n), pre: pre}
-	if k := rt.Elem().Kind(); k == reflect.Pointer || k == reflect.Interface {
-		vw.elems = slices.Clone(full.Elems())
-	}
-	return vw, nil
+	c := &viewCopier{m: m, vc: vc}
+	return c.slice(s, rt)
 }
 
-// writeBack stores the elements the callee changed into the script slice.
-// An element it left alone keeps the script's value, which a callback may
-// have rewritten meanwhile.
+// writeBack stores what the callee changed, in the slice and in the
+// containers among its elements, into the script values.
 func (c *viewCopy) writeBack() {
+	for _, inner := range c.owner.slices {
+		inner.store()
+	}
+	for _, inner := range c.owner.maps {
+		inner.store()
+	}
+}
+
+// store writes the elements the callee changed into the script slice. An
+// element it left alone keeps the script's value, which a callback may have
+// rewritten meanwhile.
+func (c *viewCopy) store() {
 	host := c.host.Slice(0, c.host.Cap())
 	var moved map[any]runtime.Value
 	for i := range host.Len() {
@@ -186,7 +182,7 @@ func (c *viewCopy) writeBack() {
 				c.full.SetElem(int64(i), e)
 				continue
 			}
-			c.full.SetElem(int64(i), GoSlotValueOf(ev))
+			c.full.SetElem(int64(i), c.owner.scriptElem(ev, c.full.Typ))
 		default:
 			c.full.SetElem(int64(i), retagElem(old, GoValueOf(ev)))
 		}
@@ -205,6 +201,278 @@ func (c *viewCopy) byIdentity() map[any]runtime.Value {
 	return m
 }
 
+// reslice is the part of the script slice that the host slice rv, a part of
+// the copy, stands for; ok is false when rv has another array.
+func (c *viewCopy) reslice(rv reflect.Value) (s *runtime.Slice, ok bool) {
+	size := rv.Type().Elem().Size()
+	if rv.Type() != c.host.Type() || c.host.Cap() == 0 || size == 0 || rv.Pointer() < c.host.Pointer() {
+		return nil, false
+	}
+	off, limit := int((rv.Pointer()-c.host.Pointer())/size), c.host.Cap()
+	if off >= limit || off+rv.Cap() > limit {
+		return nil, false
+	}
+	if rv.Cap() == 0 {
+		off = limit // where s[cap:] points is unspecified
+	}
+	return c.full.Reslice(int64(off), int64(off+rv.Len()), int64(off+rv.Cap()), c.full.Typ, true), true
+}
+
+// viewCopier makes the copies of one host call. Script containers that
+// share storage get host containers that share theirs, so the callee sees
+// the same aliases: slices of one array become slices of one copy, and a
+// map is copied once.
+type viewCopier struct {
+	m      *Marshal
+	vc     runtime.VMCaller
+	slices []*viewCopy
+	maps   []*mapCopy
+	byEnd  map[copyKey]*viewCopy
+	byMap  map[*runtime.Map]*mapCopy
+}
+
+// copyKey names a script array by the address its slices' capacity ends at.
+type copyKey struct {
+	end uintptr
+	rt  reflect.Type
+}
+
+const valueSize = unsafe.Sizeof(runtime.Value(nil))
+
+// extent is the address range of the elements of s up to its capacity.
+func extent(s *runtime.Slice) (start, end uintptr) {
+	elems := s.Elems()
+	start = reflect.ValueOf(elems).Pointer()
+	return start, start + uintptr(cap(elems))*valueSize
+}
+
+// slice copies s as an rt, or reslices the copy of a slice around it.
+func (c *viewCopier) slice(s *runtime.Slice, rt reflect.Type) (*viewCopy, error) {
+	n, size := int(s.Len()), int(s.Cap())
+	shared := !s.Virtual() && !s.CompactBytes() && size > 0
+	var key copyKey
+	if shared {
+		start, end := extent(s)
+		key = copyKey{end, rt}
+		if outer := c.byEnd[key]; outer != nil {
+			if from, _ := extent(outer.full); from <= start {
+				off := int((start - from) / valueSize)
+				return &viewCopy{owner: c, host: outer.host.Slice3(off, off+n, off+size)}, nil
+			}
+		}
+	}
+	cp := &viewCopy{
+		owner: c,
+		full:  s.Reslice(0, int64(size), int64(size), s.Typ, false),
+		host:  reflect.MakeSlice(rt, size, size),
+		pre:   reflect.MakeSlice(rt, size, size),
+	}
+	if shared {
+		if c.byEnd == nil {
+			c.byEnd = map[copyKey]*viewCopy{}
+		}
+		c.byEnd[key] = cp // before the elements, which may lead back here
+	}
+	c.slices = append(c.slices, cp)
+	et := rt.Elem()
+	widest := c.widest(cp.full, et)
+	for i := range size {
+		e := cp.full.Elem(int64(i))
+		if e == nil {
+			continue // spare capacity nothing wrote yet
+		}
+		if s, ok := runtime.Unwrap(e).(*runtime.Slice); ok && widest != nil {
+			_, end := extent(s)
+			if w := widest[end]; w != nil {
+				if _, err := c.slice(w, et); err != nil {
+					return nil, err
+				}
+			}
+		}
+		ev, err := c.elem(e, et)
+		if err != nil {
+			return nil, err
+		}
+		cp.host.Index(i).Set(ev)
+	}
+	reflect.Copy(cp.pre, cp.host)
+	switch et.Kind() {
+	case reflect.Pointer, reflect.Interface, reflect.Slice, reflect.Map:
+		cp.elems = slices.Clone(cp.full.Elems())
+	}
+	cp.host = cp.host.Slice(0, n)
+	return cp, nil
+}
+
+// widest lists, for the arrays that several elements of s are slices of,
+// the element that starts first: its copy covers the others.
+func (c *viewCopier) widest(s *runtime.Slice, et reflect.Type) map[uintptr]*runtime.Slice {
+	if et.Kind() != reflect.Slice {
+		return nil
+	}
+	m := map[uintptr]*runtime.Slice{}
+	for _, e := range s.Elems() {
+		inner, ok := runtime.Unwrap(e).(*runtime.Slice)
+		if !ok || !copiedSlice(inner, et) || inner.Cap() == 0 {
+			continue
+		}
+		start, end := extent(inner)
+		if w := m[end]; w != nil {
+			if from, _ := extent(w); from <= start {
+				continue
+			}
+		}
+		m[end] = inner
+	}
+	return m
+}
+
+// copiedSlice reports whether s crosses as an et by copy: bytes and a slice
+// that has a host array share it.
+func copiedSlice(s *runtime.Slice, et reflect.Type) bool {
+	return !s.Virtual() && !s.CompactBytes() && !hostBacked(s, et)
+}
+
+func hostBacked(s *runtime.Slice, et reflect.Type) bool {
+	return s.Host.IsValid() && s.Host.Kind() == reflect.Slice && s.Host.Type().ConvertibleTo(et) && int64(s.Host.Len()) == s.Len()
+}
+
+// elem is the host value of type et for the script value e.
+func (c *viewCopier) elem(e runtime.Value, et reflect.Type) (reflect.Value, error) {
+	switch x := runtime.Unwrap(e).(type) {
+	case *runtime.Slice:
+		if et.Kind() != reflect.Slice {
+			break
+		}
+		if gv, ok := ShareByteSlice(x, et); ok {
+			return reflect.ValueOf(gv.V), nil
+		}
+		if hostBacked(x, et) {
+			return x.Host.Convert(et), nil
+		}
+		if copiedSlice(x, et) {
+			cp, err := c.slice(x, et)
+			if err != nil {
+				return reflect.Value{}, err
+			}
+			return cp.host, nil
+		}
+	case *runtime.Map:
+		if et.Kind() == reflect.Map {
+			return c.mapValue(x, et)
+		}
+	}
+	return c.m.ToReflect(e, et, c.vc)
+}
+
+// scriptElem is the script value for the host value ev that the callee
+// stored into a container of type td: a part of an array the script shares
+// stays a slice of it.
+func (c *viewCopier) scriptElem(ev reflect.Value, td *runtime.TypeDef) runtime.Value {
+	if ev.Kind() != reflect.Slice && ev.Kind() != reflect.Map {
+		return GoSlotValueOf(ev)
+	}
+	var et *runtime.TypeDef
+	if td != nil && c.vc != nil {
+		et, _ = c.vc.ElemOf(td)
+	}
+	if ev.IsNil() {
+		if et != nil {
+			return &runtime.TypedNil{Typ: et}
+		}
+		return GoSlotValueOf(ev)
+	}
+	if ev.Kind() == reflect.Map {
+		for _, mc := range c.maps {
+			if mc.host.Type() == ev.Type() && mc.host.Pointer() == ev.Pointer() {
+				return mc.script
+			}
+		}
+		return GoSlotValueOf(ev)
+	}
+	for _, cp := range c.slices {
+		if s, ok := cp.reslice(ev); ok {
+			return s
+		}
+	}
+	v := GoSlotValueOf(ev)
+	if ev.Type().Elem() == reflect.TypeFor[byte]() && ev.Type().Name() == "" {
+		v = runtime.NewByteSlice(ev.Bytes(), nil)
+	}
+	if s, ok := v.(*runtime.Slice); ok && et != nil {
+		return runtime.ReheaderSlice(s, et)
+	}
+	return v
+}
+
+// mapCopy is the host copy of a script map for one host call.
+type mapCopy struct {
+	owner     *viewCopier
+	script    *runtime.Map
+	host, pre reflect.Value
+	keys      map[any]runtime.Value // the script key of each host key
+}
+
+func (c *viewCopier) mapValue(x *runtime.Map, rt reflect.Type) (reflect.Value, error) {
+	if mc := c.byMap[x.Header()]; mc != nil && mc.host.Type() == rt {
+		return mc.host, nil
+	}
+	mc := &mapCopy{
+		owner:  c,
+		script: x,
+		host:   reflect.MakeMapWithSize(rt, x.Len()),
+		pre:    reflect.MakeMapWithSize(rt, x.Len()),
+		keys:   make(map[any]runtime.Value, x.Len()),
+	}
+	if c.byMap == nil {
+		c.byMap = map[*runtime.Map]*mapCopy{}
+	}
+	c.byMap[x.Header()] = mc // before the values, which may lead back here
+	c.maps = append(c.maps, mc)
+	for i := range x.Len() {
+		k, e := x.At(i)
+		kv, err := c.m.ToReflect(k, rt.Key(), c.vc)
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		ev, err := c.elem(e, rt.Elem())
+		if err != nil {
+			return reflect.Value{}, err
+		}
+		mc.host.SetMapIndex(kv, ev)
+		mc.pre.SetMapIndex(kv, ev)
+		mc.keys[kv.Interface()] = k
+	}
+	return mc.host, nil
+}
+
+// store applies the entries the callee added, replaced or deleted.
+func (c *mapCopy) store() {
+	for it := c.host.MapRange(); it.Next(); {
+		k, ev := it.Key(), it.Value()
+		if !k.Equal(k) {
+			continue // a NaN key finds no entry, in either map
+		}
+		if old := c.pre.MapIndex(k); old.IsValid() && sameHostValue(ev, old) {
+			continue
+		}
+		sk, ok := c.keys[k.Interface()]
+		if !ok {
+			sk = goSlotKeyValueOf(k)
+		}
+		v := c.owner.scriptElem(ev, c.script.Typ)
+		if old, ok := c.script.Get(sk); ok {
+			v = retagElem(old, v)
+		}
+		c.script.Insert(sk, v)
+	}
+	for it := c.pre.MapRange(); it.Next(); {
+		if !c.host.MapIndex(it.Key()).IsValid() {
+			c.script.Delete(c.keys[it.Key().Interface()])
+		}
+	}
+}
+
 // hostIdentity is a map key equal for two host pointers or interface values
 // that are the same value; nil when rv has none (a nil, an empty slice, or a
 // dynamic type that neither compares nor is a reference).
@@ -215,10 +483,11 @@ func hostIdentity(rv reflect.Value) any {
 	if rv.Comparable() {
 		return rv.Interface()
 	}
-	if rv.Kind() != reflect.Interface {
-		return nil
+	e := rv
+	if rv.Kind() == reflect.Interface {
+		e = rv.Elem()
 	}
-	switch e := rv.Elem(); e.Kind() {
+	switch e.Kind() {
 	case reflect.Slice:
 		if e.Cap() == 0 {
 			return nil // all empty arrays may share one address
@@ -345,10 +614,13 @@ func (m *Marshal) LoadView(vc runtime.VMCaller, n *runtime.Named, dst reflect.Va
 	dst.Set(c.host)
 	return func(rv reflect.Value) (*runtime.Slice, bool) {
 		c.writeBack()
-		if rv.IsNil() || rv.Pointer() != c.host.Pointer() || rv.Cap() != c.host.Cap() {
+		if rv.IsNil() {
 			return nil, false
 		}
-		return s.Reslice(0, int64(rv.Len()), 0, s.Typ, false), true
+		if rv.Pointer() == c.host.Pointer() && rv.Cap() == c.host.Cap() {
+			return s.Reslice(0, int64(rv.Len()), 0, s.Typ, false), true
+		}
+		return c.reslice(rv)
 	}, true
 }
 

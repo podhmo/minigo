@@ -36,6 +36,7 @@ func WrapFunc(name string, fn any) *runtime.BuiltinFunc {
 // *store.Issue — bound reflect-driven code (html/template,
 // encoding/json) sees its fields, and the value passes back into the
 // bound package's own functions. `var x T` mints the same host zero.
+// A slice type mints its nil value instead of a *T.
 //
 // A bound type declared without it — the shape `minigo gen-intrinsics`
 // emits for non-struct types — carries no field knowledge: a keyed
@@ -55,11 +56,12 @@ func HostTypeOf(x any) *runtime.TypeDef {
 	if rt.Name() == "" {
 		panic("minigo.HostTypeOf: " + rt.String() + " is not a named type")
 	}
-	return &runtime.TypeDef{
-		Name:    rt.String(),
-		Kind:    runtime.KindStruct,
-		HostNew: func() any { return reflect.New(rt).Interface() },
+	zero := func() any { return reflect.New(rt).Interface() }
+	if rt.Kind() == reflect.Slice {
+		// len, index, append and a literal work on a slice, not on a *T box
+		zero = func() any { return reflect.Zero(rt).Interface() }
 	}
+	return &runtime.TypeDef{Name: rt.String(), Kind: runtime.KindStruct, HostNew: zero}
 }
 
 // ValueOf converts x for use in scripts: runtime values pass through,
