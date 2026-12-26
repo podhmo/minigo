@@ -88,6 +88,10 @@ type Suite struct {
 	// ("" means every test runs). Level deeper than len(Match) matches
 	// unconditionally, like go test.
 	Match []*regexp.Regexp
+	// Sprintf and Sprintln are the script's fmt functions, which know
+	// script values: their types, String methods and fields. Nil formats
+	// the host form of the values instead.
+	Sprintf, Sprintln runtime.Value
 }
 
 // Halt records a failure for -failfast; Stop reports whether further
@@ -576,12 +580,16 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 	switch name {
 	case "Log":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			t.logMsgAt(vc, sprintArgs(args))
+			msg, err := t.suite.sprintln(vc, args)
+			if err != nil {
+				return nil, err
+			}
+			t.logMsgAt(vc, msg)
 			return runtime.NIL, nil
 		}, true
 	case "Logf":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			s, err := sprintfArgs(args)
+			s, err := t.suite.sprintf(vc, args)
 			if err != nil {
 				return nil, err
 			}
@@ -590,13 +598,17 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Error":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			msg, err := t.suite.sprintln(vc, args)
+			if err != nil {
+				return nil, err
+			}
 			t.markFailed()
-			t.logMsgAt(vc, sprintArgs(args))
+			t.logMsgAt(vc, msg)
 			return runtime.NIL, nil
 		}, true
 	case "Errorf":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			s, err := sprintfArgs(args)
+			s, err := t.suite.sprintf(vc, args)
 			if err != nil {
 				return nil, err
 			}
@@ -616,13 +628,17 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Fatal":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			msg, err := t.suite.sprintln(vc, args)
+			if err != nil {
+				return nil, err
+			}
 			t.markFailed()
-			t.logMsgAt(vc, sprintArgs(args))
+			t.logMsgAt(vc, msg)
 			return nil, &stopError{t: t}
 		}, true
 	case "Fatalf":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			s, err := sprintfArgs(args)
+			s, err := t.suite.sprintf(vc, args)
 			if err != nil {
 				return nil, err
 			}
@@ -632,13 +648,17 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Skip":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			msg, err := t.suite.sprintln(vc, args)
+			if err != nil {
+				return nil, err
+			}
 			t.markSkipped()
-			t.logMsgAt(vc, sprintArgs(args))
+			t.logMsgAt(vc, msg)
 			return nil, &stopError{t: t, skip: true}
 		}, true
 	case "Skipf":
 		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			s, err := sprintfArgs(args)
+			s, err := t.suite.sprintf(vc, args)
 			if err != nil {
 				return nil, err
 			}
@@ -762,28 +782,34 @@ func argString(v runtime.Value) string {
 	return fmt.Sprint(hostbridge.GoNative(v))
 }
 
-// sprintArgs joins args like fmt.Sprintln (go's t.Log/Error bodies):
-// operands separated by spaces, trailing newline trimmed by the caller.
-func sprintArgs(args []runtime.Value) string {
+// sprintln joins args like t.Log and t.Error do: as fmt.Sprintln, without
+// the newline.
+func (s *Suite) sprintln(vc runtime.VMCaller, args []runtime.Value) (string, error) {
+	if s != nil && s.Sprintln != nil {
+		v, err := vc.Call(s.Sprintln, args)
+		return strings.TrimSuffix(argString(v), "\n"), err
+	}
+	return strings.TrimSuffix(fmt.Sprintln(nativeArgs(args)...), "\n"), nil
+}
+
+// sprintf formats like t.Logf and t.Errorf: the first arg is the format.
+func (s *Suite) sprintf(vc runtime.VMCaller, args []runtime.Value) (string, error) {
+	if len(args) == 0 {
+		return "", fmt.Errorf("missing format argument")
+	}
+	if s != nil && s.Sprintf != nil {
+		v, err := vc.Call(s.Sprintf, args)
+		return argString(v), err
+	}
+	return fmt.Sprintf(argString(args[0]), nativeArgs(args[1:])...), nil
+}
+
+func nativeArgs(args []runtime.Value) []any {
 	el := make([]any, len(args))
 	for i, a := range args {
 		el[i] = hostbridge.GoNative(a)
 	}
-	return strings.TrimSuffix(fmt.Sprintln(el...), "\n")
-}
-
-// sprintfArgs formats like t.Logf/Errorf: first arg the format string,
-// rest the operands.
-func sprintfArgs(args []runtime.Value) (string, error) {
-	if len(args) == 0 {
-		return "", fmt.Errorf("missing format argument")
-	}
-	format := argString(args[0])
-	el := make([]any, len(args)-1)
-	for i, a := range args[1:] {
-		el[i] = hostbridge.GoNative(a)
-	}
-	return fmt.Sprintf(format, el...), nil
+	return el
 }
 
 // checkCallable reports whether v can be vc.Call'd — a runtime func

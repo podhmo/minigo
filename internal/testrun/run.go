@@ -355,6 +355,10 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		return err
 	}
 
+	// a run that denies or empties fmt has neither
+	suite.Sprintf, _ = e.Member(ctx, "fmt", "Sprintf")
+	suite.Sprintln, _ = e.Member(ctx, "fmt", "Sprintln")
+
 	proc := &testProcess{engine: e, testingPkg: testingPkg}
 	defer func() { _ = proc.stop() }() // for the early returns
 	failfast := false
