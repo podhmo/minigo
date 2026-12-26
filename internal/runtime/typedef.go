@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
@@ -266,10 +267,18 @@ func TypSpelling(e ast.Expr, ctx *TypeDef) string {
 	return typSpelling(e, ctx, false)
 }
 
-// pkgAliasTarget resolves a non-generic package-level `type A = T` to
-// T's expression and the alias decl's spelling context.
+// pkgAliasTarget resolves a non-generic package-level `type A = T`, bound
+// ones included, to T's expression and the alias decl's spelling context.
 func pkgAliasTarget(pkg *Package, name string) (ast.Expr, *TypeDef) {
 	if pkg.Index == nil {
+		if pkg.Globals == nil {
+			return nil, nil
+		}
+		if v, ok := pkg.Globals.Get(name); ok {
+			if td, ok := v.(*TypeDef); ok && td.Kind == KindAlias && len(td.TParams) == 0 && td.Anon != nil {
+				return td.Anon, td
+			}
+		}
 		return nil, nil
 	}
 	info := ConcreteIndex(pkg.Index).Types[name]
@@ -305,7 +314,7 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 	if under {
 		switch x := ast.Unparen(e).(type) {
 		case *ast.ChanType:
-			return "chan " + t.expr(x.Value, ctx)
+			return chanTag(ast.SEND|ast.RECV, t.expr(x.Value, ctx))
 		case *ast.Ident:
 			if td := ctx.LocalTypes[x.Name]; td != nil && td.Anon != nil {
 				return typSpelling(td.Anon, td, true)
@@ -558,13 +567,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 	case *ast.MapType:
 		return "map[" + TypGoSpelling(t.Key, ctx) + "]" + TypGoSpelling(t.Value, ctx)
 	case *ast.ChanType:
-		switch t.Dir {
-		case ast.RECV:
-			return "<-chan " + TypGoSpelling(t.Value, ctx)
-		case ast.SEND:
-			return "chan<- " + TypGoSpelling(t.Value, ctx)
-		}
-		return "chan " + TypGoSpelling(t.Value, ctx)
+		return chanTag(t.Dir, TypGoSpelling(t.Value, ctx))
 	case *ast.ParenExpr:
 		return TypGoSpelling(t.X, ctx)
 	case *ast.SelectorExpr:
@@ -619,7 +622,11 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			// an unresolved ident qualifier is a package reference, not
 			// a typename — requalifying it through the ident arm would
 			// double the prefix (`bytes.bytes.Buffer` for bound pkgs).
-			return id.Name + "." + t.Sel.Name
+			// A bound type's own expressions qualify by import path.
+			if ctx != nil && ctx.reflectMode {
+				return id.Name + "." + t.Sel.Name
+			}
+			return id.Name[strings.LastIndex(id.Name, "/")+1:] + "." + t.Sel.Name
 		}
 		return TypGoSpelling(t.X, ctx) + "." + t.Sel.Name
 	case *ast.IndexExpr:
@@ -675,36 +682,37 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 
 // goInterfaceSpelling spells a non-empty interface literal as
 // Type.String does: the methods of embedded interfaces in place, exported
-// methods first, each group in name order. An embedded element that does
-// not resolve stands in for its methods.
+// methods first, each group in name order. Embedded elements stand in for
+// their methods when these have no finite spelling to offer: one that does
+// not resolve or knows no signatures, or a literal that contains itself.
 func goInterfaceSpelling(it *ast.InterfaceType, ctx *TypeDef) string {
-	spelled := map[string]string{}
+	type method struct{ name, pkg, spelled string }
+	methods := map[string]method{} // by identity
 	add := func(name string, ft *ast.FuncType, ctx *TypeDef) {
-		s := name
-		if ctx != nil && ctx.Pkg != nil && !ast.IsExported(name) {
-			s = ctx.Pkg.Name + "." + name
+		m := method{name: name, spelled: name}
+		var p *Package
+		if ctx != nil {
+			p = ctx.Pkg
 		}
-		if ft != nil {
-			s += goFuncSig(ft, ctx)
+		if p != nil && !ast.IsExported(name) {
+			m.pkg = p.Path
+			m.spelled = p.Name + "." + name
 		}
-		spelled[name] = s
+		m.spelled += goFuncSig(ft, ctx)
+		methods[methodKey(p, name)] = m
 	}
-	res := tagResolver(ctx)
-	if res == nil || !eachMethod(it, ctx, res, add) {
-		if ctx != nil && ctx.reflectMode {
-			// reflect flattens embedded interfaces into the method set;
-			// the source element is not the answer.
-			for _, m := range it.Methods.List {
-				if len(m.Names) == 0 {
-					return "\x00embedded"
-				}
-			}
-		}
-		clear(spelled)
+	if spellableMethods(it, ctx) {
+		eachMethod(it, ctx, tagResolver(ctx), add)
+	} else {
 		for _, m := range it.Methods.List {
 			if len(m.Names) == 0 {
+				if ctx != nil && ctx.reflectMode {
+					// reflect flattens embedded interfaces into the
+					// method set; the source element is not the answer.
+					return "\x00embedded"
+				}
 				em := TypGoSpelling(m.Type, ctx)
-				spelled[em] = em
+				methods[em] = method{name: em, spelled: em}
 				continue
 			}
 			for _, n := range m.Names {
@@ -714,22 +722,60 @@ func goInterfaceSpelling(it *ast.InterfaceType, ctx *TypeDef) string {
 			}
 		}
 	}
-	if len(spelled) == 0 {
+	if len(methods) == 0 {
 		return "interface {}"
 	}
-	names := slices.SortedFunc(maps.Keys(spelled), func(a, b string) int {
-		if ast.IsExported(a) != ast.IsExported(b) {
-			if ast.IsExported(a) {
+	sorted := slices.SortedFunc(maps.Values(methods), func(a, b method) int {
+		if ast.IsExported(a.name) != ast.IsExported(b.name) {
+			if ast.IsExported(a.name) {
 				return -1
 			}
 			return 1
 		}
-		return strings.Compare(a, b)
+		return cmp.Or(strings.Compare(a.name, b.name), strings.Compare(a.pkg, b.pkg))
 	})
-	for i, name := range names {
-		names[i] = spelled[name]
+	parts := make([]string, len(sorted))
+	for i, m := range sorted {
+		parts[i] = m.spelled
 	}
-	return "interface { " + strings.Join(names, "; ") + " }"
+	return "interface { " + strings.Join(parts, "; ") + " }"
+}
+
+// spellableMethods reports whether the method set of it has a finite
+// spelling with every signature. Go rejects an interface literal that
+// contains itself (`type I interface{ M() interface{ I } }`), but nothing
+// has checked for that here.
+func spellableMethods(it *ast.InterfaceType, ctx *TypeDef) bool {
+	res := tagResolver(ctx)
+	if res == nil {
+		return false
+	}
+	active := map[*ast.InterfaceType]bool{}
+	var literal func(it *ast.InterfaceType, ctx *TypeDef) bool
+	expr := func(e ast.Expr, ctx *TypeDef) bool {
+		ok := true
+		ast.Inspect(e, func(n ast.Node) bool {
+			if it, isIface := n.(*ast.InterfaceType); isIface && ok {
+				ok = literal(it, ctx)
+				return false
+			}
+			return ok
+		})
+		return ok
+	}
+	literal = func(it *ast.InterfaceType, ctx *TypeDef) bool {
+		if active[it] {
+			return false
+		}
+		active[it] = true
+		defer delete(active, it)
+		ok := true
+		resolved := eachMethod(it, ctx, res, func(_ string, ft *ast.FuncType, ctx *TypeDef) {
+			ok = ok && ft != nil && expr(ft, ctx)
+		})
+		return ok && resolved
+	}
+	return literal(it, ctx)
 }
 
 // FuncSigOf returns the declared signature of a function value, together

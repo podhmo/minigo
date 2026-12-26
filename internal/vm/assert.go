@@ -1372,7 +1372,7 @@ func (v *VM) hostTypedefIs(rt hostbridge.Type, td *runtime.TypeDef) bool {
 					Anon: expr,
 				}
 				if td.Anon != nil {
-					if gs := runtime.TypGoSpelling(td.Anon, td); gs != "" && gs == runtime.TypSpelling(want.Anon, want) {
+					if runtime.TypSpelling(td.Anon, td) == runtime.TypSpelling(want.Anon, want) {
 						return true
 					}
 				}
