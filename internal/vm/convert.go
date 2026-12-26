@@ -123,7 +123,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			if v.unsafePtrTd(tn.Typ) || v.unsafePtrTd(td) && ut != nil && ut.Kind == runtime.KindPointer {
 				return &runtime.TypedNil{Typ: td}, nil
 			}
-			if tn.Typ != nil && !v.convShapeEq(tn.Typ, td) {
+			if tn.Typ != nil && !v.convShapeEq(tn.Typ, td) && !v.nilPointerConvertible(tn.Typ, td) {
 				return nil, fmt.Errorf("cannot convert %s to %s", tdName(tn.Typ), tdName(td))
 			}
 			return &runtime.TypedNil{Typ: td}, nil
@@ -732,6 +732,40 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 	return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 }
 
+// pointeeConvertible reports whether a pointer to pt converts to a pointer
+// to et: the pointees have identical underlying types.
+func (v *VM) pointeeConvertible(pt, et *runtime.TypeDef) bool {
+	if v.sameTypeDef(pt, et) {
+		return true
+	}
+	pe, pp := v.peelNamed(et), v.peelNamed(pt)
+	if pe == nil || pp == nil || pe.Kind != pp.Kind {
+		return false
+	}
+	// host pointees carry no script-modeled field list — StructFieldsEq
+	// on two empty lists is vacuously true, so a host-backed typedef
+	// compares by HostType like TypIdentical's host-identity rule.
+	if pe.HostNew != nil || pp.HostNew != nil {
+		return pe.HostNew != nil && pp.HostNew != nil &&
+			(runtime.HostType(pe) == runtime.HostType(pp) || runtime.HostUnderlyingEq(runtime.HostType(pe), runtime.HostType(pp)))
+	}
+	if pe.Kind == runtime.KindStruct {
+		return runtime.StructFieldsEq(pe, pp)
+	}
+	return v.convShapeEq(pe, pp)
+}
+
+// nilPointerConvertible is [VM.pointeeConvertible] on the pointer types of
+// a nil, which has no pointee value to read a type from.
+func (v *VM) nilPointerConvertible(from, to *runtime.TypeDef) bool {
+	pf, pt := v.peelNamed(from), v.peelNamed(to)
+	if pf == nil || pt == nil || pf.Kind != runtime.KindPointer || pt.Kind != runtime.KindPointer {
+		return false
+	}
+	ef, et := v.elemTypedef(v.topFrame(), pf), v.elemTypedef(v.topFrame(), pt)
+	return ef != nil && et != nil && v.pointeeConvertible(ef, et)
+}
+
 // convertPointer implements `*T(x)` and `P(x)` on pointer typedefs. A
 // pointer in this model is a cell — it carries no swappable type tag, so
 // the conversion checks the pointee's declared shape when one is known
@@ -871,24 +905,8 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			}
 		} else {
 			ptag = pt
-			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && !v.sameTypeDef(pt, et) && !v.sameTypeDef(pt, v.peelAlias(et)) {
-				pe, pp := v.peelNamed(et), v.peelNamed(pt)
-				// host pointees carry no script-modeled field list —
-				// StructFieldsEq on two empty lists is vacuously true,
-				// so a host-backed typedef compares by HostType like
-				// TypIdentical's host-identity rule.
-				mismatch := pe == nil || pp == nil || pe.Kind != pp.Kind
-				if !mismatch && (pe.HostNew != nil || pp.HostNew != nil) {
-					mismatch = pe.HostNew == nil || pp.HostNew == nil ||
-						(runtime.HostType(pe) != runtime.HostType(pp) && !runtime.HostUnderlyingEq(runtime.HostType(pe), runtime.HostType(pp)))
-				} else if !mismatch && pe.Kind == runtime.KindStruct {
-					mismatch = !runtime.StructFieldsEq(pe, pp)
-				} else if !mismatch {
-					mismatch = !v.convShapeEq(pe, pp)
-				}
-				if mismatch {
-					return nil, fmt.Errorf("cannot convert *%s to %s", tdName(pt), tdName(td))
-				}
+			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && !v.pointeeConvertible(pt, et) {
+				return nil, fmt.Errorf("cannot convert *%s to %s", tdName(pt), tdName(td))
 			}
 		}
 	}
