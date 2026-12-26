@@ -34,10 +34,6 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	"math/big.addMulVVWW": bigAddMulVVWW,
 	// maps.Clone's body asserts the linknamed runtime clone's result.
 	"maps.clone": mapsClone,
-	// crypto/md5's compression (md5block_decl.go, //go:noescape): the
-	// interpreted Write path feeds blocks through it — an unimplemented
-	// stub would leave dig.s at the IV, so Sum prints the IV bytes.
-	"crypto/md5.block": md5Block,
 	// weak's linknamed runtime hooks (pointer.go, one-arg directives):
 	// with no GC a weak pointer is its referent, so both are identity.
 	"weak.runtime_registerWeakPointer": weakIdentity,
@@ -49,10 +45,21 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	"crypto/internal/fips140.setIndicator": fipsSetIndicator,
 }
 
-// intrinsicImpls are functions the gc compiler replaces although they have
-// a body, which is a panic saying so.
+// intrinsicImpls are functions whose body is not run: the ones the gc
+// compiler replaces, whose body is a panic saying so; crypto primitives that
+// reinterpret bytes as words through unsafe.Pointer; the system's random
+// source; and arithmetic that is too slow when interpreted.
 var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error){
 	"crypto/internal/constanttime.boolToUint8": boolToUint8,
+	"crypto/internal/fips140/subtle.xorBytes":  xorBytes,
+	"crypto/internal/fips140/sha3.keccakF1600": keccakF1600,
+
+	"crypto/internal/fips140/edwards25519/field.feMul":     feMul,
+	"crypto/internal/fips140/edwards25519/field.feSquare":  feSquareN,
+	"crypto/internal/fips140/edwards25519/field.feSquareN": feSquareN,
+
+	"crypto/internal/sysrand.Read": sysrandRead,
+	"crypto/md5.block":             md5Block,
 }
 
 // boolToUint8 is not constant-time: neither is the interpreter around it.
