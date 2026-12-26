@@ -13,7 +13,7 @@ import (
 
 // TestHostSliceView converts and assigns script slices to slice types an
 // embedder binds: the script slice sees what host methods and functions
-// write. HostTypeOf spells the type as *T, a plain HostNew as T; both bind.
+// write. A type binds through HostTypeOf or a plain HostNew.
 // Wants come from running testdata/hostsliceview natively.
 func TestHostSliceView(t *testing.T) {
 	want := []any{
@@ -25,6 +25,10 @@ func TestHostSliceView(t *testing.T) {
 		"true true true b;a;\nB B;a;\nhostsliceview.Levels Levels[7] true\ntrue [1] true map[k:1]\n",
 		"a!? a!?\n[map[k:2] 0 [b]]\n1 1 2\n2 true w;Levels[7];\n",
 		"{a 1 []} &{a 1 []} [{a 1 []} { 0 [t]}] map[k:{a 1 []}]\n{Name:a N:1 Tags:[]} {{a 1 []}} hostsliceview.Item\n",
+		"[[c] [A B] [] []] [A B] true\n[[c] [A B] [y] [ x]] 1 [ x] 2\n[A shared] true [[] [A shared] [shared] [ x]]\ntrue 2 2 [A again] [[] [A again] [again] [ x]]\n[0 one two 3] [[two 3] [0 one] [one two]]\n",
+		"map[a:2 keep:3 new:5] [map[a:2 keep:3 new:5] map[a:2 keep:3 new:5] map[]]\nmap[a:9 keep:3 new:5] 3\n[3 6] 3\n",
+		"true 0 Levels[1 2] Levels[0 0]\nLevels[4 5] 2\n",
+		"[[y] []] [y]\n[[p Q] [Q R]] [p Q R]\n[2 8 6] 2 map[a:2]\n[C] [[C] [] [new]] map[a:2] true [[g]] true\n",
 	}
 	byValue := func(zero any) *runtime.TypeDef {
 		return &runtime.TypeDef{Name: fmt.Sprintf("%T", zero), Kind: runtime.KindStruct, HostNew: func() any { return zero }}
@@ -58,9 +62,13 @@ func TestHostSliceView(t *testing.T) {
 				"Ptrs":      c.typedef(hostsliceview.Ptrs{}),
 				"Stringers": c.typedef(hostsliceview.Stringers{}),
 				"Anys":      c.typedef(hostsliceview.Anys{}),
+				"Rows":      c.typedef(hostsliceview.Rows{}),
+				"Tables":    c.typedef(hostsliceview.Tables{}),
+				"Groups":    c.typedef(hostsliceview.Groups{}),
+				"Tree":      c.typedef(hostsliceview.Tree{}),
 			})
 			var got []any
-			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared", "Printed"} {
+			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared", "Printed", "Rows", "Maps", "Zero", "Aliases"} {
 				got = append(got, run(t, e, "../testdata/hostsliceview", fn))
 			}
 			if diff := cmp.Diff(want, got); diff != "" {

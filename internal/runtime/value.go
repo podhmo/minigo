@@ -1926,6 +1926,10 @@ func (m *Map) Header() *Map {
 	return &Map{mapStore: m.store(), Typ: m.Typ, IfaceKey: m.IfaceKey}
 }
 
+// Identity is a comparable value that all headers of one map, and no other
+// map, share.
+func (m *Map) Identity() any { return m.store() }
+
 // Clone returns an independent map with m's type tag and a copy of its
 // entries; later changes to either do not reach the other.
 func (m *Map) Clone() *Map {
@@ -2472,6 +2476,29 @@ func HostType(td *TypeDef) reflect.Type {
 		td.hostType.Store(rt)
 	}
 	return rt
+}
+
+// HostNilable reports whether td is a bound host type whose values can be
+// nil. A host type is classed a struct whatever its shape; the kind of the
+// host type itself tells a named slice or map (net.IP, http.Header). A type
+// with pointer methods binds a *T zero (net.Buffers), which is no evidence
+// of nilability.
+func HostNilable(td *TypeDef) bool {
+	if td.HostNew == nil {
+		return false
+	}
+	rt := HostType(td)
+	if rt != nil && rt.Kind() == reflect.Pointer && rt.Name() == "" && rt.Elem().Name() != "" {
+		rt = rt.Elem()
+	}
+	if rt == nil {
+		return false
+	}
+	switch rt.Kind() {
+	case reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
+		return true
+	}
+	return false
 }
 
 // HostUnderlyingEq reports whether two host types share the same

@@ -2,7 +2,6 @@ package compile
 
 import (
 	"go/ast"
-	"reflect"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
@@ -132,15 +131,8 @@ func (c *compiler) selNilable(ref *runtime.ImportRef, name string) (bool, bool) 
 		runtime.KindMap, runtime.KindChan, runtime.KindFunc:
 		return true, true
 	}
-	if f.td.HostNew != nil {
-		// a bound host type (hostType) is classed a struct whatever
-		// its shape; its zero's own kind tells a named slice or map
-		// (net.IP, net.HardwareAddr) that answers `== nil`. A struct
-		// binds a pointer zero, which is no evidence of nilability.
-		switch runtime.HostType(f.td).Kind() {
-		case reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
-			return true, true
-		}
+	if runtime.HostNilable(f.td) {
+		return true, true
 	}
 	// a declared type's spec still spells its shape — `type List []T`
 	// materializes with the declared kind, not the slice's, and the

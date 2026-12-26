@@ -1518,15 +1518,8 @@ func (v *VM) nilableTypedef(td *runtime.TypeDef) bool {
 			runtime.KindChan, runtime.KindFunc, runtime.KindInterface:
 			return true
 		}
-		if u.HostNew != nil {
-			// a bound host type is classed a struct whatever its shape;
-			// its zero's own kind tells a named slice or map (net.IP,
-			// net.HardwareAddr) that answers `== nil`. A struct
-			// binds a pointer zero, which is no evidence of nilability.
-			switch runtime.HostType(u).Kind() {
-			case hostbridge.KindSlice, hostbridge.KindMap, hostbridge.KindChan, hostbridge.KindFunc:
-				return true
-			}
+		if runtime.HostNilable(u) {
+			return true
 		}
 		// the declared spec itself spells a nilable shape — a
 		// deferred-resolved `type List []T` carries its `[]T` in Anon

@@ -134,6 +134,14 @@ func hostScalarOf(v Value, t reflect.Type) (reflect.Value, bool) {
 		return reflect.Value{}, false
 	case *TypedNil:
 		return reflect.Zero(t), true
+	case *Slice:
+		// bytes and an unboxed host slice have an array the host can share
+		if x.byteCompact && t.Kind() == reflect.Slice && reflect.TypeFor[[]byte]().ConvertibleTo(t) {
+			return reflect.ValueOf(x.bytes).Convert(t), true
+		}
+		if x.Host.IsValid() && x.Host.Type().AssignableTo(t) && int64(x.Host.Len()) == x.Len() {
+			return x.Host, true
+		}
 	}
 	switch t.Kind() {
 	case reflect.Interface:

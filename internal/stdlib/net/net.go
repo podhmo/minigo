@@ -26,7 +26,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 		"Listener":         stdlib.InterfaceType[net.Listener]("net.Listener"),
 		"PacketConn":       stdlib.InterfaceType[net.PacketConn]("net.PacketConn"),
 		"Error":            stdlib.InterfaceType[net.Error]("net.Error"),
-		"Buffers":          stdlib.HostType("net.Buffers", func() any { return &net.Buffers{} }),
+		"Buffers":          stdlib.HostType("net.Buffers", func() any { return net.Buffers(nil) }),
 		"Dialer":           stdlib.HostType("net.Dialer", func() any { return &net.Dialer{} }),
 		"ListenConfig":     stdlib.HostType("net.ListenConfig", func() any { return &net.ListenConfig{} }),
 		"Resolver":         stdlib.HostType("net.Resolver", func() any { return &net.Resolver{} }),
