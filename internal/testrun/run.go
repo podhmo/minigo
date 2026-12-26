@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -128,19 +129,23 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 	return meta, nil
 }
 
+// dirImportPath returns the import path of dir in the module of r.
+func dirImportPath(r *resolve.GoScanResolver, dir string) string {
+	if mp, root := r.ModulePath(), r.RootDir(); mp != "" && root != "" {
+		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
+			return path.Join(mp, filepath.ToSlash(rel)) // rel is "." at the module root
+		}
+	}
+	return "<dir>" + dir // LocateDir's spelling for a module-less directory
+}
+
 // testOnlyMeta synthesizes a PackageMeta for a directory that has
 // *_test.go files but no buildable non-test sources.
 func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
-	importPath := "<dir>" + dir // LocateDir's spelling for a module-less directory
-	if mp, root := r.inner.ModulePath(), r.inner.RootDir(); mp != "" && root != "" {
-		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			importPath = mp + "/" + filepath.ToSlash(rel)
-		}
-	}
 	files := append([]string{}, r.testFiles...)
 	sort.Strings(files)
 	return &resolve.PackageMeta{
-		ImportPath: importPath,
+		ImportPath: dirImportPath(r.inner, dir),
 		Name:       r.pkgName,
 		Dir:        dir,
 		GoFiles:    files,
@@ -149,17 +154,28 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 	}
 }
 
-// Run executes `minigo test <dir>`: build the package's test variant and
-// external test package, discover TestXxx functions, run them one Engine.Call each, and write
-// the `go test -v` shaped report to o.Out. It returns nil on all-pass,
-// [ErrFailed] on any failure outcome, and another error for
-// operational failures (the directory cannot be scanned, ...).
+// Run executes `minigo test <dir>`, or `minigo test <dir>/...` for every
+// package below dir. It returns nil on all-pass, [ErrFailed] on any
+// failure outcome, and another error for operational failures (the
+// directory cannot be scanned, ...).
 func Run(ctx context.Context, o Options) error {
+	if root, ok := patternRoot(o.Dir); ok {
+		return runTree(ctx, o, root)
+	}
+	return runPackage(ctx, o, false)
+}
+
+// runPackage tests one package directory: build the package's test variant and
+// external test package, discover TestXxx functions, run them one Engine.Call each, and write
+// the `go test -v` shaped report to o.Out. inTree selects the terser
+// quiet report of a multi-package run.
+func runPackage(ctx context.Context, o Options, inTree bool) error {
 	out := o.Out
 	if out == nil {
 		out = io.Discard
 	}
 	rep := newReport(out, o.Verbose)
+	rep.inTree = inTree
 	start := time.Now()
 
 	abs, err := filepath.Abs(o.Dir)
@@ -232,8 +248,15 @@ func Run(ctx context.Context, o Options) error {
 	// trailer, and a locate failure is "[setup failed]" where a build
 	// failure is "[build failed]" (go test's wording).
 	importPath := pathOfDir(abs)
+	if inTree {
+		importPath = dirImportPath(inner, abs)
+	}
+	noTestFiles := inTree && len(scan.all)+len(scan.rejected)+len(scan.cgoSkipped) == 0
 	meta, err := vr.LocateDir(ctx, abs)
 	if err != nil {
+		if noTestFiles && errors.Is(err, resolve.ErrNoBuildableGoFiles) {
+			return errNoPackage
+		}
 		rep.note("%v", err)
 		rep.buildFailed(importPath, time.Since(start), "setup failed")
 		return ErrFailed
@@ -265,9 +288,9 @@ func Run(ctx context.Context, o Options) error {
 	// scripts, but its bound package has no syntax index to scan for
 	// TestXxx declarations.
 	modes := map[string]minigo.PackageMode{importPath: minigo.ModeSource}
-	for path, mode := range o.Modes {
-		if path != importPath {
-			modes[path] = mode
+	for p, mode := range o.Modes {
+		if p != importPath {
+			modes[p] = mode
 		}
 	}
 	opts := engineOptions(o, out, abs, buildCfg, modes)
@@ -277,7 +300,7 @@ func Run(ctx context.Context, o Options) error {
 	e.Bind("flag", mtesting.FlagSymbols(suite))
 	if o.Setup != nil {
 		if err := o.Setup(e); err != nil {
-			return fmt.Errorf("minigo test: setup failed: %w", err)
+			return &setupError{err}
 		}
 	}
 
@@ -286,6 +309,10 @@ func Run(ctx context.Context, o Options) error {
 		rep.note("%v", err)
 		rep.buildFailed(importPath, time.Since(start), "build failed")
 		return ErrFailed
+	}
+	if noTestFiles {
+		fmt.Fprintf(out, "?   \t%s\t[no test files]\n", importPath)
+		return nil
 	}
 
 	testSet := map[string]bool{}

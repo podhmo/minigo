@@ -10,7 +10,11 @@ import (
 
 // Options is one [Run] invocation.
 type Options struct {
-	Dir string    // package filesystem directory; empty means the current directory
+	// Dir is a package's filesystem directory; empty means the current
+	// directory. A dir/... pattern runs every package below dir in the same
+	// module, each on its own engine: Setup runs and Timeout starts anew for
+	// each package.
+	Dir string
 	Out io.Writer // report destination; nil discards output
 
 	Verbose bool          // stream === RUN / --- / log lines like go test -v
@@ -33,7 +37,7 @@ type Options struct {
 	// shared helpers compile — but reported as skipped when Verbose is true.
 	Tagged string
 
-	// Setup runs once on the base engine after the runner installs its
+	// Setup runs once per package on the base engine after the runner installs its
 	// testing and flag bindings and before the target package initializes.
 	// It can register host packages with [minigo.Engine.Bind] or replace
 	// source functions with [minigo.Engine.ReplaceSourceFunc]; the replacement

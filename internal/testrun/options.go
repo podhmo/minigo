@@ -7,9 +7,9 @@ import (
 	"github.com/podhmo/minigo"
 )
 
-// Options is one `minigo test <dir>` invocation.
+// Options is one `minigo test <dir>` or `minigo test <dir>/...` invocation.
 type Options struct {
-	Dir string // package directory; a filesystem path, not an import path
+	Dir string // package directory, or dir/... for the packages below it; a filesystem path, not an import path
 	Out io.Writer
 
 	Verbose bool   // -v: stream === RUN / --- / log lines like go test -v
