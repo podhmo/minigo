@@ -121,7 +121,8 @@ func (c *compiler) opGate(x, y ast.Expr, pos token.Pos, inSwitch bool) bool {
 	// the run-time gate resolves the qualified name once its package
 	// materializes.
 	teDeferred := (xt.te != nil && c.typExprDeferred(xt.te)) ||
-		(yt.te != nil && c.typExprDeferred(yt.te))
+		(yt.te != nil && c.typExprDeferred(yt.te)) ||
+		c.ptrToIface(xt) || c.ptrToIface(yt)
 	if xt.deferred || yt.deferred || nilGate || teDeferred {
 		// the same operands the static gate declines stay undecided:
 		// an untyped constant adopts the other operand's type, and an
@@ -311,13 +312,25 @@ func visibleBinds(binds map[string]runtime.Value, localTypes map[string]*runtime
 	return out
 }
 
+// ptrToIface reports whether the operand is a pointer to an interface.
+// namedIdentOf gives an interface no identity, so the run-time gate
+// compares such pointers.
+func (c *compiler) ptrToIface(ot opTyp) bool {
+	star, ok := ast.Unparen(ot.te).(*ast.StarExpr)
+	return ok && c.isIfaceTyp(star.X, ot.teFile)
+}
+
 // typExprDeferred reports whether te is a qualified type name whose
 // package question is still open — the index deferred it, or the
 // package never loaded at all (Missing/Failed): an answer the
 // run-time gate can still give, or surface the load error, once the
 // package materializes. A FOUND package whose member is absent
-// (io.NotAReader) is not deferred.
+// (io.NotAReader) is not deferred. A pointer to such a type is as open
+// as the type: pkg.T may be an alias.
 func (c *compiler) typExprDeferred(te ast.Expr) bool {
+	if star, ok := ast.Unparen(te).(*ast.StarExpr); ok {
+		return c.typExprDeferred(star.X)
+	}
 	if sel, ok := c.unfoldTypExpr(te, 4).(*ast.SelectorExpr); ok {
 		if ref, _, ok := c.selTypRef(sel); ok {
 			return c.askIndexed(ref).Kind != semantics.Found

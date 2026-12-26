@@ -1,0 +1,13 @@
+value true true false true
+chained true true true
+defined true true true
+direct true true true true
+ifaces true true
+error true false
+method true false true
+switch
+int true true true
+duration true true true
+pointer true true false
+nested true true false
+struct true true
