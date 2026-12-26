@@ -652,3 +652,29 @@ func WrapAssertRuneOK() int {
 	}
 	return 1
 }
+
+type SqS struct{ X string }
+
+func NilPtrFieldTypeBad() bool {
+	var p *Sq
+	return (*SqS)(p) == nil
+}
+
+func PtrFieldTypeBad() string { return (*SqS)(&Sq{X: 1}).X }
+
+type I1 int
+type I2 int
+type PI2 *I2
+
+func NilPtrDefinedBad() bool {
+	var p *I1
+	return PI2(p) == nil
+}
+
+type ChI chan int
+type ChR <-chan int
+
+func NilPtrChanDirBad() bool {
+	var p *ChI
+	return (*ChR)(p) == nil
+}

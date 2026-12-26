@@ -5583,3 +5583,18 @@ func TestAllowedRootsRejectFileDotRoot(t *testing.T) {
 		t.Fatalf("expected file root rejection, got %v", err)
 	}
 }
+
+// TestShadowedByteRuneConstraint: byte and rune stand for uint8 and int32
+// in a constraint only while they are the predeclared names.
+func TestShadowedByteRuneConstraint(t *testing.T) {
+	e := newEngine(t)
+	for _, c := range []struct{ fn, msg string }{
+		{"ByteBad", "type argument byte does not satisfy constraint uint8"},
+		{"RuneBad", "type argument int32 does not satisfy constraint ~rune"},
+	} {
+		_, err := e.Run(context.Background(), "../testdata/constraintshadow", c.fn)
+		if err == nil || !strings.Contains(err.Error(), c.msg) {
+			t.Errorf("%s: expected %q trap, got %v", c.fn, c.msg, err)
+		}
+	}
+}

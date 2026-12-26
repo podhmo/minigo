@@ -78,6 +78,18 @@ func ConvertibleTo(a, b *TypeDef, res TypeResolver) bool {
 	return false
 }
 
+// SameUnderlying reports whether a and b have identical underlying types,
+// with struct tags ignored: the rule for the pointees of two pointer
+// types that convert to each other.
+func SameUnderlying(a, b *TypeDef, res TypeResolver) bool {
+	r := orResolver(res)
+	ua, ub := r.Underlying(a), r.Underlying(b)
+	if ua != nil && ub != nil && ua.Kind == KindNamedBasic && ub.Kind == KindNamedBasic {
+		return convBasicName(ua) == convBasicName(ub)
+	}
+	return convTagBlind(anonShell(ua), anonShell(ub), r)
+}
+
 // convBasicName is the canonical basic-type name a peeled typedef
 // denotes — "" for composite or unresolvable shapes.
 func convBasicName(td *TypeDef) string {
@@ -123,7 +135,7 @@ func convArrayLen(td *TypeDef) string {
 	if !ok {
 		return ""
 	}
-	return convLenSpelling(at.Len)
+	return convLenSpelling(ArrayLenExpr(td.Pkg, at))
 }
 
 func convLenSpelling(e ast.Expr) string {
