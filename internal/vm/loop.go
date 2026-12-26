@@ -132,6 +132,9 @@ func (v *VM) loop(f *frame) {
 				v.checkAddrField(f, base, consts[ins.A].(string))
 			}
 			path, def := v.declaredFieldPath(f, base, consts[ins.A].(string))
+			if ins.B == 0 {
+				base, path = v.pinPromoted(f, base, consts[ins.A].(string), path)
+			}
 			f.push(&runtime.FieldRef{Base: base, Name: consts[ins.A].(string), Def: def, Path: path, Target: ins.B != 0})
 		case bytecode.OpIndexRef:
 			key := f.pop()
