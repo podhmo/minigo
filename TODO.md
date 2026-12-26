@@ -13,31 +13,33 @@ migration; history above that point lives in the source repository.
 
 ## To Be Implemented
 
-- [-] **resolve named host interfaces without a twin at signature boundaries** ([#1585](https://github.com/podhmo/minigo/issues/1585)): interface signature matching compares exact type identity only when the host interface's twin resolves in the engine. For builtins like `error` and interfaces of packages the engine never loaded it falls back to a method-set cover, so two distinct named interfaces with the same methods can still conflate there. Spelling comparison over package path and name now decides plain source types and generic instantiations ahead of the twin lookup (#1586); bound, proxied and unspellable typedefs still fall back to the method-set cover.
+### Correctness: language and types
+
+- [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from printing embedded interfaces as their flattened method set): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
 
-Ordering for v0.1.0: correctness, integration, and public-contract work comes before extensibility or performance. Items under release blockers must be fixed, explicitly waived, or downgraded to documented limitations before tagging; everything after that section is post-v0.1.0 work.
-
-### v0.1.0 release blockers
-
-- [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from the item above): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
-- [ ] **`%T` names minigo's wrapper for a failing `MarshalText`** (found while testing the item above): `fmt.Printf("%T", err)` prints `*stdjson.jsonMarshalTextErr`; go prints `*json.MarshalerError`. `errors.As` and the message match go. The wrapper exists because `MarshalerError.sourceFunc` is unexported (`jsonMarshalerErr`, `internal/stdlib/json/json.go`).
-
-- [ ] **a slice the host keeps from a view does not alias the script slice** (left over from the item above): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
-- [ ] **a pointer to a script slice does not convert to a pointer to a host slice type** (found while testing the item above): `(*sort.IntSlice)(&xs)` and `(*net.Buffers)(&src)` trap `cannot convert *[]int to *sort.IntSlice`.
-- [ ] **a literal of a map type bound with `minigo.HostTypeOf` traps** (same): `Table{"a": 1}` for `type Table map[string]int` reports `cannot initialize host type hostsliceview.Table with fields`.
-- [ ] **an elided element literal in a bound host slice type traps** (same): `Rows{{"d"}}` for `type Rows [][]string` bound with `minigo.HostTypeOf` reports `unsupported embedded type expression <nil>`; `Rows{[]string{"d"}}` works.
-- [ ] **`%T` of a `bytes.Split` result prints `[]interface {}`** (same): go prints `[][]uint8`; the converted `[][]byte` carries no slice type.
-- [ ] **a `:=` variable bound to a host element, pointee or package variable has no declared type on later assignment** (left over from the item above): `ip := cert.IPAddresses[0]`, `for _, ip := range cert.IPAddresses`, `m := *p` for a host `p` and `ip := net.IPv4zero` all trap after `ip = []byte{4, 3, 2, 1}; ip.String()`. Elements and pointees can answer from the operand like fields do. A bound package variable cannot: `Bind` receives its value only, so an interface-typed variable looks the same as a concrete one.
-
-### Post-v0.1.0 API boundaries
-
-- [ ] **replace `InternalReplHooks` with a narrow REPL backend contract** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): embedded REPL sessions are public through `repl.New`, but the frontend still reaches a large internal hooks object covering VM construction, compile hooks, type dispatch, package loading, and formatting. Design a grouped capability/backend interface small enough to become the supported embedding seam, then remove the internal-type handoff.
-
-### Post-v0.1.0 correctness and host integration
-
 - [ ] **`==`/`switch`: type interface method results** ([#724](https://github.com/podhmo/minigo/issues/724)): interface method results stay opaque, so comparisons such as `f.Tag == s` via `reflect.TypeOf` evaluate where gc rejects the static operand types. Add result typing through interface method sets while preserving untyped-constant and legal-interface comparison behavior.
+
+- [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
+
+### Host boundary
+
+- [-] **resolve named host interfaces without a twin at signature boundaries** ([#1585](https://github.com/podhmo/minigo/issues/1585)): interface signature matching compares exact type identity only when the host interface's twin resolves in the engine. For builtins like `error` and interfaces of packages the engine never loaded it falls back to a method-set cover, so two distinct named interfaces with the same methods can still conflate there. Spelling comparison over package path and name now decides plain source types and generic instantiations ahead of the twin lookup (#1586); bound, proxied and unspellable typedefs still fall back to the method-set cover.
+
+- [ ] **`%T` names minigo's wrapper for a failing `MarshalText`** (found while testing the position reported for an unencodable map key): `fmt.Printf("%T", err)` prints `*stdjson.jsonMarshalTextErr`; go prints `*json.MarshalerError`. `errors.As` and the message match go. The wrapper exists because `MarshalerError.sourceFunc` is unexported (`jsonMarshalerErr`, `internal/stdlib/json/json.go`).
+
+- [ ] **a slice the host keeps from a view does not alias the script slice** (left over from sharing named host slices of slices and maps with script slices): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
+
+- [ ] **a pointer to a script slice does not convert to a pointer to a host slice type** (found while testing named host slices of slices and maps): `(*sort.IntSlice)(&xs)` and `(*net.Buffers)(&src)` trap `cannot convert *[]int to *sort.IntSlice`.
+
+- [ ] **a literal of a map type bound with `minigo.HostTypeOf` traps** (found while testing named host slices of slices and maps): `Table{"a": 1}` for `type Table map[string]int` reports `cannot initialize host type hostsliceview.Table with fields`.
+
+- [ ] **an elided element literal in a bound host slice type traps** (found while testing named host slices of slices and maps): `Rows{{"d"}}` for `type Rows [][]string` bound with `minigo.HostTypeOf` reports `unsupported embedded type expression <nil>`; `Rows{[]string{"d"}}` works.
+
+- [ ] **`%T` of a `bytes.Split` result prints `[]interface {}`** (found while testing named host slices of slices and maps): go prints `[][]uint8`; the converted `[][]byte` carries no slice type.
+
+- [ ] **a `:=` variable bound to a host element, pointee or package variable has no declared type on later assignment** (left over from the same fix for host struct fields): `ip := cert.IPAddresses[0]`, `for _, ip := range cert.IPAddresses`, `m := *p` for a host `p` and `ip := net.IPv4zero` all trap after `ip = []byte{4, 3, 2, 1}; ip.String()`. Elements and pointees can answer from the operand like fields do. A bound package variable cannot: `Bind` receives its value only, so an interface-typed variable looks the same as a concrete one.
 
 - [-] **general source-twin → host conversion at the host boundary**: `toReflectValue` + `fillHostStruct` now convert a script struct to a fresh host struct when `runtime.HostNamedIs` matches — concrete `T`/`*T` parameters and host field writes (net/http's `r.pat` in #1082). Still open: `any`/`error`-typed boundaries keep `*struct{...}` projections, so type-switching host helpers (the `os.Is*` case, today covered only by `hostErrTwins` for `*fs.PathError`) still see adapters; the conversion is also a snapshot, not an alias.
 
@@ -46,8 +48,6 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 - [-] **`context.Cause` loses a typed-nil cause**: `var e *E; cancel(error(e)); context.Cause(ctx)` — `toReflectValue` zeroed a TypedNil/IfaceNil arg before the `error`-parameter branch (`vm.Hooks.HostErr`) saw it, so the host got a nil error (go: a non-nil `error` holding `(*E)(nil)`). Found reviewing stack #975.
   - fixed: `toReflectValue` now boxes a boxed typed nil through `HostErr` for an `error` parameter, so the host stores a ScriptError cause — `c != nil` and `errors.Is(c, context.Canceled)` match gc (difffuzz `context_cause_typednil`). Residuals: `%T` spells the inner `*runtime.IfaceNil` rather than `*main.E`, `%v` renders `&{0x…}` rather than `<nil>`, and `c.Error()` reports `no member Error` rather than panicking on the nil receiver.
 
-- [ ] **`Engine.Call`: opt-in write-through for container args** (Devin Review on #672): snapshot args are copies — script writes to an unboxed map/slice never reach the host value, and a Go map arg looks like a reference, so the trap is silent. *If* a real write-back use case shows up (out-param accumulation, a registry shared across Calls), add a `Ref`-style opt-in wrapper that keeps the host map live, backed by a borrow/commit pass like `borrowBytes`/`copyBackBytes`.
-
 - [-] **`Engine.Call`: named host maps/structs stay boxed as args** (leftover of the container-args fix, #668): `SnapshotOf` unboxes an unnamed `map[K]V` arg into `*runtime.Map` — index/`len`/`range`/index-assign all work, nested maps too (`TestCallArgs`) — while a named map or struct keeps its `*runtime.GoValue` box so member/method dispatch survives, the same rule `goValueOf` applies to named slices. `m[k]` on a named map therefore still traps `index on *runtime.GoValue` at the use site; the arg boundary also now diverges from the result boundary by design (host call results still box maps — an arg has a declared param shape to satisfy, a result does not).
 
 - [-] **a seq handed to a host `any` spells `func(func(T) bool)` unless its elements are basic**: `vm.hostSeqFunc` builds the host func with the real `iter.Seq[V]` / `iter.Seq2[K, V]` type only for instantiations compiled into `runtime.hostSeqTypes` (basic elements, Seq2 keyed by int or string). The fallback now spells each element's host type (`HostReflectType`), so `iter.Seq[time.Duration]` reads `func(func(time.Duration) bool)`; a script element type (`iter.Seq[main.Color]`) stays `func(func(interface {}) bool)` — go's `iter.Seq[V]` spelling is unreachable since reflect cannot instantiate generic types at run time.
@@ -55,6 +55,8 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 - [-] **scriptData fills fields before its eager methods run** (found while fixing the host-marshal boundary): a struct's `any` projection marshals exported fields first, then invokes template-callable methods — `{{.Hello}} {{.N}}` where `Hello` increments `N` prints `hi 1` where gc's lazy evaluation prints `hi 2`. Reordering inside the projection just moves the divergence (gc's `{{.N}} {{.Hello}}` prints `1 hi`); fidelity needs lazy entries, which a plain map cannot express. Confirmed bound-path only — under `--src text/template` the interpreted evalField walks the script Struct lazily and prints `hi 2` like gc. No lazy shape exists for a host call: `reflect.StructOf` cannot synthesize methods and a `map[string]any` materializes values eagerly, so `hi 1` is the honest bound-path answer until the projection can present a lazy view (e.g. a custom reflect.Value facade). A lazy Entries experiment on marshal.go was tried and reverted — func fields are never invoked by a template walk anyway, and lazy values broke callers that read Entries directly.
 
 - [-] **FuncMap param/panic conversion gaps**: a param typed by a function-local type (`type local struct{}` in `main`; `func(l []local)`) is not resolved (`runtime.FuncSigOf` carries no local types), so a slice of it still fails `wrong type for value; expected []main.local; got []interface {}`; ~~a `[]Level` / `map[Level]T` param (`type Level int`) receives untagged int elements (`%T` of one prints `int`)~~ fixed: `hostbridge.Lift` treats a host-projected slice (`Slice.Host` set) like a generic `[]any` and unboxes a host-map `GoValue` pair-wise, so elements lift to the declared typedef — difffuzz `template_funcmap_typedefslice` (writes to a lifted map do not reach the host map; a host-projected `[]int` where `[]Level` is declared is accepted, which gc rejects — the round-trip loses the tag); a panic payload that is a script struct without `Error`/`String` crosses as its `scriptData` projection (`map[:0xADDR Name:x]`; go: `{x}`) — ~~scriptData projection~~ fixed: `funcMapPanicValue` derefs a struct projection pointer so template's `%v` reads `{x}`; difffuzz `template_funcmap_panicstruct`; the mismatch text says `got []interface {}` for a slice (go: `[]main.Pt`). Found in the FuncMap follow-up.
+
+### Source-interpreted packages (`--src`)
 
 - [-] **`--src html/template` traps in `Template.Parse`**: with `template.FuncMap` bound, source html/template gets past init but traps `value of type string is not callable` at `v.Name()` (html/template/template.go) — it walks the bound text/template's internals. Found in the storybook FuncMap follow-up.
   - partially fixed: `v.Name()` resolved to the promoted `Tree.Name` field (embedded `*parse.Tree`) instead of the declared `Name()` method — hostMember now resolves selectors by depth so a declared member beats a promoted field (difffuzz `hostsel_shadow_promoted`). `Parse` now completes; `Execute` still traps at `ensurePipelineContains`: source `parse.CommandNode` values cannot marshal into a host `*parse.PipeNode`'s `Cmds` field (bound text/template internals are host parse types while the script's `parse` package is interpreted). Remaining fix needs parse-type unification across the bound/source boundary (bind `text/template/parse`, or force text/template into source mode for `--src html/template`).
@@ -69,11 +71,19 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **source-interpreted `os/user` needs small-platform syscall surface** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): `os/user.Current()` traps `undefined: syscall.ELOOP` before callers can use portable fallback paths. Decide whether to bind `os/user` directly, expose the needed syscall constants, or document `os.UserHomeDir` as the portable application-side workaround.
 
-- [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
-
 - [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
 
-### Post-v0.1.0 performance
+### Public API and module model
+
+- [ ] **replace `InternalReplHooks` with a narrow REPL backend contract** ([docs/sketch/ja/plan-public-package-boundary.md](./docs/sketch/ja/plan-public-package-boundary.md)): embedded REPL sessions are public through `repl.New`, but the frontend still reaches a large internal hooks object covering VM construction, compile hooks, type dispatch, package loading, and formatting. Design a grouped capability/backend interface small enough to become the supported embedding seam, then remove the internal-type handoff.
+
+- [ ] **`Engine.Call`: opt-in write-through for container args** (Devin Review on #672): snapshot args are copies — script writes to an unboxed map/slice never reach the host value, and a Go map arg looks like a reference, so the trap is silent. *If* a real write-back use case shows up (out-param accumulation, a registry shared across Calls), add a `Ref`-style opt-in wrapper that keeps the host map live, backed by a borrow/commit pass like `borrowBytes`/`copyBackBytes`.
+
+- [ ] **collect typed-call conversion use cases before deciding `CallAs[T]`** (docs/ja/open-questions.md typed-call-api): gather embedding examples that are awkward with `RunResult.As`, then choose among no new API, a shallow scalar/simple-conversion helper, or a shared deep conversion contract.
+
+- [ ] **multi-module sessions and target-module switching**: v0.1.0 rejects directory refs owned by a nested module because one engine has one fixed module graph. A future design may retarget a user-supplied ref to its owning module, covering workspace membership, package caches, type identity, allowed roots, local replaces, and whether directory/file/import-path refs share one rule.
+
+### Performance
 
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
 
@@ -101,7 +111,7 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **investigate a CI performance gate or report** (docs/ja/open-questions.md perf-gate): no v0.1 release contract. First measure a representative benchmark suite and CI noise, then choose among a hard startup-time gate, informational benchstat PR reporting, or the current per-PR measurement practice.
 
-### Post-v0.1.0 validation and coverage
+### Validation and coverage
 
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): re-run the minigo-usecasefuzz corpus after each boundary-affecting round to catch regressions. Current state: everything PASSes except lim-cgo (REJECT — cgo unsupported, expected) and `inspectuse` (ACCEPT). Earlier fix rounds and re-run logs are in `TODO-archive.md`.
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation (it works once `internal/godebug` is stub-bound). Also open: same-depth embedded-field ambiguity resolves first-wins where Go rejects at compile time; `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
@@ -112,17 +122,13 @@ Ordering for v0.1.0: correctness, integration, and public-contract work comes be
 
 - [ ] **CI/test speedup leftovers** ([docs/sketch/ja/ci-test-speedup.md](./docs/sketch/ja/ci-test-speedup.md) §5): open questions from the CI speedup — sharing compiled stdlib packages across engines in one test binary, a lighter race job, and per-PR cache saving.
 
-### Post-v0.1.0 features and UX
+### Tools and UX
 
-- [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
+- [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
 
 - [ ] **investigate deep trap enumeration before choosing its command shape** (docs/ja/open-questions.md check-command): clarify which user problem the report solves and prototype the output shape. The current leaning is `minigo vet --deep` rather than a new public command, but do not commit the interface before the problem is clear.
 
-- [ ] **collect typed-call conversion use cases before deciding `CallAs[T]`** (docs/ja/open-questions.md typed-call-api): gather embedding examples that are awkward with `RunResult.As`, then choose among no new API, a shallow scalar/simple-conversion helper, or a shared deep conversion contract.
-
 - [ ] **storybook Library static export** ([#1498](https://github.com/podhmo/minigo/issues/1498)): `Library` covers the live multi-book server chrome, but there is no multi-book snapshot layout. Design namespaced story/grid output and static asset collision rules, then add the export API and coverage.
-
-- [ ] **multi-module sessions and target-module switching**: v0.1.0 rejects directory refs owned by a nested module because one engine has one fixed module graph. A future design may retarget a user-supplied ref to its owning module, covering workspace membership, package caches, type identity, allowed roots, local replaces, and whether directory/file/import-path refs share one rule.
 
 - [-] **REPL completion (experiment — may not merge; [docs/sketch/ja/experiment-repl-completion.md](./docs/sketch/ja/experiment-repl-completion.md); PR #372 + stacked #391)**: `(*REPL).Complete`/`CompleteToken` derive candidates from live session state — the scratch package's globals/index, file-scope imports (named, dot and :cd's pseudo import), builtins and keywords — plus, for a `x.` tail, a read-only twin of `selectMember` (no go/types: dispatch.go's `methodFuncs`/`resolveTypeRef`/`fieldTypes`/`elemOf`, host members via reflect; declared types stand in for absent values). Evaluation policy is "minimal": a pure AST walk, no call eval. `import "..."` tails complete import paths (bound intrinsics, a GOROOT/src walk, go.mod requires + own packages via `locator.Requires`, `./`-`../`-`/abs` dir imports — cached per session). `minigo repl` upgraded to a golang.org/x/term raw-mode line editor: TAB → `CompleteToken` splice + candidate listing, `:`-command names complete, arrows/Home/End/Ctrl-keys editing, and `~/.minigo_history`-backed cross-session history.
 
