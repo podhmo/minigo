@@ -43,6 +43,20 @@ and entry-function rules belong to `minigo help run`.
 the compatibility contract: it intentionally implements only part of the
 `go test` and `testing.T` surface.
 
+To shorten the edit loop:
+
+- `--changed-since <rev>` runs only the packages that changes since a git
+  revision affect. Use `HEAD` for what is not committed.
+- a package that passed is not run again while what it read is unchanged; its
+  output is marked `(cached)`. Pass `-count 1` when the test depends on
+  something `minigo help test` lists as not tracked, such as the clock.
+
+## Checking without running
+
+`minigo vet <dir>` reports names and package members that would trap once a
+run reaches them. It does not check types, fields, methods or test files, so
+a clean result does not replace `go vet` or the tests.
+
 When embedding script tests in an application, query the Go API instead of
 shelling out by habit:
 
