@@ -41,6 +41,7 @@ type Navigator struct {
 	noTests map[string]bool // the dirs read without their test files
 	module  []*pkg          // the module's packages, once scanned
 	notes   []string
+	impls   map[[2]ast.Node]implResult // see implements
 	// excluded are the files build constraints leave out, over all of dirs.
 	excluded []string
 	// following is set while types are traced into packages nobody asked

@@ -10,7 +10,7 @@ usage:
   minigo repl                                             interactive exploration
   minigo test [dir | dir/...] [flags]                     run *_test.go files
   minigo vet <ref> [--special import/path.Sym]...         find names that will not resolve
-  minigo inspect outline|def|doc|symbols|refs ...         look up declarations by name
+  minigo inspect outline|def|doc|symbols|refs|impl ...    look up declarations by name
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
   minigo version                                          print build version
   minigo help [topic]                                     command details
@@ -44,6 +44,7 @@ Declarations of your module and its dependencies, by name:
   minigo inspect symbols <text>
   minigo inspect def <symbol>
   minigo inspect refs <symbol>
+  minigo inspect impl <interface>
   minigo help inspect
 
 CLI and live session state:
@@ -203,6 +204,7 @@ flags:
        minigo inspect doc <symbol | package>...         print signature and doc
        minigo inspect symbols <text>                    search the module by name
        minigo inspect refs <symbol>...                  list the uses of a symbol
+       minigo inspect impl <interface>...               list the types that implement it
 
 Look up declarations by name instead of reading whole files. Only syntax
 is read: nothing is run or type-checked, and code that does not build
@@ -227,8 +229,13 @@ current directory. Test files are included. Nested modules are not.
 refs searches the module of the current directory, test files included, for
 uses of a symbol of the module or of a dependency. Types are followed
 without type-checking; places it cannot resolve are listed as undecided
-instead of being dropped. A call through an interface is a use of the
-interface's method, not of the types that implement it.
+instead of being dropped. For a method, calls through an interface that its
+type implements are listed after the direct ones: they may reach it.
+
+impl searches the module for the types, interfaces included, that implement
+an interface of the module or of a dependency; * marks those of which only
+a pointer does. A generic type or interface counts when some type arguments
+fit. Types declared inside a function are not searched.
 
 What an answer leaves out (excluded or broken files, matches past --limit)
 is reported on stderr, or under "notes" with --json. Exits 1 if an
@@ -236,9 +243,9 @@ argument was not found.
 
 flags:
   --json          print one JSON object: results, notes, errors, and for
-                  symbols and refs the total number of matches
-  --limit n       symbols, refs: print at most n matches (default 50, 0
-                  for all)
+                  symbols, refs and impl the total number of matches
+  --limit n       symbols, refs, impl: print at most n matches (default
+                  50, 0 for all)
   --tags tag,...  build tags for file selection, like go build -tags
   -h, --help      show this help
 `,

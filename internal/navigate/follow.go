@@ -156,12 +156,19 @@ func (n *Navigator) qualified(f *file, x *ast.SelectorExpr) (path string, d *Dec
 // for another type: type arguments, constraints of type parameters, and
 // aliases. decl is the defined type t names, nil when t is a composite, a
 // builtin or a local type. ok is false when a name could not be resolved.
-func (n *Navigator) strip(t typ) (_ typ, decl *Decl, ok bool) {
+func (n *Navigator) strip(t typ) (_ typ, decl *Decl, ok bool) { return n.resolve(t, false) }
+
+// resolve is strip, except that with exact set it stops at a pointer and
+// at a type parameter, which are then the type itself.
+func (n *Navigator) resolve(t typ, exact bool) (_ typ, decl *Decl, ok bool) {
 	for range maxFollow {
 		switch x := t.expr.(type) {
 		case *ast.ParenExpr:
 			t.expr = x.X
 		case *ast.StarExpr:
+			if exact {
+				return t, nil, true
+			}
 			t.expr = x.X
 		case *ast.IndexExpr:
 			g, d, done := n.instance(t, x.X, []ast.Expr{x.Index})
@@ -185,6 +192,9 @@ func (n *Navigator) strip(t typ) (_ typ, decl *Decl, ok bool) {
 				case b.TypeSpec != nil:
 					t.expr = b.TypeSpec.Type
 				case b.TypeParam:
+					if exact {
+						return t, nil, true
+					}
 					c := n.constraint(t.file, x)
 					if c == nil {
 						return t, nil, false
@@ -327,16 +337,30 @@ const (
 	memberFound
 )
 
+// member is a field or method found by [Navigator.member].
+type member struct {
+	owner *Decl // the defined type that declares it, nil for an unnamed struct or interface
+	typ   typ
+	fn    *ast.FuncDecl // the method's declaration, nil for a field or an interface's method
+	iface *typ          // the interface whose method it is, as embedded in or named by the operand
+	ptr   bool          // only *T has the method, not T
+}
+
 // member finds the field or method name of t, promoted ones included, by
-// depth as Go does. owner is the defined type that declares it, nil for a
-// member of an unnamed struct or interface.
-func (n *Navigator) member(t typ, name string) (owner *Decl, of typ, res found) {
-	level, res := []typ{t}, memberAbsent
-	seen := map[ast.Node]bool{}
-	for len(level) > 0 {
-		var next []typ
-		for _, t := range level {
-			s, d, ok := n.strip(t)
+// depth as Go does. A name that two types at the same depth offer is absent.
+func (n *Navigator) member(t typ, name string) (m member, res found) {
+	type step struct {
+		typ
+		iface   *typ
+		pointer bool // reached through an embedded pointer
+	}
+	level, res := []step{{typ: t}}, memberAbsent
+	seen := map[ast.Node]int{}
+	for depth := 1; len(level) > 0; depth++ {
+		var next []step
+		var hits []member
+		for _, at := range level {
+			s, d, ok := n.strip(at.typ)
 			if !ok {
 				res = memberUnknown
 				continue
@@ -345,14 +369,19 @@ func (n *Navigator) member(t typ, name string) (owner *Decl, of typ, res found) 
 			if d != nil {
 				node = d.node
 			}
-			if seen[node] {
+			if seen[node] != 0 && seen[node] < depth {
 				continue
 			}
-			seen[node] = true
+			seen[node] = depth
 			if d != nil {
 				if m := d.pkg.owned[d.name][name]; m != nil {
 					fn := m.node.(*ast.FuncDecl)
-					return d, typ{expr: fn.Type, file: m.file, args: receiverArgs(d, fn, s.args)}, memberFound
+					_, star := ast.Unparen(fn.Recv.List[0].Type).(*ast.StarExpr)
+					hits = append(hits, member{
+						owner: d, fn: fn, ptr: star && !at.pointer,
+						typ: typ{expr: fn.Type, file: m.file, args: receiverArgs(d, fn, s.args)},
+					})
+					continue
 				}
 			}
 			u, ok := n.underlying(s)
@@ -361,33 +390,49 @@ func (n *Navigator) member(t typ, name string) (owner *Decl, of typ, res found) 
 				continue
 			}
 			var fl *ast.FieldList
+			iface := at.iface
 			switch x := u.expr.(type) {
 			case *ast.StructType:
 				fl = x.Fields
 			case *ast.InterfaceType:
 				fl = x.Methods
+				if iface == nil {
+					iface = &s
+				}
 			}
 			if fl == nil {
 				continue
 			}
 			for _, f := range fl.List {
 				ft := typ{expr: f.Type, file: u.file, args: u.args}
+				hit := func() { hits = append(hits, member{owner: declaring(d, u), typ: ft, iface: iface}) }
 				if len(f.Names) == 0 {
-					if _, ok := u.expr.(*ast.StructType); ok && syntax.AnonFieldName(f.Type) == name {
-						return declaring(d, u), ft, memberFound
+					if iface == nil && syntax.AnonFieldName(f.Type) == name {
+						hit()
+						continue
 					}
-					next = append(next, ft)
+					_, star := f.Type.(*ast.StarExpr)
+					next = append(next, step{ft, iface, at.pointer || star})
 				}
 				for _, id := range f.Names {
 					if id.Name == name {
-						return declaring(d, u), ft, memberFound
+						hit()
 					}
 				}
 			}
 		}
+		if len(hits) > 0 {
+			for _, h := range hits[1:] {
+				// Interfaces embedded in one interface may repeat a method.
+				if h.iface == nil || h.iface != hits[0].iface {
+					return member{}, memberAbsent
+				}
+			}
+			return hits[0], memberFound
+		}
 		level = next
 	}
-	return nil, typ{}, res
+	return member{}, res
 }
 
 // declaring returns the type whose declaration writes out the member list
@@ -538,8 +583,8 @@ func (n *Navigator) typeOfDepth(e ast.Expr, f *file, index, depth int) (typ, boo
 		if !ok {
 			return typ{}, false
 		}
-		_, m, res := n.member(t, x.Sel.Name)
-		return m, res == memberFound
+		m, res := n.member(t, x.Sel.Name)
+		return m.typ, res == memberFound
 	case *ast.CallExpr:
 		return n.callType(x, f, index, depth)
 	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StructType, *ast.InterfaceType:

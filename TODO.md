@@ -206,7 +206,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo inspect refs`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): find the uses of a symbol in the module from Go, without `go/types`, and list the places that cannot be decided separately.
 
-- [ ] **`minigo inspect impl`, and references through an interface** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): list the module's types that implement an interface, and let `refs` on a method also list the calls through the interfaces its type implements, apart from the direct ones.
+- [x] **`minigo inspect impl`, and references through an interface** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): list the module's types that implement an interface, and let `refs` on a method also list the calls through the interfaces its type implements, apart from the direct ones.
 
 - [ ] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl`, and ask for the type of an expression in a body.
 

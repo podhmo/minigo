@@ -21,7 +21,7 @@ var errInspect = errors.New("inspect: not everything was found")
 
 // inspectOutput is the --json form of every minigo inspect command.
 type inspectOutput struct {
-	Results []any    `json:"results"` // *navigate.File, *navigate.Decl, *navigate.Package or *navigate.Refs
+	Results []any    `json:"results"` // *navigate.File, *navigate.Decl, *navigate.Package, *navigate.Refs or *navigate.Impls
 	Total   *int     `json:"total,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
 	Errors  []string `json:"errors,omitempty"`
@@ -29,16 +29,16 @@ type inspectOutput struct {
 
 func inspect(_ context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageErrorf("missing command: outline, def, doc, symbols or refs")
+		return usageErrorf("missing command: outline, def, doc, symbols, refs or impl")
 	}
 	if isHelpFlag(args[0]) {
 		return errHelp
 	}
 	cmd := args[0]
 	switch cmd {
-	case "outline", "def", "doc", "symbols", "refs":
+	case "outline", "def", "doc", "symbols", "refs", "impl":
 	default:
-		return usageErrorf("unknown command %q: want outline, def, doc, symbols or refs", cmd)
+		return usageErrorf("unknown command %q: want outline, def, doc, symbols, refs or impl", cmd)
 	}
 	limit, limitSet, asJSON := 50, false, false
 	var tags, rest []string
@@ -78,8 +78,8 @@ func inspect(_ context.Context, args []string) error {
 		}
 	}
 	switch {
-	case limitSet && cmd != "symbols" && cmd != "refs":
-		return usageErrorf("--limit applies to symbols and refs only")
+	case limitSet && cmd != "symbols" && cmd != "refs" && cmd != "impl":
+		return usageErrorf("--limit applies to symbols, refs and impl only")
 	case cmd == "symbols" && (len(rest) != 1 || rest[0] == ""):
 		return usageErrorf("symbols takes exactly one text to search for")
 	case len(rest) == 0:
@@ -102,6 +102,11 @@ func inspect(_ context.Context, args []string) error {
 		}
 		for i := range n {
 			out.Results = append(out.Results, at(i))
+		}
+	}
+	cut := func(shown, total int, what string) {
+		if shown < total {
+			out.Notes = append(out.Notes, fmt.Sprintf("showing %d of %d %s; raise --limit to see the rest", shown, total, what))
 		}
 	}
 	switch cmd {
@@ -128,8 +133,17 @@ func inspect(_ context.Context, args []string) error {
 		for _, sym := range rest {
 			r, err := nav.Refs(sym, limit)
 			add(1, func(int) any { return r }, err)
-			if err == nil && len(r.Refs) < r.Total {
-				out.Notes = append(out.Notes, fmt.Sprintf("showing %d of %d references to %s; raise --limit to see the rest", len(r.Refs), r.Total, r.Symbol))
+			if err == nil {
+				cut(len(r.Refs), r.Total, "references to "+r.Symbol)
+				cut(len(r.Via), r.ViaTotal, "calls of "+r.Symbol+" through an interface")
+			}
+		}
+	case "impl":
+		for _, sym := range rest {
+			r, err := nav.Impl(sym, limit)
+			add(1, func(int) any { return r }, err)
+			if err == nil {
+				cut(len(r.Types), r.Total, "implementations of "+r.Symbol)
 			}
 		}
 	case "symbols":
@@ -174,6 +188,8 @@ func writeInspect(stdout, stderr io.Writer, cmd string, out *inspectOutput, asJS
 				writePackageDoc(&b, r)
 			case *navigate.Refs:
 				writeRefs(&b, r)
+			case *navigate.Impls:
+				writeImpls(&b, r)
 			case *navigate.Decl:
 				switch cmd {
 				case "def":
@@ -213,12 +229,40 @@ func writeRefs(b *strings.Builder, r *navigate.Refs) {
 	for _, ref := range r.Refs {
 		line(ref)
 	}
+	if len(r.Via) > 0 {
+		fmt.Fprintf(b, "through an interface: %d call(s) that may reach it\n", r.ViaTotal)
+	}
+	for _, ref := range r.Via {
+		line(ref)
+		fmt.Fprintf(b, "    %s\n", ref.Interface)
+	}
 	if len(r.Undecided) > 0 {
 		fmt.Fprintf(b, "undecided: %d place(s) use the name in a way that could not be resolved\n", len(r.Undecided))
 	}
 	for _, ref := range r.Undecided {
 		line(ref)
 		fmt.Fprintf(b, "    %s\n", ref.Reason)
+	}
+}
+
+func writeImpls(b *strings.Builder, r *navigate.Impls) {
+	fmt.Fprintf(b, "%s: %d implementation(s)\n", r.Symbol, r.Total)
+	line := func(i *navigate.Impl) {
+		star := ""
+		if i.Pointer {
+			star = "*"
+		}
+		fmt.Fprintf(b, "%s:%d:%d: %s%s  %s\n", i.File, i.Line, i.Column, star, i.Symbol, i.Signature)
+	}
+	for _, i := range r.Types {
+		line(i)
+	}
+	if len(r.Undecided) > 0 {
+		fmt.Fprintf(b, "undecided: %d type(s) may implement it\n", len(r.Undecided))
+	}
+	for _, i := range r.Undecided {
+		line(i)
+		fmt.Fprintf(b, "    %s\n", i.Reason)
 	}
 }
 
