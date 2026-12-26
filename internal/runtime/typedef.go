@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"maps"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -642,34 +643,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			}
 			return "\x00embedded"
 		}
-		type methodSpelling struct{ key, spelled string }
-		var entries []methodSpelling
-		for _, m := range t.Methods.List {
-			if len(m.Names) == 0 {
-				if ctx != nil && ctx.reflectMode {
-					// reflect flattens embedded interfaces into the
-					// method set; the source element is not the answer.
-					return "\x00embedded"
-				}
-				// embedded interface — the type itself stands in
-				em := TypGoSpelling(m.Type, ctx)
-				entries = append(entries, methodSpelling{em, em})
-				continue
-			}
-			for _, n := range m.Names {
-				if ft, ok := m.Type.(*ast.FuncType); ok {
-					entries = append(entries, methodSpelling{n.Name, n.Name + goFuncSig(ft, ctx)})
-				}
-			}
-		}
-		// reflect spells an interface's methods in name order, however
-		// the source declared them.
-		sort.SliceStable(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
-		ms := make([]string, 0, len(entries))
-		for _, e := range entries {
-			ms = append(ms, e.spelled)
-		}
-		return "interface { " + strings.Join(ms, "; ") + " }"
+		return goInterfaceSpelling(t, ctx)
 	case *ast.StructType:
 		if t.Fields == nil || len(t.Fields.List) == 0 {
 			return "struct {}"
@@ -697,6 +671,65 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		return "func" + goFuncSig(t, ctx)
 	}
 	return fmt.Sprintf("%T", e)
+}
+
+// goInterfaceSpelling spells a non-empty interface literal as
+// Type.String does: the methods of embedded interfaces in place, exported
+// methods first, each group in name order. An embedded element that does
+// not resolve stands in for its methods.
+func goInterfaceSpelling(it *ast.InterfaceType, ctx *TypeDef) string {
+	spelled := map[string]string{}
+	add := func(name string, ft *ast.FuncType, ctx *TypeDef) {
+		s := name
+		if ctx != nil && ctx.Pkg != nil && !ast.IsExported(name) {
+			s = ctx.Pkg.Name + "." + name
+		}
+		if ft != nil {
+			s += goFuncSig(ft, ctx)
+		}
+		spelled[name] = s
+	}
+	res := tagResolver(ctx)
+	if res == nil || !eachMethod(it, ctx, res, add) {
+		if ctx != nil && ctx.reflectMode {
+			// reflect flattens embedded interfaces into the method set;
+			// the source element is not the answer.
+			for _, m := range it.Methods.List {
+				if len(m.Names) == 0 {
+					return "\x00embedded"
+				}
+			}
+		}
+		clear(spelled)
+		for _, m := range it.Methods.List {
+			if len(m.Names) == 0 {
+				em := TypGoSpelling(m.Type, ctx)
+				spelled[em] = em
+				continue
+			}
+			for _, n := range m.Names {
+				if ft, ok := m.Type.(*ast.FuncType); ok {
+					add(n.Name, ft, ctx)
+				}
+			}
+		}
+	}
+	if len(spelled) == 0 {
+		return "interface {}"
+	}
+	names := slices.SortedFunc(maps.Keys(spelled), func(a, b string) int {
+		if ast.IsExported(a) != ast.IsExported(b) {
+			if ast.IsExported(a) {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a, b)
+	})
+	for i, name := range names {
+		names[i] = spelled[name]
+	}
+	return "interface { " + strings.Join(names, "; ") + " }"
 }
 
 // FuncSigOf returns the declared signature of a function value, together

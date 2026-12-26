@@ -1,0 +1,27 @@
+[]interface { Read([]uint8) (int, error) }
+[]interface { Read([]uint8) (int, error) }
+[]interface { Close() error; Name() string; Read([]uint8) (int, error) }
+[]interface { Close() error; Name() string; Read([]uint8) (int, error) }
+[]interface { Close() error; Read([]uint8) (int, error); Write([]uint8) (int, error) }
+[]interface { Close() error; Read([]uint8) (int, error); Write([]uint8) (int, error) }
+[]interface { String() string; main.private() }
+[]interface { String() string; main.private() }
+[]interface { String() string }
+[]interface { String() string }
+[]interface { Error() string; Get(string) []string }
+[]interface { Error() string; Get(string) []string }
+[]interface { Len() int; Less(int, int) bool; Swap(int, int) }
+[]interface { Len() int; Less(int, int) bool; Swap(int, int) }
+struct { X interface { Read([]uint8) (int, error) } }
+struct { X interface { Read([]uint8) (int, error) } }
+func(interface { Error() string })
+func(interface { Error() string })
+map[string]interface { F(int, ...string) }
+map[string]interface { F(int, ...string) }
+[]interface {}
+[]interface {}
+[]interface { Get(int) []int; Put(int) }
+[]interface { Get(int) []int; Put(int) }
+[]interface { Get(main.Both) []main.Both; Put(main.Both) }
+[]interface { Get(main.Both) []main.Both; Put(main.Both) }
+interface conversion: int is not interface { Read([]uint8) (int, error) }: missing method Read

@@ -408,7 +408,14 @@ func (t *typeTagger) methodSet(it *ast.InterfaceType, ctx *TypeDef) (methods []s
 		return nil, false
 	}
 	set := map[string]string{}
-	if !t.addMethods(set, it, ctx, res, map[*TypeDef]bool{}) {
+	resolved := eachMethod(it, ctx, res, func(name string, ft *ast.FuncType, ctx *TypeDef) {
+		sig := "?"
+		if ft != nil {
+			sig = t.signature(ft, ctx)
+		}
+		set[methodKey(ctx.Pkg, name)] = sig
+	})
+	if !resolved {
 		t.partial = true
 		return nil, false
 	}
@@ -418,54 +425,61 @@ func (t *typeTagger) methodSet(it *ast.InterfaceType, ctx *TypeDef) (methods []s
 	return methods, true
 }
 
-// addMethods adds the methods of it to set. Each signature is spelled in
-// the scope of the interface that declares it.
-func (t *typeTagger) addMethods(set map[string]string, it *ast.InterfaceType, ctx *TypeDef, res TypeResolver, seen map[*TypeDef]bool) bool {
-	if it.Methods == nil {
-		return true
-	}
-	for _, m := range it.Methods.List {
-		for _, n := range m.Names {
-			if ft, ok := m.Type.(*ast.FuncType); ok {
-				set[methodKey(ctx.Pkg, n.Name)] = t.signature(ft, ctx)
+// eachMethod calls yield for the methods an interface literal requires,
+// embedded ones included, with the context each signature is written in.
+// The signature is nil for a bound interface that declares only method
+// names. It reports false when an embedded element does not resolve to an
+// interface.
+func eachMethod(it *ast.InterfaceType, ctx *TypeDef, res TypeResolver, yield func(name string, ft *ast.FuncType, ctx *TypeDef)) bool {
+	seen := map[*TypeDef]bool{}
+	var literal func(it *ast.InterfaceType, ctx *TypeDef) bool
+	var embedded func(td *TypeDef) bool
+	literal = func(it *ast.InterfaceType, ctx *TypeDef) bool {
+		if it.Methods == nil {
+			return true
+		}
+		for _, m := range it.Methods.List {
+			for _, n := range m.Names {
+				if ft, ok := m.Type.(*ast.FuncType); ok {
+					yield(n.Name, ft, ctx)
+				}
+			}
+			if len(m.Names) > 0 {
+				continue
+			}
+			td, err := res.ResolveType(ctx, m.Type)
+			if err != nil || !embedded(td) {
+				return false
 			}
 		}
-		if len(m.Names) > 0 {
-			continue
-		}
-		td, err := res.ResolveType(ctx, m.Type)
-		if err != nil || !t.addEmbedded(set, td, res, seen) {
-			return false
-		}
-	}
-	return true
-}
-
-func (t *typeTagger) addEmbedded(set map[string]string, td *TypeDef, res TypeResolver, seen map[*TypeDef]bool) bool {
-	td = res.PeelAlias(td)
-	if td == nil {
-		return false
-	}
-	if seen[td] {
 		return true
 	}
-	seen[td] = true
-	if it, ok := TypeExpr(td).(*ast.InterfaceType); ok {
-		return t.addMethods(set, it, td, res, seen)
+	embedded = func(td *TypeDef) bool {
+		td = res.PeelAlias(td)
+		if td == nil {
+			return false
+		}
+		if seen[td] {
+			return true
+		}
+		seen[td] = true
+		if it, ok := TypeExpr(td).(*ast.InterfaceType); ok {
+			return literal(it, td)
+		}
+		if td.IfaceBase && td.Spec != nil {
+			// `type E error`
+			base, err := res.ResolveType(td, td.Spec.Type)
+			return err == nil && embedded(base)
+		}
+		if td.Kind != KindInterface {
+			return false
+		}
+		for _, name := range td.MReqs {
+			yield(name, nil, td)
+		}
+		return true
 	}
-	if td.IfaceBase && td.Spec != nil {
-		// `type E error`
-		base, err := res.ResolveType(td, td.Spec.Type)
-		return err == nil && t.addEmbedded(set, base, res, seen)
-	}
-	if td.Kind != KindInterface {
-		return false
-	}
-	for _, name := range td.MReqs {
-		// a bound interface that declares only method names
-		set[methodKey(td.Pkg, name)] = "?"
-	}
-	return true
+	return literal(it, ctx)
 }
 
 // methodKey is a method's identity: an unexported one belongs to the
