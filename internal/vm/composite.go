@@ -25,6 +25,7 @@ import (
 	"go/token"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -1173,6 +1174,68 @@ func (v *VM) checkAddrField(f *frame, base runtime.Value, name string) {
 	if s := runtime.StructOf(base); s != nil && s.Def != nil && !selVisible(selPkg(f), s.Def.Pkg, name) {
 		v.selectMember(f, base, name)
 	}
+}
+
+// pinPromoted makes `&x.f` of a promoted field independent of the embedded
+// pointers on the way to it: they are followed now, not at each access. The
+// result is the base and path to store in the pointer.
+func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path []int) (runtime.Value, []int) {
+	st := runtime.StructOf(base)
+	if st == nil || st.Def == nil {
+		return base, path
+	}
+	if path == nil {
+		// The declaration does not decide a name that two packages declare
+		// at one depth. The package of this selector does.
+		if ast.IsExported(name) || slices.Contains(st.Def.Fields, name) {
+			return base, nil
+		}
+		pr, ok := v.promotedMember(f, st, name, true)
+		if !ok || pr.st == nil {
+			return base, nil
+		}
+		path = embedPath(st, pr.st, 0)
+		if path == nil {
+			return base, nil
+		}
+		path = append(path, pr.idx)
+	}
+	for i := 0; i < len(path)-1; i++ {
+		if path[i] >= len(st.Fields) {
+			break
+		}
+		emb := st.Fields[path[i]]
+		st = runtime.StructOf(emb)
+		if st == nil {
+			panic(runtime.NilDerefPanic())
+		}
+		if _, isPtr := runtime.Deref(emb); isPtr {
+			base, path = emb, path[i+1:]
+			i = -1
+		}
+	}
+	return base, path
+}
+
+// embedPath is the index path from s to the struct target embedded in it,
+// or nil.
+func embedPath(s, target *runtime.Struct, depth int) []int {
+	if s == nil || s.Def == nil || depth == 32 {
+		return nil
+	}
+	for _, i := range s.Def.EmbedIdx {
+		if i >= len(s.Fields) {
+			continue
+		}
+		emb := runtime.StructOf(s.Fields[i])
+		if emb == target {
+			return []int{i}
+		}
+		if p := embedPath(emb, target, depth+1); p != nil {
+			return append([]int{i}, p...)
+		}
+	}
+	return nil
 }
 
 // pointedField returns the storage of an unexported field that the pointer
