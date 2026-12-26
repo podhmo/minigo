@@ -169,6 +169,23 @@ func Run(ctx context.Context, o Options) error {
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)
 	}
+	if o.ChangedSince != "" {
+		dir, err := filepath.Abs(o.Dir)
+		if err != nil {
+			return err
+		}
+		if dir, err = filepath.EvalSymlinks(dir); err != nil {
+			return err
+		}
+		out := o.Out
+		if out == nil {
+			out = io.Discard
+		}
+		dirs, err := onlyAffected(ctx, o, newReport(out, o.Verbose), dir, []string{dir})
+		if err != nil || len(dirs) == 0 {
+			return err
+		}
+	}
 	return runPackage(ctx, o, false)
 }
 
