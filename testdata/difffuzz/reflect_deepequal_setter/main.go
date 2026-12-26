@@ -19,6 +19,8 @@ func main() {
 	p := reflect.New(reflect.TypeOf(s))
 	p.Elem().SetString("x")
 	eq("new", &s, p.Interface())
+	var boxed any = "x"
+	eq("*string and *any", p.Interface(), &boxed)
 	q := new(string)
 	reflect.ValueOf(&q).Elem().Set(p)
 	eq("set", &s, q)
