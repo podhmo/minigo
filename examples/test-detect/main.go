@@ -141,7 +141,11 @@ func runMain(ctx context.Context, argv []string) int {
 		fmt.Fprintln(os.Stderr, "test-detect:", err)
 		return 2
 	}
-	_, _ = os.Stdout.Write(out)
+	// a lost write would read as "nothing to test"
+	if _, err := os.Stdout.Write(out); err != nil {
+		fmt.Fprintln(os.Stderr, "test-detect:", err)
+		return 1
+	}
 	return 0
 }
 

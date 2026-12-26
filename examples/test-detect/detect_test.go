@@ -706,3 +706,104 @@ func TestMalformedImportLiteralWarnsAndKeepsImport(t *testing.T) {
 		t.Errorf("want a malformed-literal warning mentioning bad.go, got %v", d.warnings)
 	}
 }
+
+// vendorRepo is one module whose package direct imports the vendored
+// example.com/dep, which imports example.com/dep/internal/low.
+func vendorRepo(t *testing.T) string {
+	t.Helper()
+	root := t.TempDir()
+	writeTree(t, root, map[string]string{
+		"go.mod":                        "module example.com/m\n\ngo 1.26.0\n",
+		"direct/d.go":                   "package direct\n\nimport \"example.com/dep\"\n",
+		"direct/d_test.go":              "package direct\n",
+		"user/u.go":                     "package user\n\nimport \"example.com/m/direct\"\n",
+		"user/u_test.go":                "package user\n",
+		"other/o.go":                    "package other\n",
+		"other/o_test.go":               "package other\n",
+		"vendor/modules.txt":            "# example.com/dep v1.0.0\n",
+		"vendor/example.com/dep/dep.go": "package dep\n\nimport _ \"example.com/dep/internal/low\"\n",
+		"vendor/example.com/dep/internal/low/low.go": "package low\n",
+		// a second module with its own copy of the same dependency
+		"sub/go.mod":                        "module example.com/sub\n\ngo 1.26.0\n",
+		"sub/s.go":                          "package sub\n\nimport _ \"example.com/dep\"\n",
+		"sub/s_test.go":                     "package sub\n",
+		"sub/vendor/modules.txt":            "# example.com/dep v1.0.0\n",
+		"sub/vendor/example.com/dep/dep.go": "package dep\n",
+		"plain/vendor/example.com/dep/x.go": "package dep\n", // no modules.txt
+	})
+	return root
+}
+
+func TestVendoredChangeSelectsItsImporters(t *testing.T) {
+	root := vendorRepo(t)
+	for _, tt := range []struct {
+		name    string
+		changed string
+		want    []string
+		warn    string
+	}{
+		{"indirect", "vendor/example.com/dep/internal/low/low.go", []string{"example.com/m/direct", "example.com/m/user"}, ""},
+		{"other module", "sub/vendor/example.com/dep/dep.go", []string{"example.com/sub"}, ""},
+		{"no modules.txt", "plain/vendor/example.com/dep/x.go", nil, "is skipped by the walk"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			d, err := detectChanged(root, []string{tt.changed}, options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, keptPaths(t, d)); diff != "" {
+				t.Errorf("kept mismatch (-want +got):\n%s", diff)
+			}
+			if got := droppedPaths(t, d); len(got) != 0 {
+				t.Errorf("vendored packages listed as dropped: %v", got)
+			}
+			if got := strings.Join(d.warnings, "\n"); (tt.warn == "") != (got == "") || !strings.Contains(got, tt.warn) {
+				t.Errorf("warnings = %q, want %q", got, tt.warn)
+			}
+		})
+	}
+
+	d, err := detectChanged(root, []string{"go.mod"}, options{onUnresolvedAll: true, includeUntested: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range keptPaths(t, d) {
+		if strings.HasPrefix(p, "example.com/dep") {
+			t.Errorf("-on-unresolved=all lists the vendored %s", p)
+		}
+	}
+}
+
+func TestDeletedPackageSelectsItsImporters(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		remove  string
+		keep    string // a file that keeps the directory
+		changed string
+		want    []string
+	}{
+		{"directory gone", "direct", "", "direct/d.go", []string{"example.com/m/user"}},
+		{"directory remains", "direct", "direct/README.md", "direct/d.go", []string{"example.com/m/user"}},
+		{"vendored", "vendor/example.com/dep/internal", "", "vendor/example.com/dep/internal/low/low.go", []string{"example.com/m/direct", "example.com/m/user"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			root := vendorRepo(t)
+			if err := os.RemoveAll(filepath.Join(root, tt.remove)); err != nil {
+				t.Fatal(err)
+			}
+			if tt.keep != "" {
+				writeTree(t, root, map[string]string{tt.keep: "hi\n"})
+			}
+			d, err := detectChanged(root, []string{tt.changed}, options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff(tt.want, keptPaths(t, d)); diff != "" {
+				t.Errorf("kept mismatch (-want +got):\n%s", diff)
+			}
+			if got := strings.Join(d.warnings, "\n"); !strings.Contains(got, "still import it") {
+				t.Errorf("warnings = %q", got)
+			}
+		})
+	}
+}

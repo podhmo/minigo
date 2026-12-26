@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -18,6 +19,9 @@ import (
 type module struct {
 	dir  string // absolute directory containing go.mod
 	path string // module path declared in go.mod
+	// vendor is the absolute vendor directory, "" when `go mod vendor` did
+	// not write one (it always writes modules.txt).
+	vendor string
 }
 
 // pkg is a directory-level package node: a directory's .go files
@@ -29,6 +33,7 @@ type pkg struct {
 	moduleDir  string // absolute
 	files      []string
 	hasTests   bool
+	vendored   bool                // below the module's vendor/: propagates impact, never listed
 	imports    map[string]struct{} // all imports seen in the directory's files
 }
 
@@ -36,8 +41,7 @@ type pkg struct {
 type graph struct {
 	modules  []*module
 	byDir    map[string]*pkg   // abs dir -> pkg
-	rev      map[string][]*pkg // imported path -> importing packages (internal only)
-	paths    []string          // known module path prefixes
+	rev      map[string][]*pkg // imported path -> importing packages, for any path a file imports
 	warnings []string          // non-fatal scan diagnostics (parse errors)
 }
 
@@ -59,24 +63,66 @@ func scanRepo(root string) (*graph, error) {
 		rev:     map[string][]*pkg{},
 	}
 	for _, m := range mods {
-		g.paths = append(g.paths, m.path)
-	}
-	for _, m := range mods {
 		if err := scanModule(g, m); err != nil {
 			return nil, err
 		}
-	}
-
-	// Build reverse edges once all packages are known: for each internal
-	// import, record who imports it.
-	for _, p := range g.byDir {
-		for imp := range p.imports {
-			if g.internal(imp) {
-				g.rev[imp] = append(g.rev[imp], p)
+		if m.vendor != "" {
+			if err := scanVendor(g, m); err != nil {
+				return nil, err
 			}
 		}
 	}
+
+	// Record who imports each path. Paths without a package node stay in:
+	// they find the importers of a deleted package.
+	for _, p := range g.byDir {
+		for imp := range p.imports {
+			g.rev[imp] = append(g.rev[imp], p)
+		}
+	}
 	return g, nil
+}
+
+// importPathOf returns the import path of a package in dir and the module
+// it belongs to, whether or not dir still exists. ok is false for a
+// directory outside the scanned modules or below one the walk skips.
+func (g *graph) importPathOf(dir string) (path string, m *module, vendored, ok bool) {
+	for _, m := range g.modules { // deepest first
+		rel, inside := relInside(m.dir, dir)
+		if !inside {
+			continue
+		}
+		if m.vendor != "" {
+			if r, inside := relInside(m.vendor, dir); inside {
+				return filepath.ToSlash(r), m, true, r != "." && !skipped(r)
+			}
+		}
+		if rel == "." {
+			return m.path, m, false, true
+		}
+		return m.path + "/" + filepath.ToSlash(rel), m, false, !skipped(rel)
+	}
+	return "", nil, false, false
+}
+
+// relInside returns dir relative to base, and false when dir is not base
+// or below it.
+func relInside(base, dir string) (string, bool) {
+	rel, err := filepath.Rel(base, dir)
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return "", false
+	}
+	return rel, true
+}
+
+// skipped reports whether the walk skips a directory on the relative path rel.
+func skipped(rel string) bool {
+	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
+		if seg != "." && skipDir(seg) {
+			return true
+		}
+	}
+	return false
 }
 
 // findModules returns every go.mod under root, skipping directories the
@@ -98,7 +144,12 @@ func findModules(root string) ([]*module, error) {
 			if err != nil {
 				return err
 			}
-			mods = append(mods, &module{dir: filepath.Dir(path), path: mp})
+			m := &module{dir: filepath.Dir(path), path: mp}
+			vendor := filepath.Join(m.dir, "vendor")
+			if info, err := os.Stat(filepath.Join(vendor, "modules.txt")); err == nil && !info.IsDir() {
+				m.vendor = vendor
+			}
+			mods = append(mods, m)
 		}
 		return nil
 	})
@@ -122,12 +173,11 @@ func findModules(root string) ([]*module, error) {
 // quote or block — aborts naming the file: a misread module path
 // corrupts every import lookup downstream, silently.
 func modulePathOf(goModPath string) (string, error) {
-	f, err := os.Open(goModPath)
+	src, err := os.ReadFile(goModPath)
 	if err != nil {
 		return "", err
 	}
-	defer f.Close()
-	sc := bufio.NewScanner(f)
+	sc := bufio.NewScanner(bytes.NewReader(src))
 	var args []string
 	inBlock := false
 	for sc.Scan() {
@@ -282,6 +332,27 @@ func scanModule(g *graph, m *module) error {
 	})
 }
 
+// scanVendor adds the packages below the module's vendor directory. A
+// dependency update often changes only a package that the module imports
+// indirectly, and these nodes connect it to the module's own packages.
+func scanVendor(g *graph, m *module) error {
+	return filepath.WalkDir(m.vendor, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if path != m.vendor && skipDir(d.Name()) {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || filepath.Dir(path) == m.vendor {
+			return nil
+		}
+		return addFile(g, m, path)
+	})
+}
+
 // addFile parses one .go file for its imports and merges it into its
 // directory's package node. A parse failure still keeps whatever imports
 // were recovered (ImportsOnly only reads the header, so failures live in
@@ -299,16 +370,10 @@ func addFile(g *graph, m *module, path string) error {
 	dir := filepath.Dir(path)
 	p, ok := g.byDir[dir]
 	if !ok {
-		rel, err := filepath.Rel(m.dir, dir)
-		if err != nil {
-			return err
-		}
-		imp := m.path
-		if rel != "." {
-			imp += "/" + filepath.ToSlash(rel)
-		}
+		imp, _, vendored, _ := g.importPathOf(dir)
 		p = &pkg{
 			importPath: imp,
+			vendored:   vendored,
 			dir:        dir,
 			moduleDir:  m.dir,
 			imports:    map[string]struct{}{},
@@ -338,17 +403,6 @@ func mergeImports(g *graph, p *pkg, path string, f *ast.File) {
 		}
 		p.imports[ip] = struct{}{}
 	}
-}
-
-// internal reports whether an import path belongs to any discovered
-// module (the exact module path or a package beneath it).
-func (g *graph) internal(imp string) bool {
-	for _, m := range g.paths {
-		if imp == m || strings.HasPrefix(imp, m+"/") {
-			return true
-		}
-	}
-	return false
 }
 
 // skipDir reports whether a directory name is one the go tool ignores

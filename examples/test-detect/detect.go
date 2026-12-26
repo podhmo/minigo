@@ -24,7 +24,7 @@ type options struct {
 type stats struct {
 	modules int
 	files   int
-	edges   int
+	edges   int // imports whose target was scanned
 	elapsed time.Duration
 }
 
@@ -52,8 +52,8 @@ func detectChanged(root string, changed []string, o options) (*detection, error)
 	for _, p := range g.byDir {
 		d.stats.files += len(p.files)
 	}
-	for _, parents := range g.rev {
-		d.stats.edges += len(parents)
+	for _, p := range g.byDir {
+		d.stats.edges += len(g.importers(p.importPath, p.moduleDir, p.vendored))
 	}
 
 	seeds, unresolved := d.resolveChanged(changed, o.onUnresolvedAll)
@@ -75,6 +75,8 @@ func detectChanged(root string, changed []string, o options) (*detection, error)
 // Non-.go inputs are ignored; .go files whose directory is not in the
 // graph (deleted trees, testdata, files outside the modules) produce a
 // warning — a silently dropped file would silently drop test coverage.
+// When such a directory held a package, the packages that still import it
+// are the seeds: they no longer build.
 // Inputs that clearly are not files at all (directories, Windows-style
 // `\` separators pointing at nothing) warn too: they claim a package
 // the tool cannot see.
@@ -86,6 +88,12 @@ func detectChanged(root string, changed []string, o options) (*detection, error)
 // because an unverifiable path is indistinguishable from a typo).
 func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg, unresolved []string) {
 	seen := map[*pkg]bool{}
+	seed := func(p *pkg) {
+		if !seen[p] {
+			seen[p] = true
+			seeds = append(seeds, p)
+		}
+	}
 	for _, f := range changed {
 		f = strings.TrimSpace(f)
 		if f == "" {
@@ -126,16 +134,31 @@ func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg,
 		}
 		p, ok := d.graph.byDir[filepath.Dir(abs)]
 		if !ok {
+			if gone := d.importersOfGone(abs); len(gone) > 0 {
+				d.warnings = append(d.warnings, fmt.Sprintf("%s: %s; selecting the %d package(s) that still import it", f, d.whyNotInGraph(abs), len(gone)))
+				for _, p := range gone {
+					seed(p)
+				}
+				continue
+			}
 			d.warnings = append(d.warnings, fmt.Sprintf("%s: %s (skipped)", f, d.whyNotInGraph(abs)))
 			unresolved = append(unresolved, f)
 			continue
 		}
-		if !seen[p] {
-			seen[p] = true
-			seeds = append(seeds, p)
-		}
+		seed(p)
 	}
 	return seeds, unresolved
+}
+
+// importersOfGone returns the packages that import the package a deleted
+// file belonged to. The directory itself may remain, with a README or
+// testdata in it.
+func (d *detection) importersOfGone(abs string) []*pkg {
+	path, m, vendored, ok := d.graph.importPathOf(filepath.Dir(abs))
+	if !ok {
+		return nil
+	}
+	return d.graph.importers(path, m.dir, vendored)
 }
 
 // whyNotInGraph explains why an input's directory produced no package
@@ -152,10 +175,8 @@ func (d *detection) whyNotInGraph(abs string) string {
 	// The directory exists but produced no package node: either the walk
 	// skipped it by convention or it holds no .go files.
 	rel := relDisplay(d.root, dir)
-	for _, seg := range strings.Split(rel, string(filepath.Separator)) {
-		if seg != "." && seg != "" && skipDir(seg) {
-			return fmt.Sprintf("directory %s is skipped by the walk", rel)
-		}
+	if _, _, _, ok := d.graph.importPathOf(dir); !ok && skipped(rel) {
+		return fmt.Sprintf("directory %s is skipped by the walk", rel)
 	}
 	if entries, err := os.ReadDir(dir); err == nil {
 		hasGo := false
@@ -181,6 +202,22 @@ func relDisplay(root, dir string) string {
 	return dir
 }
 
+// importers returns the packages that import path. A vendored package is
+// only visible to the module that vendors it, moduleDir.
+func (g *graph) importers(path, moduleDir string, vendored bool) []*pkg {
+	all := g.rev[path]
+	if !vendored {
+		return all
+	}
+	var out []*pkg
+	for _, p := range all {
+		if p.moduleDir == moduleDir {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // bfs walks reverse-dependency edges from the seed packages and returns
 // every affected package. Traversal passes through untested packages —
 // a changed leaf still reaches tested dependents through them.
@@ -198,7 +235,7 @@ func bfs(g *graph, seeds []*pkg) []*pkg {
 		p := queue[0]
 		queue = queue[1:]
 		out = append(out, p)
-		for _, parent := range g.rev[p.importPath] {
+		for _, parent := range g.importers(p.importPath, p.moduleDir, p.vendored) {
 			if !seen[parent] {
 				seen[parent] = true
 				queue = append(queue, parent)
@@ -211,9 +248,11 @@ func bfs(g *graph, seeds []*pkg) []*pkg {
 // filterAffected drops untested packages (unless includeUntested) and
 // excluded import paths. Filtering is output-only: it happens after the
 // BFS, so excluded packages still propagate impact to their dependents.
+// Vendored packages are in neither list.
 func filterAffected(affected []*pkg, o options) (kept, dropped []*pkg) {
 	for _, p := range affected {
 		switch {
+		case p.vendored:
 		case !o.includeUntested && !p.hasTests:
 			dropped = append(dropped, p)
 		case excluded(o.exclude, p.importPath):
