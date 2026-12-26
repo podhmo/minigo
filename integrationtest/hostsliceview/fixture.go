@@ -211,3 +211,15 @@ func (t Tree) Size() int {
 	}
 	return n
 }
+
+// Seen bumps the first map and reports what the second one holds.
+func (t Tables) Seen() int {
+	t[0]["a"]++
+	return t[1]["a"]
+}
+
+// Split replaces the first two rows by the halves of one new array.
+func (r Rows) Split() {
+	buf := []string{"p", "q", "r"}
+	r[0], r[1] = buf[:2], buf[1:]
+}

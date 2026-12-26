@@ -209,9 +209,38 @@ func Zero() string {
 	return out + fmt.Sprintln(l, len(l))
 }
 
+// Aliases checks containers that share storage among themselves.
+func Aliases() string {
+	xs := [][]string{nil, nil}
+	r := hostsliceview.Rows(xs)
+	r.Grow(0, "x")
+	row := xs[0]
+	r.Set(0, 0, "y")
+	out := fmt.Sprintln(xs, row)
+	r.Split()
+	r.Set(0, 1, "Q")
+	xs[1][1] = "R"
+	out += fmt.Sprintln(xs, xs[0][:3])
+
+	a := []int{1, 2, 3}
+	hostsliceview.Groups([]map[string][]int{{"n": a[1:]}, {"n": a[:2:2]}}).Scale(2)
+	m := map[string]int{"a": 1}
+	out += fmt.Sprintln(a, hostsliceview.Tables([]map[string]int{m, m}).Seen(), m)
+
+	cell, table := []string{"c"}, map[string]int{"a": 1}
+	lit, tables := hostsliceview.Rows{cell, 2: []string{"d"}}, hostsliceview.Tables{table, nil}
+	var plain [][]string = lit
+	plain[2] = []string{"new"}
+	lit.Set(0, 0, "C")
+	tables[0]["a"] = 2
+	made := make(hostsliceview.Rows, 1, 2)
+	made.Grow(0, "g")
+	return out + fmt.Sprintln(cell, lit, table, tables[1] == nil, made, lit[1] == nil)
+}
+
 func main() {
 	fmt.Printf("%q\n%q\n%q\n", Methods(), Pointer(), Assign())
 	fmt.Printf("%q\n%q\n%q\n", Structs(), Pointers(), Ifaces())
 	fmt.Printf("%q\n%q\n", Shared(), Printed())
-	fmt.Printf("%q\n%q\n%q\n", Rows(), Maps(), Zero())
+	fmt.Printf("%q\n%q\n%q\n%q\n", Rows(), Maps(), Zero(), Aliases())
 }

@@ -267,24 +267,27 @@ func (m *Marshal) HostSliceLiteral(h *IndexHooks, td *runtime.TypeDef, rt reflec
 	type slot struct {
 		idx int
 		val reflect.Value
+		raw runtime.Value
 	}
 	slots := make([]slot, 0, n)
 	next, size := 0, 0
 	for i := 0; i < n; i++ {
 		e := raw[i]
 		if kv {
-			k := runtime.Unwrap(h.Materialize(raw[2*i]))
-			idx, ok := IndexSmallInt(k)
-			if !ok || idx < 0 {
-				h.Trap("%s literal index is %T", td.Name, raw[2*i])
+			e = raw[2*i+1]
+			if _, implicit := raw[2*i].(*runtime.ImplicitIndex); !implicit {
+				idx, ok := IndexSmallInt(runtime.Unwrap(h.Materialize(raw[2*i])))
+				if !ok || idx < 0 {
+					h.Trap("%s literal index is %T", td.Name, raw[2*i])
+				}
+				next = int(idx)
 			}
-			next, e = int(idx), raw[2*i+1]
 		}
 		ev, err := m.ToReflect(e, et, h.VC)
 		if err != nil {
 			h.Trap("cannot use %T as %s value in %s literal: %v", e, et, td.Name, err)
 		}
-		slots = append(slots, slot{next, ev})
+		slots = append(slots, slot{next, ev, e})
 		next++
 		size = max(size, next)
 	}
@@ -292,5 +295,14 @@ func (m *Marshal) HostSliceLiteral(h *IndexHooks, td *runtime.TypeDef, rt reflec
 	for _, s := range slots {
 		sv.Index(s.idx).Set(s.val)
 	}
-	return madeSlice(td, sv)
+	lit := madeSlice(td, sv)
+	if view, _, ok := SliceViewOf(lit); ok && isContainer(et) {
+		for _, s := range slots { // the literal shares the containers it lists
+			switch runtime.Unwrap(s.raw).(type) {
+			case *runtime.Slice, *runtime.Map:
+				view.SetElem(int64(s.idx), s.raw)
+			}
+		}
+	}
+	return lit
 }

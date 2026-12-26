@@ -43,6 +43,11 @@ func zero() {
 	fmt.Println(n, err, len(s.B), out.String())
 	b = nil
 	fmt.Println(b == nil, cap(b))
+	lit := net.Buffers{[]byte("old"), []byte("kept")}
+	var plain [][]byte = lit
+	plain[0] = []byte("new")
+	n, err = lit.WriteTo(&out)
+	fmt.Println(n, err, out.String(), plain[1] == nil)
 }
 
 func main() {

@@ -1926,6 +1926,10 @@ func (m *Map) Header() *Map {
 	return &Map{mapStore: m.store(), Typ: m.Typ, IfaceKey: m.IfaceKey}
 }
 
+// Identity is a comparable value that all headers of one map, and no other
+// map, share.
+func (m *Map) Identity() any { return m.store() }
+
 // Clone returns an independent map with m's type tag and a copy of its
 // entries; later changes to either do not reach the other.
 func (m *Map) Clone() *Map {

@@ -28,6 +28,7 @@ func TestHostSliceView(t *testing.T) {
 		"[[c] [A B] [] []] [A B] true\n[[c] [A B] [y] [ x]] 1 [ x] 2\n[A shared] true [[] [A shared] [shared] [ x]]\ntrue 2 2 [A again] [[] [A again] [again] [ x]]\n[0 one two 3] [[two 3] [0 one] [one two]]\n",
 		"map[a:2 keep:3 new:5] [map[a:2 keep:3 new:5] map[a:2 keep:3 new:5] map[]]\nmap[a:9 keep:3 new:5] 3\n[3 6] 3\n",
 		"true 0 Levels[1 2] Levels[0 0]\nLevels[4 5] 2\n",
+		"[[y] []] [y]\n[[p Q] [Q R]] [p Q R]\n[2 8 6] 2 map[a:2]\n[C] [[C] [] [new]] map[a:2] true [[g]] true\n",
 	}
 	byValue := func(zero any) *runtime.TypeDef {
 		return &runtime.TypeDef{Name: fmt.Sprintf("%T", zero), Kind: runtime.KindStruct, HostNew: func() any { return zero }}
@@ -67,7 +68,7 @@ func TestHostSliceView(t *testing.T) {
 				"Tree":      c.typedef(hostsliceview.Tree{}),
 			})
 			var got []any
-			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared", "Printed", "Rows", "Maps", "Zero"} {
+			for _, fn := range []string{"Methods", "Pointer", "Assign", "Structs", "Pointers", "Ifaces", "Shared", "Printed", "Rows", "Maps", "Zero", "Aliases"} {
 				got = append(got, run(t, e, "../testdata/hostsliceview", fn))
 			}
 			if diff := cmp.Diff(want, got); diff != "" {
