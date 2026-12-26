@@ -648,13 +648,11 @@ func TestCleanupSharesProcess(t *testing.T) {
 	}
 }
 
-// The packages the runner binds itself cannot be emptied.
+// The package the runner binds itself cannot be emptied.
 func TestEmptyRunnerPackage(t *testing.T) {
-	for _, p := range []string{"testing", "flag"} {
-		_, err := run(t, "testdata/pass", func(o *testrun.Options) { o.Empty = []string{p} })
-		if err == nil || errors.Is(err, testrun.ErrFailed) || !strings.Contains(err.Error(), p) {
-			t.Errorf("Run with Empty %s = %v, want an operational error naming it", p, err)
-		}
+	_, err := run(t, "testdata/pass", func(o *testrun.Options) { o.Empty = []string{"testing"} })
+	if err == nil || errors.Is(err, testrun.ErrFailed) || !strings.Contains(err.Error(), "--empty testing") {
+		t.Errorf("Run = %v, want an operational error naming it", err)
 	}
 }
 
