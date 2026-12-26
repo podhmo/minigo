@@ -646,6 +646,17 @@ func isBlankIdent(e ast.Expr) bool {
 	return ok && id.Name == "_"
 }
 
+// caseBody compiles the body of one case and returns its fallthrough jumps.
+func (c *compiler) caseBody(body []ast.Stmt) (falls []int) {
+	outer := c.falls // a switch around this one can still fall through after it
+	c.falls = &falls
+	for _, st := range body {
+		c.stmt(st)
+	}
+	c.falls = outer
+	return falls
+}
+
 // patchFallthroughTraps points each fallthrough jump at one shared trap:
 // the final clause has no next body to enter.
 func (c *compiler) patchFallthroughTraps(pos token.Pos, falls []int) {
@@ -755,17 +766,9 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 		for _, fi := range pendingFalls {
 			c.patchA(fi, bodyStart)
 		}
-		pendingFalls = nil
 		c.fs.pushBlock()
-		var falls []int
-		outer := c.falls // a switch around this one still falls through after it
-		c.falls = &falls
-		for _, bs := range clause.Body {
-			c.stmt(bs)
-		}
-		c.falls = outer
+		pendingFalls = c.caseBody(clause.Body)
 		c.fs.popBlock()
-		pendingFalls = falls
 		jumpOuts = append(jumpOuts, c.emit(bytecode.OpJump, 0, 0, clause.Pos()))
 		if jNext >= 0 {
 			lastJNext = jNext
@@ -1202,7 +1205,6 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		for _, fi := range pendingFalls {
 			c.patchA(fi, bodyStart)
 		}
-		pendingFalls = nil
 		c.fs.pushBlock()
 		if varName != "" && varName != "_" {
 			slot := c.fs.declare(varName, clause.Pos())
@@ -1213,15 +1215,8 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		} else {
 			c.emit(bytecode.OpPop, 0, 0, clause.Pos())
 		}
-		var falls []int
-		outer := c.falls // a switch around this one still falls through after it
-		c.falls = &falls
-		for _, bs := range clause.Body {
-			c.stmt(bs)
-		}
-		c.falls = outer
+		pendingFalls = c.caseBody(clause.Body)
 		c.fs.popBlock()
-		pendingFalls = falls
 		jumpOuts = append(jumpOuts, c.emit(bytecode.OpJump, 0, 0, clause.Pos()))
 		c.patchA(jNext, len(c.ch.Code))
 	}
@@ -1230,7 +1225,6 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		for _, fi := range pendingFalls {
 			c.patchA(fi, defStart)
 		}
-		pendingFalls = nil
 		c.fs.pushBlock()
 		if varName != "" && varName != "_" {
 			// default binds the un-narrowed subject value
