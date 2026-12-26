@@ -139,6 +139,16 @@ migration; history above that point lives in the source repository.
 
 - [x] **run the test suites of real libraries under `minigo test`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §5): compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
 
+- [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 554 still differ from `go test`. Remove each line below when its test agrees.
+  - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
+  - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
+  - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
+  - [ ] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
+
+- [ ] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
+
+- [ ] **`--src fmt` cannot print a nil pointer field**: `fmt.Sprintf("%v", struct{ P *T }{})` traps with `cannot convert nil to uintptr`, because a nil `unsafe.Pointer` does not convert.
+
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): re-run the minigo-usecasefuzz corpus after each boundary-affecting round to catch regressions. Current state: everything PASSes except lim-cgo (REJECT — cgo unsupported, expected) and `inspectuse` (ACCEPT). Earlier fix rounds and re-run logs are in `TODO-archive.md`.
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation (it works once `internal/godebug` is stub-bound). Also open: same-depth embedded-field ambiguity resolves first-wins where Go rejects at compile time; `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
 
