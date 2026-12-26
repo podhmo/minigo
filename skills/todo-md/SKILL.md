@@ -12,9 +12,14 @@ description: Maintaining minigo's task tracker (TODO.md + TODO-archive.md). Use 
 
 ## Adding a task
 
-Append `- [ ]` under `## To Be Implemented`: a bold title, 1–3 sentences of
-what remains, and links (`docs/sketch/*` docs, issues/PRs). Bugs found
-mid-task get an entry too. Never write done-work narratives here.
+Append `- [ ]` to the matching section under `## To Be Implemented`: a bold
+title, 1–3 sentences of what remains, and links (`docs/sketch/*` docs,
+issues/PRs). Bugs found mid-task get an entry too. Never write done-work
+narratives here.
+
+Sections name a kind of work, not a release. If a release needs a blocker
+list, add a temporary section for it, and when the tag is pushed move its
+open items to their kind and delete the section.
 
 ## Completing a task
 
@@ -47,6 +52,7 @@ reference starters [example-TODO.md](example-TODO.md) /
 [example-TODO-archive.md](example-TODO-archive.md). The starters ship under
 `example-*` names so nothing reads them as the live files day to day. Then
 rename `minigo` in the `description` above and optionally add a
-`todo-gc` make target that runs the command in [gc.md](gc.md).
+`todo-gc` make target that runs the command in [gc.md](gc.md), with its
+paths adjusted to where the directory really lives (not a symlink to it).
 
 See [why.md](why.md) for the background of this scheme.

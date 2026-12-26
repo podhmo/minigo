@@ -22,8 +22,8 @@
 // argument is the repository root relative to this directory. From the
 // repository root:
 //
-//	go -C .claude/skills/todo-md/todo-gc run . ../../../..
-//	go -C .claude/skills/todo-md/todo-gc run . -w ../../../..
+//	go -C skills/todo-md/todo-gc run . ../../..
+//	go -C skills/todo-md/todo-gc run . -w ../../..
 package main
 
 import (

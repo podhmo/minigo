@@ -8,14 +8,14 @@ Run whenever `[x]` entries accumulate in `TODO.md` — any session may do it
 the tool, not by hand:
 
 ```sh
-make todo-gc   # = go -C .claude/skills/todo-md/todo-gc run . -w ../../../..
+make todo-gc   # = go -C skills/todo-md/todo-gc run . -w ../../..
 ```
 
-Without `-w` (`go -C .claude/skills/todo-md/todo-gc run . ../../../..`) it
+Without `-w` (`go -C skills/todo-md/todo-gc run . ../../..`) it
 only reports, and exits 1 when a file would change. The tool lives in this
 skill directory as its own dependency-free Go module,
 [todo-gc/](todo-gc/main.go); edit it rather than working around it when the
-rule changes (`go -C .claude/skills/todo-md/todo-gc test ./...`). It does
+rule changes (`go -C skills/todo-md/todo-gc test ./...`). It does
 the following:
 
 1. Delete each `[x]` entry from `TODO.md`. An `[x]` entry that still has an
