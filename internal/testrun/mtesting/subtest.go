@@ -3,6 +3,7 @@ package mtesting
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -91,45 +92,58 @@ func (t *T) classifyErr(sub *T, err error) error {
 	return nil
 }
 
-// childName sanitizes and deduplicates a subtest name under t, the way
-// go's matcher does: spaces become underscores and repeats get "#NN"
-// suffixes.
+// childName rewrites and deduplicates a subtest name under t the way the
+// matcher of the testing package does: a repeated name gets a "#01" suffix,
+// and an empty one "#00". An explicit "a#01" steps aside when that suffix
+// was already given to a second "a".
 func (t *T) childName(name string) string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	name = sanitizeName(name)
-	full := t.name + "/" + name
-	if t.used[name] == 0 {
-		t.used[name] = 1
-		return full
-	}
+	name = rewriteName(name)
 	for {
-		suffix := fmt.Sprintf("#%02d", t.used[name])
-		if t.used[name+suffix] == 0 {
-			t.used[name]++
-			t.used[name+suffix] = 1
-			return full + suffix
+		n := t.used[name]
+		t.used[name] = n + 1
+		if n == 0 && name != "" {
+			if prefix, nn, ok := cutSubtestNumber(name); ok && nn < t.used[prefix] {
+				continue
+			}
+			return t.name + "/" + name
 		}
-		t.used[name]++
+		numbered := fmt.Sprintf("%s#%02d", name, n)
+		if t.used[numbered] == 0 {
+			return t.name + "/" + numbered
+		}
 	}
 }
 
-// sanitizeName maps a subtest name the way go test's rewrite does:
-// whitespace and other non-printing characters become underscores.
-func sanitizeName(name string) string {
+// cutSubtestNumber splits a name that ends like a deduplicated one, "a#01".
+func cutSubtestNumber(name string) (prefix string, n int, ok bool) {
+	i := strings.LastIndexByte(name, '#')
+	if i < 0 {
+		return "", 0, false
+	}
+	prefix = name[:i]
+	n, err := strconv.Atoi(name[i+1:])
+	if err != nil || fmt.Sprintf("%s#%02d", prefix, n) != name || n == 0 && prefix != "" {
+		return "", 0, false
+	}
+	return prefix, n, true
+}
+
+// rewriteName replaces white space by underscores and escapes characters
+// that do not print.
+func rewriteName(name string) string {
 	var b strings.Builder
 	for _, r := range name {
 		switch {
 		case unicode.IsSpace(r):
 			b.WriteByte('_')
-		case !unicode.IsPrint(r):
-			fmt.Fprintf(&b, "_%x", r)
+		case !strconv.IsPrint(r):
+			q := strconv.QuoteRune(r)
+			b.WriteString(q[1 : len(q)-1])
 		default:
 			b.WriteRune(r)
 		}
-	}
-	if b.Len() == 0 {
-		return "_"
 	}
 	return b.String()
 }
