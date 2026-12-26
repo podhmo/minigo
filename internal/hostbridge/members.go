@@ -135,9 +135,11 @@ func MethodInner(t reflect.Type, name string, seen map[reflect.Type]bool) int {
 	return 0
 }
 
-// FieldTypeOf is the declared type of the field, promoted ones included,
-// of the host struct that v is or points to.
-func FieldTypeOf(v runtime.Value, name string) (Type, bool) {
+// FieldTypeOf is the declared type of the field v.name selects, v being a
+// host struct or a pointer to one, with the number of embedded fields it
+// is promoted through. The depth is -1 when name selects no field; a
+// method of that name yields a nil type at its own depth.
+func FieldTypeOf(v runtime.Value, name string) (Type, int) {
 	for {
 		if n, ok := v.(*runtime.Named); ok {
 			v = n.V
@@ -149,17 +151,22 @@ func FieldTypeOf(v runtime.Value, name string) (Type, bool) {
 		}
 		el, ok := runtime.Deref(v)
 		if !ok {
-			return nil, false
+			return nil, -1
 		}
 		v = el
 	}
+	inner := HostMemberInner(v, name, true)
+	if inner < 0 {
+		return nil, -1
+	}
 	t := reflect.TypeOf(v)
-	if t != nil && t.Kind() == reflect.Pointer {
+	if t.Kind() == reflect.Pointer {
 		t = t.Elem()
 	}
-	if t == nil || t.Kind() != reflect.Struct {
-		return nil, false
+	if t.Kind() == reflect.Struct {
+		if f, ok := t.FieldByName(name); ok && len(f.Index)-1 == inner {
+			return f.Type, inner
+		}
 	}
-	f, ok := t.FieldByName(name)
-	return f.Type, ok
+	return nil, inner
 }

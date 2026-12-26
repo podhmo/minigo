@@ -28,6 +28,36 @@ type H struct {
 func mk() H            { return H{S: S{"a"}, A: S{"b"}, N: net.IPMask{1, 2}} }
 func mkp() (*H, error) { h := mk(); return &h, nil }
 
+// Mask of Hides is the method, not the promoted field.
+type Hides struct{ *net.IPNet }
+
+func (Hides) Mask() string { return "method" }
+
+// Shallow reaches Mask through a host embed at depth 1 and a script field
+// at depth 2.
+type Shallow struct {
+	Deep
+	net.IPNet
+}
+type Deep struct{ Deeper }
+type Deeper struct{ Mask S }
+
+// Ring and Other embed each other: a search by value never ends.
+type Ring struct {
+	*Ring2
+	*Other
+}
+type Ring2 struct {
+	*Ring
+	*Other
+}
+type Other struct {
+	*Ring
+	*Ring2
+}
+
+func (*Ring) Run() string { return "run" }
+
 func try(name string, f func()) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -128,4 +158,26 @@ func main() {
 			fmt.Printf("%T %v\n", k, k.String())
 		}
 	})
+	try("method over field", func() {
+		f := Hides{n}.Mask
+		f = func() string { return "ok " + f0 }
+		fmt.Println(f())
+	})
+	try("shallowest", func() {
+		m := Shallow{Deep{Deeper{S{"a"}}}, *n}.Mask
+		m = []byte{1, 2, 3, 4}
+		fmt.Println(m.String())
+	})
+	try("cycle", func() {
+		r, r2, o := &Ring{}, &Ring2{}, &Other{}
+		r.Ring2, r.Other = r2, o
+		r2.Ring, r2.Other = r, o
+		o.Ring, o.Ring2 = r, r2
+		run := r.Run
+		fmt.Println(run())
+		run = func() string { return "ran" }
+		fmt.Println(run())
+	})
 }
+
+var f0 = "func"

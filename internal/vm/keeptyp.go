@@ -134,37 +134,57 @@ func (v *VM) concreteResult(fn runtime.Value, i int) bool {
 	return v.peelNamed(td).Kind != runtime.KindInterface
 }
 
-// fieldContainerTyp is the declared type of the field of x named name,
-// promoted ones included, when that is a named container type; nil for any
-// other field.
+// fieldContainerTyp is the declared type of the field x.name selects,
+// when that is a named container type; nil for any other field and for a
+// method. As in Go, the shallowest member wins, and each embedded type
+// counts once.
 func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
 	level := []runtime.Value{x}
-	for depth := 0; len(level) > 0 && depth < 32; depth++ {
+	seen := map[*runtime.TypeDef]bool{}
+	var host hostbridge.Type // the shallowest field found below a host embed
+	hostDepth := -1
+	for depth := 0; len(level) > 0 && (hostDepth < 0 || depth < hostDepth); depth++ {
 		var next []runtime.Value
 		for _, x := range level {
 			s := runtime.StructOf(x)
 			if s == nil {
-				if ft, ok := hostbridge.FieldTypeOf(x, name); ok {
-					return v.hostContainerTyp(ft)
+				ft, inner := hostbridge.FieldTypeOf(x, name)
+				if inner >= 0 && (hostDepth < 0 || depth+inner < hostDepth) {
+					host, hostDepth = ft, depth+inner
 				}
 				continue
 			}
-			if s.Def == nil {
+			if s.Def == nil || seen[s.Def] {
 				continue
 			}
+			seen[s.Def] = true
+			if s.Def.Methods[name] != nil {
+				return nil
+			}
+			fts := v.fieldTypedefs(s.Def)
 			if i := slices.Index(s.Def.Fields, name); i >= 0 {
-				if fts := v.fieldTypedefs(s.Def); i < len(fts) && tagIsNamed(fts[i]) {
+				if i < len(fts) && tagIsNamed(fts[i]) {
 					return v.containerTyp(fts[i])
 				}
 				return nil
 			}
 			for _, i := range s.Def.EmbedIdx {
-				if i < len(s.Fields) {
-					next = append(next, s.Fields[i])
+				if i >= len(s.Fields) || i >= len(fts) || fts[i] == nil {
+					continue
 				}
+				if v.peelNamed(fts[i]).Kind == runtime.KindInterface {
+					continue // promotes methods only
+				}
+				next = append(next, s.Fields[i])
 			}
+		}
+		if hostDepth == depth {
+			break
 		}
 		level = next
 	}
-	return nil
+	if host == nil {
+		return nil
+	}
+	return v.hostContainerTyp(host)
 }

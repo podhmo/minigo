@@ -24,3 +24,7 @@ nil field: true <nil>
 range: 4.3.2.1
 var and if: 01020304
 net.IP <nil>
+method over field: ok func
+shallowest: 01020304
+cycle: run
+ran
