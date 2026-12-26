@@ -18,8 +18,10 @@ func jsonConsumeWhitespace(_ runtime.VMCaller, args []runtime.Value) (runtime.Va
 		return nil, err
 	}
 	n := 0
-	for len(b) > n && (b[n] == ' ' || b[n] == '\t' || b[n] == '\r' || b[n] == '\n') {
-		n++
+	for ; n < b.len; n++ {
+		if c := b.at(n); c != ' ' && c != '\t' && c != '\r' && c != '\n' {
+			break
+		}
 	}
 	return int64(n), nil
 }
@@ -32,13 +34,13 @@ func jsonConsumeSimpleString(_ runtime.VMCaller, args []runtime.Value) (runtime.
 	if err != nil {
 		return nil, err
 	}
-	if len(b) == 0 || b[0] != '"' {
+	if b.len == 0 || b.at(0) != '"' {
 		return int64(0), nil
 	}
-	for i, c := range b[1:] {
-		switch {
+	for i := 1; i < b.len; i++ {
+		switch c := b.at(i); {
 		case c == '"':
-			return int64(i + 2), nil
+			return int64(i + 1), nil
 		case c < ' ' || c >= utf8.RuneSelf || c == '\\' || c == '<' || c == '>' || c == '&':
 			return int64(0), nil
 		}
@@ -46,22 +48,33 @@ func jsonConsumeSimpleString(_ runtime.VMCaller, args []runtime.Value) (runtime.
 	return int64(0), nil
 }
 
-func jsonInput(name string, args []runtime.Value) ([]byte, error) {
+// jsonBytes reads a []byte argument in place: the decoder passes all of its
+// unread input to every scan, so a copy would make decoding quadratic.
+type jsonBytes struct {
+	bytes []byte         // the compact backing, or
+	elems *runtime.Slice // a slice with one Value per byte
+	len   int
+}
+
+func (b jsonBytes) at(i int) byte {
+	if b.elems != nil {
+		return byte(wordOf(b.elems.Elem(int64(i))))
+	}
+	return b.bytes[i]
+}
+
+func jsonInput(name string, args []runtime.Value) (jsonBytes, error) {
 	if len(args) != 1 {
-		return nil, fmt.Errorf("jsonwire.%s: want 1 argument, got %d", name, len(args))
+		return jsonBytes{}, fmt.Errorf("jsonwire.%s: want 1 argument, got %d", name, len(args))
 	}
 	switch s := runtime.Unwrap(args[0]).(type) {
 	case *runtime.Slice:
 		if b, ok := s.Bytes(); ok {
-			return b, nil
+			return jsonBytes{bytes: b, len: len(b)}, nil
 		}
-		b := make([]byte, s.Len())
-		for i := range b {
-			b[i] = byte(wordOf(s.Elem(int64(i))))
-		}
-		return b, nil
+		return jsonBytes{elems: s, len: int(s.Len())}, nil
 	case *runtime.TypedNil:
-		return nil, nil
+		return jsonBytes{}, nil
 	}
-	return nil, fmt.Errorf("jsonwire.%s: want a []byte, got %T", name, args[0])
+	return jsonBytes{}, fmt.Errorf("jsonwire.%s: want a []byte, got %T", name, args[0])
 }

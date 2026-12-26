@@ -46,3 +46,25 @@ func TestJSONScanners(t *testing.T) {
 		}
 	}
 }
+
+// The decoder passes its whole unread input to each scan.
+func TestJSONScannersReadInPlace(t *testing.T) {
+	elems := make([]runtime.Value, 1<<10)
+	for i := range elems {
+		elems[i] = int64('"')
+	}
+	args := []runtime.Value{runtime.NewSlice(elems, nil)}
+	for name, fn := range map[string]func(runtime.VMCaller, []runtime.Value) (runtime.Value, error){
+		"ConsumeWhitespace":   jsonConsumeWhitespace,
+		"ConsumeSimpleString": jsonConsumeSimpleString,
+	} {
+		allocs := testing.AllocsPerRun(10, func() {
+			if _, err := fn(nil, args); err != nil {
+				t.Fatal(err)
+			}
+		})
+		if allocs != 0 {
+			t.Errorf("%s copies its input: %v allocations", name, allocs)
+		}
+	}
+}
