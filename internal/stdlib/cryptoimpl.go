@@ -3,6 +3,7 @@ package stdlib
 import (
 	"crypto/rand"
 	"fmt"
+	"io"
 	"math/bits"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -187,6 +188,11 @@ func feProduct(a, b [5]uint64) [5]uint64 {
 	return r
 }
 
+// systemRandom is the default source of crypto/rand. A program embedding
+// minigo can replace rand.Reader later, which must not reach the source below
+// it.
+var systemRandom = rand.Reader
+
 // sysrandRead is crypto/internal/sysrand's Read(b []byte), which reads the
 // system's random source and does not fail.
 func sysrandRead(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -201,7 +207,9 @@ func sysrandRead(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error
 		return nil, fmt.Errorf("sysrand.Read: want a []byte, got %T", args[0])
 	}
 	b := make([]byte, s.Len())
-	rand.Read(b)
+	if _, err := io.ReadFull(systemRandom, b); err != nil {
+		return nil, fmt.Errorf("sysrand.Read: %w", err)
+	}
 	for i, x := range b {
 		s.SetElem(int64(i), int64(x))
 	}
