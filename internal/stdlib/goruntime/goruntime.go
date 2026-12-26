@@ -12,6 +12,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -121,6 +123,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		// runtime.GOROOT is deprecated for the host; report the env's
 		// root, falling back to `go env GOROOT` like go/build does.
 		"GOROOT": h.Fn("runtime.GOROOT", func(a []any) (any, error) {
+			inputlog.Env("GOROOT")
 			if gr := os.Getenv("GOROOT"); gr != "" {
 				return gr, nil
 			}

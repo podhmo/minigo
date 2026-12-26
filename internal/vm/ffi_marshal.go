@@ -23,6 +23,8 @@ import (
 	"go/ast"
 	"unsafe"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -402,6 +404,7 @@ func funcMapElem(x runtime.Value, vc runtime.VMCaller) (hostbridge.Value, error)
 	switch fx := x.(type) {
 	case *runtime.BuiltinFunc:
 		if rv := hostbridge.RVOf(fx.Target); rv.Kind() == hostbridge.KindFunc {
+			inputlog.HostValue(rv.Pointer()) // the template calls it past its binding
 			return wrap(rv), nil
 		}
 		// an intrinsic without a host Target (strings.Split): a
@@ -411,6 +414,7 @@ func funcMapElem(x runtime.Value, vc runtime.VMCaller) (hostbridge.Value, error)
 		})), nil
 	case *runtime.GoValue:
 		if rv := hostbridge.RVOf(fx.V); rv.Kind() == hostbridge.KindFunc {
+			inputlog.HostValue(rv.Pointer())
 			return wrap(rv), nil
 		}
 	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod:

@@ -38,6 +38,11 @@ type Options struct {
 	// affected by the changes since then run; see [selectChanged].
 	ChangedSince string
 
+	// CacheDir, when set, is where passes are kept: a package whose inputs
+	// have not changed since it last passed is not run again. See
+	// [passCache]. Setup's effect cannot be checked, so it turns this off.
+	CacheDir string
+
 	// Tagged (--tagged <tag>) adds the tag to the build config AND
 	// restricts the run set to tests declared in files the tag selects
 	// (x/storybook's "tag-gated test" semantics). Others are still
