@@ -149,6 +149,9 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 					// what the declaration adds.
 					return r.TypeMethodInfoU(n.Typ, ptr)
 				}
+				if rt := hostbridge.HostStructType(n); rt != nil && !ptr {
+					return &runtime.MethodSet{Names: typeMethodSet(rt)}, nil
+				}
 				return &runtime.MethodSet{Names: hostMethodSet(hostbridge.HostRefView(gv.V, ptr))}, nil
 			}
 			if _, rt, ok := hostbridge.SliceViewOf(n); ok {
@@ -298,8 +301,11 @@ func declOverHost(td *runtime.TypeDef) bool {
 }
 
 func hostMethodSet(x any) map[string]bool {
+	return typeMethodSet(reflect.TypeOf(x))
+}
+
+func typeMethodSet(t reflect.Type) map[string]bool {
 	set := map[string]bool{}
-	t := reflect.TypeOf(x)
 	if t == nil {
 		return set
 	}
@@ -419,10 +425,10 @@ func (r *Resolver) TypeMethodInfoU(td *runtime.TypeDef, ptr bool) (*runtime.Meth
 		// the real methods. The func view keeps the walk's result:
 		// host reflect methods carry no declared signature.
 		t := reflect.TypeOf(hostbridge.HostRefView(td.HostNew(), ptr))
-		set := map[string]bool{}
-		for i := 0; i < t.NumMethod(); i++ {
-			set[t.Method(i).Name] = true
+		if st := hostbridge.BoxedStructType(td, t); st != nil && !ptr {
+			t = st // the box is a *T, the type is not
 		}
+		set := typeMethodSet(t)
 		// the walk's name set carries declared methods reflect never
 		// lists (a source twin's unexported methods); union them in.
 		for name := range ms.Names {

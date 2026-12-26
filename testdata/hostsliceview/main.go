@@ -144,8 +144,16 @@ func Shared() string {
 	return out + fmt.Sprintln(len(s), s[0] == w, s.Join())
 }
 
+// Printed prints structs held by value and by pointer.
+func Printed() string {
+	x := hostsliceview.Item{Name: "a", N: 1}
+	xs := []hostsliceview.Item{x, {Tags: []string{"t"}}}
+	out := fmt.Sprintln(x, &x, xs, map[string]hostsliceview.Item{"k": x})
+	return out + fmt.Sprintf("%+v %v %T\n", x, struct{ X hostsliceview.Item }{x}, x)
+}
+
 func main() {
 	fmt.Printf("%q\n%q\n%q\n", Methods(), Pointer(), Assign())
 	fmt.Printf("%q\n%q\n%q\n", Structs(), Pointers(), Ifaces())
-	fmt.Printf("%q\n", Shared())
+	fmt.Printf("%q\n%q\n", Shared(), Printed())
 }

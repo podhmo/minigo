@@ -2,6 +2,7 @@ package hostbridge
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -128,4 +129,50 @@ func CallOrPanic(v runtime.ScriptCaller, fn runtime.Value, args []runtime.Value)
 func CallBool(vc runtime.ScriptCaller, fn runtime.Value, args ...runtime.Value) bool {
 	b, _ := runtime.Unwrap(CallOrPanic(vc, fn, args)).(bool)
 	return b
+}
+
+// HostStructValue is the struct a value of a bound struct type holds. Its
+// box stores a *T so that scripts can set fields and call methods, but the
+// value is a T: it prints without `&`, and the methods of *T are not in its
+// method set. ok is false for a pointer and for a type whose box is a
+// stand-in.
+func HostStructValue(n *runtime.Named) (v any, ok bool) {
+	if HostStructType(n) == nil {
+		return nil, false
+	}
+	return reflect.ValueOf(n.V.(*runtime.GoValue).V).Elem().Interface(), true
+}
+
+// HostStructType is the type of [HostStructValue]'s result, or nil.
+func HostStructType(n *runtime.Named) Type {
+	gv, ok := n.V.(*runtime.GoValue)
+	if !ok || n.Typ == nil || n.Typ.HostNew == nil && n.Typ.HostIdent == nil {
+		return nil
+	}
+	rv := reflect.ValueOf(gv.V)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return nil
+	}
+	return BoxedStructType(n.Typ, rv.Type())
+}
+
+// BoxedStructType is the struct type T that td binds when values of td are
+// boxed as box, a *T; nil for any other td.
+func BoxedStructType(td *runtime.TypeDef, box Type) Type {
+	if td.Spec != nil || td.Kind == runtime.KindPointer || box.Kind() != reflect.Pointer {
+		return nil
+	}
+	t := box.Elem()
+	if t.Kind() != reflect.Struct {
+		return nil
+	}
+	// a stand-in goes by another name than the type it stands for
+	switch t.String() {
+	case td.Name, runtime.DisplayName(td):
+		return t
+	}
+	if t.PkgPath()+"."+t.Name() == td.Name {
+		return t
+	}
+	return nil
 }
