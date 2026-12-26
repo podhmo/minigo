@@ -396,6 +396,23 @@ func StoryHttpNotFound(w http.ResponseWriter, r *http.Request) { http.NotFound(w
 	}
 }
 
+// Discovery selects files by the rules of the engine, which sets purego.
+func TestDiscoverPurego(t *testing.T) {
+	dir := writePackage(t, map[string]string{
+		"go.mod":  "module x\n\ngo 1.26\n",
+		"app.go":  "package app\n",
+		"asm.go":  "//go:build story && !purego\n\npackage app\n\nfunc StoryAsm() {}\n",
+		"pure.go": "//go:build story && purego\n\npackage app\n\nfunc StoryPure() {}\n",
+	})
+	stories, err := storybook.Discover(dir, "story")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stories) != 1 || stories[0].Name != "StoryPure" {
+		t.Errorf("stories = %+v, want only StoryPure", stories)
+	}
+}
+
 func TestDiscoverRejectsBadShape(t *testing.T) {
 	for _, tc := range []struct {
 		decl, want string
