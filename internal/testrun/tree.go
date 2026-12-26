@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/podhmo/minigo"
 	"github.com/podhmo/minigo/resolve"
 )
 
@@ -67,6 +68,8 @@ func runTree(ctx context.Context, o Options, root string) error {
 	for _, err := range unreadable {
 		rep.note("%v", err)
 	}
+	// The packages of a module load mostly the same files.
+	o.assets = minigo.NewAssetCache()
 	matched, failed := false, len(unreadable) > 0
 	for _, dir := range dirs {
 		if failed && o.FailFast {
