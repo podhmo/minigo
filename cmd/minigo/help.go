@@ -129,19 +129,20 @@ A package that passed is not run again until something it read changes;
 its output is printed again with "(cached)" in place of the time. What
 counts are its sources and those of the packages it loads, the files and
 environment variables its tests read, the flags, and minigo itself. A run
-that starts a process, looks one up, or connects to another machine is
-never kept, nor is a failure. The clock, modification times, and output
-to os.Stderr are not tracked. -count 1 runs everything again. Tests read
-an empty standard input unless -count is given. See 'minigo help env' for
-where passes are kept.
+that starts a process, looks one up, connects to another machine, or
+leaves an environment variable changed is never kept, nor is a failure.
+The clock, modification times, and output to os.Stderr are not tracked.
+-count 1 runs everything again. Tests read an empty standard input unless
+-count is given. See 'minigo help env' for where passes are kept.
 
 --changed-since rev runs only the packages that changes since the git
 revision rev affect: commits after the merge base of rev and HEAD,
 uncommitted edits, and untracked files that git does not ignore. That is
 the package of each changed .go file and the packages that import it,
 directly or not. A change of go.mod selects its whole module. Any other
-file, such as one in testdata, selects the nearest package at or above it;
-a test that reads files elsewhere is not selected by them.
+file, such as one in testdata, selects the nearest package at or above it
+and those that embed it; a test that reads files elsewhere is not selected
+by them. Packages outside a module always run.
   minigo test ./... --changed-since origin/main   what a branch changed
   minigo test ./... --changed-since HEAD          what is not committed
 
