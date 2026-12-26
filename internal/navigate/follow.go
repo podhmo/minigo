@@ -317,9 +317,12 @@ func (n *Navigator) constraint(f *file, id *ast.Ident) ast.Expr {
 }
 
 // underlying follows defined types to a composite or a builtin.
-func (n *Navigator) underlying(t typ) (typ, bool) {
+func (n *Navigator) underlying(t typ) (typ, bool) { return n.underlyingOf(t, false) }
+
+// underlyingOf is underlying with the exact of resolve.
+func (n *Navigator) underlyingOf(t typ, exact bool) (typ, bool) {
 	for range maxFollow {
-		s, d, ok := n.strip(t)
+		s, d, ok := n.resolve(t, exact)
 		if !ok || d == nil {
 			return s, ok
 		}
@@ -336,6 +339,12 @@ const (
 	memberAbsent               // the type is known and has no such member
 	memberFound
 )
+
+// errorMethod is the signature of the predeclared error's Error.
+var errorMethod = &ast.FuncType{
+	Params:  &ast.FieldList{},
+	Results: &ast.FieldList{List: []*ast.Field{{Type: ast.NewIdent("string")}}},
+}
 
 // member is a field or method found by [Navigator.member].
 type member struct {
@@ -356,10 +365,16 @@ func (n *Navigator) member(t typ, name string) (m member, res found) {
 	}
 	level, res := []step{{typ: t}}, memberAbsent
 	seen := map[ast.Node]int{}
+	type embedding struct {
+		iface *typ
+		node  ast.Node
+	}
+	embedded := map[embedding]bool{}
 	for depth := 1; len(level) > 0; depth++ {
 		var next []step
 		var hits []member
-		for _, at := range level {
+		for i := 0; i < len(level); i++ { // grows by embedded interfaces
+			at := level[i]
 			s, d, ok := n.strip(at.typ)
 			if !ok {
 				res = memberUnknown
@@ -373,6 +388,12 @@ func (n *Navigator) member(t typ, name string) (m member, res found) {
 				continue
 			}
 			seen[node] = depth
+			if at.iface != nil {
+				if embedded[embedding{at.iface, node}] {
+					continue
+				}
+				embedded[embedding{at.iface, node}] = true
+			}
 			if d != nil {
 				if m := d.pkg.owned[d.name][name]; m != nil {
 					fn := m.node.(*ast.FuncDecl)
@@ -399,6 +420,13 @@ func (n *Navigator) member(t typ, name string) (m member, res found) {
 				if iface == nil {
 					iface = &s
 				}
+			case *ast.Ident:
+				if x.Name == "error" && name == "Error" {
+					if iface == nil {
+						iface = &s
+					}
+					hits = append(hits, member{typ: typ{expr: errorMethod, file: u.file}, iface: iface})
+				}
 			}
 			if fl == nil {
 				continue
@@ -411,8 +439,13 @@ func (n *Navigator) member(t typ, name string) (m member, res found) {
 						hit()
 						continue
 					}
-					_, star := f.Type.(*ast.StarExpr)
-					next = append(next, step{ft, iface, at.pointer || star})
+					if iface != nil {
+						// All methods of an interface are at its own depth.
+						level = append(level, step{ft, iface, at.pointer})
+						continue
+					}
+					t, _, _ := n.resolve(ft, true)
+					next = append(next, step{ft, nil, at.pointer || isPointer(t)})
 				}
 				for _, id := range f.Names {
 					if id.Name == name {
