@@ -5,8 +5,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/podhmo/minigo/resolve"
@@ -46,43 +48,34 @@ func runTree(ctx context.Context, o Options, root string) error {
 	if _, err := compileRun(o.Run); err != nil {
 		return err
 	}
-	scanned, err := resolve.ScanRepo(root)
+	dirs, unreadable, err := packageDirs(root)
 	if err != nil {
 		return err
 	}
-	// ScanRepo's paths have root's symlinks resolved
-	abs, err := filepath.Abs(root)
+	r, err := resolve.NewGoScanResolver(root, resolve.BuildConfig{Tags: o.Tags})
 	if err != nil {
 		return err
 	}
-	if abs, err = filepath.EvalSymlinks(abs); err != nil {
-		return err
-	}
-	moduleDir := enclosingModuleDir(abs)
 
 	rep := newReport(out, o.Verbose)
-	matched, failed := false, false
-	for _, p := range scanned {
-		if p.ModuleDir != moduleDir {
-			continue
+	for _, err := range unreadable {
+		rep.note("%v", err)
+	}
+	matched, failed := false, len(unreadable) > 0
+	for _, dir := range dirs {
+		if failed && o.FailFast {
+			break
 		}
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		testable, err := hasTests(p.Dir, o)
-		if errors.Is(err, resolve.ErrNoBuildableGoFiles) {
-			continue // build constraints exclude every file: no package here
-		}
-		matched = true
-		if err == nil && !testable {
-			fmt.Fprintf(out, "?   \t%s\t[no test files]\n", p.ImportPath)
+		po := o
+		po.Dir = dir
+		err := runPackage(ctx, po, true)
+		if errors.Is(err, errNoPackage) {
 			continue
 		}
-		if err == nil {
-			po := o
-			po.Dir = p.Dir
-			err = runPackage(ctx, po, true)
-		}
+		matched = true
 		if err == nil {
 			continue
 		}
@@ -93,13 +86,10 @@ func runTree(ctx context.Context, o Options, root string) error {
 		failed = true
 		if !errors.Is(err, ErrFailed) {
 			rep.note("%v", err)
-			rep.buildFailed(p.ImportPath, 0, "setup failed")
-		}
-		if o.FailFast {
-			break
+			rep.buildFailed(dirImportPath(r, dir), 0, "setup failed")
 		}
 	}
-	if !matched {
+	if !matched && !failed {
 		return fmt.Errorf("%s matched no packages", o.Dir)
 	}
 	if failed {
@@ -109,29 +99,57 @@ func runTree(ctx context.Context, o Options, root string) error {
 	return nil
 }
 
-// hasTests reports whether the build configuration selects a test file in
-// dir. Without one, the error is what loading the non-test files gives.
-func hasTests(dir string, o Options) (bool, error) {
-	scan, _, cfg, err := scanForRun(dir, o.Tags, o.Tagged)
+// errNoPackage is runPackage's answer in a dir/... run for a directory whose
+// every file the build constraints exclude.
+var errNoPackage = errors.New("no package in directory")
+
+// packageDirs returns the directories below root that hold Go files of
+// root's module, in the go tool's order. It does not enter a nested module,
+// nor read its go.mod. A directory below root that cannot be read is
+// reported in unreadable and the walk goes on, as go test does.
+func packageDirs(root string) (dirs []string, unreadable []error, err error) {
+	abs, err := filepath.Abs(root)
 	if err != nil {
-		return false, err
+		return nil, nil, err
 	}
-	if len(scan.all)+len(scan.rejected)+len(scan.cgoSkipped) > 0 {
-		return true, nil
+	// WalkDir does not follow a symlinked root
+	if abs, err = filepath.EvalSymlinks(abs); err != nil {
+		return nil, nil, err
 	}
-	_, err = resolve.ReadPackageFiles(dir, "", cfg)
-	return false, err
+	err = filepath.WalkDir(abs, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if path == abs {
+				return err
+			}
+			unreadable = append(unreadable, err)
+			return nil
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		if path != abs {
+			name := d.Name()
+			if name == "vendor" || name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_") {
+				return fs.SkipDir
+			}
+			if st, err := os.Stat(filepath.Join(path, "go.mod")); err == nil && !st.IsDir() {
+				return fs.SkipDir
+			}
+		}
+		entries, err := os.ReadDir(path)
+		if err != nil {
+			return nil // WalkDir reports it next
+		}
+		if slices.ContainsFunc(entries, isGoFile) {
+			dirs = append(dirs, path)
+		}
+		return nil
+	})
+	return dirs, unreadable, err
 }
 
-// enclosingModuleDir returns the directory of the go.mod governing dir, or
-// "" without one — the spelling of [resolve.RepoPackage.ModuleDir].
-func enclosingModuleDir(dir string) string {
-	for d := dir; ; d = filepath.Dir(d) {
-		if st, err := os.Stat(filepath.Join(d, "go.mod")); err == nil && !st.IsDir() {
-			return d
-		}
-		if filepath.Dir(d) == d {
-			return ""
-		}
-	}
+// isGoFile reports whether the go tool reads e as a source file.
+func isGoFile(e fs.DirEntry) bool {
+	name := e.Name()
+	return !e.IsDir() && strings.HasSuffix(name, ".go") && !strings.HasPrefix(name, ".") && !strings.HasPrefix(name, "_")
 }

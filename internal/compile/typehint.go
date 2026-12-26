@@ -167,9 +167,23 @@ func (c *compiler) ifaceExprOpTyp(e ast.Expr) opTyp {
 // ifaceOpTyp is staticOpTyp with iface also set when te names an interface,
 // as the type of an element or a pointee can.
 func (c *compiler) ifaceOpTyp(e ast.Expr) opTyp {
-	t := c.staticOpTyp(e)
+	return c.withIface(c.staticOpTyp(e))
+}
+
+// withIface sets iface on t when te names an interface. It drops the
+// spelling of an anonymous interface whose identity depends on the package
+// that declares it: evaluated here, `seal()` would be this package's method.
+func (c *compiler) withIface(t opTyp) opTyp {
 	if !t.iface && !t.untyped && c.isIfaceTyp(t.te, t.teFile) {
-		return opTyp{iface: true, ifaceTe: t.te, ifaceFile: t.teFile}
+		t = opTyp{iface: true, ifaceTe: t.te, ifaceFile: t.teFile}
+	}
+	if it, ok := ast.Unparen(t.ifaceTe).(*ast.InterfaceType); ok {
+		for _, m := range it.Methods.List {
+			if len(m.Names) == 0 || !m.Names[0].IsExported() {
+				t.ifaceTe, t.ifaceFile = nil, nil
+				break
+			}
+		}
 	}
 	return t
 }
@@ -2306,7 +2320,7 @@ func (c *compiler) argHint(e ast.Expr) bytecode.ArgHint {
 			}
 			// a declared callee's single result type is the argument's
 			// static type — `MyBuf(makeBuffer())` sees bytes.Buffer.
-			return c.opTypHint(c.callOpTyp(x), e.Pos())
+			return c.opTypHint(c.withIface(c.callOpTyp(x)), e.Pos())
 		}
 	case *ast.CompositeLit:
 		// T{...} — the static type is the literal's own type, the same
@@ -2339,7 +2353,8 @@ func (c *compiler) argHint(e ast.Expr) bytecode.ArgHint {
 			// the marker expr at run time instead of answering NIL.
 			return bytecode.ArgHint{Kind: bytecode.HintDeferredValueTyp, A: int32(c.exprSite(b.declDefer, id.Pos()))}
 		}
-		if b := c.fs.lookupBinding(id.Name); b != nil && b.ifaceVar && b.declTypFile != nil {
+		if b := c.fs.lookupBinding(id.Name); b != nil &&
+			(b.ifaceVar && b.declTypFile != nil || mintedSel(b.declTyp) && c.isIfaceTyp(b.declTyp, nil)) {
 			// `v, err := f()` stamps no cell: the callee's signature
 			// spells the interface.
 			return bytecode.ArgHint{Kind: bytecode.HintDeferredTyp, A: int32(c.exprSiteAt(b.declTyp, b.declTypFile, id.Pos()))}
@@ -2361,6 +2376,13 @@ func (c *compiler) opTypHint(ot opTyp, pos token.Pos) bytecode.ArgHint {
 		return bytecode.ArgHint{Kind: bytecode.HintNil}
 	}
 	return bytecode.ArgHint{Kind: bytecode.HintDeferredTyp, A: int32(c.exprSiteAt(te, file, pos))}
+}
+
+// mintedSel reports whether e is a type that scopeSpecType qualified, whose
+// qualifier has no source position. It means the same type in every scope.
+func mintedSel(e ast.Expr) bool {
+	sel, ok := ast.Unparen(e).(*ast.SelectorExpr)
+	return ok && !sel.X.Pos().IsValid()
 }
 
 // selTypRef resolves a `pkg.Name` expression to its import reference

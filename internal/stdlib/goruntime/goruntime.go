@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"reflect"
 	goruntime "runtime"
 	"strings"
 	"sync"
@@ -204,19 +205,22 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("runtime.Stack needs 2 args, got %d", len(args))
 			}
-			buf, ok := runtime.Unwrap(args[0]).(*runtime.Slice)
-			if !ok {
-				return int64(0), nil // a nil buf has no room
-			}
 			var sb strings.Builder
 			sb.WriteString("goroutine 1 [running]:\n")
-			for _, pc := range vc.CallerPCs() {
-				if s, ok := vc.CallerFrame(pc); ok {
+			if l, ok := vc.(runtime.CallSiteLister); ok {
+				for _, s := range l.CallSites() {
 					fmt.Fprintf(&sb, "%s(...)\n\t%s:%d\n", s.Name, s.File, s.Line)
 				}
 			}
 			trace := sb.String()
-			n := min(len(trace), len(buf.Elems()))
+			if _, rv, ok := hostbridge.HostSliceOf(args[0]); ok && rv.Type().Elem().Kind() == reflect.Uint8 {
+				return int64(copy(rv.Bytes(), trace)), nil // a named host slice such as net.IP
+			}
+			buf, ok := runtime.Unwrap(args[0]).(*runtime.Slice)
+			if !ok {
+				return int64(0), nil // a nil buf has no room
+			}
+			n := min(len(trace), int(buf.Len()))
 			for i := range n {
 				buf.SetElem(int64(i), int64(trace[i]))
 			}
