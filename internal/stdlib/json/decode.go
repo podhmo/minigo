@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"reflect"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -18,6 +20,8 @@ import (
 // The other members forward.
 type jsonDecoder struct {
 	dec *json.Decoder
+	// number is the type of json.Number as scripts see it.
+	number *runtime.TypeDef
 	// num/strict mirror the UseNumber and DisallowUnknownFields
 	// flags: they only steer how jsonInject shapes the DOM.
 	num    bool
@@ -27,7 +31,11 @@ type jsonDecoder struct {
 // ScriptMethod routes Decode around the reflect call so the target's
 // script pointer stays raw (runtime.ScriptMethoder).
 func (d *jsonDecoder) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (runtime.Value, error), bool) {
-	if name != "Decode" {
+	switch name {
+	case "Decode":
+	case "Token":
+		return d.token, true
+	default:
 		return nil, false
 	}
 	return func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -48,8 +56,30 @@ func (d *jsonDecoder) ScriptMethod(name string) (func(runtime.VMCaller, []runtim
 		if err != nil {
 			return stdlib.ErrVal(err), nil
 		}
-		return jsonInject(v, raw, node, args[0], jsonDecFlags{Number: d.num, Strict: d.strict})
+		flags := jsonDecFlags{Strict: d.strict}
+		if d.num {
+			flags.Number = d.number
+		}
+		return jsonInject(v, raw, node, args[0], flags)
 	}, true
+}
+
+// token is Token for a script: a json.Number carries the type that the
+// script names, with the methods declared on it.
+func (d *jsonDecoder) token(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 0 {
+		return nil, fmt.Errorf("json.Decoder.Token needs 0 args, got %d", len(args))
+	}
+	t, err := d.dec.Token()
+	var tok runtime.Value = runtime.NIL
+	switch t := t.(type) {
+	case nil:
+	case json.Number:
+		tok = runtime.Tag(d.number, t)
+	default:
+		tok = hostbridge.GoValueOf(reflect.ValueOf(t))
+	}
+	return &runtime.Tuple{Elems: []runtime.Value{tok, stdlib.ErrVal(err)}}, nil
 }
 
 // Decode serves host callers holding the boxed decoder with a native

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+
+	"github.com/podhmo/minigo/internal/runtime"
 )
 
 // jsonDom is one decoded JSON value plus the input byte span it was
@@ -151,8 +153,8 @@ func jsonDomDeep(n *jsonDom, ectx *jsonErrCtx) any {
 		}
 		return out
 	case json.Number:
-		if ectx.keepNum {
-			return x
+		if ectx.keepNum != nil {
+			return runtime.Tag(ectx.keepNum, x)
 		}
 		f, err := x.Float64()
 		if err != nil {
