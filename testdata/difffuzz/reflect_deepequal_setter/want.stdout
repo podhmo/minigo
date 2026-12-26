@@ -1,4 +1,5 @@
 new true
+*string and *any false
 set true
 field true
 3

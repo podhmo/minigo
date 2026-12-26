@@ -118,6 +118,11 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 			return false
 		}
 		if aRef {
+			// *string and *any differ even when both point to a string
+			if at, bt := pointeeTyp(a), pointeeTyp(b); at != nil && bt != nil &&
+				!runtime.TypIdenticalStrict(at, bt) && (twin == nil || !twin(at, bt)) {
+				return false
+			}
 			a, b = ad, bd
 			continue
 		}
@@ -232,6 +237,15 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		}
 	}
 	return reflect.DeepEqual(hostbridge.GoNative(a), hostbridge.GoNative(b))
+}
+
+// pointeeTyp is the declared type of the variable p points to, or nil when
+// p does not record it.
+func pointeeTyp(p runtime.Value) *runtime.TypeDef {
+	if c, ok := p.(*runtime.Cell); ok {
+		return c.DeclaredTyp()
+	}
+	return nil
 }
 
 // bareTypedef is the type of a scalar stored without a tag, or nil.
