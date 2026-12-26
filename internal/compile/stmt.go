@@ -685,7 +685,7 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 		c.emit(bytecode.OpNewLocal, tagSlot, 0, st.Tag.Pos())
 		// An interface-typed tag compares dynamic (type, value) pairs:
 		// `case 1:` (int) must not match an any(float64(1.0)) tag.
-		strict = c.isIfaceExpr(st.Tag)
+		strict = c.isIfaceOperand(st.Tag)
 	}
 	cc := &ctrlCtx{labels: c.takeLabels()}
 	c.ctrl = append(c.ctrl, cc)

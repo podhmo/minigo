@@ -121,7 +121,8 @@ func (c *compiler) opGate(x, y ast.Expr, pos token.Pos, inSwitch bool) bool {
 	// the run-time gate resolves the qualified name once its package
 	// materializes.
 	teDeferred := (xt.te != nil && c.typExprDeferred(xt.te)) ||
-		(yt.te != nil && c.typExprDeferred(yt.te))
+		(yt.te != nil && c.typExprDeferred(yt.te)) ||
+		c.ptrToIface(xt) || c.ptrToIface(yt)
 	if xt.deferred || yt.deferred || nilGate || teDeferred {
 		// the same operands the static gate declines stay undecided:
 		// an untyped constant adopts the other operand's type, and an
@@ -309,6 +310,14 @@ func visibleBinds(binds map[string]runtime.Value, localTypes map[string]*runtime
 		delete(out, name)
 	}
 	return out
+}
+
+// ptrToIface reports whether the operand is a pointer to an interface.
+// namedIdentOf gives an interface no identity, so the run-time gate
+// compares such pointers.
+func (c *compiler) ptrToIface(ot opTyp) bool {
+	star, ok := ast.Unparen(ot.te).(*ast.StarExpr)
+	return ok && c.isIfaceTyp(star.X, ot.teFile)
 }
 
 // typExprDeferred reports whether te is a qualified type name whose

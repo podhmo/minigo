@@ -377,7 +377,7 @@ func (c *compiler) binary(x *ast.BinaryExpr) {
 			return
 		}
 		c.binaryOperands(x.X, x.Y)
-		if (op == bytecode.BinEql || op == bytecode.BinNeq) && (c.isIfaceExpr(x.X) || c.isIfaceExpr(x.Y)) {
+		if (op == bytecode.BinEql || op == bytecode.BinNeq) && (c.isIfaceOperand(x.X) || c.isIfaceOperand(x.Y)) {
 			// an interface-typed operand compares (dynamic type, value)
 			// pairs: `any(ch) == any(r)` is false for chan-int and
 			// chan<-int values sharing one channel, and `any(A{}) ==
