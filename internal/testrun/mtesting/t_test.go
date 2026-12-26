@@ -76,3 +76,29 @@ func TestStopOfUnwrapsSentinel(t *testing.T) {
 		t.Errorf("StopOf = (%v, %v), want (%v, true)", got, ok, tr)
 	}
 }
+
+// The wanted names are what go test -v prints for the same t.Run calls.
+func TestChildName(t *testing.T) {
+	tr := NewT(&Suite{}, "TestX", "x_test.go:1")
+	names := []string{
+		"", "", "a", "a", "a#01", "a#02", "a#1", "a",
+		"b#01", "b", "b",
+		"d#-1", "d#-1",
+		"c#00", "c", "#00", "",
+		"x y\tz", "\x00\u200b", "日本",
+	}
+	want := []string{
+		"TestX/#00", "TestX/#01", "TestX/a", "TestX/a#01", "TestX/a#01#01", "TestX/a#02", "TestX/a#1", "TestX/a#03",
+		"TestX/b#01", "TestX/b", "TestX/b#02",
+		"TestX/d#-1", "TestX/d#-1#01",
+		"TestX/c#00", "TestX/c", "TestX/#00#01", "TestX/#02",
+		`TestX/x_y_z`, `TestX/\x00\u200b`, "TestX/日本",
+	}
+	var got []string
+	for _, n := range names {
+		got = append(got, tr.childName(n))
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("subtest names mismatch (-want +got):\n%s", diff)
+	}
+}
