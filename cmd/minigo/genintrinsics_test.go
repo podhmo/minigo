@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	goruntime "runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -91,6 +92,24 @@ func init() { println("lib init") }
 	writeFile(t, filepath.Join(root, "runtime", "lib.go"), "package runtime\n\nfunc Name() string { return \"runtime\" }\n")
 	// nothing the table can refer to by value
 	writeFile(t, filepath.Join(root, "typesonly", "lib.go"), "package typesonly\n\ntype ID int\n\nfunc Map[T any](x T) T { return x }\n")
+	writeFile(t, filepath.Join(root, "floatonly", "lib.go"), "package floatonly\n\nconst Huge = 1e400\n")
+	writeFile(t, filepath.Join(root, "wideonly", "lib.go"), "package wideonly\n\nconst Mask = 1<<128 - 1\n")
+	// a wide constant that differs per target
+	writeFile(t, filepath.Join(root, "target", "lib.go"), "//go:build !386\n\npackage target\n\nconst Wide = -1<<100 - 64\n")
+	writeFile(t, filepath.Join(root, "target", "lib_386.go"), "package target\n\nconst Wide = -1<<100 - 32\n")
+	// reading Len must not run the initializers
+	writeFile(t, filepath.Join(root, "initvar", "lib.go"), `package initvar
+
+import "os"
+
+var Arr = [2]int{create(), 0}
+
+const Len = len(Arr)
+
+func create() int { os.WriteFile("initialized", nil, 0o644); return 1 }
+
+func init() { create() }
+`)
 	writeFile(t, filepath.Join(root, "script", "main.go"), `package main
 
 import (
@@ -98,13 +117,16 @@ import (
 
 	"example.com/app/lib"
 	"example.com/app/runtime"
+	"example.com/app/target"
 	_ "example.com/app/typesonly"
+	"example.com/app/wideonly"
 )
 
 func main() {
 	var u uint64 = lib.Max
-	fmt.Println(lib.Small, lib.Mid, lib.Min, u, u == lib.MaxUint64, lib.Float, lib.Str)
+	fmt.Println(lib.Small, int64(lib.Mid), int64(lib.Min), u, u == lib.MaxUint64, lib.Float, lib.Str)
 	fmt.Println(lib.Huge>>98, lib.NegHuge>>98, lib.HugeFloat/1e399)
+	fmt.Println(target.Wide+1<<100, uint64(wideonly.Mask>>70), wideonly.Mask&255)
 	fmt.Println(lib.Sum(lib.Point{X: 1, Y: 2}), runtime.Name())
 }
 `)
@@ -117,7 +139,9 @@ import (
 
 	lib "example.com/app/bind/example.com/app/lib"
 	rt "example.com/app/bind/example.com/app/runtime"
+	target "example.com/app/bind/example.com/app/target"
 	typesonly "example.com/app/bind/example.com/app/typesonly"
+	wideonly "example.com/app/bind/example.com/app/wideonly"
 	"github.com/podhmo/minigo"
 )
 
@@ -125,7 +149,9 @@ func main() {
 	e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout))
 	lib.Bind(e)
 	rt.Bind(e)
+	target.Bind(e)
 	typesonly.Bind(e)
+	wideonly.Bind(e)
 	if _, err := e.Run(context.Background(), "./script", "main"); err != nil {
 		fmt.Println(err)
 		os.Exit(1)
@@ -133,15 +159,20 @@ func main() {
 }
 `)
 	t.Chdir(root)
-	refs := []string{"./lib", "./runtime", "./typesonly"}
+	refs := []string{"./lib", "./runtime", "./typesonly", "./floatonly", "./wideonly", "./target", "./initvar"}
 	if err := genIntrinsics(t.Context(), append([]string{"-output", "bind"}, refs...)); err != nil {
 		t.Fatal(err)
 	}
 
-	goCmd := func(env string, args ...string) string {
+	if _, err := os.Stat("initialized"); err == nil {
+		t.Error("generation ran a package's initializers")
+	}
+
+	goCmd := func(env []string, args ...string) string {
 		t.Helper()
 		cmd := exec.CommandContext(t.Context(), "go", args...)
-		cmd.Env = append(os.Environ(), "GOWORK="+filepath.Join(root, "go.work"), "GOFLAGS=", env)
+		cmd.Env = append(os.Environ(), "GOWORK="+filepath.Join(root, "go.work"), "GOFLAGS=")
+		cmd.Env = append(cmd.Env, env...)
 		var stdout, stderr strings.Builder
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
 		if err := cmd.Run(); err != nil {
@@ -150,11 +181,18 @@ func main() {
 		return stdout.String()
 	}
 	// the same scripts read the package's source with plain go
-	want := goCmd("", "run", "./script")
-	if diff := cmp.Diff(want, goCmd("", "run", ".")); diff != "" {
+	want := goCmd(nil, "run", "./script")
+	if diff := cmp.Diff(want, goCmd(nil, "run", ".")); diff != "" {
 		t.Errorf("script output mismatch (-go +minigo):\n%s", diff)
 	}
-	goCmd("GOARCH=386", "vet", "./bind/...") // int has 32 bits
+	// the tables generated here also hold where int has 32 bits
+	linux386 := []string{"GOOS=linux", "GOARCH=386"}
+	goCmd(linux386, "vet", "./bind/...")
+	if goruntime.GOOS == "linux" && goruntime.GOARCH == "amd64" {
+		if diff := cmp.Diff(goCmd(linux386, "run", "./script"), goCmd(linux386, "run", ".")); diff != "" {
+			t.Errorf("script output on 386 mismatch (-go +minigo):\n%s", diff)
+		}
+	}
 }
 
 func writeFile(t *testing.T, name, content string) {

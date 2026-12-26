@@ -877,20 +877,23 @@ type valueSymbol struct {
 // generated file compiles. Passing an untyped constant to ValueOf's `any`
 // parameter gives it its default type, which is a compile error when the
 // value overflows int or float64. Such a constant is bound untyped, as a
-// script reading the source would see it.
-func constExpr(ctx context.Context, e *minigo.Engine, ref, qual, name string) string {
+// script reading the source would see it. The expression reads the constant
+// itself, whose value may depend on the build target; only a float beyond
+// float64 is a copy of the value on the generating machine.
+func constExpr(p *runtime.Package, qual, name string) string {
 	sel := qual + "." + name
 	plain := "minigo.ValueOf(" + sel + ")"
-	v, err := e.Member(ctx, ref, name)
-	if err != nil {
-		return plain // minigo cannot evaluate it; go decides whether it fits
+	v, ok := p.Globals.Get(name)
+	if !ok {
+		return plain // minigo did not evaluate it; go decides whether it fits
 	}
 	if d, ok := runtime.Deref(v); ok {
 		v = d
 	}
 	uc, ok := v.(*runtime.UConst)
-	if !ok {
-		return plain // a typed constant keeps its type
+	if !ok || uc.Wrap {
+		// a typed constant keeps its type; a wrapped shift is not exact
+		return plain
 	}
 	switch uc.V.Kind() {
 	case constant.Int:
@@ -903,7 +906,7 @@ func constExpr(ctx context.Context, e *minigo.Engine, ref, qual, name string) st
 		if _, exact := constant.Uint64Val(uc.V); exact {
 			return "&runtime.UConst{V: constant.MakeUint64(" + sel + ")}"
 		}
-		return "&runtime.UConst{V: " + intConstExpr(uc.V) + "}"
+		return "&runtime.UConst{V: " + wideIntExpr(sel, uc.V) + "}"
 	case constant.Float:
 		if f, _ := constant.Float64Val(uc.V); !math.IsInf(f, 0) {
 			return plain
@@ -915,6 +918,19 @@ func constExpr(ctx context.Context, e *minigo.Engine, ref, qual, name string) st
 		return "&runtime.UConst{V: constant.ToFloat(constant.BinaryOp(" + intConstExpr(num) + ", token.QUO, " + intConstExpr(denom) + "))}"
 	}
 	return plain
+}
+
+// wideIntExpr spells the integer constant sel, whose value here is v, as
+// 64-bit words that the go compiler takes from sel. The top word is signed;
+// a target where sel needs more words fails to compile.
+func wideIntExpr(sel string, v constant.Value) string {
+	shift := constant.BitLen(v) / 64 * 64
+	x := fmt.Sprintf("constant.MakeInt64(%s >> %d)", sel, shift)
+	for shift > 0 {
+		shift -= 64
+		x = fmt.Sprintf("constant.BinaryOp(constant.Shift(%s, token.SHL, 64), token.OR, constant.MakeUint64(%s >> %d & (1<<64 - 1)))", x, sel, shift)
+	}
+	return x
 }
 
 // intConstExpr spells v as a go/constant value. go/constant literals have
@@ -957,8 +973,7 @@ func genIntrinsics(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	// constants are evaluated one by one; the package's init must not run
-	e := minigo.NewEngine(cwd, minigo.WithInitMode(minigo.LazyInit))
+	e := minigo.NewEngine(cwd)
 	for _, ref := range refs {
 		if err := genOne(ctx, e, output, ref); err != nil {
 			return err
@@ -983,6 +998,9 @@ func genOne(ctx context.Context, e *minigo.Engine, output, ref string) error {
 	}
 	var funcs, types, structTypes []string
 	var values []valueSymbol
+	// Binds the constants only. It fails when one of them needs a package
+	// variable (`len(Arr)`): evaluating that would run the package's init.
+	_ = runtime.EnsureConstsRun(p, nil)
 	for _, d := range runtime.ConcreteIndex(p.Index).Funcs {
 		if d.Kind != index.FuncDecl || !ast.IsExported(d.Name) {
 			continue
@@ -999,7 +1017,7 @@ func genOne(ctx context.Context, e *minigo.Engine, output, ref string) error {
 	}
 	for _, d := range runtime.ConcreteIndex(p.Index).Consts {
 		if ast.IsExported(d.Name) {
-			values = append(values, valueSymbol{d.Name, constExpr(ctx, e, ref, qual, d.Name)})
+			values = append(values, valueSymbol{d.Name, constExpr(p, qual, d.Name)})
 		}
 	}
 	for name, ti := range runtime.ConcreteIndex(p.Index).Types {
@@ -1026,13 +1044,15 @@ func genOne(ctx context.Context, e *minigo.Engine, output, ref string) error {
 	sort.Slice(values, func(i, j int) bool { return values[i].Name < values[j].Name })
 	sort.Strings(types)
 	sort.Strings(structTypes)
-	if len(funcs)+len(values)+len(structTypes) == 0 {
-		importName = "_" // nothing in the table refers to the package
-	}
+	usesPackage := len(funcs)+len(structTypes) > 0
 	usesConstant, usesToken := false, false
 	for _, v := range values {
+		usesPackage = usesPackage || strings.Contains(v.Expr, qual+"."+v.Name)
 		usesConstant = usesConstant || strings.Contains(v.Expr, "{V: constant.")
-		usesToken = usesToken || strings.Contains(v.Expr, "token.INT")
+		usesToken = usesToken || strings.Contains(v.Expr, "token.")
+	}
+	if !usesPackage {
+		importName = "_"
 	}
 
 	params := struct {
