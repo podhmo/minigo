@@ -30,6 +30,7 @@ Classify the failure before editing:
 | executable script does not receive arguments correctly | use the prologue documented in `minigo help run` and keep its `--` |
 | directory ref crosses into a nested module | run from inside that module or treat it as a dependency |
 | missing member in a stdlib/host-bound package | first check whether real Go has that member (`go vet` / `go doc`); if it does but the binding does not, bind it, generate bindings with `gen-intrinsics`, or retry that import with `--src` |
+| an undefined name traps only when a run reaches it | run `minigo vet` first; it reports undefined names and unbound members without running anything |
 | forced source reaches `unsafe`, cgo, or runtime internals | prefer the host binding or avoid that path |
 
 ## Embedded scripting
@@ -69,6 +70,7 @@ Classify the failure before editing:
 | CLI test surface differs from `go test` | read `minigo help test`; fuzzing, examples, `TestMain`, and parts of `testing.T` are intentionally limited |
 | a dependency only imported for registration (a database driver) traps in package init | pass `--empty <import path>` when the tests never use it |
 | tests need application bindings or replacements | use `x/testkit` from the embedding application rather than the plain CLI |
+| a test shows `(cached)` but should run again | pass `-count 1`; `minigo help test` lists what is not tracked |
 | tests share state unexpectedly | isolate with sessions or the test runner's isolation option when appropriate |
 
 ## Choose host or source deliberately
