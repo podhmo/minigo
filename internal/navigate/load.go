@@ -64,16 +64,16 @@ type file struct {
 // directories from dir. Files are selected by the build constraints of
 // cfg.
 func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
-	abs, err := filepath.Abs(dir)
+	cwd, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
 	}
-	loc, err := locator.New(abs, locator.WithGoModuleResolver())
+	loc, err := locator.New(cwd, locator.WithGoModuleResolver())
 	if err != nil {
 		return nil, err
 	}
 	return &Navigator{
-		cwd:  abs,
+		cwd:  cwd,
 		ctx:  cfg.Context(),
 		loc:  loc,
 		fset: token.NewFileSet(),
@@ -100,28 +100,18 @@ func (n *Navigator) notef(format string, args ...any) {
 	n.notes = append(n.notes, fmt.Sprintf(format, args...))
 }
 
-// importPath names dir after the go.mod that owns it, or "" outside any
+// importPath names dir after the module that owns it, or "" outside any
 // module.
 func importPath(dir string) string {
-	for root := dir; ; root = filepath.Dir(root) {
-		if st, err := os.Stat(filepath.Join(root, "go.mod")); err == nil && !st.IsDir() {
-			mod := resolve.ModulePath(root)
-			rel, err := filepath.Rel(root, dir)
-			if err != nil || mod == "" {
-				return ""
-			}
-			if rel = filepath.ToSlash(rel); rel != "." {
-				if mod == "std" { // GOROOT/src
-					return rel
-				}
-				return mod + "/" + rel
-			}
-			return mod
-		}
-		if filepath.Dir(root) == root {
-			return ""
-		}
+	loc, err := locator.New(dir, locator.WithGoModuleResolver())
+	if err != nil {
+		return ""
 	}
+	path, err := loc.PathToImport(dir)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimPrefix(path, "std/") // GOROOT/src is module std
 }
 
 // load reads the packages of dir: the package itself first, then its
@@ -227,7 +217,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		}
 		// Spell the directory from root, so a package reached by import
 		// path and by this scan is one package.
-		ps, err := n.load(filepath.Join(root, rel), "")
+		ps, err := n.load(filepath.Join(root, rel), modulePath(rp))
 		if err != nil {
 			return nil, err
 		}
@@ -239,10 +229,19 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	return n.module, nil
 }
 
+// modulePath is the import path of a scanned package, or "" when no
+// module names it.
+func modulePath(rp *resolve.RepoPackage) string {
+	if rp.ModuleDir == "" {
+		return ""
+	}
+	return rp.ImportPath
+}
+
 // rel spells a path relative to the Navigator's directory when it is
 // inside it, and always with forward slashes.
 func (n *Navigator) rel(name string) string {
-	if r, err := filepath.Rel(n.cwd, name); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+	if r, err := filepath.Rel(n.cwd, name); err == nil && filepath.IsLocal(r) {
 		return filepath.ToSlash(r)
 	}
 	return filepath.ToSlash(name)
