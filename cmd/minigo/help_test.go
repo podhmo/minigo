@@ -52,6 +52,7 @@ func TestSubcommandArgs(t *testing.T) {
 		{"test -h", func() error { return runTest(ctx, []string{"-h"}) }, "help"},
 		{"test two dirs", func() error { return runTest(ctx, []string{"a", "b"}) }, "usage"},
 		{"test unknown flag", func() error { return runTest(ctx, []string{"-nope"}) }, "usage"},
+		{"test --empty and --src", func() error { return runTest(ctx, []string{"--empty=a/b", "--src", "a/b"}) }, "usage"},
 		{"test -run missing", func() error { return runTest(ctx, []string{"-run"}) }, "usage"},
 		{"test -count bad", func() error { return runTest(ctx, []string{"-count", "x", "./testdata"}) }, "usage"},
 	}

@@ -584,3 +584,19 @@ func TestBrokenNonTestFileIsNotTestOnly(t *testing.T) {
 		t.Errorf("test ran despite broken non-test file:\n%s", got)
 	}
 }
+
+func TestEmptyPackage(t *testing.T) {
+	const driver = "github.com/podhmo/minigo/internal/testrun/testdata/empty/driver"
+	if got, err := run(t, "testdata/empty", nil); !errors.Is(err, testrun.ErrFailed) || !strings.Contains(got, "driver init") {
+		t.Fatalf("the driver's init did not run without Empty: err = %v\n%s", err, got)
+	}
+	for _, isolate := range []bool{false, true} {
+		got, err := run(t, "testdata/empty", func(o *testrun.Options) {
+			o.Empty = []string{driver}
+			o.Isolate = isolate
+		})
+		if err != nil {
+			t.Errorf("isolate=%v: Run: %v\n%s", isolate, err, got)
+		}
+	}
+}

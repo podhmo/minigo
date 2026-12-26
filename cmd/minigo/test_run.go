@@ -22,7 +22,7 @@ func needValue(name string, i, argc int) error {
 // runTest is `minigo test <dir>`: flag parsing around testrun.Run, mirroring go test.
 func runTest(ctx context.Context, args []string) error {
 	o := testrun.Options{Out: os.Stdout, Count: 1}
-	var denys, srcs, tags []string
+	var denys, srcs, empties, tags []string
 	dir := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -107,6 +107,12 @@ func runTest(ctx context.Context, args []string) error {
 				return err
 			}
 			srcs = append(srcs, strings.Split(args[i], ",")...)
+		case is("--empty", "-empty"):
+			i++
+			if err := needValue(a, i, len(args)); err != nil {
+				return err
+			}
+			empties = append(empties, strings.Split(args[i], ",")...)
 		case is("--tags", "-tags"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {
@@ -140,6 +146,8 @@ func runTest(ctx context.Context, args []string) error {
 				denys = append(denys, strings.Split(s, ",")...)
 			} else if s, ok := val("--src", "-src"); ok {
 				srcs = append(srcs, strings.Split(s, ",")...)
+			} else if s, ok := val("--empty", "-empty"); ok {
+				empties = append(empties, strings.Split(s, ",")...)
 			} else if s, ok := val("--tags", "-tags"); ok {
 				tags = append(tags, splitTags(s)...)
 			} else if s, ok := val("--goroot", "-goroot"); ok {
@@ -162,6 +170,12 @@ func runTest(ctx context.Context, args []string) error {
 	if modes := testPackageModes(denys, srcs); len(modes) > 0 {
 		o.Modes = modes
 	}
+	for _, p := range empties {
+		if _, ok := o.Modes[p]; ok {
+			return usageErrorf("--empty %s contradicts --src or --deny of the same package", p)
+		}
+	}
+	o.Empty = empties
 	o.Tags = tags
 	return testrun.Run(ctx, o)
 }

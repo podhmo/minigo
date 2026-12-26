@@ -278,6 +278,9 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))
 	e.Bind("flag", mtesting.FlagSymbols(suite))
+	for _, p := range o.Empty {
+		e.Bind(p, nil)
+	}
 	if o.Setup != nil {
 		if err := o.Setup(e); err != nil {
 			return &setupError{err}
