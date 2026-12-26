@@ -159,6 +159,11 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 // failure outcome, and another error for operational failures (the
 // directory cannot be scanned, ...).
 func Run(ctx context.Context, o Options) error {
+	for _, p := range o.Empty {
+		if p == "testing" || p == "flag" {
+			return fmt.Errorf("--empty %s: the test runner provides this package", p)
+		}
+	}
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)
 	}
@@ -298,6 +303,9 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))
 	e.Bind("flag", mtesting.FlagSymbols(suite))
+	for _, p := range o.Empty {
+		e.Bind(p, nil)
+	}
 	if o.Setup != nil {
 		if err := o.Setup(e); err != nil {
 			return &setupError{err}

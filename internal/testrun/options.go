@@ -29,6 +29,11 @@ type Options struct {
 	Tags   []string
 	GOROOT string
 
+	// Empty (--empty) lists import paths bound as packages without members,
+	// so importing one runs no code of it. It is for drivers a tested
+	// package only blank-imports. Setup may bind the same path again.
+	Empty []string
+
 	// Tagged (--tagged <tag>) adds the tag to the build config AND
 	// restricts the run set to tests declared in files the tag selects
 	// (x/storybook's "tag-gated test" semantics). Others are still
