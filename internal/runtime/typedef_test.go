@@ -91,9 +91,11 @@ func TestTypIdenticalStrict(t *testing.T) {
 	}
 
 	// two `type T` decls are distinct types even in the same package —
-	// unlike TypIdentical, strict identity compares the decl object.
-	a := &TypeDef{Name: "T", Pkg: pkg, Kind: KindNamedBasic}
-	b := &TypeDef{Name: "T", Pkg: pkg, Kind: KindNamedBasic}
+	// unlike TypIdentical, strict identity compares the declaration.
+	decl := func() *TypeDef {
+		return &TypeDef{Name: "T", Pkg: pkg, Kind: KindNamedBasic, Spec: &ast.TypeSpec{Name: ast.NewIdent("T"), Type: ast.NewIdent("int")}}
+	}
+	a, b := decl(), decl()
 	if TypIdenticalStrict(a, b) {
 		t.Error("re-declared named typedefs must not compare strictly identical")
 	}

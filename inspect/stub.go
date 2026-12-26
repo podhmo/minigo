@@ -133,7 +133,7 @@ func LookupSymbol(p *runtime.Package, name string) *Decl { panic("minigo intrins
 //
 // A host-bound interface, embedded or passed as iface, requires what its
 // binding declares: fmt.Stringer requires String() string. One whose
-// binding names its methods without signatures, such as io.Reader, is an
+// binding names its methods without signatures, such as reflect.Type, is an
 // unknown requirement and traps rather than matching every type.
 func Implementers(p *runtime.Package, iface *Decl) []*Decl { panic("minigo intrinsic") }
 

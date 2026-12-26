@@ -19,6 +19,7 @@ func (e *Engine) InternalReplHooks() *replhooks.Hooks {
 		Fset:     e.fset,
 		Builtins: e.builtins,
 		Specials: e.specials,
+		Types:    sourceTypeResolver{e.td},
 		Binds:    e.names.Pkgs(),
 		Cfg:      e.cfg,
 		Resolver: e.resolver,

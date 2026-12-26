@@ -133,6 +133,7 @@ func newREPL(h *replhooks.Hooks) *REPL {
 			Scopes:   map[*syntax.File]map[string]*runtime.ImportRef{},
 			Imports:  map[*syntax.File][]*runtime.ImportRef{},
 			Specials: h.Specials,
+			Types:    h.Types,
 			RunInit: func(fn *runtime.Function) error {
 				_, err := h.NewVM().Call(fn, nil)
 				return err

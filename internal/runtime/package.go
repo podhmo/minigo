@@ -338,6 +338,10 @@ type PackageInstance struct {
 	// symbols.
 	Specials *execution.Registry[SymbolID, SpecialFunc]
 
+	// Types resolves the names of this package's type expressions for
+	// [TypeTag]; nil for a package no engine owns.
+	Types TypeResolver
+
 	matMu sync.Mutex
 	matM  map[IndexedDecl]Value // materialization dedup: one TypeDef/Function identity per decl
 

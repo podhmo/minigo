@@ -1,13 +1,17 @@
 // Package implbound embeds host-bound interfaces in local ones so
-// inspect.Implementers can be checked against them: fmt.Stringer's
-// binding carries its String() string spec, io.Reader's only the
-// method name, and strings.Builder is no interface at all.
+// inspect.Implementers can be checked against them: the bindings of
+// fmt.Stringer and io.Reader carry their method specs, reflect.Type's
+// only the method names, and strings.Builder is no interface at all.
 package implbound
 
 import (
+	"context"
 	"fmt"
+	"image/color"
 	"io"
+	"reflect"
 	"strings"
+	"time"
 )
 
 // S requires exactly what fmt.Stringer requires.
@@ -25,13 +29,22 @@ type StrAlias = fmt.Stringer
 // ViaAlias reaches fmt.Stringer through the alias.
 type ViaAlias interface{ StrAlias }
 
-// R embeds a bound interface whose method set minigo cannot read.
+// R requires Read([]byte) (int, error).
 type R interface{ io.Reader }
 
-// MixedR has a readable local method next to the unreadable embed.
-type MixedR interface {
+// Model's method names a type of its own package.
+type Model interface{ color.Model }
+
+// Ctx's methods name a type of another package.
+type Ctx interface{ context.Context }
+
+// T embeds a bound interface whose method set minigo cannot read.
+type T interface{ reflect.Type }
+
+// MixedT has a readable local method next to the unreadable embed.
+type MixedT interface {
 	Name() string
-	io.Reader
+	reflect.Type
 }
 
 // B embeds a bound non-interface type: a constraint term.
@@ -74,3 +87,36 @@ type EmbStringer struct{ fmt.Stringer }
 
 // Own spells the requirement locally.
 type Own interface{ String() string }
+
+// Rd implements R.
+type Rd struct{}
+
+func (Rd) Read(p []byte) (int, error) { return 0, nil }
+
+// BadRd has Read with the wrong signature.
+type BadRd struct{}
+
+func (BadRd) Read() string { return "" }
+
+// Conv implements Model.
+type Conv struct{}
+
+func (Conv) Convert(c color.Color) color.Color { return c }
+
+// BadConv converts to another type.
+type BadConv struct{}
+
+func (BadConv) Convert(c color.Color) string { return "" }
+
+// Background implements Ctx.
+type Background struct{}
+
+func (Background) Deadline() (deadline time.Time, ok bool) { return }
+func (Background) Done() <-chan struct{}                   { return nil }
+func (Background) Err() error                              { return nil }
+func (Background) Value(key any) any                       { return nil }
+
+// BadCtx has Deadline with the wrong signature.
+type BadCtx struct{ Background }
+
+func (BadCtx) Deadline() (int, bool) { return 0, false }

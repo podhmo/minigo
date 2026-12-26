@@ -27,6 +27,7 @@ type Hooks struct {
 	Fset     *token.FileSet
 	Builtins *runtime.Env
 	Specials *execution.Registry[runtime.SymbolID, runtime.SpecialFunc]
+	Types    runtime.TypeResolver // see runtime.PackageInstance.Types
 	Binds    map[string]*runtime.Package
 	Cfg      resolve.BuildConfig
 	Resolver resolve.Resolver

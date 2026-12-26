@@ -40,7 +40,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// through an interface-holding target (`var i json.Unmarshaler
 		// = new(U); json.Unmarshal(data, &i)`), which reaches the same
 		// UnmarshalJSON member probe as a concrete pointer.
-		"Marshaler": &runtime.TypeDef{Name: "encoding/json.Marshaler", Kind: runtime.KindInterface, MReqs: []string{"MarshalJSON"}},
+		"Marshaler": stdlib.InterfaceType[json.Marshaler]("encoding/json.Marshaler"),
 		// *json.SyntaxError: the bound decoder returns the host error for
 		// malformed input, so `err.(*json.SyntaxError)` asserts on it.
 		"SyntaxError": stdlib.HostType("encoding/json.SyntaxError", func() any { return &json.SyntaxError{} }),
@@ -56,7 +56,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// spelling — a script type has no reflect.Type), so the same
 		// assert and errors.As apply.
 		"MarshalerError": stdlib.HostType("encoding/json.MarshalerError", func() any { return &json.MarshalerError{} }),
-		"Unmarshaler":    &runtime.TypeDef{Name: "encoding/json.Unmarshaler", Kind: runtime.KindInterface, MReqs: []string{"UnmarshalJSON"}},
+		"Unmarshaler":    stdlib.InterfaceType[json.Unmarshaler]("encoding/json.Unmarshaler"),
 		"Encoder":        stdlib.HostType("encoding/json.Encoder", func() any { return &jsonEncoder{enc: json.NewEncoder(io.Discard)} }),
 		// NewEncoder boxes a jsonEncoder — the wrapper, not the host
 		// *json.Encoder — so Encode takes its raw script arg through

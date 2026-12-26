@@ -11,8 +11,8 @@ import (
 
 // TestImplementersBoundEmbed pins inspect.Implementers for interfaces
 // embedding host-bound ones: a binding that carries its method specs
-// (fmt.Stringer) is a real requirement, one that carries only names
-// (io.Reader) is an unknown requirement and traps — never an empty
+// (fmt.Stringer, io.Reader) is a real requirement, one that carries only
+// names (reflect.Type) is an unknown requirement and traps — never an empty
 // one that every type in the package satisfies.
 func TestImplementersBoundEmbed(t *testing.T) {
 	e := newEngine(t)
@@ -26,7 +26,11 @@ func TestImplementersBoundEmbed(t *testing.T) {
 		{"ImplBound", []string{"ViaAlias"}, stringers},
 		{"ImplBound", []string{"Own"}, stringers},
 		{"ImplBound", []string{"Mixed"}, "Mixed,Both"},
+		{"ImplBound", []string{"R"}, "R,Rd"},
+		{"ImplBound", []string{"Model"}, "Model,Conv"},
+		{"ImplBound", []string{"Ctx"}, "Ctx,Background"},
 		{"ImplBoundHost", []string{"fmt", "Stringer"}, stringers},
+		{"ImplBoundHost", []string{"io", "Reader"}, "R,Rd"},
 	} {
 		got := run(t, e, "../testdata/inspectuse", tc.fn, values(tc.args)...)
 		if diff := cmp.Diff(tc.want, got); diff != "" {
@@ -39,10 +43,10 @@ func TestImplementersBoundEmbed(t *testing.T) {
 		args []string
 		want string // a substring of the trap message
 	}{
-		{"ImplBound", []string{"R"}, "R embeds host-bound io.Reader, whose method set is unknown"},
-		{"ImplBound", []string{"MixedR"}, "MixedR embeds host-bound io.Reader, whose method set is unknown"},
+		{"ImplBound", []string{"T"}, "T embeds host-bound reflect.Type, whose method set is unknown"},
+		{"ImplBound", []string{"MixedT"}, "MixedT embeds host-bound reflect.Type, whose method set is unknown"},
 		{"ImplBound", []string{"B"}, "B is a constraint interface"},
-		{"ImplBoundHost", []string{"io", "Reader"}, "host-bound io.Reader has no readable method set"},
+		{"ImplBoundHost", []string{"reflect", "Type"}, "host-bound reflect.Type has no readable method set"},
 		{"ImplBoundHost", []string{"strings", "Builder"}, "Builder is not an interface type"},
 	} {
 		_, err := e.Run(context.Background(), "../testdata/inspectuse", tc.fn, values(tc.args)...)

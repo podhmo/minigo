@@ -254,6 +254,9 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 	}
 	if td.Name != "" {
 		name := td.Name
+		if td.Spec == nil && td.Pkg == nil && name == "any" {
+			return "anon:" + runtime.TypeTag(td)
+		}
 		if td.Pkg != nil && td.Pkg.Path != "" && !strings.HasPrefix(name, td.Pkg.Path+".") {
 			name = td.Pkg.Path + "." + name
 		}
@@ -271,7 +274,7 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 		return name + e.bindsKeyOf(td)
 	}
 	if td.Anon != nil {
-		if s := runtime.TypSpelling(td.Anon, td); s != "" {
+		if s := runtime.TypeTag(td); s != "" {
 			// a host-derived element spells the composite by the host
 			// type's qualified name — matching hostTypeKey's
 			// "anon:"+rt.String() form — where the bare Anon ident
@@ -286,11 +289,11 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 	if td.Elem != nil {
 		switch td.Kind {
 		case runtime.KindPointer:
-			return "anon:*" + e.spellOf(td.Elem)
+			return "anon:*" + runtime.TypeTag(td.Elem)
 		case runtime.KindSlice:
-			return "anon:[]" + e.spellOf(td.Elem)
+			return "anon:[]" + runtime.TypeTag(td.Elem)
 		case runtime.KindChan:
-			return "anon:chan " + e.spellOf(td.Elem)
+			return "anon:chan " + runtime.TypeTag(td.Elem)
 		case runtime.KindMap:
 			// map keys ride on td.Anon (or keyTd on RType) — the
 			// spelling branch above catches the anon case.
@@ -398,16 +401,6 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 		}
 	}
 	return ""
-}
-
-// spellOf renders a typedef the way it would appear inside a composite
-// type spelling — matching TypSpelling's canonicalization (predeclared
-// aliases fold, named types qualify by package).
-func (e *Env) spellOf(td *runtime.TypeDef) string {
-	if td == nil {
-		return "interface{}"
-	}
-	return runtime.TypSpelling(e.exprOf(td), td)
 }
 
 // exprOf renders a typedef back as a type-expression AST so a

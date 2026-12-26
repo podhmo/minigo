@@ -3,8 +3,6 @@ package runtime
 import (
 	"fmt"
 	"go/ast"
-
-	"github.com/podhmo/minigo/syntax"
 )
 
 // ConvertibleTo reports whether a value of typedef a can be converted to
@@ -323,13 +321,15 @@ func convStructTagBlind(ua, ub *TypeDef, r TypeResolver) bool {
 	if !sok || !sok2 {
 		return true // no field AST to compare — names-only approximation
 	}
-	ta := syntax.FieldTypes(sa.Fields)
-	tb := syntax.FieldTypes(sb.Fields)
-	if len(ta) != len(tb) {
+	fa, fb := sigStructFields(sa.Fields), sigStructFields(sb.Fields)
+	if len(fa) != len(fb) {
 		return false
 	}
-	for i := range ta {
-		ea, eb := resolveElemExpr(ua, ta[i], r), resolveElemExpr(ub, tb[i], r)
+	for i := range fa {
+		if fa[i].embedded != fb[i].embedded {
+			return false // `struct{ T }` is not `struct{ T T }`
+		}
+		ea, eb := resolveElemExpr(ua, fa[i].typ, r), resolveElemExpr(ub, fb[i].typ, r)
 		if ea == nil || eb == nil {
 			return false
 		}

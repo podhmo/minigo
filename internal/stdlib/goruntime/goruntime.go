@@ -162,7 +162,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			Name: "runtime.MemProfileRecord", Kind: runtime.KindStruct,
 			Fields: []string{"AllocBytes", "FreeBytes", "AllocObjects", "FreeObjects"},
 		},
-		"Error":    &runtime.TypeDef{Name: "runtime.Error", Kind: runtime.KindInterface, MReqs: []string{"Error", "RuntimeError"}},
+		"Error":    stdlib.InterfaceType[goruntime.Error]("runtime.Error"),
 		"MemStats": stdlib.HostType("runtime.MemStats", func() any { return &goruntime.MemStats{} }),
 		// the engine's own package handle — scripts get *runtime.Package
 		// values from inspect.DirOf/Current; the typedef lets them spell

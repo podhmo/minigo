@@ -1,0 +1,30 @@
+dur 1 true true true
+dirs 2 false false false 2 false false false
+nested dirs 2 false false false
+ptr 2 false false false 1 true true true
+generic alias 1 true true true 1 true true true 2 false false false
+local 2 false false false 1 true true true
+localg 2 false
+len 1 true true true 2 false false false
+tags 2 false false false
+byte 1 true true true 1 true true true
+host arr 1 true true true 2 false false false
+ctx 1 true true true
+model 1 true true true
+lis 1 true true true
+main.badReader false false false false false false false
+main.badCtx false false false false false false false
+main.goodCtx false true false false false false false
+main.addr false false true false false false true
+main.lis false false false true false false false
+main.model false false false false true false false
+main.sorter false false false false false true false
+main.badSorter false false false false false false false
+interface conversion: main.badReader is not io.Reader: missing method Read
+interface conversion: main.badCtx is not context.Context: missing method Deadline
+1 Read func([]uint8) (int, error)
+Deadline func() (time.Time, bool)
+Done func() <-chan struct {}
+Err func() error
+Value func(interface {}) interface {}
+false true false

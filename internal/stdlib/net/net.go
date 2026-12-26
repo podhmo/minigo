@@ -21,11 +21,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 	// through reflection, and script pointers (e.g. &net.TCPAddr{...})
 	// unbox via hostbridge.GoNative at call boundaries.
 	bind("net", map[string]runtime.Value{
-		"Addr":             &runtime.TypeDef{Name: "net.Addr", Kind: runtime.KindInterface, MReqs: []string{"Network", "String"}},
-		"Conn":             &runtime.TypeDef{Name: "net.Conn", Kind: runtime.KindInterface, MReqs: []string{"Read", "Write", "Close", "LocalAddr", "RemoteAddr", "SetDeadline", "SetReadDeadline", "SetWriteDeadline"}},
-		"Listener":         &runtime.TypeDef{Name: "net.Listener", Kind: runtime.KindInterface, MReqs: []string{"Accept", "Close", "Addr"}},
-		"PacketConn":       &runtime.TypeDef{Name: "net.PacketConn", Kind: runtime.KindInterface, MReqs: []string{"ReadFrom", "WriteTo", "Close", "LocalAddr", "SetDeadline", "SetReadDeadline", "SetWriteDeadline"}},
-		"Error":            &runtime.TypeDef{Name: "net.Error", Kind: runtime.KindInterface, MReqs: []string{"Error", "Timeout", "Temporary"}},
+		"Addr":             stdlib.InterfaceType[net.Addr]("net.Addr"),
+		"Conn":             stdlib.InterfaceType[net.Conn]("net.Conn"),
+		"Listener":         stdlib.InterfaceType[net.Listener]("net.Listener"),
+		"PacketConn":       stdlib.InterfaceType[net.PacketConn]("net.PacketConn"),
+		"Error":            stdlib.InterfaceType[net.Error]("net.Error"),
 		"Buffers":          stdlib.HostType("net.Buffers", func() any { return &net.Buffers{} }),
 		"Dialer":           stdlib.HostType("net.Dialer", func() any { return &net.Dialer{} }),
 		"ListenConfig":     stdlib.HostType("net.ListenConfig", func() any { return &net.ListenConfig{} }),

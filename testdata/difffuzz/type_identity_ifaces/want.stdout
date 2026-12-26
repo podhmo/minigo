@@ -1,0 +1,19 @@
+same 8 true true true true true true true true true true true true true true true true true true true
+lit emb 8 true true true true true true true true true true true true true true true true true true true
+lit other 16 false false false false false false false false false false false false false false false false false false false
+lit name 16 false false false false false false false false false false false false false false false false false false false
+lit named 16 false false false false false false false false false false false false false false false false false false false
+lit any 16 false false false false false false false false false false false false false false false false false false false
+any 8 true true true true true true true true true true true true true true true true true true true
+reader 8 true true true true true true true true true true true true true true true true true true true
+reader other 16 false false false false false false false false false false false false false false false false false false false
+reads 16 false false false false false false false false false false false false false false false false false false false
+readcloser 8 true true true true true true true true true true true true true true true true true true true
+reader closer 16 false false false false false false false false false false false false false false false false false false false
+error 8 true true true true true true true true true true true true true true true true true true true
+stringer 8 true true true true true true true true true true true true true true true true true true true
+alias 8 true true true true true true true true true true true true true true true true true true true
+basic 16 false false false false false false false false false false false false false false false false false false false
+struct 8 true true true true true true true true true true true true true true true true true true true
+func 8 true true true true true true true true true true true true true true true true true true true
+embedded 16 false false false false false false false false false false false false false false false false false false false

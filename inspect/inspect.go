@@ -161,9 +161,9 @@ func NewHostTypeDecl(pkg *runtime.Package, name string, td *runtime.TypeDef) *De
 }
 
 // hostIface reports what a host decl contributes as an interface: the
-// requirement AST its binding carries (fmt.Stringer, error), or
-// known=false when the binding names an interface but only its method
-// names — io.Reader's Read signature lives nowhere minigo can read it.
+// requirement AST its binding carries (io.Reader, error), or
+// known=false when the binding lists only method names, as reflect.Type
+// does.
 // isIface is false for a host member that is not an interface type.
 func hostIface(d *Decl) (it *ast.InterfaceType, known, isIface bool) {
 	td := d.htd
@@ -892,7 +892,7 @@ func ImplementersOf(p *runtime.Package, iface *Decl, res Resolver) ([]*Decl, err
 // report an error instead of silently dropping the requirement.
 // An embedded host-bound interface contributes the specs its binding
 // carries (fmt.Stringer's String() string); one whose binding names
-// only method names (io.Reader) is an unknown requirement and reports
+// only method names (reflect.Type) is an unknown requirement and reports
 // an error rather than counting as empty. Unresolvable package paths
 // contribute nothing.
 func requiredSpecs(it *ast.InterfaceType, owner *Decl, res Resolver, visited map[runtime.SymbolID]bool, specs *[]ifaceSpec) error {
@@ -1089,6 +1089,10 @@ func specSame(a, b *TypeExpr, res Resolver) bool {
 func collapseAlias(te *TypeExpr, res Resolver) *TypeExpr {
 	for i := 0; i < 8; i++ {
 		sid, ok := te.SymbolID()
+		if ok && te.ht == nil && sid == (runtime.SymbolID{PackagePath: BuiltinPackagePath, Name: "any"}) {
+			// the predeclared any is an alias too
+			return te.wrap(&ast.InterfaceType{Methods: &ast.FieldList{}})
+		}
 		if !ok || NoDeclPath(sid.PackagePath) {
 			return te
 		}
@@ -1683,6 +1687,11 @@ func (te *TypeExpr) SymbolID() (runtime.SymbolID, bool) {
 		return runtime.SymbolID{PackagePath: BuiltinPackagePath, Name: e.Name}, true
 	case *ast.SelectorExpr:
 		x, ok := e.X.(*ast.Ident)
+		if ok && te.file == nil && te.pkg != nil && te.pkg.Index == nil {
+			// a bound interface's method spec has no file; it
+			// qualifies types by import path
+			return runtime.SymbolID{PackagePath: x.Name, Name: e.Sel.Name}, true
+		}
 		if !ok || te.file == nil || te.localAt(x.Name, x.Pos()) || te.tparams[x.Name] {
 			return runtime.SymbolID{}, false
 		}
