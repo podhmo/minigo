@@ -1407,7 +1407,7 @@ func (v *VM) satisfiesConstraint(ctx *runtime.TypeDef, cons ast.Expr, td *runtim
 			return true
 		}
 		if isBuiltinTypeName(t.Name) {
-			return tdNameOrAnon(td) == t.Name
+			return sameBasicSpelling(tdNameOrAnon(td), t.Name)
 		}
 		// named constraint — resolve it and check its requirements
 		if ok, done := v.satisfiesNamed(ctx, t, td); done {
@@ -1443,7 +1443,7 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			// `~int` matches any type whose UNDERLYING type is int —
 			// a named `type MyInt int` satisfies it; peel the argument.
 			u := v.peelNamed(td)
-			if underlyingNameOf(u) == typeExprName(td.Pkg, t.X) {
+			if sameBasicSpelling(underlyingNameOf(u), typeExprName(td.Pkg, t.X)) {
 				return true
 			}
 			// a composite element usually mentions the other type
@@ -1504,9 +1504,9 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			}
 		}
 		// bare type element: exact type-name match
-		return typeExprName(td.Pkg, e) == tdNameOrAnon(td)
+		return sameBasicSpelling(typeExprName(td.Pkg, e), tdNameOrAnon(td))
 	default:
-		return typeExprName(td.Pkg, e) == tdNameOrAnon(td)
+		return sameBasicSpelling(typeExprName(td.Pkg, e), tdNameOrAnon(td))
 	}
 }
 
@@ -1658,6 +1658,12 @@ func tdNameOrAnon(td *runtime.TypeDef) string {
 		return typeExprName(td.Pkg, td.Anon)
 	}
 	return ""
+}
+
+// sameBasicSpelling compares two type names, taking byte and rune for the
+// types they are aliases of.
+func sameBasicSpelling(a, b string) bool {
+	return runtime.CanonicalBasicName(a) == runtime.CanonicalBasicName(b)
 }
 
 // underlyingNameOf follows Anon to a builtin-ish shape name for `~T`.
