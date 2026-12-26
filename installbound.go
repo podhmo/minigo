@@ -149,6 +149,7 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 		MethodSet:   e.td.MethodSet,
 		TypeAlias:   proxyHostType,
 		UnwrapHost:  proxyUnwrapHost,
+		HostTwin:    e.hostTwin,
 	}
 }
 

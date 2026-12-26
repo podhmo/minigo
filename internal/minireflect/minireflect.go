@@ -81,6 +81,9 @@ type Hooks struct {
 	// after the ordinary conversions fail; returning false (or a nil
 	// hook) leaves that failure in place.
 	UnwrapHost func(v any, t reflect.Type) (reflect.Value, bool)
+	// HostTwin returns the typedef scripts see for a named host type,
+	// nil when no package declares one.
+	HostTwin func(rt reflect.Type) *runtime.TypeDef
 }
 
 // Env is the state shared by the members one [Symbols] call returns:

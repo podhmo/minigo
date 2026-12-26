@@ -1,0 +1,12 @@
+ptr *time.Duration int64 time.Duration 1000000000
+typed *time.Duration 1000000000
+calc *time.Duration 2000000000
+any interface time.Duration 1000000000
+anynew 1000000000 1s *time.Duration
+anymonth 3 March *time.Month
+setint 5ns
+set 1m0s
+iface interface time.Duration 1000000000
+newtypefor 1000000000 1s *time.Duration true
+typeptr *time.Duration time.Duration
+verbT *time.Duration 1m0s
