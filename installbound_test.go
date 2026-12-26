@@ -5,6 +5,7 @@ package minigo
 import (
 	"context"
 	"io"
+	"slices"
 	"testing"
 
 	"github.com/podhmo/minigo/internal/index"
@@ -224,5 +225,45 @@ func requireIndexed(t *testing.T, indexed <-chan error) {
 	t.Helper()
 	if err := <-indexed; err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestBoundSourceMemberIsLazy pins that binding encoding/json, and using
+// what the host implements, does not load the package's source: only the
+// options, which come from it, do.
+func TestBoundSourceMemberIsLazy(t *testing.T) {
+	e := NewEngine(".")
+	p := e.BoundOf("encoding/json")
+	if p == nil {
+		t.Fatal("encoding/json is not bound")
+	}
+	if names, _ := e.BoundSymbols("encoding/json"); !slices.Contains(names, "DefaultOptionsV1") {
+		t.Errorf("DefaultOptionsV1 is missing from the bound symbols %v", names)
+	}
+	if _, ok := p.Globals.Get("Marshal"); !ok {
+		t.Fatal("json.Marshal is not bound")
+	}
+	if e.srcs["encoding/json"] != nil {
+		t.Fatal("the source of encoding/json was loaded eagerly")
+	}
+	v, _ := p.Globals.Get("DefaultOptionsV1")
+	if _, ok := v.(*runtime.Function); !ok {
+		t.Fatalf("DefaultOptionsV1 is a %T, want a source function", v)
+	}
+	if e.srcs["encoding/json"] == nil {
+		t.Fatal("DefaultOptionsV1 did not come from the source")
+	}
+}
+
+// TestBoundSourceMemberInitializesItsPackage: a source function that a
+// bound package serves works however the script gets hold of it. The hooks
+// that make v2 report errors the v1 way are set by that source's init.
+func TestBoundSourceMemberInitializesItsPackage(t *testing.T) {
+	got, err := NewEngine(".").Run(context.Background(), "./testdata/boundoption", "LegacyError")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != true {
+		t.Errorf("the option did not make v2 report a v1 error")
 	}
 }

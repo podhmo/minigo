@@ -1979,7 +1979,7 @@ func HostScalarTypedefOf(p *Package, v Value) *TypeDef {
 		return nil
 	}
 	for _, name := range p.Globals.Names() {
-		m, ok := p.Globals.Get(name)
+		m, ok := p.Globals.Peek(name)
 		if !ok {
 			continue
 		}

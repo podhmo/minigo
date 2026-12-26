@@ -185,7 +185,11 @@ func instExprFor(td *runtime.TypeDef) ast.Expr {
 // shared runtime.TypIdentical judgment (decl object, or name+package+
 // binds for named types, or equal type tags for anonymous ones).
 func (v *VM) sameTypeDef(a, b *runtime.TypeDef) bool {
-	return a == b || runtime.TypIdentical(a, b) || runtime.TypIdentical(v.peelAlias(a), v.peelAlias(b))
+	if a == b || runtime.TypIdentical(a, b) {
+		return true
+	}
+	a, b = v.peelAlias(a), v.peelAlias(b)
+	return runtime.TypIdentical(a, b) || boundTwin(a, b) || boundTwin(b, a)
 }
 
 // typeExprName renders a type AST to a comparable shape string for
@@ -998,6 +1002,22 @@ func asTypedNil(x runtime.Value) (*runtime.TypedNil, bool) {
 		return &runtime.TypedNil{Typ: td}, true
 	}
 	return nil, false
+}
+
+// boundTwin reports whether src, declared in the Go source of a package,
+// is the type that the bound typedef td stands for. The two meet when a
+// bound package serves some members from its source (encoding/json's
+// options): the errors that source builds are script structs, and scripts
+// name them by the bound type.
+func boundTwin(td, src *runtime.TypeDef) bool {
+	if td == nil || src == nil || td.HostNew == nil || src.Spec == nil {
+		return false
+	}
+	rt := runtime.HostType(td)
+	if rt != nil && rt.Kind() == hostbridge.KindPointer {
+		rt = rt.Elem()
+	}
+	return rt != nil && hostbridge.HostNamedIs(rt, src)
 }
 
 // typeMatchesTD runs x.(T) when x is a typed nil: the "dynamic type" is

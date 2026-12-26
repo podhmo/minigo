@@ -8,10 +8,13 @@ package minigo
 // run a path's installer on first use through Install.
 
 import (
+	"context"
+	"fmt"
 	"go/ast"
 	"reflect"
 	"sync"
 
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/runtime"
 	stdatomic "github.com/podhmo/minigo/internal/stdlib/atomic"
@@ -78,7 +81,9 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("regexp", func() { stdlibregexp.Install(e.bindBound, h) })
 	e.pending.Register("encoding/base64", func() { stdlibbase64.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("encoding/hex", func() { stdlibhex.Install(e.bindBound, h, h.ioAdapters()) })
-	e.pending.Register("encoding/json", func() { stdjson.Install(e.bindBound, h, h.ioAdapters(), stdfmt.ScriptTypeString) })
+	e.pending.Register("encoding/json", func() {
+		stdjson.Install(e.bindBound, h, h.ioAdapters(), stdfmt.ScriptTypeString, e.sourceMember("encoding/json"))
+	})
 	e.pending.Register("internal/godebug", func() { stdlibgodebug.Install(e.bindBound, h) })
 	e.pending.Register("internal/testenv", func() { stdlibtestenv.Install(e.bindBound, h) })
 	e.pending.Register("syscall", func() { stdlibsyscall.Install(e.bindBound, h) })
@@ -111,6 +116,24 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, e.templateFuncMap()) })
 	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, e.templateFuncMap()) })
+}
+
+// sourceMember returns a lookup of the functions and types that the Go
+// source of a bound package declares, for the members whose binding is
+// the source's own.
+func (e *Engine) sourceMember(path string) func(name string) (runtime.Value, error) {
+	return func(name string) (runtime.Value, error) {
+		pkg, err := e.SourceOf(context.Background(), path)
+		if err != nil {
+			return nil, err
+		}
+		runtime.WaitIndexed(pkg)
+		d, ok := runtime.ConcreteIndex(pkg.Index).Lookup(name)
+		if !ok || (d.Kind != index.FuncDecl && d.Kind != index.TypeDecl) {
+			return nil, fmt.Errorf("the source of %s declares no function or type %s", path, name)
+		}
+		return e.materialize(pkg, d)
+	}
 }
 
 // reflectFacade is the engine's reflect binding: its symbols and the type
