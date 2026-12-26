@@ -16,6 +16,7 @@ import (
 	"math"
 	"reflect"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -36,13 +37,31 @@ func WrapFunc(name string, fn any) *runtime.BuiltinFunc {
 // call has the results fn declares, including a trailing error, so
 // `n, err := pkg.F(s)` reads both and err is nil or an error value.
 // Arguments convert as for WrapFunc. Results take the form the same types
-// have in a script: a []string or []byte is a script slice, a sized integer
+// have when a script calls a method of a host value: a []string or []byte is
+// a script slice that shares its elements with the host, a sized integer
 // keeps its type, and a nil *T equals nil.
 //
 // `minigo gen-intrinsics` binds functions this way. A plain Go function in
 // an [Engine.Bind] map is wrapped with WrapFunc.
 func WrapFuncResults(name string, fn any) *runtime.BuiltinFunc {
-	return stdlib.WrapBind(name, fn)
+	return stdlib.WrapFuncWith(name, fn, hostResult, true)
+}
+
+// hostResult converts one result as the engine converts the results of host
+// methods. A []any or map[any]any stays boxed, because that conversion walks
+// their elements and would not end for a container that holds itself.
+func hostResult(x any) runtime.Value {
+	switch v := x.(type) {
+	case []any:
+		if v != nil {
+			return &runtime.GoValue{V: x}
+		}
+	case map[any]any:
+		if v != nil {
+			return &runtime.GoValue{V: x}
+		}
+	}
+	return hostbridge.GoValueOf(reflect.ValueOf(x))
 }
 
 // composite literal of the bound type (store.Issue{ID: 7}) then builds

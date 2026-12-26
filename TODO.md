@@ -43,6 +43,10 @@ migration; history above that point lives in the source repository.
 
 - [ ] **a slice the host keeps from a view does not alias the script slice** (left over from sharing named host slices of slices and maps with script slices): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
 
+- [ ] **a host `[]string` result loses its spare capacity** (found in the review of [PR #1645](https://github.com/podhmo/minigo/pull/1645)): when a host method or a `minigo.WrapFuncResults` function returns a slice with `cap > len`, the script slice has `cap == len`, so `xs[:cap]` panics and an `append` does not write into the host's array.
+
+- [ ] **converting a host container that holds itself overflows the stack** (found in the review of [PR #1645](https://github.com/podhmo/minigo/pull/1645)): `hostbridge.GoValueOf` walks a `[]any` or `map[any]any` returned by a host method without a cycle check. `minigo.WrapFuncResults` keeps such a result boxed instead.
+
 - [ ] **a pointer to a script slice does not convert to a pointer to a host slice type** (found while testing named host slices of slices and maps): `(*sort.IntSlice)(&xs)` and `(*net.Buffers)(&src)` trap `cannot convert *[]int to *sort.IntSlice`.
 
 - [ ] **a literal of a map type bound with `minigo.HostTypeOf` traps** (found while testing named host slices of slices and maps): `Table{"a": 1}` for `type Table map[string]int` reports `cannot initialize host type hostsliceview.Table with fields`.
