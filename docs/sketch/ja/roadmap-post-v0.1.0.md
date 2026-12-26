@@ -112,7 +112,7 @@ SQL を実行するテストは `sql: unknown driver "sqlite"` で失敗する�
 - 11 パッケージ、約 1,900 関数から 38 件の報告が出た。対象はすべて `go build` が通るコードなので、本来は 0 件になるべきもの。37 件は `missing return` で、`switch` などで終わる関数の末尾に置かれる到達しない命令だった。残る 1 件は §3 の比較の不具合だった。
 - 一方で、`undefinedThing()` と `strings.NoSuch` は報告されなかった。これらは実行時に解決されるため、`OpTrap` にならない。
 
-識別子とパッケージのメンバを、index と束縛表に直接照合する方式に変える。
+そこで、識別子とパッケージのメンバを index と束縛表に直接照合する方式にして、`minigo vet` に入れた。`go build` が通る minigo、k8s.io/apimachinery、golang.org/x/tools の全パッケージで、「未定義」の誤報は 0 件だった。フィールド、メソッド、型、`_test.go` は対象外。
 
 ## 7. 今は進めないもの
 
