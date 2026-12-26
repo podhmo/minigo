@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/inputlog"
 	"github.com/podhmo/minigo/pkg/locator"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
@@ -34,6 +35,7 @@ type Navigator struct {
 	Bound func(path string) (names []string, ok bool)
 
 	cwd     string
+	cfg     resolve.BuildConfig
 	ctx     build.Context
 	loc     *locator.Locator
 	fset    *token.FileSet
@@ -84,8 +86,13 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The module may start above a directory that is allowed.
+	if err := cfg.CheckDir(loc.RootDir()); err != nil {
+		return nil, err
+	}
 	return &Navigator{
 		cwd:  cwd,
+		cfg:  cfg,
 		ctx:  cfg.Context(),
 		loc:  loc,
 		fset: token.NewFileSet(),
@@ -134,6 +141,9 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	noTests := n.following && !n.inModule(dir)
 	if ps, ok := n.dirs[dir]; ok && (noTests || !n.noTests[dir]) {
 		return ps, nil
+	}
+	if err := n.reads(dir); err != nil {
+		return nil, err
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -190,9 +200,24 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	return ps, nil
 }
 
+// reads is called before path is read: it refuses what the configuration
+// does not allow, and logs what may change between two runs of a script.
+func (n *Navigator) reads(path string) error {
+	if err := n.cfg.CheckPath(path); err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(n.ctx.GOROOT, path); err != nil || !filepath.IsLocal(rel) {
+		inputlog.Path(path)
+	}
+	return nil
+}
+
 // parse reads one file, keeping the declarations the parser recovered
 // from a file with syntax errors. It returns nil when nothing is usable.
 func (n *Navigator) parse(name string) (*file, error) {
+	if err := n.reads(name); err != nil {
+		return nil, err
+	}
 	src, err := os.ReadFile(name)
 	if err != nil {
 		return nil, err
@@ -218,6 +243,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		return n.module, nil
 	}
 	root := n.loc.RootDir()
+	inputlog.Tree(root)
 	repo, err := resolve.ScanRepo(root)
 	if err != nil {
 		return nil, err

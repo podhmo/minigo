@@ -86,6 +86,9 @@ method, `refs` lists the calls through an interface after the direct ones.
 member that Go has but minigo does not bind, which `go doc` cannot show.
 Read the notes on stderr before concluding that something does not exist.
 
+A script asks the same questions with `inspect.SearchIn(dir)`, whose `Refs`
+and `Impl` return the results as values to filter and combine.
+
 ## Discovery
 
 For live visibility, prefer the REPL's actual session state over static

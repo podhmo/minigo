@@ -3072,6 +3072,39 @@ func PackagesWalk(root string) string {
 	return "ok"
 }
 
+// SearchModule: refs and implementers over the module that owns root.
+func SearchModule(root string) string {
+	s := inspect.SearchIn(root)
+	refs, err := s.Refs("sub.T.Close")
+	if err != nil {
+		return err.Error()
+	}
+	out := describe(refs.Refs) + "|" + describe(refs.Via)
+	impls, err := s.Impl("io.Closer")
+	if err != nil {
+		return err.Error()
+	}
+	for _, i := range impls.Types {
+		out += "|" + i.Symbol + " " + fmt.Sprint(i.Pointer)
+	}
+	return out + "|" + fmt.Sprint(len(s.Notes()))
+}
+
+func describe(refs []*inspect.Ref) string {
+	out := ""
+	for _, r := range refs {
+		out += fmt.Sprint(r.Line, " ", r.In, " ", r.Text, " ", r.Interface, " ", r.Test, ";")
+	}
+	return out
+}
+
+func SearchMissing(root string) string {
+	if _, err := inspect.SearchIn(root).Refs("sub.Nope"); err != nil {
+		return err.Error()
+	}
+	return "found"
+}
+
 // PackagesMissTrap: a root that does not exist is an error, not an
 // empty answer — the enumeration has no Lookup twin.
 func PackagesMissTrap() string {

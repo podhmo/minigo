@@ -84,6 +84,11 @@ func LookupFileOf(file string) *File { panic("minigo intrinsic") }
 // empty slice.
 func Packages(root string) []*RepoPackage { panic("minigo intrinsic") }
 
+// SearchIn returns a [Search] over the module that owns dir, for questions
+// that need every file of it: a search by a loop over [Packages] is much
+// slower. Nested modules are not searched. It traps if dir is in no module.
+func SearchIn(dir string) *Search { panic("minigo intrinsic") }
+
 // Current returns the package of the calling function.
 func Current() *runtime.Package { panic("minigo intrinsic") }
 

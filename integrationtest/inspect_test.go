@@ -186,18 +186,45 @@ func TestInspectPackages(t *testing.T) {
 		"nested/go.mod":      "module example.com/nested\n\ngo 1.24\n",
 		"nested/n.go":        "package nested\n\nfunc N() {}\n",
 	}
-	for rel, body := range files {
-		path := filepath.Join(dir, rel)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	writeModule(t, dir, files)
 	e := newEngine(t)
 	if got := run(t, e, "../testdata/inspectuse", "PackagesWalk", dir); got != "ok" {
 		t.Errorf("PackagesWalk: %v", got)
+	}
+}
+
+// TestInspectSearch runs a module-wide search from a script, and checks
+// that confinement to a directory covers what the search reads.
+func TestInspectSearch(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":          "module example.com/root\n\ngo 1.24\n",
+		"sub/sub.go":      "package sub\n\ntype T struct{}\n\nfunc (*T) Close() error { return nil }\n",
+		"sub/sub_test.go": "package sub\n\nfunc use(t *T) { t.Close() }\n",
+		"app/app.go":      "package app\n\nimport \"io\"\n\nfunc use(c io.Closer) { c.Close() }\n",
+		"nested/go.mod":   "module example.com/nested\n\ngo 1.24\n",
+		"nested/n.go":     "package nested\n",
+	}
+	writeModule(t, dir, files)
+	e := newEngine(t)
+	want := "3 example.com/root/sub.use func use(t *T) { t.Close() }  true;" +
+		"|5 example.com/root/app.use func use(c io.Closer) { c.Close() } io.Closer false;" +
+		"|example.com/root/sub.T true|1"
+	if got := run(t, e, "../testdata/inspectuse", "SearchModule", dir); got != want {
+		t.Errorf("SearchModule:\n got %v\nwant %s", got, want)
+	}
+	if got := run(t, e, "../testdata/inspectuse", "SearchMissing", dir); !strings.Contains(got.(string), "Nope") {
+		t.Errorf("SearchMissing: %v", got)
+	}
+
+	script := "package main\n\nimport \"github.com/podhmo/minigo/inspect\"\n\nfunc Probe() { inspect.SearchIn(\".\") }\n"
+	if err := os.WriteFile(filepath.Join(dir, "app", "app.go"), []byte(script), 0644); err != nil {
+		t.Fatal(err)
+	}
+	app := filepath.Join(dir, "app")
+	confined := minigo.NewEngine(app, testAssets, minigo.WithAllowedRoots(app))
+	if _, err := confined.Run(context.Background(), app, "Probe"); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Errorf("a search above the allowed root: err = %v", err)
 	}
 }
 

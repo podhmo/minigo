@@ -24,6 +24,7 @@
 | `FileOf(file)` | 単一ファイルを1ファイルパッケージとして index したうえで、そのファイルの `*File` view | trap | ファイル単位のプローブ。build constraint は無視される |
 | `LookupFileOf(file)` | 同上 | **nil**（file 不存在） | 存在確認付きの単ファイルプローブ |
 | `Packages(root)` | root 配下の全パッケージ dir（入れ子 go.mod 越しに最寄りのモジュールが claim）を `*RepoPackage` の列として | error（root 不存在・壊れた go.mod）。Lookup 系なし | affected-package 検出など「リポジトリ内の全パッケージ」が要るとき。列挙だけで parse はしない——decl/import は各 `Dir`/`TestFiles` に `DirOf`/`FileOf` を当てる。ただし `DirOf` は session の固定モジュール文脈で読むので、nested module 配下はその module 内で作った session から読む |
+| `SearchIn(dir)` | dir を含むモジュール全体を対象にした `*Search`。`Refs(symbol)` が使用箇所、`Impl(symbol)` が interface を実装する型を返す | trap（モジュールの外）。`Refs`/`Impl` は symbol がなければ error を返す | 使用箇所や実装の検索。`Packages` を回すスクリプトよりずっと速い。型は `go/types` なしでたどり、判定できない箇所は `Undecided` に分けて返す。読んだファイルを覚えるので、変更後は作り直す |
 | `Current()` | 呼び出し側スクリプト自身のパッケージ | — | 自分の decl を introspect するとき |
 
 ### パッケージとファイルのメタデータ

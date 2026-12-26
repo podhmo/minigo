@@ -77,6 +77,12 @@ func Install(bind stdlib.Bind, h Hooks) {
 		// Packages' element view — a resolve.RepoPackage descriptor, not
 		// a parsed package: loaders (DirOf/FileOf) do the loading.
 		"RepoPackage": stdlib.HostType("inspect.RepoPackage", func() any { return &xinspect.RepoPackage{} }),
+		// SearchIn's views; host reflection dispatches Search's methods.
+		"Search": stdlib.HostType("inspect.Search", func() any { return &xinspect.Search{} }),
+		"Refs":   stdlib.HostType("inspect.Refs", func() any { return &xinspect.Refs{} }),
+		"Ref":    stdlib.HostType("inspect.Ref", func() any { return &xinspect.Ref{} }),
+		"Impls":  stdlib.HostType("inspect.Impls", func() any { return &xinspect.Impls{} }),
+		"Impl":   stdlib.HostType("inspect.Impl", func() any { return &xinspect.Impl{} }),
 		// ---- locators ----
 		"PackageOf": bf("PackageOf", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 1 {
@@ -183,6 +189,20 @@ func Install(bind stdlib.Bind, h Hooks) {
 				return nil, err
 			}
 			return boxedSlice(pkgs), nil
+		}),
+		"SearchIn": bf("SearchIn", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if len(args) != 1 {
+				return nil, argerr("SearchIn", "one dir string")
+			}
+			dir, err := h.FSPath(stdlib.Str(runtime.Unwrap(args[0])))
+			if err != nil {
+				return nil, err
+			}
+			s, err := xinspect.NewSearch(dir, h.BuildConfig())
+			if err != nil {
+				return nil, fmt.Errorf("inspect.SearchIn: %w", err)
+			}
+			return &runtime.GoValue{V: s}, nil
 		}),
 		"Current": bf("Current", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			p := v.Package()
