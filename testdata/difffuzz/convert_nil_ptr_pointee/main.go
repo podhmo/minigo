@@ -12,6 +12,20 @@ type optP P
 type I int
 type J I
 
+type C1 chan<- int
+type C2 chan<- int
+type PC1 *C1
+type T1 struct {
+	A []I `json:"a"`
+	B struct{ c *T1 }
+	P
+}
+type T2 struct {
+	A []I
+	B struct{ c *T1 }
+	P
+}
+
 type L []int
 type K []int
 
@@ -36,4 +50,7 @@ func main() {
 	var i *I
 	var l *L
 	fmt.Println((*J)(i) == nil, (*int)(i) == nil, (*K)(l) == nil, (*[]int)(l) == nil)
+	var c *C1
+	var t *T1
+	fmt.Println((*C2)(c) == nil, PC1(c) == nil, (*C1)(PC1(c)) == nil, (*T2)(t) == nil, (*T2)(&T1{A: []I{1}}).A)
 }
