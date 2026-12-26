@@ -61,7 +61,8 @@ func (n *Navigator) Impl(symbol string, limit int) (*Impls, error) {
 				continue
 			}
 			res := n.implements(d, iface)
-			impl := &Impl{Decl: d, Pointer: res.pointer, Reason: res.reason}
+			found := *d // the caller may change what it gets
+			impl := &Impl{Decl: &found, Pointer: res.pointer, Reason: res.reason}
 			switch res.match {
 			case yes:
 				out.Types = append(out.Types, impl)

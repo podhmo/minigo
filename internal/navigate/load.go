@@ -82,12 +82,11 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 	if err != nil {
 		return nil, err
 	}
-	loc, err := locator.New(cwd, locator.WithGoModuleResolver())
-	if err != nil {
+	if err := checkGoMod(cwd, cfg); err != nil {
 		return nil, err
 	}
-	// The module may start above a directory that is allowed.
-	if err := cfg.CheckDir(loc.RootDir()); err != nil {
+	loc, err := locator.New(cwd, locator.WithGoModuleResolver())
+	if err != nil {
 		return nil, err
 	}
 	return &Navigator{
@@ -119,9 +118,27 @@ func (n *Navigator) notef(format string, args ...any) {
 	n.notes = append(n.notes, fmt.Sprintf(format, args...))
 }
 
+// checkGoMod reports an error when the go.mod that governs dir is outside
+// the allowed roots, which it may be even if dir is inside. It does not
+// open the file.
+func checkGoMod(dir string, cfg resolve.BuildConfig) error {
+	for ; ; dir = filepath.Dir(dir) {
+		name := filepath.Join(dir, "go.mod")
+		if _, err := os.Lstat(name); err == nil {
+			return cfg.CheckPath(name)
+		}
+		if dir == filepath.Dir(dir) {
+			return nil
+		}
+	}
+}
+
 // importPath names dir after the module that owns it, or "" outside any
 // module.
-func importPath(dir string) string {
+func importPath(dir string, cfg resolve.BuildConfig) string {
+	if checkGoMod(dir, cfg) != nil {
+		return ""
+	}
 	loc, err := locator.New(dir, locator.WithGoModuleResolver())
 	if err != nil {
 		return ""
@@ -150,7 +167,7 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		return nil, err
 	}
 	if path == "" {
-		if path = importPath(dir); path == "" {
+		if path = importPath(dir, n.cfg); path == "" {
 			path = filepath.ToSlash(dir)
 		}
 	}
@@ -163,6 +180,10 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		}
 		if noTests && strings.HasSuffix(name, "_test.go") {
 			continue
+		}
+		// MatchFile reads the file, also one it then excludes.
+		if err := n.reads(filepath.Join(dir, name)); err != nil {
+			return nil, err
 		}
 		// A file MatchFile cannot judge is broken near its package clause:
 		// read it, and let parse report what is wrong.
@@ -215,9 +236,6 @@ func (n *Navigator) reads(path string) error {
 // parse reads one file, keeping the declarations the parser recovered
 // from a file with syntax errors. It returns nil when nothing is usable.
 func (n *Navigator) parse(name string) (*file, error) {
-	if err := n.reads(name); err != nil {
-		return nil, err
-	}
 	src, err := os.ReadFile(name)
 	if err != nil {
 		return nil, err
@@ -252,6 +270,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if err != nil {
 		return nil, err
 	}
+	var module []*pkg
 	nested := map[string]bool{}
 	for _, rp := range repo {
 		if rp.ModuleDir != "" && rp.ModuleDir != own {
@@ -268,11 +287,12 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		if err != nil {
 			return nil, err
 		}
-		n.module = append(n.module, ps...)
+		module = append(module, ps...)
 	}
 	if len(nested) > 0 {
 		n.notef("%d nested module(s) not searched; run minigo inside one to search it", len(nested))
 	}
+	n.module = module // only once complete: an error must not hide later
 	return n.module, nil
 }
 
