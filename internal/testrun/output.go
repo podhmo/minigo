@@ -31,12 +31,16 @@ type lockedWriter struct {
 }
 
 func (l *lockedWriter) Write(p []byte) (int, error) {
+	return l.write(p, l.w.Write)
+}
+
+func (l *lockedWriter) write(p []byte, write func([]byte) (int, error)) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.released {
 		return len(p), nil
 	}
-	return l.w.Write(p)
+	return write(p)
 }
 
 // lockedTaskWriter is a lockedWriter for a task-aware destination.
@@ -46,10 +50,5 @@ type lockedTaskWriter struct {
 }
 
 func (l *lockedTaskWriter) WriteTask(task *runtime.Task, p []byte) (int, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	if l.released {
-		return len(p), nil
-	}
-	return l.tw.WriteTask(task, p)
+	return l.write(p, func(p []byte) (int, error) { return l.tw.WriteTask(task, p) })
 }
