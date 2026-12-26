@@ -112,6 +112,13 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 		}
 		return nil, err
 	}
+	if path, ok := strings.CutPrefix(meta.ImportPath, "std/"); ok && meta.Standard {
+		// GOROOT/src is a module called std, but its packages are
+		// imported without that prefix
+		cp := *meta
+		cp.ImportPath = path
+		meta = &cp
+	}
 	if meta.Dir == r.dir && len(r.testFiles) > 0 {
 		cp := *meta
 		cp.GoFiles = append(append([]string{}, meta.GoFiles...), r.testFiles...)
@@ -241,7 +248,9 @@ func Run(ctx context.Context, o Options) error {
 	}
 	if len(scan.external) > 0 {
 		vr.external = &resolve.PackageMeta{
-			ImportPath: importPath + "_test",
+			// go list's spelling, which neither an import nor a host
+			// binding can name
+			ImportPath: importPath + "_test [" + importPath + ".test]",
 			Name:       scan.pkgName + "_test",
 			Dir:        abs,
 			GoFiles:    scan.external,

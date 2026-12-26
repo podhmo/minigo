@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -263,8 +265,10 @@ func TestExampleOutputUnsupported(t *testing.T) {
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
-	if !strings.Contains(got, "example: ExampleP is not supported") {
-		t.Errorf("output missing example report:\n%s", got)
+	for name, runs := range map[string]bool{"ExampleP": true, "ExampleLower": true, "ExampleNotLast": false} {
+		if strings.Contains(got, "example: "+name+" is not supported") != runs {
+			t.Errorf("%s reported = %t, want %t:\n%s", name, !runs, runs, got)
+		}
 	}
 	if !strings.Contains(got, "--- PASS: TestOk") {
 		t.Errorf("the test beside the example did not run:\n%s", got)
@@ -346,6 +350,22 @@ ok  	` + pkg + `	0.00s
 				t.Errorf("output mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestExternalPackageStd: utf16.MaxRune is declared in export_test.go.
+func TestExternalPackageStd(t *testing.T) {
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Skipf("go env GOROOT: %v", err)
+	}
+	dir := filepath.Join(strings.TrimSpace(string(goroot)), "src", "unicode", "utf16")
+	got, _ := run(t, dir, func(o *testrun.Options) {
+		o.Verbose = true
+		o.Run = "^TestConstants$"
+	})
+	if !strings.Contains(got, "--- PASS: TestConstants") {
+		t.Errorf("the test did not pass:\n%s", got)
 	}
 }
 
