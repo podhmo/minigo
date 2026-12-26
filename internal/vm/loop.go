@@ -388,7 +388,11 @@ func (v *VM) loop(f *frame) {
 						// shapes identical, so re-tag rather than coerce
 						// — assignability would reject two named types.
 						if dtd := v.typeOfValue(dv); dtd != nil && tagIsNamed(et) && v.tdShapeEq(dtd, et) {
-							dv = runtime.Tag(et, dv) // Tag unwraps internally
+							if _, isNil := asTypedNil(dv); isNil {
+								dv = &runtime.TypedNil{Typ: et}
+							} else {
+								dv = runtime.Tag(et, dv) // Tag unwraps internally
+							}
 						} else {
 							dv = v.coerce(f, dv, et)
 						}
