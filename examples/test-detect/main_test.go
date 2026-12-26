@@ -37,8 +37,8 @@ func TestRunMainRejectsFlagAfterFileArg(t *testing.T) {
 		t.Errorf("flag after file arg: want exit 2, got %d", code)
 	}
 	// -- exempts: a leading-dash file name is then genuinely positional
-	// (resolves to this package's directory and exits 0).
-	code = runMain(context.Background(), []string{"--", "-weird.go"})
+	// (resolves to the root package and exits 0).
+	code = runMain(context.Background(), []string{"-root", withRootPkg(t), "--", "-weird.go"})
 	if code != 0 {
 		t.Errorf("-- -weird.go should reach resolution (exit 0), got %d", code)
 	}

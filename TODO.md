@@ -174,7 +174,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
 
-- [ ] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
+- [x] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
 
 - [ ] **`minigo test`: run only the packages a change affects** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): the selection of `examples/test-detect` is not connected to `minigo test`. Add it to `minigo test dir/...`, after the item above.
 
