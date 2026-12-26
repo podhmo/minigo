@@ -323,6 +323,8 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		return err
 	}
 
+	proc := &testProcess{engine: e, testingPkg: testingPkg}
+	defer func() { proc.stop() }()
 	failfast := false
 	ran := 0
 	count := o.Count
@@ -353,19 +355,27 @@ loop:
 				testCtx, cancelTest = context.WithTimeout(ctx, o.TestTimeout)
 				defer cancelTest()
 			}
-			runEngine, runPkgs, runTestingPkg := e, pkgs, testingPkg
+			runPkgs := pkgs
 			if o.Isolate {
-				var err error
-				runEngine, runPkgs, runTestingPkg, err = isolatedSession(testCtx, e, suite, refs)
+				se, sePkgs, seTestingPkg, err := isolatedSession(testCtx, e, suite, refs)
 				if err != nil {
 					t.SetVerdict(mtesting.Trap, err.Error())
 					rep.testDone(t)
 					failed = true
 					continue
 				}
+				runPkgs = sePkgs
+				proc = &testProcess{engine: se, testingPkg: seTestingPkg}
 			}
 			runPkg := runPkgs[ti.Pkg]
-			tt, cerr := callTest(testCtx, runEngine, runTestingPkg, runPkg, refs[ti.Pkg], ti.Name, t)
+			tt := &mtesting.TopTest{T: t, Pkg: runPkg}
+			var cerr error
+			if tt.Fn, cerr = proc.engine.Member(testCtx, refs[ti.Pkg], ti.Name); cerr == nil {
+				cerr = proc.run(testCtx, tt)
+			}
+			if o.Isolate || o.TestTimeout > 0 {
+				proc.stop() // the session, or testCtx, ends with this test
+			}
 			if cerr == nil {
 				cerr = tt.InitErr
 			}
@@ -410,36 +420,59 @@ loop:
 	return nil
 }
 
-// callAsync runs fn in a goroutine so the deadline can stop waiting.
-// After expiry it still waits for the killed interpreter to finish
-// unwinding, so deferred work cannot overlap the next test.
-func callAsync(ctx context.Context, fn func() error) error {
-	ch := make(chan error, 1)
-	go func() { ch <- fn() }()
-	select {
-	case err := <-ch:
-		return err
-	case <-ctx.Done():
-		<-ch
-		return fmt.Errorf("test timed out: %w", ctx.Err())
-	}
+// testProcess runs tests one after another in a single script process, as
+// the test binary of go test does: a goroutine or an open connection that
+// one test leaves behind is still there for the next. A test that ends the
+// process, by a timeout or a panic on another goroutine, makes the next one
+// start a new process.
+type testProcess struct {
+	engine     *minigo.Engine
+	testingPkg *runtime.Package
+
+	queue *mtesting.Queue // nil when no process is running
+	exit  chan error      // receives how the process ended
 }
 
-// callTest runs the test function name of pkg, which ref loads, and its
-// cleanups through the testing package's bound __run, which sets t's
-// verdict. An error means the process died: a timeout, or a panic on another
-// goroutine.
-func callTest(ctx context.Context, e *minigo.Engine, testingPkg, pkg *runtime.Package, ref, name string, t *mtesting.T) (*mtesting.TopTest, error) {
-	tt := &mtesting.TopTest{T: t, Pkg: pkg}
-	fn, err := e.Member(ctx, ref, name)
-	if err != nil {
-		return tt, err
+// run runs tt to its verdict. An error means the process ended instead.
+func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
+	if p.queue == nil {
+		p.queue = mtesting.NewQueue()
+		p.exit = make(chan error, 1)
+		go func(q *mtesting.Queue, exit chan<- error) {
+			_, err := p.engine.Call(ctx, p.testingPkg, "__run", &runtime.GoValue{V: q})
+			exit <- err
+		}(p.queue, p.exit)
 	}
-	tt.Fn = fn
-	return tt, callAsync(ctx, func() error {
-		_, err := e.Call(ctx, testingPkg, "__run", &runtime.GoValue{V: tt})
-		return err
-	})
+	var err error
+	select {
+	case p.queue.Tests <- tt:
+		select {
+		case <-p.queue.Done:
+			return nil
+		case err = <-p.exit:
+		}
+	case err = <-p.exit:
+	}
+	// The interpreter has finished unwinding, so nothing of this process
+	// overlaps the next test.
+	p.queue = nil
+	if ctx.Err() != nil {
+		return fmt.Errorf("test timed out: %w", ctx.Err())
+	}
+	if err == nil {
+		err = errors.New("the test process exited")
+	}
+	return err
+}
+
+// stop ends the process and the goroutines the tests left running.
+func (p *testProcess) stop() {
+	if p.queue == nil {
+		return
+	}
+	close(p.queue.Tests)
+	<-p.exit
+	p.queue = nil
 }
 
 // compileRun splits -run into per-level unanchored regexps.

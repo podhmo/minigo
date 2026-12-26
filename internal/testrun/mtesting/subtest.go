@@ -203,6 +203,19 @@ func safeHostCall(f func()) (err error) {
 	return nil
 }
 
+// Queue hands top-level tests to the bound __run, which sends on Done after
+// each one and returns when Tests is closed.
+type Queue struct {
+	Tests chan *TopTest
+	Done  chan struct{}
+}
+
+// NewQueue returns a Queue. Done has room for one test, so that a process
+// that ends just after a test does not wait for the runner.
+func NewQueue() *Queue {
+	return &Queue{Tests: make(chan *TopTest), Done: make(chan struct{}, 1)}
+}
+
 // TopTest is one top-level test for the bound __run to execute.
 type TopTest struct {
 	T   *T

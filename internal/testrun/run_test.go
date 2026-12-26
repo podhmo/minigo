@@ -626,3 +626,32 @@ func TestCleanupSharesProcess(t *testing.T) {
 		t.Errorf("a script cleanup ran in a dead process:\n%s", got)
 	}
 }
+
+// TestSharedProcess: the tests of a package run in one process, so what one
+// starts serves the next.
+func TestSharedProcess(t *testing.T) {
+	got, err := run(t, "testdata/sharedproc", nil)
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+}
+
+// TestNewProcessAfterPanic: a test that ends the process does not stop the
+// tests after it.
+func TestNewProcessAfterPanic(t *testing.T) {
+	got, err := run(t, "testdata/cleanupproc", func(o *testrun.Options) {
+		o.Verbose = true
+		o.Run = "TestGoroutinePanic|TestLast"
+	})
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	for _, want := range []string{
+		"--- PANIC: TestGoroutinePanic (0.00s)\n    panic: in goroutine\n",
+		"--- PASS: TestLast",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
+	}
+}

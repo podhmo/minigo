@@ -52,3 +52,6 @@ func TestTempDirRemoved(t *testing.T) {
 		t.Errorf("Stat(%q) = %v", tempDir, err)
 	}
 }
+
+// TestLast runs after tests that ended their process.
+func TestLast(t *testing.T) {}

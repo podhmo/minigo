@@ -37,7 +37,7 @@ var testingTB = &runtime.TypeDef{
 // Symbols returns the bind map the runner installs as "testing" on its
 // dedicated engine: the *testing.T typedef for test signatures,
 // placeholder B/F/M/TB typedefs for detection, testing.Short/Verbose,
-// and the __run entry the runner calls for each top-level test.
+// and the __run entry the runner calls to run top-level tests.
 func Symbols(s *Suite) map[string]runtime.Value {
 	return map[string]runtime.Value{
 		"T":  stdlib.HostType("testing.T", func() any { return &T{} }),
@@ -51,21 +51,27 @@ func Symbols(s *Suite) map[string]runtime.Value {
 		"Verbose": &runtime.BuiltinFunc{Name: "testing.Verbose", Fn: func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
 			return s.Verbose, nil
 		}},
-		// __run is the runner's entry: it runs a test function and its
-		// cleanups in one Engine.Call.
+		// __run is the runner's entry: it runs the tests of a Queue in one
+		// Engine.Call.
 		"__run": &runtime.BuiltinFunc{Name: "testing.__run", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("__run: got %d argument(s), want 1", len(args))
 			}
 			gv, ok := args[0].(*runtime.GoValue)
 			if !ok {
-				return nil, fmt.Errorf("__run: %T is not a *TopTest", args[0])
+				return nil, fmt.Errorf("__run: %T is not a *Queue", args[0])
 			}
-			tt, ok := gv.V.(*TopTest)
+			q, ok := gv.V.(*Queue)
 			if !ok {
-				return nil, fmt.Errorf("__run: %T is not a *TopTest", gv.V)
+				return nil, fmt.Errorf("__run: %T is not a *Queue", gv.V)
 			}
-			tt.run(vc)
+			for tt := range q.Tests {
+				tt.run(vc)
+				if pc, ok := vc.(runtime.ProcessCaller); ok && pc.ProcessEnded() {
+					break // the runner learns why from the Engine.Call
+				}
+				q.Done <- struct{}{}
+			}
 			return runtime.NIL, nil
 		}},
 	}

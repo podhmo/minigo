@@ -160,6 +160,8 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
 
+- [ ] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
+
 - [ ] **`minigo run --watch` and `minigo test --watch`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): rerun on file changes. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
 
 - [ ] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
