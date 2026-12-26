@@ -133,6 +133,7 @@ Use the CLI for internal script tests:
 
 ```sh
 minigo test ./scriptpkg
+minigo test ./...   # every package below the directory
 ```
 
 Use `minigo help test` as the compatibility contract; it intentionally does
