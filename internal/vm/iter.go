@@ -281,7 +281,7 @@ func (v *VM) iterNext(f *frame, it *runtime.Iterator, nvars int, elemRead bool) 
 			return false
 		}
 		r, size := utf8.DecodeRuneInString(it.String[it.Idx:])
-		push(int64(it.Idx), int64(r))
+		push(int64(it.Idx), runtime.RuneValue(r))
 		it.Idx += size
 		return true
 	case 'c':
