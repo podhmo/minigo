@@ -400,7 +400,42 @@ func typeOfValue(e *Env, v runtime.Value) *runtime.TypeDef {
 			return runtime.BasicTypedef("int")
 		}
 	}
+	if rv, ok := rawScalar(v); ok {
+		if e.h.HostTwin != nil {
+			if td := e.h.HostTwin(rv.Type()); td != nil {
+				return td
+			}
+		}
+		// named by the full package path like a bound typedef, so the type
+		// is the one reflect.TypeOf gives the value itself.
+		return &runtime.TypeDef{Name: rv.Type().PkgPath() + "." + rv.Type().Name(), Kind: runtime.KindNamedBasic,
+			Anon: ast.NewIdent(rv.Kind().String()), HostScalar: rv.Interface()}
+	}
 	return nil
+}
+
+// rawScalar views v as a host scalar of a named type that a slot holds
+// unboxed: the value of a bound constant (time.Second) or of arithmetic
+// on one.
+func rawScalar(v runtime.Value) (reflect.Value, bool) {
+	rv := reflect.ValueOf(v)
+	if !rv.IsValid() || rv.Type().PkgPath() == "" {
+		return reflect.Value{}, false
+	}
+	switch k := rv.Kind(); {
+	case k >= reflect.Bool && k <= reflect.Complex128, k == reflect.String:
+		return rv, true
+	}
+	return reflect.Value{}, false
+}
+
+// plainString returns the text of a host string of a named type
+// (template.HTML), alone or tagged, and any other value unchanged.
+func plainString(v runtime.Value) runtime.Value {
+	if rv, ok := rawScalar(runtime.Unwrap(v)); ok && rv.Kind() == reflect.String {
+		return rv.String()
+	}
+	return v
 }
 
 // pointerTd builds a *T typedef carrying its spelling — synthesized
@@ -1196,7 +1231,7 @@ func (v *RValue) Len() int {
 	if v.host() {
 		return v.rv.Len()
 	}
-	switch x := v.get().(type) {
+	switch x := plainString(v.get()).(type) {
 	case *runtime.Slice:
 		return int(x.Len())
 	case *runtime.Map:
@@ -1314,7 +1349,7 @@ func (v *RValue) Index(i int) *RValue {
 	if v.td != nil {
 		etd = v.e.elemOf(v.td)
 	}
-	switch x := v.get().(type) {
+	switch x := plainString(v.get()).(type) {
 	case *runtime.Slice:
 		if i < 0 || int64(i) >= x.Len() {
 			if arrayTypeOf(x.Typ) != nil {
@@ -1364,7 +1399,7 @@ func (v *RValue) Slice(i, j int) *RValue {
 	if v.host() {
 		return v.e.wrapHost(v.vc, v.rv.Slice(i, j))
 	}
-	switch s := v.get().(type) {
+	switch s := plainString(v.get()).(type) {
 	case string:
 		if i < 0 || j > len(s) || i > j {
 			plain("reflect.Value.Slice: string slice index out of bounds")
@@ -2164,6 +2199,9 @@ func (v *RValue) Int() int64 {
 			return rv.Int()
 		}
 	}
+	if rv, ok := rawScalar(v.get()); ok && rv.CanInt() {
+		return rv.Int()
+	}
 	trap("call of reflect.Value.Int on %s Value", v.kindStr())
 	return 0
 }
@@ -2184,6 +2222,9 @@ func (v *RValue) Uint() uint64 {
 		if rv := reflect.ValueOf(x.V); rv.IsValid() && rv.Kind() >= reflect.Uint && rv.Kind() <= reflect.Uintptr {
 			return rv.Uint()
 		}
+	}
+	if rv, ok := rawScalar(v.get()); ok && rv.CanUint() {
+		return rv.Uint()
 	}
 	trap("call of reflect.Value.Uint on %s Value", v.kindStr())
 	return 0
@@ -2210,6 +2251,9 @@ func (v *RValue) Float() float64 {
 			return rv.Float()
 		}
 	}
+	if rv, ok := rawScalar(v.get()); ok && rv.CanFloat() {
+		return rv.Float()
+	}
 	trap("call of reflect.Value.Float on %s Value", v.kindStr())
 	return 0
 }
@@ -2230,6 +2274,9 @@ func (v *RValue) Bool() bool {
 		if x.V.Kind() == constant.Bool {
 			return constant.BoolVal(x.V)
 		}
+	}
+	if rv, ok := rawScalar(v.get()); ok && rv.Kind() == reflect.Bool {
+		return rv.Bool()
 	}
 	trap("call of reflect.Value.Bool on %s Value", v.kindStr())
 	return false
@@ -2284,7 +2331,7 @@ func (v *RValue) String() string {
 	if v.host() {
 		return v.rv.String()
 	}
-	if s, ok := v.get().(string); ok {
+	if s, ok := plainString(v.get()).(string); ok {
 		return s
 	}
 	if n, ok := v.get().(*runtime.Named); ok {
@@ -2304,6 +2351,9 @@ func (v *RValue) Complex() complex128 {
 		if rv := reflect.ValueOf(gv.V); rv.IsValid() && (rv.Kind() == reflect.Complex64 || rv.Kind() == reflect.Complex128) {
 			return rv.Complex()
 		}
+	}
+	if rv, ok := rawScalar(v.get()); ok && rv.CanComplex() {
+		return rv.Complex()
 	}
 	trap("call of reflect.Value.Complex on %s Value", v.kindStr())
 	return 0
@@ -2342,7 +2392,7 @@ func (v *RValue) tagged(val runtime.Value) runtime.Value {
 	switch td.Kind {
 	case runtime.KindNamedBasic:
 		if _, is := val.(*runtime.Named); !is && val != nil && val != runtime.NIL {
-			return &runtime.Named{Typ: td, V: val}
+			return runtime.Tag(td, val)
 		}
 	}
 	return val
@@ -3274,7 +3324,7 @@ func (v *RValue) Convert(t *RType) *RValue {
 				}
 			}
 		}
-		switch x := v.get().(type) {
+		switch x := plainString(v.get()).(type) {
 		case *runtime.Slice:
 			var sb strings.Builder
 			writeElems(&sb, x.Elems())
