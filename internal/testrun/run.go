@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -45,14 +46,14 @@ func engineOptions(o Options, out io.Writer, arg0 string, buildCfg resolve.Build
 	return opts
 }
 
-// isolatedSession forks the suite engine and reloads the test package in
-// the fork. Parse caches remain shared, while package globals, init state,
+// isolatedSession forks the suite engine and reloads the test packages,
+// named by refs in load order, in the fork. Parse caches remain shared, while package globals, init state,
 // and mutations made by earlier tests stay behind in the parent session.
-func isolatedSession(ctx context.Context, e *minigo.Engine, suite *mtesting.Suite, abs string) (*minigo.Engine, *runtime.Package, *runtime.Package, error) {
+func isolatedSession(ctx context.Context, e *minigo.Engine, suite *mtesting.Suite, refs []string) (*minigo.Engine, []*runtime.Package, *runtime.Package, error) {
 	se := e.NewSession()
 	se.Bind("testing", mtesting.Symbols(suite))
 	se.Bind("flag", mtesting.FlagSymbols(suite))
-	pkg, err := se.Package(ctx, abs)
+	pkgs, err := loadPackages(ctx, se, refs)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -60,20 +61,42 @@ func isolatedSession(ctx context.Context, e *minigo.Engine, suite *mtesting.Suit
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	return se, pkg, testingPkg, nil
+	return se, pkgs, testingPkg, nil
+}
+
+// loadPackages loads refs in order. The order matters: once the test
+// variant is cached under its import path, the external package's import
+// of that path gets the variant, export_test.go helpers included.
+func loadPackages(ctx context.Context, e *minigo.Engine, refs []string) ([]*runtime.Package, error) {
+	pkgs := make([]*runtime.Package, len(refs))
+	for i, ref := range refs {
+		pkg, err := e.Package(ctx, ref)
+		if err != nil {
+			return nil, err
+		}
+		pkgs[i] = pkg
+	}
+	return pkgs, nil
 }
 
 // variantResolver splices the internal *_test.go files into the entry
-// directory's LocateDir result — the test-variant build — while every
-// other resolution passes through untouched.
+// directory's LocateDir result — the test-variant build — and answers
+// external.ImportPath with the external test package, while every other
+// resolution passes through untouched.
 type variantResolver struct {
 	inner     *resolve.GoScanResolver
 	dir       string // absolute
 	testFiles []string
 	pkgName   string // clause the internal test files declare
+
+	hasExternal bool                 // the directory has external test files
+	external    *resolve.PackageMeta // the <pkgName>_test package; nil without external test files
 }
 
 func (r *variantResolver) Locate(ctx context.Context, fromDir, importPath string) (*resolve.PackageMeta, error) {
+	if r.external != nil && importPath == r.external.ImportPath {
+		return r.external, nil
+	}
 	return r.inner.Locate(ctx, fromDir, importPath)
 }
 
@@ -82,10 +105,19 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 	if err != nil {
 		// Only an empty constraint-filtered file list means test-only;
 		// `go test` builds those test files alone.
-		if dir == r.dir && len(r.testFiles) > 0 && errors.Is(err, resolve.ErrNoBuildableGoFiles) {
-			return r.testOnlyMeta(dir), nil
+		if dir == r.dir && errors.Is(err, resolve.ErrNoBuildableGoFiles) {
+			if len(r.testFiles) > 0 || r.hasExternal {
+				return r.testOnlyMeta(dir), nil
+			}
 		}
 		return nil, err
+	}
+	if path, ok := strings.CutPrefix(meta.ImportPath, "std/"); ok && meta.Standard {
+		// GOROOT/src is a module called std, but its packages are
+		// imported without that prefix
+		cp := *meta
+		cp.ImportPath = path
+		meta = &cp
 	}
 	if meta.Dir == r.dir && len(r.testFiles) > 0 {
 		cp := *meta
@@ -99,7 +131,7 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 // testOnlyMeta synthesizes a PackageMeta for a directory that has
 // *_test.go files but no buildable non-test sources.
 func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
-	importPath := pathOfDir(dir)
+	importPath := "<dir>" + dir // LocateDir's spelling for a module-less directory
 	if mp, root := r.inner.ModulePath(), r.inner.RootDir(); mp != "" && root != "" {
 		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
 			importPath = mp + "/" + filepath.ToSlash(rel)
@@ -117,8 +149,8 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 	}
 }
 
-// Run executes `minigo test <dir>`: build the package's test variant,
-// discover TestXxx functions, run them one Engine.Call each, and write
+// Run executes `minigo test <dir>`: build the package's test variant and
+// external test package, discover TestXxx functions, run them one Engine.Call each, and write
 // the `go test -v` shaped report to o.Out. It returns nil on all-pass,
 // [ErrFailed] on any failure outcome, and another error for
 // operational failures (the directory cannot be scanned, ...).
@@ -178,10 +210,6 @@ func Run(ctx context.Context, o Options) error {
 		rep.note("%s: package clause is neither the package's name nor <name>_test", relPath(abs, f))
 		failed = true
 	}
-	for _, f := range scan.external {
-		rep.note("%s: external test package (package *_test) is not supported", relPath(abs, f))
-		failed = true
-	}
 	for _, f := range scan.cgoSkipped {
 		rep.note("%s: imports \"C\" — cgo is not supported, file skipped", relPath(abs, f))
 		failed = true
@@ -198,7 +226,7 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	vr := &variantResolver{inner: inner, dir: abs, testFiles: scan.internal, pkgName: scan.pkgName}
+	vr := &variantResolver{inner: inner, dir: abs, testFiles: scan.internal, pkgName: scan.pkgName, hasExternal: len(scan.external) > 0}
 
 	// Locate before building: the meta carries the import path for the
 	// trailer, and a locate failure is "[setup failed]" where a build
@@ -211,6 +239,26 @@ func Run(ctx context.Context, o Options) error {
 		return ErrFailed
 	}
 	importPath = meta.ImportPath
+
+	// go test's order: the variant's tests, then the external package's.
+	// A directory of external test files only has no variant to load.
+	var refs []string
+	if len(meta.GoFiles) > 0 {
+		refs = append(refs, abs)
+	}
+	if len(scan.external) > 0 {
+		vr.external = &resolve.PackageMeta{
+			// go list's spelling, which neither an import nor a host
+			// binding can name
+			ImportPath: importPath + "_test [" + importPath + ".test]",
+			Name:       scan.pkgName + "_test",
+			Dir:        abs,
+			GoFiles:    scan.external,
+			ModulePath: meta.ModulePath,
+			Lang:       meta.Lang,
+		}
+		refs = append(refs, vr.external.ImportPath)
+	}
 
 	// The test target itself must always be interpreted from source. A
 	// host-bound package may expose the same import path for ordinary
@@ -233,7 +281,7 @@ func Run(ctx context.Context, o Options) error {
 		}
 	}
 
-	pkg, err := e.Package(ctx, abs)
+	pkgs, err := loadPackages(ctx, e, refs)
 	if err != nil {
 		rep.note("%v", err)
 		rep.buildFailed(importPath, time.Since(start), "build failed")
@@ -241,11 +289,14 @@ func Run(ctx context.Context, o Options) error {
 	}
 
 	testSet := map[string]bool{}
-	for _, f := range scan.internal {
+	for _, f := range append(slices.Clone(scan.internal), scan.external...) {
 		// decl File.Name is slash-normalized (syntax.ParseFile)
 		testSet[filepath.ToSlash(f)] = true
 	}
-	disc := discoverTests(pkg, testSet, abs)
+	disc := &discovery{}
+	for i, pkg := range pkgs {
+		discoverTests(disc, pkg, i, testSet, abs)
+	}
 
 	for _, m := range disc.Malformed {
 		rep.note("%s: %s has a signature minigo test does not run (%s)", m.Pos, m.Name, m.Why)
@@ -259,7 +310,7 @@ func Run(ctx context.Context, o Options) error {
 		}
 	}
 	if fatal {
-		rep.finish(pkg.Path, true, time.Since(start))
+		rep.finish(importPath, true, time.Since(start))
 		return ErrFailed
 	}
 
@@ -298,10 +349,10 @@ loop:
 				testCtx, cancelTest = context.WithTimeout(ctx, o.TestTimeout)
 				defer cancelTest()
 			}
-			runEngine, runPkg, runTestingPkg := e, pkg, testingPkg
+			runEngine, runPkgs, runTestingPkg := e, pkgs, testingPkg
 			if o.Isolate {
 				var err error
-				runEngine, runPkg, runTestingPkg, err = isolatedSession(testCtx, e, suite, abs)
+				runEngine, runPkgs, runTestingPkg, err = isolatedSession(testCtx, e, suite, refs)
 				if err != nil {
 					t.SetVerdict(mtesting.Trap, err.Error())
 					rep.testDone(t)
@@ -309,6 +360,7 @@ loop:
 					continue
 				}
 			}
+			runPkg := runPkgs[ti.Pkg]
 			cerr := callTest(testCtx, runEngine, runPkg, ti.Name, t)
 			t.CancelContext()
 			if runPkg.State() == runtime.Failed && !(o.Isolate && errors.Is(cerr, context.DeadlineExceeded)) {
@@ -350,7 +402,7 @@ loop:
 	if ran == 0 && !failed {
 		rep.noTests()
 	}
-	rep.finish(pkg.Path, failed, time.Since(start))
+	rep.finish(importPath, failed, time.Since(start))
 	if failed {
 		return ErrFailed
 	}

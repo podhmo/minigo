@@ -112,7 +112,9 @@ the way 'go test -v' reports them: === RUN / --- PASS|FAIL|SKIP lines,
 panics, or hits an interpreter trap (SKIP alone does not fail the suite).
 
 The directory builds as its test variant: the non-test files plus the
-internal (same-package) *_test.go files form one package, and each
+internal (same-package) *_test.go files form one package. External
+'package foo_test' files form a second one that imports that variant;
+its tests run after the internal ones. Each
 'func TestXxx(t *testing.T)' runs as its own call. A bound host
 "testing" provides *testing.T, testing.Short and testing.Verbose; a
 bound "flag" provides package-level flag constructors.
@@ -134,8 +136,7 @@ flags (accepted before or after dir):
   --full-trace      show interpreted stdlib frames the traceback folds
   -h, --help        show this help
 
-Not supported in this version (reported loudly): external 'package foo_test' files,
-FuzzXxx, examples with an // Output: comment, TestMain, t.Parallel scheduling, t.Setenv, t.Chdir.
+Not supported in this version (reported loudly): FuzzXxx, examples with an // Output: comment, TestMain, t.Parallel scheduling, t.Setenv, t.Chdir.
 `,
 	"repl": `usage: minigo repl
 

@@ -1333,7 +1333,11 @@ func (e *Engine) buildPackage(meta *resolve.PackageMeta, lenient bool) (*runtime
 	e.mu.Lock()
 	pkgs[meta.ImportPath] = p
 	if meta.Dir != "" && !strings.HasPrefix(meta.ImportPath, resolve.FileImportPrefix) {
-		byDir[meta.Dir] = p
+		// the first package of a directory keeps it: minigo test loads the
+		// external test package (foo_test) after foo, from the same one.
+		if _, taken := byDir[meta.Dir]; !taken {
+			byDir[meta.Dir] = p
+		}
 	}
 	e.mu.Unlock()
 

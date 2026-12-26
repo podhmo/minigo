@@ -146,7 +146,7 @@ migration; history above that point lives in the source repository.
 
 ### Tools and UX
 
-- [ ] **`minigo test`: external test packages (`package foo_test`)** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4, design in [exploration-minigo-test.md](./docs/sketch/ja/exploration-minigo-test.md) §1): these files are reported as unsupported and skipped. In `santhosh-tekuri/jsonschema` 18 of 27 tests are external, in `golang.org/x/mod` 15 of 110. Load the test variant first and the external package after it.
+- [x] **`minigo test`: external test packages (`package foo_test`)** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4, design in [exploration-minigo-test.md](./docs/sketch/ja/exploration-minigo-test.md) §1): these files are reported as unsupported and skipped. In `santhosh-tekuri/jsonschema` 18 of 27 tests are external, in `golang.org/x/mod` 15 of 110. Load the test variant first and the external package after it.
 
 - [ ] **`minigo test ./...`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): only one directory can be tested per run. Walk the packages that have tests, set each package's directory as its cwd, and print one trailer per package like `go test`.
 

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -18,6 +19,7 @@ type testItem struct {
 	Name string      // declared name: "TestXxx"
 	Pos  string      // declaration position, "file:line"
 	File string      // source file (slash-normalized absolute path)
+	Pkg  int         // index into the run's loaded test packages
 	Decl *index.Decl // the index decl the runner materializes through Engine.Call
 }
 
@@ -48,11 +50,11 @@ type discovery struct {
 }
 
 // discoverTests walks the package index (source order) and classifies
-// the Test/Benchmark/Fuzz/Example/TestMain declarations found in the
-// internal test files. Decls outside testFiles are ignored — a TestXxx
+// the Test/Benchmark/Fuzz/Example/TestMain declarations found in
+// testFiles, appending them to out. pkgIndex is pkg's place among the
+// run's test packages. Decls outside testFiles are ignored — a TestXxx
 // in a non-test .go file is a regular function, as go test sees it.
-func discoverTests(pkg *runtime.Package, testFiles map[string]bool, dir string) *discovery {
-	out := &discovery{}
+func discoverTests(out *discovery, pkg *runtime.Package, pkgIndex int, testFiles map[string]bool, dir string) {
 	for _, d := range runtime.ConcreteIndex(pkg.Index).Decls {
 		if d.Kind != index.FuncDecl || d.Func == nil || d.File == nil {
 			continue
@@ -69,7 +71,7 @@ func discoverTests(pkg *runtime.Package, testFiles map[string]bool, dir string) 
 			})
 		case isTestName(name, "Test"):
 			if isTestFunc(d.Func, d.File, "T") {
-				out.Tests = append(out.Tests, testItem{Name: name, Pos: pos, File: d.File.Name, Decl: d})
+				out.Tests = append(out.Tests, testItem{Name: name, Pos: pos, File: d.File.Name, Pkg: pkgIndex, Decl: d})
 			} else {
 				out.Malformed = append(out.Malformed, malformed{Name: name, Pos: pos,
 					Why: "want func TestXxx(t *testing.T)"})
@@ -91,14 +93,15 @@ func discoverTests(pkg *runtime.Package, testFiles map[string]bool, dir string) 
 					Why: "want func FuzzXxx(f *testing.F)"})
 			}
 		case isTestName(name, "Example"):
-			// An example with an // Output: comment would actually run
-			// under go test — skipping it silently diverges, so it is
-			// fatal. Without Output: it never runs anyway (warning only).
-			out.Unsupported = append(out.Unsupported, unsupportedDecl{
-				Name: name, Pos: pos, What: "example", Fatal: hasOutputComment(d)})
+			// go test runs only an example with an // Output: comment, so
+			// that one fails the suite as unsupported. It gates nothing:
+			// the tests beside it still run.
+			if hasOutputComment(d) {
+				out.Unsupported = append(out.Unsupported, unsupportedDecl{
+					Name: name, Pos: pos, What: "example"})
+			}
 		}
 	}
-	return out
 }
 
 // declPos renders the declaration's position relative to the package
@@ -174,25 +177,22 @@ func importPathOf(file *syntax.File, local string) string {
 	return ""
 }
 
-// hasOutputComment reports whether the example function's body carries
-// the "// Output:" (or "// Unordered output:") marker that makes an
-// Example runnable — the marker comment lives inside the body, just
-// before the closing brace.
+// outputPrefix is go/doc's marker of an example that go test runs.
+var outputPrefix = regexp.MustCompile(`(?i)^[[:space:]]*(unordered )?output:`)
+
+// hasOutputComment reports whether the example function ends with an
+// "// Output:" (or "// Unordered output:") comment, which makes go test run
+// it. Like go/doc it reads only the last comment of the body.
 func hasOutputComment(d *index.Decl) bool {
 	body := d.Func.Body
 	if body == nil {
 		return false
 	}
+	var last *ast.CommentGroup
 	for _, cg := range d.File.AST.Comments {
-		if cg.Pos() < body.Lbrace || cg.End() > body.Rbrace {
-			continue
-		}
-		for _, c := range cg.List {
-			mark := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
-			if strings.HasPrefix(mark, "Output:") || strings.HasPrefix(mark, "Unordered output:") {
-				return true
-			}
+		if cg.Pos() >= body.Lbrace && cg.End() <= body.Rbrace {
+			last = cg
 		}
 	}
-	return false
+	return last != nil && outputPrefix.MatchString(last.Text())
 }
