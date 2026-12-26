@@ -25,6 +25,7 @@ import (
 	"go/token"
 	"io"
 	"path/filepath"
+	"slices"
 	"time"
 	"unsafe"
 
@@ -1164,6 +1165,107 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 	return nil, nil
 }
 
+// checkAddrField traps `&x.f` when f's package cannot spell the unexported
+// field; the pointer itself is usable everywhere (see pointedField).
+func (v *VM) checkAddrField(f *frame, base runtime.Value, name string) {
+	if ast.IsExported(name) {
+		return
+	}
+	if s := runtime.StructOf(base); s != nil && s.Def != nil && !selVisible(selPkg(f), s.Def.Pkg, name) {
+		v.selectMember(f, base, name)
+	}
+}
+
+// pinPromoted makes `&x.f` of a promoted field independent of the embedded
+// pointers on the way to it: they are followed now, not at each access. The
+// result is the base and path to store in the pointer.
+func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path []int) (runtime.Value, []int) {
+	st := runtime.StructOf(base)
+	if st == nil || st.Def == nil {
+		return base, path
+	}
+	if path == nil {
+		// The declaration does not decide a name that two packages declare
+		// at one depth. The package of this selector does.
+		if ast.IsExported(name) || slices.Contains(st.Def.Fields, name) {
+			return base, nil
+		}
+		pr, ok := v.promotedMember(f, st, name, true)
+		if !ok || pr.st == nil {
+			return base, nil
+		}
+		path = embedPath(st, pr.st, 0)
+		if path == nil {
+			return base, nil
+		}
+		path = append(path, pr.idx)
+	}
+	for i := 0; i < len(path)-1; i++ {
+		if path[i] >= len(st.Fields) {
+			break
+		}
+		emb := st.Fields[path[i]]
+		st = runtime.StructOf(emb)
+		if st == nil {
+			panic(runtime.NilDerefPanic())
+		}
+		if _, isPtr := runtime.Deref(emb); isPtr {
+			base, path = emb, path[i+1:]
+			i = -1
+		}
+	}
+	return base, path
+}
+
+// embedPath is the index path from s to the struct target embedded in it,
+// or nil.
+func embedPath(s, target *runtime.Struct, depth int) []int {
+	if s == nil || s.Def == nil || depth == 32 {
+		return nil
+	}
+	for _, i := range s.Def.EmbedIdx {
+		if i >= len(s.Fields) {
+			continue
+		}
+		emb := runtime.StructOf(s.Fields[i])
+		if emb == target {
+			return []int{i}
+		}
+		if p := embedPath(emb, target, depth+1); p != nil {
+			return append([]int{i}, p...)
+		}
+	}
+	return nil
+}
+
+// pointedField returns the storage of an unexported field that the pointer
+// r names. The package that wrote `&x.f` had access to it, and `*p` is valid
+// in any package, so the field must not be selected by name again in f.
+func pointedField(f *frame, r *runtime.FieldRef) (st *runtime.Struct, idx int, ok bool) {
+	if r.Target || ast.IsExported(r.Name) {
+		return nil, 0, false
+	}
+	if r.Path == nil {
+		if s := runtime.StructOf(r.Base); s == nil || s.Def == nil || selVisible(selPkg(f), s.Def.Pkg, r.Name) {
+			return nil, 0, false
+		}
+	}
+	return r.Find()
+}
+
+// storeField writes field i of s. The field's declared type constrains the
+// write: nil in a *T field becomes a typed nil.
+func (v *VM) storeField(f *frame, s *runtime.Struct, i int, val runtime.Value) {
+	var ft *runtime.TypeDef
+	if fts := v.fieldTypedefs(s.Def); i < len(fts) {
+		ft = fts[i]
+	}
+	nv := v.coerce(f, val, ft)
+	if !v.overwriteInPlace(ft, s.Fields[i], nv) {
+		s.Fields[i] = nv
+	}
+}
+
 func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Value) {
 	// write through any pointer chain: *Cell (local var or *T), FieldRef,
 	// IndexRef — assignment targets the struct they resolve to. Named
@@ -1189,16 +1291,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 	case *runtime.Struct:
 		for i, fn := range b.Def.Fields {
 			if fn == name && selVisible(selPkg(f), b.Def.Pkg, fn) {
-				// the field's declared type constrains the write —
-				// `s.f = nil` on a *T field stores a typed nil.
-				var ft *runtime.TypeDef
-				if fts := v.fieldTypedefs(b.Def); i < len(fts) {
-					ft = fts[i]
-				}
-				nv := v.coerce(f, val, ft)
-				if !v.overwriteInPlace(ft, b.Fields[i], nv) {
-					b.Fields[i] = nv
-				}
+				v.storeField(f, b, i, val)
 				return
 			}
 		}
@@ -1219,14 +1312,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 					if st == nil {
 						return
 					}
-					var ft *runtime.TypeDef
-					if fts := v.fieldTypedefs(st.Def); fi < len(fts) {
-						ft = fts[fi]
-					}
-					nv := v.coerce(f, val, ft)
-					if !v.overwriteInPlace(ft, st.Fields[fi], nv) {
-						st.Fields[fi] = nv
-					}
+					v.storeField(f, st, fi, val)
 					return
 				}
 				if pr, ok := v.promotedMemberEx(f, b, name, true, false, -1); ok {
@@ -1248,14 +1334,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 				// assignable — `s.M = x` has no field in Go either.
 				f.trapCode(runtime.TrapCodeUndefined, "%s has no field %s", b.Def.Name, name)
 			}
-			var ft *runtime.TypeDef
-			if fts := v.fieldTypedefs(pr.st.Def); pr.idx < len(fts) {
-				ft = fts[pr.idx]
-			}
-			nv := v.coerce(f, val, ft)
-			if !v.overwriteInPlace(ft, pr.st.Fields[pr.idx], nv) {
-				pr.st.Fields[pr.idx] = nv
-			}
+			v.storeField(f, pr.st, pr.idx, val)
 			return
 		}
 		f.trapCode(runtime.TrapCodeUndefined, "%s has no field %s", b.Def.Name, name)
@@ -1558,6 +1637,9 @@ func (v *VM) readElemRef(f *frame, ptr runtime.Value) (runtime.Value, bool) {
 	case *runtime.IndexRef:
 		return v.index(f, r.Base, r.Key), true
 	case *runtime.FieldRef:
+		if st, idx, ok := pointedField(f, r); ok {
+			return st.Fields[idx], true
+		}
 		return v.selectMember(f, r.Base, r.Name), true
 	}
 	return nil, false
