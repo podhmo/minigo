@@ -148,6 +148,20 @@ FAIL	github.com/podhmo/minigo/internal/testrun/testdata/logformat	0.00s
 	}
 }
 
+// A denied dependency of fmt's source does not fail a test that only logs.
+func TestLogWithDeniedFmtDependency(t *testing.T) {
+	got, err := run(t, "testdata/helper", func(o *testrun.Options) {
+		o.Verbose = true
+		o.Modes = map[string]minigo.PackageMode{"fmt": minigo.ModeSource, "sync": minigo.ModeDeny}
+	})
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+	if !strings.Contains(got, "helper_test.go:11: from helper\n") {
+		t.Errorf("the log line is missing:\n%s", got)
+	}
+}
+
 func TestFail(t *testing.T) {
 	got, err := run(t, "testdata/fail", func(o *testrun.Options) { o.Verbose = true })
 	if !errors.Is(err, testrun.ErrFailed) {
