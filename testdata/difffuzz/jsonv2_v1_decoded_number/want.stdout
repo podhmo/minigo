@@ -1,0 +1,18 @@
+<nil> <nil>
+{"a":12.50,"b":[1,2.0],"c":"s"} <nil>
+7.0 <nil>
+7.0 <nil>
+12.50 <nil>
+{"N":7.0} <nil>
+true true true false
+json.Number true true false false true false
+json.Number true true false false true false
+*json.Number true true false true true false
+json.Number true true false false true false
+true true 7.0 true
+7.0 <nil> 7.0
+
+<nil> 7.0
+7.0
+
+7.0 Number
