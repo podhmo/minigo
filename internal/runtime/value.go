@@ -457,6 +457,9 @@ type FieldRef struct {
 	// of the field (reflect's Field.Index convention) — find walks it
 	// instead of the breadth-first name search.
 	Path []int
+	// Target marks the target of an assignment, x.f = v, as opposed to a
+	// pointer value, &x.f.
+	Target bool
 }
 
 // structOf resolves the base to the struct being referenced.

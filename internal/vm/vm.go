@@ -295,6 +295,10 @@ func (v *VM) assignRef(f *frame, ref, val runtime.Value) {
 		v.setIndex(f, r.Base, r.Key, val)
 		return
 	case *runtime.FieldRef:
+		if st, idx, ok := pointedField(f, r); ok {
+			v.storeField(f, st, idx, val)
+			return
+		}
 		v.setField(f, r.Base, r.Name, val)
 		return
 	case *runtime.Cell:

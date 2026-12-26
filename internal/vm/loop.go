@@ -129,9 +129,10 @@ func (v *VM) loop(f *frame) {
 				// the nil check fires now; B=1 marks a store target, where
 				// Go checks at store time so the RHS evaluates first.
 				v.checkAddrBase(base, nil)
+				v.checkAddrField(f, base, consts[ins.A].(string))
 			}
 			path, def := v.declaredFieldPath(f, base, consts[ins.A].(string))
-			f.push(&runtime.FieldRef{Base: base, Name: consts[ins.A].(string), Def: def, Path: path})
+			f.push(&runtime.FieldRef{Base: base, Name: consts[ins.A].(string), Def: def, Path: path, Target: ins.B != 0})
 		case bytecode.OpIndexRef:
 			key := f.pop()
 			base := f.pop()
@@ -357,7 +358,11 @@ func (v *VM) loop(f *frame) {
 				// a nil pointer still panics and host/promoted fields
 				// resolve like a plain `x.f` read (FieldRef.Get only
 				// knows plain struct storage).
-				f.push(v.selectMember(f, fr.Base, fr.Name, v.selSite(f, ins)))
+				if st, idx, ok := pointedField(f, fr); ok {
+					f.push(st.Fields[idx])
+				} else {
+					f.push(v.selectMember(f, fr.Base, fr.Name, v.selSite(f, ins)))
+				}
 			} else if td, ok := x.(*runtime.TypeDef); ok {
 				// `(*T)` in a method-expression position evaluates to the
 				// pointer typedef so selectMember can bind pointer methods.
