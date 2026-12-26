@@ -1012,7 +1012,7 @@ func TestConstAssignTraps(t *testing.T) {
 // The accepted comparisons are pinned in difffuzz cmp_imported_alias.
 func TestMismatchedImportedAliasTraps(t *testing.T) {
 	dir := t.TempDir()
-	for name, src := range map[string]string{
+	writeModule(t, dir, map[string]string{
 		"go.mod": "module example.com/m\n\ngo 1.24\n",
 		"r/r.go": "package r\n\ntype Int = int\ntype B struct{}\ntype PB = *B\ntype W struct{}\ntype Value = any\n",
 		"main.go": `package main
@@ -1028,15 +1028,7 @@ func PtrPtr() bool    { b, w := &r.B{}, &r.W{}; return b == w }
 func PtrIface() bool  { var p *r.Value; var q *int; return p == q }
 func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
 `,
-	} {
-		file := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	for name, opts := range map[string][]minigo.Option{
 		"default":     {testAssets},
 		"strict lazy": {minigo.WithStrictLazyCompile()},
@@ -1062,7 +1054,7 @@ func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
 // Strict lazy compile does not know the alias yet (TODO.md).
 func TestImportedAliasIfaceCompare(t *testing.T) {
 	dir := t.TempDir()
-	for name, src := range map[string]string{
+	writeModule(t, dir, map[string]string{
 		"go.mod": "module example.com/m\n\ngo 1.24\n",
 		"r/r.go": "package r\n\ntype Value = any\n\ntype A = B\ntype B = A\n\nfunc Cycle() A { return 1 }\n",
 		"main.go": `package main
@@ -1086,15 +1078,7 @@ func Switch() bool {
 // not valid Go: compiling it must end
 func Cycle() bool { x := 1; return x == 2 && r.Cycle() == x }
 `,
-	} {
-		file := filepath.Join(dir, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	e := minigo.NewEngine(dir, testAssets)
 	for fn, want := range map[string]bool{"Eql": false, "Neq": true, "Same": true, "Switch": false, "Cycle": false} {
 		if diff := cmp.Diff(want, run(t, e, dir, fn)); diff != "" {
