@@ -19,6 +19,8 @@ migration; history above that point lives in the source repository.
 
 - [ ] **a constant shift by `^uint(0)>>63` is treated as non-constant** (found by generating bindings for target-dependent constants): with `const W = 1<<100 + 32<<(^uint(0)>>63)`, `W>>70` prints 0 where go prints 1073741824, because the shift result is kept modulo 2^64.
 
+- [ ] **minigo built for a 32-bit target prints a wide `int64` as 0** (found by running generated bindings with `GOARCH=386`): `x := int64(1<<40); fmt.Println(x)` prints 0, although `x>>30` is 1024. CI does not run a 32-bit target.
+
 - [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from printing embedded interfaces as their flattened method set): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.

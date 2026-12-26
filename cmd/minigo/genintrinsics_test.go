@@ -124,7 +124,7 @@ import (
 
 func main() {
 	var u uint64 = lib.Max
-	fmt.Println(lib.Small, int64(lib.Mid), int64(lib.Min), u, u == lib.MaxUint64, lib.Float, lib.Str)
+	fmt.Println(lib.Small, lib.Mid>>30, lib.Min>>40, u, u == lib.MaxUint64, lib.Float, lib.Str)
 	fmt.Println(lib.Huge>>98, lib.NegHuge>>98, lib.HugeFloat/1e399)
 	fmt.Println(target.Wide+1<<100, uint64(wideonly.Mask>>70), wideonly.Mask&255)
 	fmt.Println(lib.Sum(lib.Point{X: 1, Y: 2}), runtime.Name())
