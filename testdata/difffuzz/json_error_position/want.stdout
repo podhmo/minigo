@@ -1,0 +1,50 @@
+ json: unsupported value: jsontext: object member name must be a string after offset 2
+ json: unsupported value: jsontext: object member name must be a string within "/A" after offset 7
+ json: unsupported value: jsontext: object member name must be a string within "/Inner/m~1~0é" after offset 37
+ json: unsupported value: jsontext: object member name must be a string within "/List/1/m~1~0é" after offset 104
+ json: unsupported value: jsontext: object member name must be a string within "/Any/x/1/V" after offset 80
+ json: unsupported value: jsontext: object member name must be a string within "/k/V" after offset 18
+ json: unsupported value: jsontext: object member name must be a string within "/1/V" after offset 19
+ json: unsupported value: jsontext: object member name must be a string within "/1/V" after offset 28
+ json: unsupported type: func()
+ json: unsupported type: chan int
+ json: unsupported value: NaN
+ json: error calling MarshalJSONTo for type *json.Number: cannot parse "1x" as JSON number: invalid syntax
+ json: error calling MarshalJSON for type *main.Raw: unexpected end of JSON input
+{"A":1,"V":[1,2]} <nil>
+{"A":1,"V":{"a":1,"a":"\u003c\ud800\u003e"}} <nil>
+ json: error calling MarshalText for type *main.Text: empty text
+{"A":1,"V":"\u003ca\u003e"} <nil>
+{"A":1,"V":{"a":2,"b":1}} <nil>
+{"A":1,"V":"\u003c�\u0026\u2028\u003e"} <nil>
+{"A":1,"V":[]} <nil>
+{"A":1,"V":null} <nil>
+{"A":1,"V":["<&>",{"A":2,"V":"<b>"},"<c>"]}
+<nil>
+{
+>  "A": 1,
+>  "V": {
+>    "<": {
+>      "A": 2,
+>      "V": []
+>    },
+>    "e": {}
+>  }
+>}
+<nil>
+json: unsupported value: jsontext: object member name must be a string within "/V" after offset 13
+{
+ "N": "0",
+ "Inner": {
+  "Pad": "",
+  "m/~é": null
+ },
+ "List": [
+  {
+   "Pad": "",
+   "m/~é": null
+  }
+ ],
+ "Any": null
+} <nil>
+2401 200 <nil>

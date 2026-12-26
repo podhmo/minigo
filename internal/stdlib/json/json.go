@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"encoding/json/jsontext"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -1734,27 +1736,22 @@ func (j jsonCycle) MarshalJSON() ([]byte, error) {
 	return nil, &json.UnsupportedValueError{Str: jsonCyclePrefix + j.via}
 }
 
-func (o orderedObject) MarshalJSON() ([]byte, error) {
-	var sb strings.Builder
-	sb.WriteByte('{')
-	for i, k := range o.keys {
-		kb, err := json.Marshal(k)
-		if err != nil {
-			return nil, err
-		}
-		vb, err := json.Marshal(o.vals[i])
-		if err != nil {
-			return nil, err
-		}
-		if i > 0 {
-			sb.WriteByte(',')
-		}
-		sb.Write(kb)
-		sb.WriteByte(':')
-		sb.Write(vb)
+// MarshalJSONTo writes the members into the document being encoded: an
+// error below them reports its position in that document, and the
+// encoder's options reach them.
+func (o orderedObject) MarshalJSONTo(enc *jsontext.Encoder) error {
+	if err := enc.WriteToken(jsontext.BeginObject); err != nil {
+		return err
 	}
-	sb.WriteByte('}')
-	return []byte(sb.String()), nil
+	for i, k := range o.keys {
+		if err := enc.WriteToken(jsontext.String(k)); err != nil {
+			return err
+		}
+		if err := jsonv2.MarshalEncode(enc, o.vals[i]); err != nil {
+			return err
+		}
+	}
+	return enc.WriteToken(jsontext.EndObject)
 }
 
 // ScriptMethod routes Encode around the reflect call (runtime.ScriptMethoder).
