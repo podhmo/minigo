@@ -130,7 +130,7 @@ flags (accepted before or after dir):
   -run pat          run only tests whose name matches the unanchored
                     regexp; "/" separates levels (like go test -run)
   -count n          run the suite n times (default 1)
-  -timeout d        fail after a duration like 30s; timeout abandons unstarted cleanups too (including TempDir removal)
+  -timeout d        fail after a duration like 30s; t.Cleanup functions not yet run are skipped
   -short            bound to testing.Short()
   -failfast         stop scheduling tests after the first failure
   --isolate         run each test in a fresh interpreter session

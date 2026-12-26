@@ -367,8 +367,10 @@ loop:
 				}
 			}
 			runPkg := runPkgs[ti.Pkg]
-			cerr := callTest(testCtx, runEngine, runPkg, ti.Name, t)
-			t.CancelContext()
+			tt, cerr := callTest(testCtx, runEngine, runTestingPkg, runPkg, refs[ti.Pkg], ti.Name, t)
+			if cerr == nil {
+				cerr = tt.InitErr
+			}
 			if runPkg.State() == runtime.Failed && !(o.Isolate && errors.Is(cerr, context.DeadlineExceeded)) {
 				// init failed: the remaining tests would all die the
 				// same way — report once and stop scheduling.
@@ -378,17 +380,12 @@ loop:
 				failed = true
 				break loop
 			}
-			classifyCall(t, cerr)
-			// t.Cleanup script funcs need a live process: run them in a
-			// second Engine.Call against the bound __cleanup member.
-			cleanupErr := runTopCleanups(testCtx, runEngine, runTestingPkg, t)
-			// A cleanup failure after a dead test keeps the body's
-			// PANIC/TRAP — folding its stopError into the flags would
-			// downgrade the verdict. Otherwise re-evaluate the flags even
-			// when cleanup returned nil: t.Error/t.Fatal inside cleanup
-			// must change a PASS body into FAIL.
-			if t.Verdict() != mtesting.Panic && t.Verdict() != mtesting.Trap {
-				classifyCall(t, cleanupErr)
+			if cerr != nil {
+				verdict := mtesting.Trap
+				if _, ok := cerr.(*runtime.Panic); ok { // on another goroutine
+					verdict = mtesting.Panic
+				}
+				t.SetVerdict(verdict, cerr.Error())
 			}
 			t.Finish()
 			rep.testDone(t)
@@ -430,82 +427,21 @@ func callAsync(ctx context.Context, fn func() error) error {
 	}
 }
 
-// callTest invokes the test function through callAsync.
-func callTest(ctx context.Context, e *minigo.Engine, pkg *runtime.Package, name string, t *mtesting.T) error {
-	return callAsync(ctx, func() error {
-		start := time.Now()
-		_, err := e.Call(ctx, pkg, name, &runtime.GoValue{V: t})
-		t.SetElapsed(time.Since(start))
+// callTest runs the test function name of pkg, which ref loads, and its
+// cleanups through the testing package's bound __run, which sets t's
+// verdict. An error means the process died: a timeout, or a panic on another
+// goroutine.
+func callTest(ctx context.Context, e *minigo.Engine, testingPkg, pkg *runtime.Package, ref, name string, t *mtesting.T) (*mtesting.TopTest, error) {
+	tt := &mtesting.TopTest{T: t, Pkg: pkg}
+	fn, err := e.Member(ctx, ref, name)
+	if err != nil {
+		return tt, err
+	}
+	tt.Fn = fn
+	return tt, callAsync(ctx, func() error {
+		_, err := e.Call(ctx, testingPkg, "__run", &runtime.GoValue{V: tt})
 		return err
 	})
-}
-
-// callCleanup runs one top-level cleanup through the bound __cleanup
-// member of the testing package in a fresh Engine.Call.
-func callCleanup(ctx context.Context, e *minigo.Engine, testingPkg *runtime.Package, t *mtesting.T) error {
-	return callAsync(ctx, func() error {
-		_, err := e.Call(ctx, testingPkg, "__cleanup", &runtime.GoValue{V: t})
-		return err
-	})
-}
-
-// runTopCleanups drains top-level cleanups one Engine.Call each. A
-// cleanup's own stop error is flag state rather than an execution error;
-// keeping it would hide a panic raised by a later cleanup. Once the
-// suite context is done, no further call starts: the timed-out cleanup
-// was abandoned rather than stopped, so a dependent cleanup must not run
-// concurrently with it.
-func runTopCleanups(ctx context.Context, e *minigo.Engine, testingPkg *runtime.Package, t *mtesting.T) error {
-	var first error
-	for t.CleanupCount() > 0 {
-		if ctx.Err() != nil {
-			break
-		}
-		err := callCleanup(ctx, e, testingPkg, t)
-		if err == nil {
-			continue
-		}
-		if st, ok := mtesting.StopOf(err); ok && st == t {
-			continue
-		}
-		if first == nil {
-			first = err
-		}
-		if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-			break
-		}
-	}
-	return first
-}
-
-// classifyCall folds an Engine.Call error into the test's verdict.
-func classifyCall(t *mtesting.T, err error) {
-	if err == nil {
-		setFlagVerdict(t)
-		return
-	}
-	if st, ok := mtesting.StopOf(err); ok && st == t {
-		setFlagVerdict(t)
-		return
-	}
-	if _, ok := err.(*runtime.Panic); ok {
-		t.SetVerdict(mtesting.Panic, err.Error())
-		return
-	}
-	t.SetVerdict(mtesting.Trap, err.Error())
-}
-
-// setFlagVerdict derives the verdict from the T's own flags after a
-// normally-returned (or own-sentinel) call.
-func setFlagVerdict(t *mtesting.T) {
-	switch {
-	case t.Failed():
-		t.SetVerdict(mtesting.Fail, "")
-	case t.Skipped():
-		t.SetVerdict(mtesting.Skip, "")
-	default:
-		t.SetVerdict(mtesting.Pass, "")
-	}
 }
 
 // compileRun splits -run into per-level unanchored regexps.
