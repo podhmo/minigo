@@ -1976,6 +1976,11 @@ func (c *compiler) namedIdentOf(te ast.Expr) (namedTypID, bool) {
 			if info.tspec.Assign.IsValid() {
 				return c.namedIdentOf(info.tspec.Type) // alias — the target's identity
 			}
+			if c.ifaceShape(c.unfoldTypExpr(t, 8), 8) {
+				// `type W pkg.Iface` — info.iface only follows names
+				// within this package.
+				return namedTypID{}, false
+			}
 			return namedTypID{id: info.tspec, name: t.Name}, true
 		}
 		// predeclared named types: byte and rune canonicalize to their
@@ -2001,7 +2006,20 @@ func (c *compiler) namedIdentOf(te ast.Expr) (namedTypID, bool) {
 			// package clause's name is what gc prints.
 			name = c.pkgDispName(ref)
 		}
-		if f := c.selMember(ref, t.Sel.Name).Val; f != nil && f.td != nil && f.td.Name != "" {
+		f := c.selMember(ref, t.Sel.Name).Val
+		if f != nil && f.spec != nil && f.spec.Assign.IsValid() {
+			// `type A = T` in a source package is T itself, read in the
+			// declaring file's scope; gc still prints the alias.
+			te := c.scopeSpecType(f.pkg, specFileOf(f.pkg, f.spec.Pos()), f.spec.Type)
+			if id, isIdent := ast.Unparen(te).(*ast.Ident); isIdent && f.pkg != c.pkg {
+				// scoping leaves only predeclared names unqualified;
+				// without a position a local `type int` cannot shadow it.
+				te = &ast.Ident{Name: id.Name}
+			}
+			target, ok := c.namedIdentOf(te)
+			return namedTypID{id: target.id, name: name + "." + t.Sel.Name}, ok
+		}
+		if f != nil && f.td != nil && f.td.Name != "" {
 			// the materialized member typedef is the canonical
 			// descriptor — a bound `type A = B` member interned to
 			// its target (os.FileMode -> io/fs's FileMode td) carries

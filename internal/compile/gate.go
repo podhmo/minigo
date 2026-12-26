@@ -316,8 +316,12 @@ func visibleBinds(binds map[string]runtime.Value, localTypes map[string]*runtime
 // package never loaded at all (Missing/Failed): an answer the
 // run-time gate can still give, or surface the load error, once the
 // package materializes. A FOUND package whose member is absent
-// (io.NotAReader) is not deferred.
+// (io.NotAReader) is not deferred. A pointer to such a type is as open
+// as the type: pkg.T may be an alias.
 func (c *compiler) typExprDeferred(te ast.Expr) bool {
+	if star, ok := ast.Unparen(te).(*ast.StarExpr); ok {
+		return c.typExprDeferred(star.X)
+	}
 	if sel, ok := c.unfoldTypExpr(te, 4).(*ast.SelectorExpr); ok {
 		if ref, _, ok := c.selTypRef(sel); ok {
 			return c.askIndexed(ref).Kind != semantics.Found

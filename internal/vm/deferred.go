@@ -132,9 +132,9 @@ func (v *VM) deferredValueTyp(f *frame, site *bytecode.CallSite) (*runtime.TypeD
 }
 
 // typGate answers an OpTypGate: resolve both sides per the value mask
-// and trap gc's mismatched-types wording when two named typedefs
-// differ. A side that resolves to nil or an unnamed typedef stays
-// silent — the compile gate only speaks on certainty.
+// and trap gc's mismatched-types wording when the two types certainly
+// differ (typGateDistinct). A side that resolves to nil stays silent —
+// the compile gate only speaks on certainty.
 func (v *VM) typGate(f *frame, siteA, siteB *bytecode.CallSite, mask int) {
 	resolve := func(site *bytecode.CallSite, asValue bool) (*runtime.TypeDef, bool) {
 		var td *runtime.TypeDef
@@ -178,7 +178,7 @@ func (v *VM) typGate(f *frame, siteA, siteB *bytecode.CallSite, mask int) {
 			}
 		}
 	}
-	if tda == nil || tdb == nil || tda.Name == "" || tdb.Name == "" {
+	if tda == nil || tdb == nil {
 		return
 	}
 	// an interface-typed operand never mismatches — whether the other
@@ -187,12 +187,53 @@ func (v *VM) typGate(f *frame, siteA, siteB *bytecode.CallSite, mask int) {
 	if v.ifaceTypedef(tda) || v.ifaceTypedef(tdb) {
 		return
 	}
+	if v.typGateDistinct(f, tda, tdb) {
+		f.trap("invalid operation: mismatched types %s and %s", v.typGateName(f, tda), v.typGateName(f, tdb))
+	}
+}
+
+// typGateDistinct reports whether a and b are certainly not comparable:
+// two different named types, pointers to such types, or a pointer and a
+// type that cannot be one. Other unnamed types report false.
+func (v *VM) typGateDistinct(f *frame, a, b *runtime.TypeDef) bool {
 	// a `type A = B` alias operand is the target type itself —
 	// `var m os.FileMode` compares equal to an `fs.FileMode`
 	// value, like gc.
-	if !v.sameTypeDef(v.peelAlias(tda), v.peelAlias(tdb)) {
-		f.trap("invalid operation: mismatched types %s and %s", tdNameIn(f.fn.Pkg, tda), tdNameIn(f.fn.Pkg, tdb))
+	a, b = v.peelAlias(a), v.peelAlias(b)
+	pa, pb := unnamedPointer(a), unnamedPointer(b)
+	switch {
+	case pa && pb:
+		ea, eb := v.elemTypedef(f, a), v.elemTypedef(f, b)
+		return ea != nil && eb != nil && v.typGateDistinct(f, ea, eb)
+	case pa:
+		return v.knownNonPointer(b)
+	case pb:
+		return v.knownNonPointer(a)
 	}
+	return a.Name != "" && b.Name != "" && !v.sameTypeDef(a, b)
+}
+
+func unnamedPointer(td *runtime.TypeDef) bool {
+	return td.Kind == runtime.KindPointer && td.Name == ""
+}
+
+// knownNonPointer reports whether td is a predeclared basic type or a
+// source struct, or is defined over one. The underlying type of a bound
+// type may be unknown, so such a type reports false.
+func (v *VM) knownNonPointer(td *runtime.TypeDef) bool {
+	u := v.peelNamed(td)
+	return u.Pkg == nil && runtime.BasicTypedef(u.Name) != nil ||
+		u.Kind == runtime.KindStruct && u.HostNew == nil && u.Spec != nil
+}
+
+// typGateName spells td for the trap, with the package of a pointer's base.
+func (v *VM) typGateName(f *frame, td *runtime.TypeDef) string {
+	if unnamedPointer(td) {
+		if et := v.elemTypedef(f, td); et != nil {
+			return "*" + v.typGateName(f, et)
+		}
+	}
+	return tdNameIn(f.fn.Pkg, td)
 }
 
 // ifaceTypedef reports whether td's underlying type is an interface.

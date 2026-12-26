@@ -15,7 +15,7 @@ migration; history above that point lives in the source repository.
 
 ### Correctness: language and types
 
-- [ ] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
+- [x] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
 
 - [ ] **a constant shift by `^uint(0)>>63` is treated as non-constant** (found by generating bindings for target-dependent constants): with `const W = 1<<100 + 32<<(^uint(0)>>63)`, `W>>70` prints 0 where go prints 1073741824, because the shift result is kept modulo 2^64.
 

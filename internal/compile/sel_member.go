@@ -84,18 +84,43 @@ func (c *compiler) selIsType(ref *runtime.ImportRef, name string) bool {
 
 // selIsIface reports whether the name a qualified type expression picks
 // out of an imported package names an interface: a bound typedef's
-// KindInterface flag, or an InterfaceType spec in a source-indexed
-// package. Unknown references and unresolved names report false.
+// KindInterface flag, or a spec in a source-indexed package that is or
+// names an interface type. Unknown references and unresolved names report
+// false.
 func (c *compiler) selIsIface(ref *runtime.ImportRef, name string) bool {
+	return c.selIsIfaceDepth(ref, name, 8)
+}
+
+func (c *compiler) selIsIfaceDepth(ref *runtime.ImportRef, name string, depth int) bool {
 	f := c.selMember(ref, name).Val
-	if f == nil {
+	if f == nil || depth <= 0 {
 		return false
 	}
 	if f.spec != nil {
-		_, isIface := ast.Unparen(f.spec.Type).(*ast.InterfaceType)
-		return isIface
+		// the spec may only name the interface: `type Value = any`,
+		// `type R = io.Reader`, `type W Value`.
+		return c.ifaceShape(c.unfoldSpecType(f.pkg, f.spec, 8), depth-1)
 	}
 	return f.td != nil && f.td.Kind == runtime.KindInterface
+}
+
+// ifaceShape reports whether te, a type expression that unfoldTypExpr or
+// unfoldSpecType already followed to the end of its declarations, is an
+// interface type. An identifier left by the unfold is predeclared; a
+// selector left by it names a member without a spec (a host binding) or
+// one of a deferred package.
+func (c *compiler) ifaceShape(te ast.Expr, depth int) bool {
+	switch t := ast.Unparen(te).(type) {
+	case *ast.InterfaceType:
+		return true
+	case *ast.Ident:
+		return t.Name == "any" || t.Name == "error"
+	case *ast.SelectorExpr:
+		if ref, name, ok := c.selTypRef(t); ok {
+			return c.selIsIfaceDepth(ref, name, depth)
+		}
+	}
+	return false
 }
 
 // semantics: fact — decides whether `x == nil` on pkg.T traps the way

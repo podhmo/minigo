@@ -1007,6 +1007,54 @@ func TestConstAssignTraps(t *testing.T) {
 	}
 }
 
+// TestMismatchedImportedAliasTraps: an imported alias compares as its
+// target, so an operand of another concrete type is still a mismatch.
+// The accepted comparisons are pinned in difffuzz cmp_imported_alias.
+func TestMismatchedImportedAliasTraps(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.24\n",
+		"r/r.go": "package r\n\ntype Int = int\ntype B struct{}\ntype PB = *B\ntype W struct{}\n",
+		"main.go": `package main
+
+import "example.com/m/r"
+
+func one() r.Int { return 1 }
+func ptr() r.PB  { return nil }
+
+func IntString() bool { s := "a"; return one() == s }
+func Pointer() bool   { w := &r.W{}; return ptr() == w }
+func PtrPtr() bool    { b, w := &r.B{}, &r.W{}; return b == w }
+func PtrInt() bool    { b, i := &r.B{}, 1; return b == i }
+`,
+	} {
+		file := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, opts := range map[string][]minigo.Option{
+		"default":     {testAssets},
+		"strict lazy": {minigo.WithStrictLazyCompile()},
+	} {
+		for fn, want := range map[string]string{
+			"IntString": "nt and string", // r.Int, or int once resolved at run time
+			"Pointer":   " and *r.W",     // r.PB, or *r.B once resolved at run time,
+			"PtrPtr":    "mismatched types *r.B and *r.W",
+			"PtrInt":    "mismatched types *r.B and int",
+		} {
+			// a new engine each time: r is not loaded yet when fn compiles
+			_, err := minigo.NewEngine(dir, opts...).Run(context.Background(), dir, fn)
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: %s: want %q, got %v", name, fn, want, err)
+			}
+		}
+	}
+}
+
 func TestMismatchedOpTraps(t *testing.T) {
 	// the operand-assignability check gc runs at compile time — the
 	// interpreter is a Go subset here: programs `go build` rejects trap
