@@ -24,6 +24,7 @@ func runTest(ctx context.Context, args []string) error {
 	o := testrun.Options{Out: os.Stdout, Count: 1}
 	var denys, srcs, empties, tags []string
 	dir := ""
+	changedSince := false // an empty value, as from an unset variable, must not test everything
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		// "-x=v" spellings; each flag also answers its -test.x form.
@@ -89,6 +90,12 @@ func runTest(ctx context.Context, args []string) error {
 				return usageErrorf("invalid -timeout %q: %v", args[i], err)
 			}
 			o.Timeout = d
+		case is("--changed-since", "-changed-since"):
+			i++
+			if err := needValue(a, i, len(args)); err != nil {
+				return err
+			}
+			o.ChangedSince, changedSince = args[i], true
 		case is("--tagged", "-tagged"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {
@@ -140,6 +147,8 @@ func runTest(ctx context.Context, args []string) error {
 					return usageErrorf("invalid -timeout %q: %v", s, err)
 				}
 				o.Timeout = d
+			} else if s, ok := val("--changed-since", "-changed-since"); ok {
+				o.ChangedSince, changedSince = s, true
 			} else if s, ok := val("--tagged", "-tagged"); ok {
 				o.Tagged = s
 			} else if s, ok := val("--deny", "-deny"); ok {
@@ -162,6 +171,9 @@ func runTest(ctx context.Context, args []string) error {
 				dir = a
 			}
 		}
+	}
+	if changedSince && o.ChangedSince == "" {
+		return usageErrorf("--changed-since requires a git revision")
 	}
 	if dir == "" {
 		dir = "."

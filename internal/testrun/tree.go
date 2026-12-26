@@ -58,6 +58,12 @@ func runTree(ctx context.Context, o Options, root string) error {
 	}
 
 	rep := newReport(out, o.Verbose)
+	total := len(dirs)
+	if o.ChangedSince != "" && total > 0 {
+		if dirs, err = onlyAffected(ctx, o, rep, root, dirs); err != nil {
+			return err
+		}
+	}
 	for _, err := range unreadable {
 		rep.note("%v", err)
 	}
@@ -89,7 +95,7 @@ func runTree(ctx context.Context, o Options, root string) error {
 			rep.buildFailed(dirImportPath(r, dir), 0, "setup failed")
 		}
 	}
-	if !matched && !failed {
+	if !matched && !failed && len(dirs) == total {
 		return fmt.Errorf("%s matched no packages", o.Dir)
 	}
 	if failed {
@@ -97,6 +103,27 @@ func runTree(ctx context.Context, o Options, root string) error {
 		return ErrFailed
 	}
 	return nil
+}
+
+// onlyAffected returns those of dirs, all in one repository, that
+// o.ChangedSince selects, and reports how many there are: a run that tests
+// nothing must not look like one that tested everything.
+func onlyAffected(ctx context.Context, o Options, rep *report, dir string, dirs []string) ([]string, error) {
+	s, err := selectChanged(ctx, dir, o.ChangedSince)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range s.Warnings {
+		rep.note("%s", w)
+	}
+	var out []string
+	for _, d := range dirs {
+		if !s.Skip(d) {
+			out = append(out, d)
+		}
+	}
+	rep.note("%d of %d packages affected since %s", len(out), len(dirs), o.ChangedSince)
+	return out, nil
 }
 
 // errNoPackage is runPackage's answer in a dir/... run for a directory whose

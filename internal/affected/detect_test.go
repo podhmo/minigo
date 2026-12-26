@@ -1,8 +1,6 @@
-package main
+package affected
 
 import (
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,27 +60,27 @@ func testRepo(t *testing.T) string {
 	return root
 }
 
-func keptPaths(t *testing.T, d *detection) []string {
+func keptPaths(t *testing.T, d *Detection) []string {
 	t.Helper()
 	var paths []string
-	for _, p := range d.packages {
-		paths = append(paths, p.importPath)
+	for _, p := range d.Packages {
+		paths = append(paths, p.ImportPath)
 	}
 	return paths
 }
 
-func droppedPaths(t *testing.T, d *detection) []string {
+func droppedPaths(t *testing.T, d *Detection) []string {
 	t.Helper()
 	var paths []string
-	for _, p := range d.dropped {
-		paths = append(paths, p.importPath)
+	for _, p := range d.Dropped {
+		paths = append(paths, p.ImportPath)
 	}
 	return paths
 }
 
 func TestDetectChangedPropagatesThroughReverseDeps(t *testing.T) {
 	root := testRepo(t)
-	d, err := detectChanged(root, []string{"a/a.go"}, options{})
+	d, err := Detect(root, []string{"a/a.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,15 +100,15 @@ func TestDetectChangedPropagatesThroughReverseDeps(t *testing.T) {
 	if diff := cmp.Diff([]string{"example.com/m/d"}, droppedPaths(t, d)); diff != "" {
 		t.Errorf("dropped mismatch (-want +got):\n%s", diff)
 	}
-	if len(d.warnings) != 0 {
-		t.Errorf("unexpected warnings: %v", d.warnings)
+	if len(d.Warnings) != 0 {
+		t.Errorf("unexpected warnings: %v", d.Warnings)
 	}
 }
 
 func TestTestOnlyDependencyCreatesAnEdge(t *testing.T) {
 	root := testRepo(t)
 	// tdep is imported only by b's external test package.
-	d, err := detectChanged(root, []string{"tdep/t.go"}, options{})
+	d, err := Detect(root, []string{"tdep/t.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +120,7 @@ func TestTestOnlyDependencyCreatesAnEdge(t *testing.T) {
 
 func TestChangeToTestFileResolvesToItsPackage(t *testing.T) {
 	root := testRepo(t)
-	d, err := detectChanged(root, []string{"c/c_test.go"}, options{})
+	d, err := Detect(root, []string{"c/c_test.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +131,7 @@ func TestChangeToTestFileResolvesToItsPackage(t *testing.T) {
 
 func TestNestedModuleChangeStaysInModule(t *testing.T) {
 	root := testRepo(t)
-	d, err := detectChanged(root, []string{"sub/x/x.go"}, options{})
+	d, err := Detect(root, []string{"sub/x/x.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +142,7 @@ func TestNestedModuleChangeStaysInModule(t *testing.T) {
 
 func TestIncludeUntested(t *testing.T) {
 	root := testRepo(t)
-	d, err := detectChanged(root, []string{"a/a.go"}, options{includeUntested: true})
+	d, err := Detect(root, []string{"a/a.go"}, Options{IncludeUntested: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +163,7 @@ func TestIncludeUntested(t *testing.T) {
 func TestExcludeDropsMatchedPathsOnly(t *testing.T) {
 	root := testRepo(t)
 	re := regexp.MustCompile(`depgen`)
-	d, err := detectChanged(root, []string{"a/a.go"}, options{exclude: []*regexp.Regexp{re}})
+	d, err := Detect(root, []string{"a/a.go"}, Options{Exclude: []*regexp.Regexp{re}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +192,7 @@ func TestUnresolvableFilesWarnButDoNotFail(t *testing.T) {
 		"README.md",         // exists at root but not .go
 	}
 	writeTree(t, root, map[string]string{"README.md": "hi\n"})
-	d, err := detectChanged(root, changed, options{})
+	d, err := Detect(root, changed, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,88 +206,8 @@ func TestUnresolvableFilesWarnButDoNotFail(t *testing.T) {
 	}, keptPaths(t, d)); diff != "" {
 		t.Errorf("kept mismatch (-want +got):\n%s", diff)
 	}
-	if len(d.warnings) != 2 {
-		t.Fatalf("want 2 warnings, got %d: %v", len(d.warnings), d.warnings)
-	}
-}
-
-func TestRenderDirAndJSON(t *testing.T) {
-	root := testRepo(t)
-	d, err := detectChanged(root, []string{"a/a.go"}, options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	out, err := d.render("dir")
-	if err != nil {
-		t.Fatal(err)
-	}
-	wantDirs := "a\nb\nc\ndepgen\ne\nsub/x\n"
-	if diff := cmp.Diff(wantDirs, string(out)); diff != "" {
-		t.Errorf("dir output mismatch (-want +got):\n%s", diff)
-	}
-
-	out, err = d.render("json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var groups []moduleGroup
-	if err := json.Unmarshal(out, &groups); err != nil {
-		t.Fatal(err)
-	}
-	want := []moduleGroup{
-		{ModuleDir: ".", ModulePath: "example.com/m", Packages: []string{
-			"example.com/m/a", "example.com/m/b", "example.com/m/c",
-			"example.com/m/depgen", "example.com/m/e",
-		}},
-		{ModuleDir: "sub", ModulePath: "example.com/sub", Packages: []string{
-			"example.com/sub/x",
-		}},
-	}
-	if diff := cmp.Diff(want, groups); diff != "" {
-		t.Errorf("json output mismatch (-want +got):\n%s", diff)
-	}
-}
-
-func TestRenderSpace(t *testing.T) {
-	root := testRepo(t)
-	d, err := detectChanged(root, []string{"sub/x/x.go"}, options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	out, err := d.render("space")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := string(out), "example.com/sub/x\n"; got != want {
-		t.Errorf("space output = %q, want %q", got, want)
-	}
-}
-
-func TestEmptyChangeSetProducesEmptyOutput(t *testing.T) {
-	root := testRepo(t)
-	d, err := detectChanged(root, nil, options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, format := range []string{"pkg", "space", "dir"} {
-		out, err := d.render(format)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if len(out) != 0 {
-			t.Errorf("format %q: want empty output, got %q", format, out)
-		}
-	}
-	// json is the exception: an empty set is a valid empty array so a
-	// pipeline still parses the output, not the literal "null" a nil
-	// slice would marshal to.
-	out, err := d.render("json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got, want := string(out), "[]\n"; got != want {
-		t.Errorf("format json: got %q, want %q", got, want)
+	if len(d.Warnings) != 2 {
+		t.Fatalf("want 2 warnings, got %d: %v", len(d.Warnings), d.Warnings)
 	}
 }
 
@@ -338,7 +256,7 @@ func TestBrokenGoModAbortsNamingItsPath(t *testing.T) {
 	root := testRepo(t)
 	writeTree(t, root, map[string]string{"sub/broken/go.mod": "go 1.26.0\n"}) // no module directive
 	broken := filepath.Join(root, "sub", "broken", "go.mod")
-	if _, err := detectChanged(root, []string{"a/a.go"}, options{}); err == nil {
+	if _, err := Detect(root, []string{"a/a.go"}, Options{}); err == nil {
 		t.Fatal("want abort on broken nested go.mod")
 	} else if !strings.Contains(err.Error(), broken) {
 		t.Errorf("error %q does not name the broken go.mod", err)
@@ -427,12 +345,12 @@ func TestDirectoryAndBackslashInputsWarn(t *testing.T) {
 		writeTree(t, root, map[string]string{`a/we\ird.go`: "package a\n"})
 		inputs = append(inputs, `a/we\ird.go`)
 	}
-	d, err := detectChanged(root, inputs, options{})
+	d, err := Detect(root, inputs, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var warnText string
-	for _, w := range d.warnings {
+	for _, w := range d.Warnings {
 		warnText += w + "\n"
 	}
 	for _, want := range []string{"a: is a directory", "x.go: is a directory", `a\a.go: contains '\'`} {
@@ -452,17 +370,17 @@ func TestDirectoryAndBackslashInputsWarn(t *testing.T) {
 func TestNotInGraphWarningsSayWhy(t *testing.T) {
 	root := testRepo(t)
 	writeTree(t, root, map[string]string{"docs/note.md": "hi\n"})
-	d, err := detectChanged(root, []string{
+	d, err := Detect(root, []string{
 		"../escape/x.go",    // resolves outside -root
 		"gone/g.go",         // directory does not exist
 		"a/testdata/fix.go", // skipped by convention
 		"docs/x.go",         // exists, no .go files
-	}, options{})
+	}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var warnText string
-	for _, w := range d.warnings {
+	for _, w := range d.Warnings {
 		warnText += w + "\n"
 	}
 	for _, want := range []string{
@@ -485,7 +403,7 @@ func TestGoModNamedDirectoryDoesNotHidePackage(t *testing.T) {
 		"a/a_test.go":        "package a\n",
 		"a/go.mod/keepme.md": "notes\n", // a subdirectory named go.mod is not a module
 	})
-	d, err := detectChanged(root, []string{"a/a.go"}, options{})
+	d, err := Detect(root, []string{"a/a.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -503,7 +421,7 @@ func TestParseErrorKeepsRecoveredImportsAndWarns(t *testing.T) {
 		"bad/bad.go":      "package bad\n\nimport \"example.com/m/a\"\nimport (\n", // truncated decl
 		"bad/bad_test.go": "package bad\n",
 	})
-	d, err := detectChanged(root, []string{"a/a.go"}, options{})
+	d, err := Detect(root, []string{"a/a.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -513,13 +431,13 @@ func TestParseErrorKeepsRecoveredImportsAndWarns(t *testing.T) {
 		t.Errorf("kept mismatch (-want +got):\n%s", diff)
 	}
 	found := false
-	for _, w := range d.warnings {
+	for _, w := range d.Warnings {
 		if strings.Contains(w, "bad.go") {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("want a parse warning mentioning bad.go, got %v", d.warnings)
+		t.Errorf("want a parse warning mentioning bad.go, got %v", d.Warnings)
 	}
 }
 
@@ -560,7 +478,7 @@ func TestOnUnresolvedAllFallsBackToEveryPackage(t *testing.T) {
 		{`a\a.go`},            // a Windows separator pointing at nothing
 		{"a/a.go", "go.mod"},  // one bad input ruins an otherwise good set
 	} {
-		d, err := detectChanged(root, inputs, options{onUnresolvedAll: true})
+		d, err := Detect(root, inputs, Options{OnUnresolvedAll: true})
 		if err != nil {
 			t.Fatalf("%v: %v", inputs, err)
 		}
@@ -568,13 +486,13 @@ func TestOnUnresolvedAllFallsBackToEveryPackage(t *testing.T) {
 			t.Errorf("%v: fallback mismatch (-want +got):\n%s", inputs, diff)
 		}
 		found := false
-		for _, w := range d.warnings {
+		for _, w := range d.Warnings {
 			if strings.Contains(w, "listing every package") {
 				found = true
 			}
 		}
 		if !found {
-			t.Errorf("%v: want a fallback warning, got %v", inputs, d.warnings)
+			t.Errorf("%v: want a fallback warning, got %v", inputs, d.Warnings)
 		}
 	}
 }
@@ -582,9 +500,9 @@ func TestOnUnresolvedAllFallsBackToEveryPackage(t *testing.T) {
 func TestOnUnresolvedAllRespectsFilters(t *testing.T) {
 	root := withRootPkg(t)
 	// -exclude applies after the fallback, same as after a BFS.
-	d, err := detectChanged(root, []string{"go.mod"}, options{
-		onUnresolvedAll: true,
-		exclude:         []*regexp.Regexp{regexp.MustCompile(`example\.com/m/b`)},
+	d, err := Detect(root, []string{"go.mod"}, Options{
+		OnUnresolvedAll: true,
+		Exclude:         []*regexp.Regexp{regexp.MustCompile(`example\.com/m/b`)},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -602,9 +520,9 @@ func TestOnUnresolvedAllRespectsFilters(t *testing.T) {
 		t.Errorf("exclude mismatch (-want +got):\n%s", diff)
 	}
 	// -include-untested widens the fallback to untested packages too.
-	d, err = detectChanged(root, []string{"go.mod"}, options{
-		onUnresolvedAll: true,
-		includeUntested: true,
+	d, err = Detect(root, []string{"go.mod"}, Options{
+		OnUnresolvedAll: true,
+		IncludeUntested: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -623,7 +541,7 @@ func TestOnUnresolvedWarnKeepsOldBehavior(t *testing.T) {
 	// Default warn mode: a missing .go in an existing dir still resolves
 	// through its directory (deleted-file semantics) instead of
 	// falling back.
-	d, err := detectChanged(root, []string{"a/old.go"}, options{})
+	d, err := Detect(root, []string{"a/old.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -639,15 +557,15 @@ func TestOnUnresolvedWarnKeepsOldBehavior(t *testing.T) {
 		t.Errorf("deleted-file resolution mismatch (-want +got):\n%s", diff)
 	}
 	// And a non-.go input is still ignored silently, no warning.
-	d, err = detectChanged(root, []string{"go.mod"}, options{})
+	d, err = Detect(root, []string{"go.mod"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := keptPaths(t, d); len(got) != 0 {
 		t.Errorf("go.mod should produce no packages, got %v", got)
 	}
-	if len(d.warnings) != 0 {
-		t.Errorf("go.mod should not warn in warn mode, got %v", d.warnings)
+	if len(d.Warnings) != 0 {
+		t.Errorf("go.mod should not warn in warn mode, got %v", d.Warnings)
 	}
 }
 
@@ -668,7 +586,7 @@ func TestImportLiteralDecoding(t *testing.T) {
 				"b/b.go":      "package b\n\n" + imp,
 				"b/b_test.go": "package b\n",
 			})
-			d, err := detectChanged(root, []string{"a/a.go"}, options{})
+			d, err := Detect(root, []string{"a/a.go"}, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -676,8 +594,8 @@ func TestImportLiteralDecoding(t *testing.T) {
 			if diff := cmp.Diff(want, keptPaths(t, d)); diff != "" {
 				t.Errorf("kept mismatch (-want +got):\n%s", diff)
 			}
-			if len(d.warnings) != 0 {
-				t.Errorf("unexpected warnings: %v", d.warnings)
+			if len(d.Warnings) != 0 {
+				t.Errorf("unexpected warnings: %v", d.Warnings)
 			}
 		})
 	}
@@ -694,18 +612,18 @@ func TestMalformedImportLiteralWarnsAndKeepsImport(t *testing.T) {
 		"bad/bad.go":      "package bad\n\nimport \"a\\x\"\n",
 		"bad/bad_test.go": "package bad\n",
 	})
-	d, err := detectChanged(root, []string{"a/a.go"}, options{})
+	d, err := Detect(root, []string{"a/a.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	found := false
-	for _, w := range d.warnings {
+	for _, w := range d.Warnings {
 		if strings.Contains(w, "bad.go") && strings.Contains(w, "malformed import literal") {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("want a malformed-literal warning mentioning bad.go, got %v", d.warnings)
+		t.Errorf("want a malformed-literal warning mentioning bad.go, got %v", d.Warnings)
 	}
 }
 
@@ -749,7 +667,7 @@ func TestVendoredChangeSelectsItsImporters(t *testing.T) {
 		{"no modules.txt", "plain/vendor/example.com/dep/x.go", nil, "is skipped by the walk"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			d, err := detectChanged(root, []string{tt.changed}, options{})
+			d, err := Detect(root, []string{tt.changed}, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -759,13 +677,13 @@ func TestVendoredChangeSelectsItsImporters(t *testing.T) {
 			if got := droppedPaths(t, d); len(got) != 0 {
 				t.Errorf("vendored packages listed as dropped: %v", got)
 			}
-			if got := strings.Join(d.warnings, "\n"); (tt.warn == "") != (got == "") || !strings.Contains(got, tt.warn) {
+			if got := strings.Join(d.Warnings, "\n"); (tt.warn == "") != (got == "") || !strings.Contains(got, tt.warn) {
 				t.Errorf("warnings = %q, want %q", got, tt.warn)
 			}
 		})
 	}
 
-	d, err := detectChanged(root, []string{"go.mod"}, options{onUnresolvedAll: true, includeUntested: true})
+	d, err := Detect(root, []string{"go.mod"}, Options{OnUnresolvedAll: true, IncludeUntested: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -777,8 +695,8 @@ func TestVendoredChangeSelectsItsImporters(t *testing.T) {
 }
 
 func TestWorkspaceVendorServesEveryModule(t *testing.T) {
-	for _, rootModule := range []bool{false, true} {
-		t.Run(fmt.Sprintf("module at the root: %v", rootModule), func(t *testing.T) {
+	for name, rootModule := range map[string]bool{"workspace only": false, "module at the root": true} {
+		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			files := map[string]string{
 				"go.work":                       "go 1.26.0\n\nuse ./app\n",
@@ -792,7 +710,7 @@ func TestWorkspaceVendorServesEveryModule(t *testing.T) {
 				files["go.mod"] = "module example.com/root\n"
 			}
 			writeTree(t, root, files)
-			d, err := detectChanged(root, []string{"vendor/example.com/dep/dep.go"}, options{})
+			d, err := Detect(root, []string{"vendor/example.com/dep/dep.go"}, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -808,7 +726,7 @@ func TestDeletedModuleSelectsEverything(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(root, "sub")); err != nil {
 		t.Fatal(err)
 	}
-	d, err := detectChanged(root, []string{"sub/go.mod", "sub/s.go"}, options{})
+	d, err := Detect(root, []string{"sub/go.mod", "sub/s.go"}, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -816,7 +734,7 @@ func TestDeletedModuleSelectsEverything(t *testing.T) {
 	if diff := cmp.Diff(want, keptPaths(t, d)); diff != "" {
 		t.Errorf("kept mismatch (-want +got):\n%s", diff)
 	}
-	if got := strings.Join(d.warnings, "\n"); !strings.Contains(got, "sub/go.mod: the module was deleted") {
+	if got := strings.Join(d.Warnings, "\n"); !strings.Contains(got, "sub/go.mod: the module was deleted") {
 		t.Errorf("warnings = %q", got)
 	}
 }
@@ -841,14 +759,14 @@ func TestDeletedPackageSelectsItsImporters(t *testing.T) {
 			if tt.keep != "" {
 				writeTree(t, root, map[string]string{tt.keep: "hi\n"})
 			}
-			d, err := detectChanged(root, []string{tt.changed}, options{})
+			d, err := Detect(root, []string{tt.changed}, Options{})
 			if err != nil {
 				t.Fatal(err)
 			}
 			if diff := cmp.Diff(tt.want, keptPaths(t, d)); diff != "" {
 				t.Errorf("kept mismatch (-want +got):\n%s", diff)
 			}
-			if got := strings.Join(d.warnings, "\n"); !strings.Contains(got, "still import it") {
+			if got := strings.Join(d.Warnings, "\n"); !strings.Contains(got, "still import it") {
 				t.Errorf("warnings = %q", got)
 			}
 		})

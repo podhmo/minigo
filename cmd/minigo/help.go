@@ -125,6 +125,17 @@ Like the go tool it skips vendor, testdata and names starting with "."
 or "_". -timeout applies to each package; -failfast also stops before
 the next package.
 
+--changed-since rev runs only the packages that changes since the git
+revision rev affect: commits after the merge base of rev and HEAD,
+uncommitted edits, and untracked files that git does not ignore. That is
+the package of each changed .go file and the packages that import it,
+directly or not. A change of go.mod selects its whole module. Any other
+file, such as one in testdata, selects the nearest package at or above it
+and those that embed it; a test that reads files elsewhere is not selected
+by them. Packages outside a module always run.
+  minigo test ./... --changed-since origin/main   what a branch changed
+  minigo test ./... --changed-since HEAD          what is not committed
+
 flags (accepted before or after dir):
   -v                stream === RUN / --- lines and test output
   -run pat          run only tests whose name matches the unanchored
@@ -135,6 +146,8 @@ flags (accepted before or after dir):
   -failfast         stop scheduling tests after the first failure
   --isolate         run each test in a fresh interpreter session
   --goroot dir      resolve standard-library source under dir
+  --changed-since rev
+                    run only the packages affected by changes since rev
   --tagged tag      also select files needing this build tag, running only tests declared there
   --tags tag,...    build tags for file selection, like go build -tags
   --deny pkg,...    make importing these packages fail with a clear error
