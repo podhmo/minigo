@@ -71,6 +71,16 @@ func (c processCaller) call(fn runtime.Value, args []runtime.Value, catch bool) 
 	return t.Result, err
 }
 
+// ProcessEnded implements [runtime.ProcessCaller].
+func (c processCaller) ProcessEnded() bool {
+	select {
+	case <-c.p.Done():
+		return true
+	default:
+		return false
+	}
+}
+
 func (c processCaller) Spawn(fn runtime.Value, args []runtime.Value) *runtime.Task {
 	return c.anchor().Spawn(fn, args)
 }
