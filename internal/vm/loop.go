@@ -131,7 +131,7 @@ func (v *VM) loop(f *frame) {
 				v.checkAddrBase(base, nil)
 				v.checkAddrField(f, base, consts[ins.A].(string))
 			}
-			path, def := v.declaredFieldPath(f, base, consts[ins.A].(string))
+			path, def := v.declaredFieldPath(f, base, consts[ins.A].(string), v.selSite(f, ins))
 			if ins.B == 0 {
 				base, path = v.pinPromoted(f, base, consts[ins.A].(string), path)
 			}

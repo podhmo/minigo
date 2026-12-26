@@ -55,7 +55,7 @@ const (
 	OpIndexOK  // pop index, pop base -> push Tuple{value, ok} (comma-ok map access)
 	OpSetIndex // pop value, pop index, pop base -> base[index] = value
 	OpSlice    // pop hi, pop lo, pop base -> base[lo:hi] (Nil bounds = absent); B=1: pop max first -> base[lo:hi:max]
-	OpDeref    // pop cell -> push cell.Elem
+	OpDeref    // pop cell -> push cell.Elem; C indexes Chunk.Sites or is -1
 	OpSetInd   // pop value, pop cell -> cell.Elem = value (*p = v)
 	OpSetRefs  // A: n targets; B=0: pop A values then A refs; B=1: pop A refs then A values (range: refs evaluate after the iter pair pushes). Stores ref_i <- val_i left-to-right.
 	OpBox      // pop value -> push &Cell{value} (address-of composite literal)
@@ -108,7 +108,7 @@ const (
 
 	// references (address-of on field/index expressions)
 	OpDup2        // duplicate top two slots: a,b -> a,b,a,b
-	OpFieldRef    // A: name const; pop base -> push *FieldRef{base, name} (&s.f)
+	OpFieldRef    // A: name const; pop base -> push *FieldRef{base, name} (&s.f); C indexes Chunk.Sites
 	OpIndexRef    // pop key, pop base -> push *IndexRef{base, key} (&s[i]); B=1: store target (map bases allowed)
 	OpNilPtrCheck // pop v -> panic on a nil pointer value; push v (&*p is still a dereference)
 	OpDerefRef    // pop ref -> push *DerefRef{ref} — the location the ref's value points at (`*p` store target)

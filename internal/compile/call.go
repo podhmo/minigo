@@ -861,7 +861,7 @@ unwrapped:
 			jm0 := c.emit(bytecode.OpLenDerefFold, 0, 0, x.Pos())
 			c.expr(st.X)
 			jm1 := c.emit(bytecode.OpLenDerefFold, 0, 1, x.Pos())
-			c.emit(bytecode.OpDeref, 0, 0, st.Pos())
+			c.emitDerefSite(st.Pos())
 			c.emit3(bytecode.OpCall, 1, 0, c.callSiteArgs(
 				[]bytecode.ArgHint{{Kind: bytecode.HintNil}}, x.Pos()), x.Pos())
 			c.patchA(jm0, len(c.ch.Code))

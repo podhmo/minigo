@@ -48,6 +48,13 @@ type selRes struct {
 	hm   *hostSelSlot      // selHostMember: the method-table replay
 }
 
+// A fieldRefSlot is one OpFieldRef site's cached declaredFieldPath answer.
+type fieldRefSlot struct {
+	def    *runtime.TypeDef // the struct selected on
+	path   []int
+	target *runtime.TypeDef // the typedef path lands on
+}
+
 type selKind uint8
 
 const (
