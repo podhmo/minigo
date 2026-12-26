@@ -6,12 +6,10 @@ package testrun
 
 import (
 	"errors"
-	"go/build"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -62,14 +60,7 @@ func scanTests(dir string, cfg resolve.BuildConfig) (*scanFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	bctx := build.Default
-	if cfg.GOOS != "" {
-		bctx.GOOS = cfg.GOOS
-	}
-	if cfg.GOARCH != "" {
-		bctx.GOARCH = cfg.GOARCH
-	}
-	bctx.BuildTags = append(slices.Clone(bctx.BuildTags), cfg.Tags...)
+	bctx := cfg.Context()
 
 	// the package clause the non-test files declare — test files split
 	// on <name> vs <name>_test. If no non-test file exists (a test-only

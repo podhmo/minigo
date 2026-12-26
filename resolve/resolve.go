@@ -19,6 +19,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,22 @@ type BuildConfig struct {
 	// roots (or be the root itself).
 	AllowedRoots []string
 	pinnedRoots  []string
+}
+
+// Context returns the go/build context that decides which files belong to
+// a build. Besides cfg.Tags it satisfies the purego tag, by which packages
+// such as crypto/... replace their assembly with Go code: the interpreter
+// cannot run assembly.
+func (cfg BuildConfig) Context() build.Context {
+	ctx := build.Default
+	if cfg.GOOS != "" {
+		ctx.GOOS = cfg.GOOS
+	}
+	if cfg.GOARCH != "" {
+		ctx.GOARCH = cfg.GOARCH
+	}
+	ctx.BuildTags = append(append(slices.Clone(ctx.BuildTags), "purego"), cfg.Tags...)
+	return ctx
 }
 
 // PinAllowedRoots returns a configuration whose trusted paths are fixed
@@ -184,14 +201,7 @@ func ReadPackageFiles(dir, importPath string, cfg BuildConfig) (*PackageMeta, er
 	if err != nil {
 		return nil, fmt.Errorf("reading package dir %s: %w", dir, err)
 	}
-	ctx := build.Default
-	if cfg.GOOS != "" {
-		ctx.GOOS = cfg.GOOS
-	}
-	if cfg.GOARCH != "" {
-		ctx.GOARCH = cfg.GOARCH
-	}
-	ctx.BuildTags = append(ctx.BuildTags, cfg.Tags...)
+	ctx := cfg.Context()
 
 	var files []string
 	var rejected []string // files MatchFile could not even read/parse
