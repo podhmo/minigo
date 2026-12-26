@@ -172,7 +172,7 @@ func main() string {
 	if ferr2 != nil {
 		fv2ok = ferr2.Error()
 	}
-	// a named string key's MarshalText names it in the object.
+	// a named string key names itself, not through its MarshalText.
 	ktb, _ := json.Marshal(map[KTxt]int{"k": 1})
 	return string(rune('0'+m1["a"])) + string(rune('0'+m2["b"])) + "|" + string(b) +
 		"|" + serr.Error() + "|" + itoa(big) + "|" + tb.Tag() +
