@@ -1095,8 +1095,8 @@ func (v *VM) hostTypedefOfNew(rt hostbridge.Type) *runtime.TypeDef {
 func (v *VM) funcTypedefOf(x runtime.Value) *runtime.TypeDef {
 	switch xv := x.(type) {
 	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod:
-		if sig, pkg, file, binds := runtime.FuncSigOf(x); sig != nil {
-			return &runtime.TypeDef{Kind: runtime.KindFunc, Anon: sig, Pkg: pkg, File: file, Binds: binds}
+		if td := runtime.FuncTypeOf(x); td != nil {
+			return td
 		}
 		return &runtime.TypeDef{Kind: runtime.KindFunc}
 	case *runtime.BuiltinFunc:
@@ -1459,18 +1459,13 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 				// declared identity inside `[]E` (TypSpelling, not the
 				// underlying view, which would expand a named E).
 				el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
-				// The argument spells the same way: its element keeps
-				// declared identity, so `[]L` matches `[]E` with E bound
-				// to the local L. But a typedef carrying LocalTypes
-				// under-spells the local element to its storage (`[]int`)
-				// while a bound local typedef spells `pkg.L` — drop the
-				// local table so both sides compare declared names (#1350).
-				if u != nil && u.LocalTypes != nil {
-					uc := runtime.CloneUncached(u)
-					uc.LocalTypes = nil
-					u = uc
+				want := runtime.TypSpelling(t.X, el)
+				if _, ok := ast.Unparen(t.X).(*ast.ChanType); ok {
+					// the underlying view drops the channel's direction
+					x := runtime.TypeExpr(u)
+					return x != nil && want == runtime.TypSpelling(x, u)
 				}
-				return runtime.TypSpelling(t.X, el) == v.underlyingShape(u)
+				return want == v.underlyingShape(u)
 			}
 			return false
 		}

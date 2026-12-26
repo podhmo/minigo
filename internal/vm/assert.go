@@ -183,29 +183,9 @@ func instExprFor(td *runtime.TypeDef) ast.Expr {
 
 // sameTypeDef reports whether two typedefs name the same type — the
 // shared runtime.TypIdentical judgment (decl object, or name+package+
-// binds for named types, or equal shape spellings for anonymous ones).
-// A type argument or component may be one type under two spellings (an
-// alias, or an interface that embeds what the other lists), so instances
-// of one generic type and anonymous types that differ compare again by
-// structure.
+// binds for named types, or equal type tags for anonymous ones).
 func (v *VM) sameTypeDef(a, b *runtime.TypeDef) bool {
-	if a == b || runtime.TypIdentical(a, b) {
-		return true
-	}
-	key := [2]*runtime.TypeDef{a, b}
-	if same, hit := v.sameTypMemo[key]; hit {
-		return same
-	}
-	a, b = v.peelAlias(a), v.peelAlias(b)
-	if a == nil || b == nil || a.Kind != b.Kind || a.Name != b.Name || (a.Name != "" && (len(a.Binds) == 0 || len(b.Binds) == 0)) {
-		return false
-	}
-	if v.sameTypMemo == nil || len(v.sameTypMemo) >= maxIfaceCache {
-		v.sameTypMemo = map[[2]*runtime.TypeDef]bool{}
-	}
-	same := v.sigTypEq(a, b)
-	v.sameTypMemo[key] = same
-	return same
+	return a == b || runtime.TypIdentical(a, b) || runtime.TypIdentical(v.peelAlias(a), v.peelAlias(b))
 }
 
 // typeExprName renders a type AST to a comparable shape string for
@@ -677,9 +657,8 @@ func (v *VM) funcAssert(td *runtime.TypeDef, x runtime.Value) bool {
 		// against — fall back to the kind match.
 		return td.Spec == nil
 	}
-	if sig, pkg, file, binds := runtime.FuncSigOf(x); sig != nil {
-		dyn := &runtime.TypeDef{Kind: runtime.KindFunc, Anon: sig, Pkg: pkg, File: file, Binds: binds}
-		return v.sigTypEq(td, dyn)
+	if dyn := runtime.FuncTypeOf(x); dyn != nil {
+		return v.sameTypeDef(td, dyn)
 	}
 	if bf, ok := x.(*runtime.BuiltinFunc); ok && bf.Target != nil {
 		// a bound host func compares by its real Go signature.
@@ -1393,7 +1372,7 @@ func (v *VM) hostTypedefIs(rt hostbridge.Type, td *runtime.TypeDef) bool {
 					Anon: expr,
 				}
 				if td.Anon != nil {
-					if gs := runtime.TypGoSpelling(td.Anon, td); gs != "" && gs == runtime.TypSpelling(want.Anon, want) {
+					if runtime.TypSpelling(td.Anon, td) == runtime.TypSpelling(want.Anon, want) {
 						return true
 					}
 				}

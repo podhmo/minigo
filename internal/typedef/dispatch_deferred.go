@@ -456,22 +456,30 @@ func (r *Resolver) constValueOf(from *runtime.TypeDef, name string) (int64, bool
 		return 0, false
 	}
 	if gv, ok := from.Pkg.Globals.Get(name); ok {
-		if u, ok := gv.(*runtime.UConst); ok {
-			if iv, ok := constant.Int64Val(constant.ToInt(u.V)); ok {
-				return iv, true
-			}
+		if c, ok := gv.(*runtime.Cell); ok && c.ReadOnly {
+			gv = c.Value() // the constant's declaration has run
+		}
+		if iv, ok := constIntOf(gv); ok {
+			return iv, true
 		}
 	}
 	if from.Pkg.Index != nil {
 		if d := runtime.ConcreteIndex(from.Pkg.Index).Consts[name]; d != nil {
 			if mv, err := r.materialize(from.Pkg, d); err == nil {
-				if u, ok := mv.(*runtime.UConst); ok {
-					if iv, ok := constant.Int64Val(constant.ToInt(u.V)); ok {
-						return iv, true
-					}
-				}
+				return constIntOf(mv)
 			}
 		}
+	}
+	return 0, false
+}
+
+// constIntOf is the value of an integer constant, typed or not.
+func constIntOf(v runtime.Value) (int64, bool) {
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.UConst:
+		return constant.Int64Val(constant.ToInt(x.V))
+	case int64:
+		return x, true
 	}
 	return 0, false
 }
