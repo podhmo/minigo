@@ -53,7 +53,6 @@ func engineOptions(o Options, out io.Writer, arg0 string, buildCfg resolve.Build
 func isolatedSession(ctx context.Context, e *minigo.Engine, suite *mtesting.Suite, refs []string) (*minigo.Engine, []*runtime.Package, *runtime.Package, error) {
 	se := e.NewSession()
 	se.Bind("testing", mtesting.Symbols(suite))
-	se.Bind("flag", mtesting.FlagSymbols(suite))
 	pkgs, err := loadPackages(ctx, se, refs)
 	if err != nil {
 		return nil, nil, nil, err
@@ -159,10 +158,8 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 // failure outcome, and another error for operational failures (the
 // directory cannot be scanned, ...).
 func Run(ctx context.Context, o Options) error {
-	for _, p := range o.Empty {
-		if p == "testing" || p == "flag" {
-			return fmt.Errorf("--empty %s: the test runner provides this package", p)
-		}
+	if slices.Contains(o.Empty, "testing") {
+		return errors.New("--empty testing: the test runner provides this package")
 	}
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)
@@ -302,7 +299,6 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	e := minigo.NewEngine(abs, opts...)
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))
-	e.Bind("flag", mtesting.FlagSymbols(suite))
 	for _, p := range o.Empty {
 		e.Bind(p, nil)
 	}
