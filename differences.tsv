@@ -1,0 +1,9 @@
+# target	package	test	verdict	since	cause
+go-humanize	github.com/dustin/go-humanize	TestBigByteParsing	fail	bb66e6c3	bigbytes_test.go:54: Couldn't parse 42: bad verb '%f' for string
+go-humanize	github.com/dustin/go-humanize	TestParseVeryBig	fail	bb66e6c3	bigbytes_test.go:220: Error parsing "16 ZB": bad verb '%f' for string
+semver	github.com/Masterminds/semver/v3	TestParseConstraint	fail	bb66e6c3	constraints_test.go:53: Wrong constraint found for >= 1.2
+toml	github.com/BurntSushi/toml	TestEncode/string_field_and_unexported_field	panic	bb66e6c3	panic: reflect.Value.Interface: cannot return value obtained from unexported field or method [recovered]
+toml	github.com/BurntSushi/toml	TestEncodeAnonymousNoStructField/non_struct_anonymous_field	trap	bb66e6c3	runtime trap: stack exhausted: frame limit 10000
+toml	github.com/BurntSushi/toml	TestRoundtrip	fail	bb66e6c3	encode_test.go:54: have: {13 [one two three] 3.145 [11 2 3 4] 2012-01-02 15:16:17 +0000 UTC 192.168.59.254 5e+22}
+toml	github.com/BurntSushi/toml	TestStateFnString	trap	bb66e6c3	runtime trap: undefined: runtime.FuncForPC
+uuid	github.com/google/uuid	TestDCE	trap	bb66e6c3	runtime trap: undefined: os.Getuid
