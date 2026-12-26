@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/podhmo/minigo/internal/affected"
 )
 
 func main() {
@@ -114,29 +116,29 @@ func runMain(ctx context.Context, argv []string) int {
 		return 2
 	}
 
-	d, err := detectChanged(absRoot, changed, options{
-		includeUntested: *includeUntested,
-		exclude:         excludes,
-		onUnresolvedAll: onUnresolvedAll,
+	d, err := affected.Detect(absRoot, changed, affected.Options{
+		IncludeUntested: *includeUntested,
+		Exclude:         excludes,
+		OnUnresolvedAll: onUnresolvedAll,
 	})
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "test-detect:", err)
 		return 1
 	}
 
-	for _, w := range d.warnings {
+	for _, w := range d.Warnings {
 		fmt.Fprintln(os.Stderr, "test-detect: warning:", w)
 	}
 	if *verbose {
-		s := d.stats
+		s := d.Stats
 		fmt.Fprintf(os.Stderr, "test-detect: %d module(s), %d file(s), %d edge(s), %d affected (%d dropped) in %s\n",
-			s.modules, s.files, s.edges, len(d.packages), len(d.dropped), s.elapsed)
-		for _, p := range d.dropped {
-			fmt.Fprintf(os.Stderr, "test-detect: dropped %s\n", p.importPath)
+			s.Modules, s.Files, s.Edges, len(d.Packages), len(d.Dropped), s.Elapsed)
+		for _, p := range d.Dropped {
+			fmt.Fprintf(os.Stderr, "test-detect: dropped %s\n", p.ImportPath)
 		}
 	}
 
-	out, err := d.render(*format)
+	out, err := render(d, *format)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "test-detect:", err)
 		return 2
