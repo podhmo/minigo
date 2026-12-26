@@ -1758,18 +1758,16 @@ func (e *Engine) materializeOne(pkg *runtime.Package, od runtime.IndexedDecl) (r
 	d := runtime.ConcreteDecl(od)
 	switch d.Kind {
 	case index.FuncDecl:
-		// a bodiless declaration (//go:noescape assembly stub) with a
-		// registered host impl materializes as the impl itself — the
-		// zero-return shim would silently drop every result.
-		if d.Func.Body == nil {
-			if v, ok := stdlib.AsmImpl(pkg, d.Name); ok {
-				return e.tagDeclResults(pkg, d, v), nil
-			}
-			if pkg.Path == "runtime/debug" && d.Name == "modinfo" {
-				return &runtime.BuiltinFunc{Name: "runtime/debug.modinfo", Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
-					return e.modinfo(), nil
-				}}, nil
-			}
+		// a bodiless declaration (//go:noescape assembly stub) or compiler
+		// intrinsic with a registered host impl materializes as the impl
+		// itself — the zero-return shim would silently drop every result.
+		if v, ok := stdlib.AsmImpl(pkg, d.Name, d.Func.Body == nil); ok {
+			return e.tagDeclResults(pkg, d, v), nil
+		}
+		if d.Func.Body == nil && pkg.Path == "runtime/debug" && d.Name == "modinfo" {
+			return &runtime.BuiltinFunc{Name: "runtime/debug.modinfo", Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+				return e.modinfo(), nil
+			}}, nil
 		}
 		fn := &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: d.Name,
 			TParams:      typedef.TypeParamNames(d.Func.Type.TypeParams),
