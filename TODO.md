@@ -135,6 +135,8 @@ migration; history above that point lives in the source repository.
 
 - [ ] **perf: use chunk `MaxStack` to pre-reserve contiguous operand-stack windows** ([docs/sketch/ja/improvement-ideas-review.md](./docs/sketch/ja/improvement-ideas-review.md) P3): frames already use `(base, sp)` windows into the goroutine-shared `v.vals` arena, and `bytecode.Verify` computes `MaxStack` only to discard it. After the `retypeStore` fast-path lands, re-measure `frame.push`/`pop` and test storing `MaxStack` on `bytecode.Chunk` to reserve each frame window; do not reintroduce per-frame stacks.
 
+- [ ] **perf: what is left of `encoding/json/v2`** (measured on 2000 round trips of `struct{ A int; B []string }`: 3.5s, against 0.07s for the bound `encoding/json`): about half is `jsontext`, 40% is `v2`. Small steps: `jsonwire.AppendQuote` still costs about 1.5µs per input byte, and a member promoted from an embedded host value (`addressableValue.Field` over `reflect.Value`) is resolved again on every call. More than that needs a host tokenizer behind `jsontext`, whose state `v2` reaches into.
+
 - [ ] **investigate a CI performance gate or report** (docs/ja/open-questions.md perf-gate): no v0.1 release contract. First measure a representative benchmark suite and CI noise, then choose among a hard startup-time gate, informational benchstat PR reporting, or the current per-PR measurement practice.
 
 ### Validation and coverage

@@ -794,7 +794,11 @@ func (v *VM) fieldSlotAtPath(f *frame, s *runtime.Struct, path []int, name strin
 // declared information, never from the value it points at, so the
 // declared path pins even through nil embedded pointers and
 // out-of-bounds indexes.
-func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string) ([]int, *runtime.TypeDef) {
+//
+// site is the instruction's cache, or nil. A site has one name, so the
+// typedef alone keys the answer: a redeclared type is another typedef.
+// The path is shared by every ref the site makes and must not be written.
+func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string, site *bytecode.GlobalSite) ([]int, *runtime.TypeDef) {
 	if v.H.FieldPath == nil {
 		return nil, nil
 	}
@@ -802,8 +806,20 @@ func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string) ([]int
 	if def == nil || len(def.LocalTypes) > 0 {
 		return nil, nil
 	}
+	if site != nil {
+		if slot, _ := site.Cache.Load().(*fieldRefSlot); slot != nil && slot.def == def {
+			return slot.path, slot.target
+		}
+	}
 	if idx, found, decided := v.H.FieldPath(def, name); decided && found {
-		return idx, v.pathTypedef(def, idx)
+		target := v.pathTypedef(def, idx)
+		// a nil target is kept too: the ref then resolves deeper
+		// selections by value, which stays correct if the target
+		// becomes resolvable later.
+		if site != nil {
+			site.Cache.Store(&fieldRefSlot{def: def, path: idx, target: target})
+		}
+		return idx, target
 	}
 	return nil, nil
 }

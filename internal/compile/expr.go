@@ -227,7 +227,7 @@ func (c *compiler) expr(e ast.Expr) {
 		c.emit(bytecode.OpSlice, 0, 0, x.Lbrack)
 	case *ast.StarExpr:
 		c.expr(x.X)
-		c.emit(bytecode.OpDeref, 0, 0, x.Pos())
+		c.emitDerefSite(x.Pos())
 	case *ast.ParenExpr:
 		c.expr(x.X)
 	case *ast.UnaryExpr:
