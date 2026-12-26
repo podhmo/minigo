@@ -75,6 +75,12 @@ type CatchCaller interface {
 	CallCatching(callee Value, args []Value) (Value, error)
 }
 
+// CallSiteLister lists the live call sites, innermost first. Unlike
+// [VMCaller.CallerPCs] it registers nothing with the VM.
+type CallSiteLister interface {
+	CallSites() []CallSite
+}
+
 // CallerFrame is one live script frame as host diagnostics see it: the
 // function running there and its current script position. Position is
 // zero when the frame carries no valid source position.
