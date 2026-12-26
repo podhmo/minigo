@@ -209,6 +209,9 @@ func safeHostCall(f func()) (err error) {
 type Queue struct {
 	Tests chan *TopTest
 	Done  chan struct{}
+
+	// Ended is set before __run returns if the process ended on its own.
+	Ended bool
 }
 
 // NewQueue returns a Queue. Done has room for one test, so that a process
@@ -226,6 +229,9 @@ type TopTest struct {
 	T   *T
 	Pkg *runtime.Package // declares Fn; initialized before the test runs
 	Fn  runtime.Value
+
+	// Started is set once the process, still alive, takes the test.
+	Started bool
 
 	// InitErr is how initializing Pkg failed; the test then did not run.
 	InitErr error
