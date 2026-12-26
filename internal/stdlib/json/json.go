@@ -34,10 +34,11 @@ func typeStrOf(x runtime.Value) string {
 	return typeStr.Load().(func(runtime.Value) string)(x)
 }
 
-func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string, src func(name string) (runtime.Value, error)) {
+func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(runtime.Value) string, src SourceMembers) {
 	typeStr.Store(ts)
-	bind("encoding/json", withOptions(src, map[string]runtime.Value{
-		"Number": &runtime.TypeDef{Name: "encoding/json.Number", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostNew: func() any { return json.Number("") }},
+	number := numberType(src)
+	bind("encoding/json", withOptions(src.Member, map[string]runtime.Value{
+		"Number": number,
 		// the Marshaler/Unmarshaler interface types — gc dispatches
 		// through an interface-holding target (`var i json.Unmarshaler
 		// = new(U); json.Unmarshal(data, &i)`), which reaches the same
@@ -76,7 +77,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		// Decoder/NewDecoder mirror the encoder pair: NewDecoder boxes a
 		// jsonDecoder (see its ScriptMethod for the script-arg Decode).
 		"Decoder": stdlib.HostType("encoding/json.Decoder", func() any {
-			return &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(nil))}
+			return &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(nil)), number: number}
 		}),
 		"NewDecoder": &runtime.BuiltinFunc{Name: "json.NewDecoder", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 1 {
@@ -94,7 +95,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			if err != nil {
 				return nil, err
 			}
-			return &runtime.GoValue{V: &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(buf))}}, nil
+			return &runtime.GoValue{V: &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(buf)), number: number}}, nil
 		}},
 		// *json.InvalidUnmarshalError: a nil or non-pointer target.
 		"InvalidUnmarshalError": stdlib.HostType("encoding/json.InvalidUnmarshalError", func() any { return &json.InvalidUnmarshalError{} }),
@@ -182,10 +183,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 // the method derefs nil. The member probe runs after the realloc so
 // the bound receiver sees the fresh pointee.
 // jsonDecFlags carries the decoder-side flags into jsonInject: Number
-// keeps json.Number on `any` targets (the caller's UseNumber), Strict
+// is the type of json.Number, kept on `any` targets, when the caller asked
+// for UseNumber, else nil; Strict
 // rejects keys no declared field claims (DisallowUnknownFields).
 type jsonDecFlags struct {
-	Number bool
+	Number *runtime.TypeDef
 	Strict bool
 }
 
@@ -481,10 +483,11 @@ type jsonErrCtx struct {
 	path  []string
 	err   error
 	errs  []jsonErrAt
-	// keepNum leaves json.Number on `any` targets (UseNumber);
+	// keepNum is jsonDecFlags.Number: numbers of this type stay on `any`
+	// targets (UseNumber);
 	// strict records an error for input keys no field claims
 	// (DisallowUnknownFields).
-	keepNum bool
+	keepNum *runtime.TypeDef
 	strict  bool
 	// callErrs records every non-nil error a script UnmarshalJSON /
 	// UnmarshalText returned — script Values (not

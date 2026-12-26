@@ -1385,13 +1385,41 @@ func (t *RType) scriptImplements(h *RType) bool {
 		}
 		have[m.Name] = mt
 	}
+	var declared map[string]*runtime.Function
+	looked := false
 	for name, req := range reqs {
-		ht, ok := have[name]
-		if !ok || !t.e.sameFuncSig(req, ht) {
+		if ht, ok := have[name]; ok && t.e.sameFuncSig(req, ht) {
+			continue
+		}
+		if !looked {
+			declared, looked = t.e.methodSet(t.e.declaringTwin(h.rt)), true
+		}
+		if m := declared[name]; m == nil || !runtime.SigIdentical(req, m, reflectResolver{t.e}) {
 			return false
 		}
 	}
 	return true
+}
+
+// declaringTwin returns the bound typedef of the host type rt, or of the
+// type rt points to, when that typedef declares methods in script terms
+// next to the host's own (json.Number for encoding/json/v2), else nil.
+func (e *Env) declaringTwin(rt reflect.Type) *runtime.TypeDef {
+	if e.h.HostTwin == nil || rt == nil {
+		return nil
+	}
+	named := rt
+	if rt.Name() == "" && rt.Kind() == reflect.Pointer {
+		named = rt.Elem()
+	}
+	td := e.h.HostTwin(named)
+	if td == nil || len(td.Methods) == 0 {
+		return nil
+	}
+	if named != rt {
+		return e.pointerTd(td)
+	}
+	return td
 }
 
 // hostIfaceImplemented reports whether the script method set satisfies

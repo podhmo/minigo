@@ -1,2 +1,40 @@
-{"n":12.50} <nil>
+12.50 <nil>
+12.50 <nil>
+{"n":12.50,"p":12.50,"s":"7","l":[1,0],"m":{"k":1e3},"a":12.50,"km":{"5":1}} <nil>
+ json: cannot marshal from Go json.Number: cannot parse "bad" as JSON number: invalid syntax
+3.10 4 5 [1 -2.0] map[k:1e3] 6 map[8:9] <nil>
+3.1 <nil> json.Number true
+3 nil  [] map[] <nil> map[] <nil>
+3 <nil> json.Number true
+ nil  [] map[] <nil> map[] json: cannot unmarshal JSON string "x" into Go json.Number within "/n": invalid syntax
+ nil  [] map[] <nil> map[] <nil>
+ nil  [] map[] <nil> map[] json: cannot unmarshal JSON boolean into Go json.Number within "/n"
+12.50 <nil>
+12.50 <nil>
+{"n":12.50,"p":12.50,"s":"7","l":[1,0],"m":{"k":1e3},"a":12.50,"km":{"5":1}} <nil>
+ json: error calling MarshalJSONTo for type *json.Number: cannot parse "bad" as JSON number: invalid syntax
+3.10 4 5 [1 -2.0] map[k:1e3] 6 map[8:9] <nil>
+3.1 <nil> json.Number true
+3 nil  [] map[] <nil> map[] <nil>
+3 <nil> json.Number true
+ nil  [] map[] <nil> map[] json: cannot unmarshal string "x" into Go value of type json.Number: invalid syntax
+ nil  [] map[] <nil> map[] <nil>
+ nil  [] map[] <nil> map[] json: cannot unmarshal bool into Go value of type json.Number
+"12.50" <nil>
+"12.50" <nil>
+{"n":"12.50","p":"12.50","s":"7","l":["1","0"],"m":{"k":"1e3"},"a":"12.50","km":{"5":"1"}} <nil>
+ json: cannot marshal from Go json.Number: cannot parse "\"bad\"" as JSON number: invalid syntax
+ nil  [] map[] <nil> map[] json: cannot unmarshal JSON number into Go json.Number within "/n"
+3 nil  [] map[] <nil> map[] <nil>
+3 <nil> json.Number true
+ nil  [] map[] <nil> map[] json: cannot unmarshal JSON string "x" into Go json.Number within "/n": invalid syntax
+ nil  [] map[] <nil> map[] <nil>
+ nil  [] map[] <nil> map[] json: cannot unmarshal JSON boolean into Go json.Number within "/n"
 <nil> 3.10
+true true false true
+<nil> <nil> 3.10
+3.10
+
+<nil> 42
+{"n":12.50,"p":42,"s":"7","l":[1,0],"m":{"k":1e3},"a":12.50,"km":{"5":1}} <nil>
+<nil> 12.50 [1 0]
