@@ -1,6 +1,7 @@
 package mtesting
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -149,9 +150,9 @@ func flagsVerdict(t *T) Verdict {
 
 // runCleanups runs t's registered cleanups in LIFO order, the way
 // tRunner runs them on the way out. Host func()s run directly; script
-// function values run through vc.Call — which is why the top-level
-// test's cleanups need a second Engine.Call of their own (the test
-// Call's VM is gone by then), invoked via the bound "__cleanups".
+// function values run through vc.Call. Once vc's process has ended — a
+// timeout, or a panic on another goroutine — script cleanups return
+// without running and only the host ones, such as TempDir's, take effect.
 func runCleanups(vc runtime.VMCaller, t *T) error {
 	var first error
 	for {
@@ -182,17 +183,9 @@ func runOneCleanup(vc runtime.VMCaller, t *T) (error, bool) {
 	if h, isHost := c.(func()); isHost {
 		err = safeHostCall(h)
 	} else {
-		_, err = vc.Call(c, nil)
+		err = callCatching(vc, c, nil)
 	}
 	return err, true
-}
-
-// RunOneCleanup exposes single-cleanup execution for the bound
-// __cleanup helper. Top-level cleanups run one Engine.Call each so a
-// cleanup panic cannot kill the process the remaining cleanups need.
-func RunOneCleanup(vc runtime.VMCaller, t *T) error {
-	err, _ := runOneCleanup(vc, t)
-	return err
 }
 
 // safeHostCall runs a host cleanup func, reporting a Go panic as the
@@ -211,5 +204,56 @@ func safeHostCall(f func()) (err error) {
 	return nil
 }
 
-// RunCleanups exposes the cleanup loop for the bound __cleanups helper.
-func RunCleanups(vc runtime.VMCaller, t *T) error { return runCleanups(vc, t) }
+// ErrExitZero is how a test that calls os.Exit(0) fails. The process ends
+// without an error then, but the test did not finish.
+var ErrExitZero = errors.New("unexpected call to os.Exit(0) during test")
+
+// TopTest is one top-level test for the bound __run to execute.
+type TopTest struct {
+	T   *T
+	Pkg *runtime.Package // declares Fn; initialized before the test runs
+	Fn  runtime.Value
+
+	// InitErr is how initializing Pkg failed; the test then did not run.
+	InitErr error
+}
+
+// run executes the test and then its cleanups in vc's process, and sets
+// the verdict. Goroutines the body left running still serve the cleanups:
+// closing an httptest.Server waits for its connection goroutines.
+func (tt *TopTest) run(vc runtime.VMCaller) {
+	t := tt.T
+	tt.InitErr = runtime.EnsureReadyRun(tt.Pkg, func(fn *runtime.Function) error {
+		_, err := vc.Call(fn, nil)
+		return err
+	})
+	if tt.InitErr != nil {
+		return
+	}
+	start := time.Now()
+	err := callCatching(vc, tt.Fn, []runtime.Value{&runtime.GoValue{V: t}})
+	if pc, ok := vc.(runtime.ProcessCaller); ok && err == nil && pc.ProcessEnded() {
+		err = ErrExitZero
+	}
+	t.SetElapsed(time.Since(start))
+	t.cancelContext()
+	_ = t.classifyErr(t, err)
+	cerr := runCleanups(vc, t)
+	// A cleanup failure after a dead test keeps the body's PANIC/TRAP.
+	// Otherwise re-evaluate the flags even when the cleanups returned nil:
+	// t.Error/t.Fatal inside a cleanup must change a PASS body into FAIL.
+	if v := t.Verdict(); v != Panic && v != Trap {
+		_ = t.classifyErr(t, cerr)
+	}
+}
+
+// callCatching calls f so that its panic does not end the process: a
+// top-level test has no script frame below it, where a panic is fatal.
+func callCatching(vc runtime.VMCaller, f runtime.Value, args []runtime.Value) error {
+	call := vc.Call
+	if cc, ok := vc.(runtime.CatchCaller); ok {
+		call = cc.CallCatching
+	}
+	_, err := call(f, args)
+	return err
+}

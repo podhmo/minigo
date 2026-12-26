@@ -179,10 +179,6 @@ func (t *T) cancelContext() {
 	}
 }
 
-// CancelContext cancels the test context before the runner invokes
-// cleanups. It is exported for the runner; scripts only see Context.
-func (t *T) CancelContext() { t.cancelContext() }
-
 func (t *T) markFailed() {
 	t.mu.Lock()
 	t.failed = true

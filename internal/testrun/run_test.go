@@ -621,6 +621,33 @@ func TestEmptyPackage(t *testing.T) {
 	}
 }
 
+// Cleanups run in the test's process: goroutines it started still answer.
+func TestCleanupSharesProcess(t *testing.T) {
+	got, err := run(t, "testdata/cleanupproc", func(o *testrun.Options) {
+		o.Verbose = true
+		o.TestTimeout = 2 * time.Second
+	})
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	for _, want := range []string{
+		"worker stopped\n--- PASS: TestPass",
+		"worker stopped\n--- FAIL: TestFatal",
+		"worker stopped\n--- PANIC: TestPanic (0.00s)\n    panic: boom\n",
+		"--- PANIC: TestGoroutinePanic (0.00s)\n    panic: in goroutine\n",
+		"--- TRAP: TestExitZero (0.00s)\n    unexpected call to os.Exit(0) during test\n",
+		"--- TRAP: TestTimeout (0.00s)\n    test timed out",
+		"--- PASS: TestTempDirRemoved",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "not reached") {
+		t.Errorf("a script cleanup ran in a dead process:\n%s", got)
+	}
+}
+
 // The packages the runner binds itself cannot be emptied.
 func TestEmptyRunnerPackage(t *testing.T) {
 	for _, p := range []string{"testing", "flag"} {

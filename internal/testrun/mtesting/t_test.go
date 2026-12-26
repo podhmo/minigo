@@ -60,7 +60,7 @@ func TestContextCanceledBeforeCleanup(t *testing.T) {
 		default:
 		}
 	})
-	tr.CancelContext()
+	tr.cancelContext()
 	if err := runCleanups(nil, tr); err != nil {
 		t.Fatalf("runCleanups: %v", err)
 	}

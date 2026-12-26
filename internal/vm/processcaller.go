@@ -60,7 +60,7 @@ func (c processCaller) call(fn runtime.Value, args []runtime.Value, catch bool) 
 		// context. An idle or reused root is never a callback entry point.
 		c.callDepth++
 		c.callMu.Unlock()
-		return c.callEntered(fn, args, nil, nil)
+		return c.callEntered(fn, args, nil, nil, catch)
 	}
 	c.callMu.Unlock()
 	// Preserve the existing distinction between a blocking host helper's
@@ -69,6 +69,16 @@ func (c processCaller) call(fn runtime.Value, args []runtime.Value, catch bool) 
 	t := c.anchor().spawn(fn, args, nil, nil, failProc)
 	err := t.Wait()
 	return t.Result, err
+}
+
+// ProcessEnded implements [runtime.ProcessCaller].
+func (c processCaller) ProcessEnded() bool {
+	select {
+	case <-c.p.Done():
+		return true
+	default:
+		return false
+	}
 }
 
 func (c processCaller) Spawn(fn runtime.Value, args []runtime.Value) *runtime.Task {

@@ -104,7 +104,8 @@ func (v *VM) callBounded(callee runtime.Value, args []runtime.Value, statics []*
 // func. Called from a goroutine other than the VM's (an http handler
 // executing a template), Call treats a panic in callee as a crash of the
 // process; here it comes back as the returned error, for the host to
-// re-raise where its recover is.
+// re-raise where its recover is. The same holds on the VM's own goroutine
+// when no script frame is below the call.
 func (v *VM) CallCatching(callee runtime.Value, args []runtime.Value) (runtime.Value, error) {
 	return v.callBoundedCatch(callee, args, nil, nil, true)
 }
@@ -146,7 +147,7 @@ func (v *VM) callBoundedCatch(callee runtime.Value, args []runtime.Value, static
 
 	v.callGid = gid
 	v.callMu.Unlock()
-	return v.callEntered(callee, args, statics, spreadTd)
+	return v.callEntered(callee, args, statics, spreadTd, catch)
 }
 
 // ownerCaller is the VMCaller a SyncCallbacks builtin receives: the
@@ -170,12 +171,13 @@ func (o ownerCaller) Call(callee runtime.Value, args []runtime.Value) (runtime.V
 	}
 	v.callDepth++
 	v.callMu.Unlock()
-	return v.callEntered(callee, args, nil, nil)
+	return v.callEntered(callee, args, nil, nil, false)
 }
 
 // callEntered runs a Call whose callDepth increment is already done —
-// callBounded's same-goroutine path — and undoes it on return.
-func (v *VM) callEntered(callee runtime.Value, args []runtime.Value, statics []*runtime.TypeDef, spreadTd *runtime.TypeDef) (result runtime.Value, err error) {
+// callBounded's same-goroutine path — and undoes it on return. catch is
+// CallCatching's.
+func (v *VM) callEntered(callee runtime.Value, args []runtime.Value, statics []*runtime.TypeDef, spreadTd *runtime.TypeDef, catch bool) (result runtime.Value, err error) {
 	defer func() {
 		v.callMu.Lock()
 		v.callDepth--
@@ -184,6 +186,10 @@ func (v *VM) callEntered(callee runtime.Value, args []runtime.Value, statics []*
 		}
 		v.callMu.Unlock()
 	}()
+	if catch && !v.syncCall {
+		v.syncCall = true
+		defer func() { v.syncCall = false }()
+	}
 	p := v.proc.Load()
 	if p == nil {
 		v.EnsureProc()
