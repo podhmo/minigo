@@ -48,7 +48,7 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 // intrinsicImpls are functions whose body is not run: the ones the gc
 // compiler replaces, whose body is a panic saying so; crypto primitives that
 // reinterpret bytes as words through unsafe.Pointer; the system's random
-// source; and arithmetic that is too slow when interpreted.
+// source; and arithmetic and scanning that are too slow when interpreted.
 var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error){
 	"crypto/internal/constanttime.boolToUint8": boolToUint8,
 	"crypto/internal/fips140/subtle.xorBytes":  xorBytes,
@@ -60,6 +60,9 @@ var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) 
 
 	"crypto/internal/sysrand.Read": sysrandRead,
 	"crypto/md5.block":             md5Block,
+
+	"encoding/json/internal/jsonwire.ConsumeWhitespace":   jsonConsumeWhitespace,
+	"encoding/json/internal/jsonwire.ConsumeSimpleString": jsonConsumeSimpleString,
 }
 
 // boolToUint8 is not constant-time: neither is the interpreter around it.
