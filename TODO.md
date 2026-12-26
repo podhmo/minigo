@@ -17,6 +17,10 @@ migration; history above that point lives in the source repository.
 
 - [ ] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
 
+- [ ] **a constant shift by `^uint(0)>>63` is treated as non-constant** (found by generating bindings for target-dependent constants): with `const W = 1<<100 + 32<<(^uint(0)>>63)`, `W>>70` prints 0 where go prints 1073741824, because the shift result is kept modulo 2^64.
+
+- [ ] **minigo built for a 32-bit target prints a wide `int64` as 0** (found by running generated bindings with `GOARCH=386`): `x := int64(1<<40); fmt.Println(x)` prints 0, although `x>>30` is 1024. CI does not run a 32-bit target.
+
 - [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from printing embedded interfaces as their flattened method set): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
@@ -27,7 +31,7 @@ migration; history above that point lives in the source repository.
 
 ### Host boundary
 
-- [ ] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
+- [x] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
 
 - [ ] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
 
