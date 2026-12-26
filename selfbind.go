@@ -100,6 +100,7 @@ func minigoSelfSymbols(e *Engine) map[string]runtime.Value {
 		"BindAs":                stdlib.WrapBind("minigo.BindAs", BindAs),
 		"Format":                stdlib.WrapBind("minigo.Format", Format),
 		"WrapFunc":              stdlib.WrapBind("minigo.WrapFunc", WrapFunc),
+		"WrapFuncResults":       stdlib.WrapBind("minigo.WrapFuncResults", WrapFuncResults),
 		"HostTypeOf":            stdlib.WrapBind("minigo.HostTypeOf", HostTypeOf),
 		"ValueOf":               stdlib.WrapBind("minigo.ValueOf", ValueOf),
 	}

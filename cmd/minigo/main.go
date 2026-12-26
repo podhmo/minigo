@@ -822,7 +822,7 @@ func runDoc(ctx context.Context, out io.Writer, r *repl.REPL, cwd, arg string) {
 // ---- gen-intrinsics subcommand ----
 
 // `minigo gen-intrinsics` emits a Bind table for a package's exported
-// members: functions become WrapFunc reflect adapters, vars/consts become
+// members: functions become WrapFuncResults reflect adapters, vars/consts become
 // ValueOf snapshots, struct types become HostTypeOf typedefs so a script
 // literal `pkg.T{F: v}` mints a real host *T bound templates can see, and
 // other types become synthetic named-basic typedefs so `var x pkg.T`
@@ -852,7 +852,7 @@ import (
 func Bind(e *minigo.Engine) {
 	e.Bind("{{ .PackagePath }}", map[string]runtime.Value{
 {{- range .FuncSymbols }}
-		"{{ . }}": minigo.WrapFunc("{{ $.PackagePath }}.{{ . }}", {{ $.Qualifier }}.{{ . }}),
+		"{{ . }}": minigo.WrapFuncResults("{{ $.PackagePath }}.{{ . }}", {{ $.Qualifier }}.{{ . }}),
 {{- end }}
 {{- range .ValueSymbols }}
 		"{{ .Name }}": {{ .Expr }},

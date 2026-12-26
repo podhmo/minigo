@@ -12,7 +12,8 @@ import (
 // [BindAs] gives its declared name.
 //
 // Symbols may be runtime values or plain Go values: a Go function is
-// wrapped with [WrapFunc] under the name "<pkg>.<symbol>", a named host
+// wrapped with [WrapFunc] under the name "<pkg>.<symbol>" (wrap it with
+// [WrapFuncResults] when scripts handle its error), a named host
 // scalar such as time.Duration is kept as is, and any other Go value
 // converts with [ValueOf]. A host package is therefore bound by
 // listing its members directly:

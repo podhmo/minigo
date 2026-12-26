@@ -24,10 +24,25 @@ import (
 // symbol for [Engine.Bind]. Arguments are copied: each converts to the
 // declared parameter type when assignable or convertible, else the call
 // fails, and fn cannot mutate script values. A trailing error result
-// becomes the call's error; other results convert with [ValueOf], and
-// multiple results arrive as a [*runtime.Tuple].
+// becomes the call's error, which stops the script; other results convert
+// with [ValueOf], and multiple results arrive as a [*runtime.Tuple]. Use
+// [WrapFuncResults] when scripts call fn as Go code does and handle the
+// error themselves.
 func WrapFunc(name string, fn any) *runtime.BuiltinFunc {
 	return stdlib.WrapFuncWith(name, fn, ValueOf, false)
+}
+
+// WrapFuncResults is [WrapFunc] for scripts that must also be valid Go: a
+// call has the results fn declares, including a trailing error, so
+// `n, err := pkg.F(s)` reads both and err is nil or an error value.
+// Arguments convert as for WrapFunc. Results take the form the same types
+// have in a script: a []string or []byte is a script slice, a sized integer
+// keeps its type, and a nil *T equals nil.
+//
+// `minigo gen-intrinsics` binds functions this way. A plain Go function in
+// an [Engine.Bind] map is wrapped with WrapFunc.
+func WrapFuncResults(name string, fn any) *runtime.BuiltinFunc {
+	return stdlib.WrapBind(name, fn)
 }
 
 // composite literal of the bound type (store.Issue{ID: 7}) then builds
