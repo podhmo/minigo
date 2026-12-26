@@ -78,9 +78,9 @@ concurrency-stress:
 	go test -race ./integrationtest -run '^TestConcurrencyStress$$' -count=1 -v -cpu=$(CONCURRENCY_STRESS_CPU) -timeout=$(CONCURRENCY_STRESS_TIMEOUT) -args -concurrency-stress $(CONCURRENCY_STRESS_ARGS)
 
 # move [x] entries from TODO.md to TODO-archive.md, one greppable line per
-# item (see .claude/skills/todo-md/gc.md)
+# item (see skills/todo-md/gc.md)
 todo-gc:
-	go -C ./.claude/skills/todo-md/todo-gc run ./ -w ../../../..
+	go -C ./skills/todo-md/todo-gc run ./ -w ../../..
 
 # differential harness vs the go toolchain (see tools/difffuzz/README.md).
 # override e.g. `make difffuzz DIFFFUZZ_ARGS="-domain num -seed 1"`

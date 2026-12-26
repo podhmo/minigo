@@ -47,6 +47,7 @@ reference starters [example-TODO.md](example-TODO.md) /
 [example-TODO-archive.md](example-TODO-archive.md). The starters ship under
 `example-*` names so nothing reads them as the live files day to day. Then
 rename `minigo` in the `description` above and optionally add a
-`todo-gc` make target that runs the command in [gc.md](gc.md).
+`todo-gc` make target that runs the command in [gc.md](gc.md), with its
+paths adjusted to where the directory really lives (not a symlink to it).
 
 See [why.md](why.md) for the background of this scheme.
