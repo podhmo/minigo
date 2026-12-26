@@ -620,3 +620,23 @@ func TestEmptyPackage(t *testing.T) {
 		}
 	}
 }
+
+// The packages the runner binds itself cannot be emptied.
+func TestEmptyRunnerPackage(t *testing.T) {
+	for _, p := range []string{"testing", "flag"} {
+		_, err := run(t, "testdata/pass", func(o *testrun.Options) { o.Empty = []string{p} })
+		if err == nil || errors.Is(err, testrun.ErrFailed) || !strings.Contains(err.Error(), p) {
+			t.Errorf("Run with Empty %s = %v, want an operational error naming it", p, err)
+		}
+	}
+}
+
+// Emptying the path an external test package has does not replace it.
+func TestEmptyExternalPath(t *testing.T) {
+	got, err := run(t, "testdata/external", func(o *testrun.Options) {
+		o.Empty = []string{"github.com/podhmo/minigo/internal/testrun/testdata/external_test"}
+	})
+	if err != nil {
+		t.Errorf("Run: %v\n%s", err, got)
+	}
+}
