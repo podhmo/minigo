@@ -1,6 +1,7 @@
 package stdlib
 
 import (
+	"fmt"
 	"math/bits"
 	"sync/atomic"
 
@@ -46,6 +47,25 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	// the VM is single-threaded, so one cell matches the contract.
 	"crypto/internal/fips140.getIndicator": fipsGetIndicator,
 	"crypto/internal/fips140.setIndicator": fipsSetIndicator,
+}
+
+// intrinsicImpls are functions the gc compiler replaces although they have
+// a body, which is a panic saying so.
+var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error){
+	"crypto/internal/constanttime.boolToUint8": boolToUint8,
+}
+
+// boolToUint8 is not constant-time: neither is the interpreter around it.
+func boolToUint8(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) == 1 {
+		if b, ok := runtime.Unwrap(args[0]).(bool); ok {
+			if b {
+				return int64(1), nil
+			}
+			return int64(0), nil
+		}
+	}
+	return nil, fmt.Errorf("constanttime.boolToUint8: want 1 bool, got %v", args)
 }
 
 var fipsIndicator atomic.Uint32
@@ -96,11 +116,16 @@ func mapsClone(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 	return clone(args[0]), nil
 }
 
-// asmImpl resolves a bodiless func declaration to a registered host
+// AsmImpl resolves a func declaration the interpreter cannot run — a
+// bodiless one, or a compiler intrinsic — to a registered host
 // implementation, keyed by package path + name. Called at materialize
 // time so the name never reaches a caller as a zero-return Function.
-func AsmImpl(pkg *runtime.Package, name string) (runtime.Value, bool) {
-	impl, ok := asmImpls[pkg.Path+"."+name]
+func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, bool) {
+	impls := intrinsicImpls
+	if bodiless {
+		impls = asmImpls
+	}
+	impl, ok := impls[pkg.Path+"."+name]
 	if !ok {
 		return nil, false
 	}
