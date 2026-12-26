@@ -68,7 +68,12 @@ func (e *Engine) Vet(ctx context.Context, ref string) ([]VetResult, error) {
 			defer e.mu.Unlock()
 			return e.specials.Has(runtime.SymbolID{PackagePath: path, Name: name})
 		},
-		Bound:  e.BoundSymbols,
+		Bound: func(path string) ([]string, bool) {
+			if e.pkgModes[path] == ModeSource {
+				return nil, false // a run reads the source instead
+			}
+			return e.BoundSymbols(path)
+		},
 		Source: e.SourceOf,
 		Builtin: func(name string) bool {
 			_, ok := e.builtins.Peek(name)

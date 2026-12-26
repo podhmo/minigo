@@ -3862,14 +3862,16 @@ func TestVetNames(t *testing.T) {
 		got = append(got, msg)
 	}
 	want := []string{
-		"37:2: undefined: undefinedThing",
-		"38:14: undefined: undefinedValue",
-		"38:38: undefined: strings.NoSuch",
-		"39:6: undefined: sub.Missing",
-		"40:6: cannot refer to unexported name sub.private",
-		"41:8: bytes.TrimLeftFunc exists in Go but is not bound to the host (see minigo help discovery)",
-		"42:2: undefined: nopkg",
-		"43:8: undefined: NoType",
+		"42:2: undefined: undefinedThing",
+		"43:14: undefined: undefinedValue",
+		"43:38: undefined: strings.NoSuch",
+		"44:6: undefined: sub.Missing",
+		"45:6: cannot refer to unexported name sub.private",
+		"46:8: bytes.TrimLeftFunc exists in Go but is not bound to the host (see minigo help discovery)",
+		"47:2: undefined: nopkg",
+		"48:8: undefined: NoType",
+		"49:38: undefined: noKey",
+		"49:46: undefined: noIndex",
 	}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("findings mismatch (-want +got):\n%s", diff)
@@ -3886,7 +3888,7 @@ func TestVetNamesInSpecialForm(t *testing.T) {
 		}
 	}
 	writeFile("go.mod", "module m\n\ngo 1.27\n")
-	writeFile("main.go", "package main\n\nimport \"example.com/dsl\"\n\nfunc main() { dsl.Rule(anything, other.Name) }\n")
+	writeFile("main.go", "package main\n\nimport \"example.com/dsl\"\n\nfunc main() {\n\tdsl.Rule(anything, other.Name)\n\tdsl.Rule[int](anything)\n\t(dsl.Rule[int, string])(anything)\n}\n")
 	e := minigo.NewEngine(dir)
 	e.RegisterSpecial(runtime.SymbolID{PackagePath: "example.com/dsl", Name: "Rule"},
 		func(runtime.SpecialContext, *runtime.QuotedCall) (runtime.Value, error) { return nil, nil })
@@ -3896,6 +3898,29 @@ func TestVetNamesInSpecialForm(t *testing.T) {
 	}
 	if len(got) != 0 {
 		t.Errorf("unexpected findings: %v", got)
+	}
+}
+
+// A package that runs from source has the names of its source.
+func TestVetNamesModeSource(t *testing.T) {
+	dir := t.TempDir()
+	for name, src := range map[string]string{
+		"go.mod":  "module m\n\ngo 1.27\n",
+		"main.go": "package main\n\nimport \"bytes\"\n\nfunc main() { _ = bytes.TrimLeftFunc }\n",
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for mode, want := range map[minigo.PackageMode]int{minigo.ModeAuto: 1, minigo.ModeSource: 0} {
+		e := minigo.NewEngine(dir, minigo.WithPackageModes(map[string]minigo.PackageMode{"bytes": mode}))
+		got, err := e.Vet(context.Background(), dir)
+		if err != nil {
+			t.Fatalf("Vet: %v", err)
+		}
+		if len(got) != want {
+			t.Errorf("mode %v: findings %v, want %d", mode, got, want)
+		}
 	}
 }
 
