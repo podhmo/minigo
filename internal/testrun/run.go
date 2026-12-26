@@ -161,6 +161,9 @@ func Run(ctx context.Context, o Options) error {
 	if slices.Contains(o.Empty, "testing") {
 		return errors.New("--empty testing: the test runner provides this package")
 	}
+	if o.Out != nil {
+		o.Out = lockOutput(o.Out)
+	}
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)
 	}
@@ -351,7 +354,7 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	}
 
 	proc := &testProcess{engine: e, testingPkg: testingPkg}
-	defer func() { proc.stop() }()
+	defer func() { _ = proc.stop() }() // for the early returns
 	failfast := false
 	ran := 0
 	count := o.Count
@@ -399,12 +402,25 @@ loop:
 			var cerr error
 			if tt.Fn, cerr = proc.engine.Member(testCtx, refs[ti.Pkg], ti.Name); cerr == nil {
 				cerr = proc.run(testCtx, tt)
-			}
-			if o.Isolate || o.TestTimeout > 0 {
-				proc.stop() // the session, or testCtx, ends with this test
+				if cerr != nil && !tt.Started && testCtx.Err() == nil {
+					// The process ended before this test, which gets a new one.
+					rep.note(endedBetweenTests, cerr)
+					failed = true
+					if o.FailFast {
+						failfast = true
+						suite.Halt()
+					}
+					cerr = proc.run(testCtx, tt)
+				}
 			}
 			if cerr == nil {
 				cerr = tt.InitErr
+			}
+			if o.Isolate || o.TestTimeout > 0 {
+				// The session, or testCtx, ends with this test.
+				if err := proc.stop(); cerr == nil {
+					cerr = err
+				}
 			}
 			if runPkg.State() == runtime.Failed && !(o.Isolate && errors.Is(cerr, context.DeadlineExceeded)) {
 				// init failed: the remaining tests would all die the
@@ -433,6 +449,10 @@ loop:
 			}
 		}
 	}
+	if err := proc.stop(); err != nil && ctx.Err() == nil {
+		rep.note(endedBetweenTests, err)
+		failed = true
+	}
 	if ctx.Err() == context.DeadlineExceeded {
 		rep.timedOut(o.Timeout)
 		failed = true
@@ -447,6 +467,9 @@ loop:
 	return nil
 }
 
+// endedBetweenTests reports a process that a goroutine of a finished test ended.
+const endedBetweenTests = "a goroutine that a finished test left running ended the process: %v"
+
 // testProcess runs tests one after another in a single script process, as
 // the test binary of go test does: a goroutine or an open connection that
 // one test leaves behind is still there for the next. A test that ends the
@@ -460,7 +483,8 @@ type testProcess struct {
 	exit  chan error      // receives how the process ended
 }
 
-// run runs tt to its verdict. An error means the process ended instead.
+// run runs tt to its verdict. An error means the process ended instead,
+// before tt began unless tt.Started.
 func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 	if p.queue == nil {
 		p.queue = mtesting.NewQueue()
@@ -492,14 +516,20 @@ func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 	return err
 }
 
-// stop ends the process and the goroutines the tests left running.
-func (p *testProcess) stop() {
+// stop ends the process and the goroutines the tests left running. An error
+// means that one of those had ended the process already.
+func (p *testProcess) stop() error {
 	if p.queue == nil {
-		return
+		return nil
 	}
-	close(p.queue.Tests)
-	<-p.exit
+	q := p.queue
 	p.queue = nil
+	close(q.Tests)
+	err := <-p.exit
+	if err == nil && q.Ended {
+		err = mtesting.ErrExitZero
+	}
+	return err
 }
 
 // compileRun splits -run into per-level unanchored regexps.

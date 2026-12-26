@@ -65,13 +65,22 @@ func Symbols(s *Suite) map[string]runtime.Value {
 			if !ok {
 				return nil, fmt.Errorf("__run: %T is not a *Queue", gv.V)
 			}
+			ended := func() bool {
+				pc, ok := vc.(runtime.ProcessCaller)
+				return ok && pc.ProcessEnded()
+			}
 			for tt := range q.Tests {
+				if ended() {
+					break
+				}
+				tt.Started = true
 				tt.run(vc)
-				if pc, ok := vc.(runtime.ProcessCaller); ok && pc.ProcessEnded() {
+				if ended() {
 					break // the runner learns why from the Engine.Call
 				}
 				q.Done <- struct{}{}
 			}
+			q.Ended = ended()
 			return runtime.NIL, nil
 		}},
 	}

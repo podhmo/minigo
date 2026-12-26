@@ -694,3 +694,52 @@ func TestEmptyExternalPath(t *testing.T) {
 		t.Errorf("Run: %v\n%s", err, got)
 	}
 }
+
+// A goroutine that ends the process after its test finished fails the run,
+// and the next test still runs, in a new process.
+func TestProcessEndsBetweenTests(t *testing.T) {
+	const note = "minigo test: a goroutine that a finished test left running ended the process: "
+	for _, tt := range []struct{ run, cause, pass string }{
+		{"TestLeavePanic", "panic: late", "TestLeavePanic"},
+		{"TestLeavePanic|TestNext", "panic: late", "TestNext"},
+		{"TestLeaveExit", "unexpected call to os.Exit(0) during test", "TestLeaveExit"},
+	} {
+		out := &gateWriter{after: "--- PASS: TestLeave"}
+		err := testrun.Run(t.Context(), testrun.Options{Dir: "testdata/endsbetween", Out: out, Verbose: true, Run: tt.run})
+		if !errors.Is(err, testrun.ErrFailed) {
+			t.Errorf("%s: Run err = %v, want ErrFailed", tt.run, err)
+		}
+		got := out.String()
+		for _, want := range []string{note + tt.cause, "--- PASS: " + tt.pass} {
+			if !strings.Contains(got, want) {
+				t.Errorf("%s: output missing %q:\n%s", tt.run, want, got)
+			}
+		}
+	}
+}
+
+// gateWriter is a buffer that holds up the runner after it writes after,
+// so that a goroutine of the finished test can end the process.
+type gateWriter struct {
+	strings.Builder
+	after string
+}
+
+func (w *gateWriter) Write(p []byte) (int, error) {
+	n, err := w.Builder.Write(p)
+	if strings.Contains(string(p), w.after) {
+		time.Sleep(100 * time.Millisecond)
+	}
+	return n, err
+}
+
+// The runner and goroutines of finished tests share Out; run with -race.
+func TestOutputShared(t *testing.T) {
+	got, err := run(t, "testdata/outputshared", func(o *testrun.Options) { o.Verbose = true })
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+	if n := strings.Count(got, "--- PASS: Test"); n != 3 {
+		t.Errorf("%d PASS lines, want 3:\n%s", n, got)
+	}
+}
