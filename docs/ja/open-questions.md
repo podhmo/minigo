@@ -71,6 +71,8 @@ PR [#1438](https://github.com/podhmo/minigo/pull/1438) は compact 案を段階�
 
 **判断済み: v0.1.0 には含めない。post-v0.1.0 は「どの問題を解くのか」の整理と prototype 調査が先で、最終形は `minigo vet --deep` 寄りだが確定ではない。** `docs/sketch/ja/improvement-ideas.md` の F1 はこの問題整理から再評価する。
 
+**追記（2026-12-26）:** `OpTrap` の列挙を試作したところ、未定義の名前を見逃し、正しい関数の `missing return` を誤って報告した。名前を index と束縛表に直接照合する方式を推す。根拠は [roadmap-post-v0.1.0.md](../sketch/ja/roadmap-post-v0.1.0.md) §6。コマンド形は未決のまま。
+
 ### perf-gate: どの性能契約を CI で強制するか？
 
 repository には benchmark があるが、継続的な performance gate はない。PR #1438 の案は、小さな代表 benchmark suite を `benchstat` で比較し、起動時間だけは product pitch の中心なので hard gate にするもの。ただし CI コストと noise 許容値は未決定。

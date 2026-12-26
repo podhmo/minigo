@@ -15,6 +15,8 @@ migration; history above that point lives in the source repository.
 
 ### Correctness: language and types
 
+- [ ] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
+
 - [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from printing embedded interfaces as their flattened method set): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
@@ -24,6 +26,12 @@ migration; history above that point lives in the source repository.
 - [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
 
 ### Host boundary
+
+- [ ] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
+
+- [ ] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
+
+- [ ] **SQL as a host-binding use case** (low priority, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): not a goal of `minigo test`, only a check of how far host bindings go. With `database/sql` and SQLite bound to the host, `rows.Scan(&v)` fails with `unsupported Scan, storing driver.Value type int64 into type *runtime.Cell`, because the host cannot write through a script pointer passed as `any`.
 
 - [-] **resolve named host interfaces without a twin at signature boundaries** ([#1585](https://github.com/podhmo/minigo/issues/1585)): interface signature matching compares exact type identity only when the host interface's twin resolves in the engine. For builtins like `error` and interfaces of packages the engine never loaded it falls back to a method-set cover, so two distinct named interfaces with the same methods can still conflate there. Spelling comparison over package path and name now decides plain source types and generic instantiations ahead of the twin lookup (#1586); bound, proxied and unspellable typedefs still fall back to the method-set cover.
 
@@ -113,6 +121,8 @@ migration; history above that point lives in the source repository.
 
 ### Validation and coverage
 
+- [ ] **run the test suites of real libraries under `minigo test`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §5): compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
+
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): re-run the minigo-usecasefuzz corpus after each boundary-affecting round to catch regressions. Current state: everything PASSes except lim-cgo (REJECT — cgo unsupported, expected) and `inspectuse` (ACCEPT). Earlier fix rounds and re-run logs are in `TODO-archive.md`.
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation (it works once `internal/godebug` is stub-bound). Also open: same-depth embedded-field ambiguity resolves first-wins where Go rejects at compile time; `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
 
@@ -124,9 +134,23 @@ migration; history above that point lives in the source repository.
 
 ### Tools and UX
 
+- [ ] **`minigo test`: external test packages (`package foo_test`)** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4, design in [exploration-minigo-test.md](./docs/sketch/ja/exploration-minigo-test.md) §1): these files are reported as unsupported and skipped. In `santhosh-tekuri/jsonschema` 18 of 27 tests are external, in `golang.org/x/mod` 15 of 110. Load the test variant first and the external package after it.
+
+- [ ] **`minigo test ./...`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): only one directory can be tested per run. Walk the packages that have tests, set each package's directory as its cwd, and print one trailer per package like `go test`.
+
+- [ ] **`minigo test`: treat an import path as an empty package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): a blank import of `modernc.org/sqlite` anywhere in the dependencies traps in package init (`cannot use [1042]uint32 as struct{}`), even for tests that never run SQL. Binding the driver as an empty package through `x/testkit` makes all 5 `internal/export` tests of `go-classic-mpa-sample` pass. Add a CLI option for it. Tests that execute SQL are out of scope and stay with `go test`.
+
+- [ ] **`minigo test`: run `go-classic-mpa-sample`'s `internal/web`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): with the driver emptied, its tests still stop at the bodiless `cpu.cpuid` of `golang.org/x/sys/cpu` and at `all goroutines are asleep - deadlock!`, and the run hangs. Reduce each cause and pin it. Done when the tests that use the fake store match `go test`.
+
+- [ ] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
+
+- [ ] **`minigo run --watch` and `minigo test --watch`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): rerun on file changes. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
+
+- [ ] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
+
 - [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
 
-- [ ] **investigate deep trap enumeration before choosing its command shape** (docs/ja/open-questions.md check-command): clarify which user problem the report solves and prototype the output shape. The current leaning is `minigo vet --deep` rather than a new public command, but do not commit the interface before the problem is clear.
+- [ ] **report names that will not resolve before a script runs** (docs/ja/open-questions.md check-command, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): `minigo vet` exits 0 on a package whose unreached function calls `undefinedThing()` or `strings.NoSuch`. Listing `OpTrap` from a strict compile does not solve this: a prototype over 11 packages (~1,900 functions that compile with go) printed 38 traps, 37 of them `missing return` on functions `go build` accepts, and it missed both names above, because undefined names and missing bound members resolve at run time. Resolve identifiers and package members against the index and the bind tables instead, then choose the output shape. The current leaning is `minigo vet --deep` rather than a new public command.
 
 - [ ] **storybook Library static export** ([#1498](https://github.com/podhmo/minigo/issues/1498)): `Library` covers the live multi-book server chrome, but there is no multi-book snapshot layout. Design namespaced story/grid output and static asset collision rules, then add the export API and coverage.
 
