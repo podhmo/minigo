@@ -194,6 +194,23 @@ var byteValues = func() (vs [256]*Named) {
 // value per byte can back every slice.
 func ByteValue(b byte) *Named { return byteValues[b] }
 
+// latin1Runes holds one shared rune-tagged value per Latin-1 character.
+var latin1Runes = func() (vs [256]*Named) {
+	for i := range vs {
+		vs[i] = Tag(BasicTypedef("rune"), int64(i))
+	}
+	return vs
+}()
+
+// RuneValue returns r tagged as a rune, shared like ByteValue when r is a
+// Latin-1 character.
+func RuneValue(r rune) *Named {
+	if 0 <= r && int(r) < len(latin1Runes) {
+		return latin1Runes[r]
+	}
+	return Tag(BasicTypedef("rune"), int64(r))
+}
+
 // hostScalarValue canonicalizes a host-scalar typedef's payload — a bound
 // stdlib named basic (time.Duration) keeps the raw host scalar so
 // arithmetic and formatting behave like the host value. A bind that
