@@ -162,7 +162,9 @@ func Run(ctx context.Context, o Options) error {
 		return errors.New("--empty testing: the test runner provides this package")
 	}
 	if o.Out != nil {
-		o.Out = lockOutput(o.Out)
+		locked, release := lockOutput(o.Out)
+		defer release()
+		o.Out = locked
 	}
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)

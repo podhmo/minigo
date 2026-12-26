@@ -9,22 +9,33 @@ import (
 
 // lockOutput returns a writer that serializes writes to w: the runner
 // reports on one test while goroutines an earlier one left running print.
-func lockOutput(w io.Writer) io.Writer {
+// Such a goroutine can outlive its process by one write, so release makes
+// later writes no-ops and w is the caller's again.
+func lockOutput(w io.Writer) (locked io.Writer, release func()) {
 	lw := &lockedWriter{w: w}
-	if tw, ok := w.(runtime.TaskOutputWriter); ok {
-		return &lockedTaskWriter{lockedWriter: lw, tw: tw}
+	release = func() {
+		lw.mu.Lock()
+		defer lw.mu.Unlock()
+		lw.released = true
 	}
-	return lw
+	if tw, ok := w.(runtime.TaskOutputWriter); ok {
+		return &lockedTaskWriter{lockedWriter: lw, tw: tw}, release
+	}
+	return lw, release
 }
 
 type lockedWriter struct {
-	mu sync.Mutex
-	w  io.Writer
+	mu       sync.Mutex
+	w        io.Writer
+	released bool
 }
 
 func (l *lockedWriter) Write(p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.released {
+		return len(p), nil
+	}
 	return l.w.Write(p)
 }
 
@@ -37,5 +48,8 @@ type lockedTaskWriter struct {
 func (l *lockedTaskWriter) WriteTask(task *runtime.Task, p []byte) (int, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	if l.released {
+		return len(p), nil
+	}
 	return l.tw.WriteTask(task, p)
 }
