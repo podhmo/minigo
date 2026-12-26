@@ -34,6 +34,10 @@ type Options struct {
 	// package only blank-imports. Setup may bind the same path again.
 	Empty []string
 
+	// ChangedSince (--changed-since) is a git revision. Only the packages
+	// affected by the changes since then run; see [selectChanged].
+	ChangedSince string
+
 	// Tagged (--tagged <tag>) adds the tag to the build config AND
 	// restricts the run set to tests declared in files the tag selects
 	// (x/storybook's "tag-gated test" semantics). Others are still

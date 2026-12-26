@@ -8,7 +8,10 @@ Unlike the other examples, this tool does **not** use the minigo
 engine. It is a pure-stdlib experiment: the repository's internal
 import graph is built by parsing every `.go` file with
 `parser.ImportsOnly` (package clause + import declarations only), then
-reverse dependencies are walked from the changed files. Design notes
+reverse dependencies are walked from the changed files. The graph
+lives in [internal/affected](../../internal/affected), which imports only
+the standard library, and `minigo test ./... --changed-since origin/main`
+uses it to run just the affected packages under minigo. Design notes
 are in [docs/sketch/plan-test-detect.md](../../docs/sketch/plan-test-detect.md).
 
 ## Usage

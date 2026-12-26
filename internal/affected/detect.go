@@ -1,4 +1,8 @@
-package main
+// Package affected finds the packages of a repository that a set of changed
+// files affects: those that hold a changed file, and those that import them,
+// directly or not. It reads package clauses and imports only, without the go
+// command, module resolution or the network.
+package affected
 
 import (
 	"fmt"
@@ -10,64 +14,69 @@ import (
 	"time"
 )
 
-// options controls detection and output filtering.
-type options struct {
-	includeUntested bool
-	exclude         []*regexp.Regexp
-	// onUnresolvedAll reports every package when at least one input
+// Options controls detection and output filtering.
+type Options struct {
+	IncludeUntested bool
+	Exclude         []*regexp.Regexp
+	// OnUnresolvedAll reports every package when at least one input
 	// cannot be resolved — the conservative answer for CI, where an
 	// empty result looks like "nothing to test".
-	onUnresolvedAll bool
+	OnUnresolvedAll bool
 }
 
-// stats reports scan cost for -verbose.
-type stats struct {
-	modules int
-	files   int
-	edges   int // imports whose target was scanned
-	elapsed time.Duration
+// Stats reports scan cost for -verbose.
+type Stats struct {
+	Modules int
+	Files   int
+	Edges   int // imports whose target was scanned
+	Elapsed time.Duration
 }
 
-// detection is the outcome of one run: the affected packages after
+// Detection is the outcome of one run: the affected packages after
 // filtering plus diagnostics.
-type detection struct {
-	graph    *graph
-	root     string
-	packages []*pkg
-	dropped  []*pkg // affected but filtered out (kept for -verbose)
-	warnings []string
-	stats    stats
+type Detection struct {
+	Root     string
+	Modules  []*Module
+	Packages []*Package
+	Dropped  []*Package // affected but filtered out (kept for -verbose)
+	Warnings []string
+	Stats    Stats
+
+	graph *graph
 }
 
-// detectChanged resolves changed .go files to packages, walks reverse
+// Detect resolves changed .go files to packages, walks reverse
 // dependencies, and applies output filters.
-func detectChanged(root string, changed []string, o options) (*detection, error) {
+func Detect(root string, changed []string, o Options) (*Detection, error) {
 	start := time.Now()
 	g, err := scanRepo(root)
 	if err != nil {
 		return nil, err
 	}
-	d := &detection{graph: g, root: root, warnings: g.warnings}
-	d.stats.modules = len(g.modules)
-	for _, p := range g.byDir {
-		d.stats.files += len(p.files)
+	d := &Detection{graph: g, Root: root, Modules: g.modules, Warnings: g.warnings}
+	d.Stats.Modules = len(g.modules)
+	if d.Stats.Modules == 0 {
+		return nil, fmt.Errorf("%s: no go.mod found", root)
 	}
 	for _, p := range g.byDir {
-		d.stats.edges += len(g.importers(p.importPath, p.moduleDir, p.vendored))
+		d.Stats.Files += len(p.Files)
+	}
+	for _, p := range g.byDir {
+		d.Stats.Edges += len(g.importers(p.ImportPath, p.ModuleDir, p.vendored))
 	}
 
-	seeds, unresolved := d.resolveChanged(changed, o.onUnresolvedAll)
-	var affected []*pkg
-	if o.onUnresolvedAll && len(unresolved) > 0 {
-		d.warnings = append(d.warnings, fmt.Sprintf("%d input(s) did not resolve to a scanned package; listing every package", len(unresolved)))
+	seeds, unresolved := d.resolveChanged(changed, o.OnUnresolvedAll)
+	var affected []*Package
+	if o.OnUnresolvedAll && len(unresolved) > 0 {
+		d.Warnings = append(d.Warnings, fmt.Sprintf("%d input(s) did not resolve to a scanned package; listing every package", len(unresolved)))
 		for _, p := range g.byDir {
 			affected = append(affected, p)
 		}
 	} else {
 		affected = bfs(g, seeds)
 	}
-	d.packages, d.dropped = filterAffected(affected, o)
-	d.stats.elapsed = time.Since(start)
+	d.Packages, d.Dropped = filterAffected(affected, o)
+	d.Stats.Elapsed = time.Since(start)
 	return d, nil
 }
 
@@ -86,12 +95,14 @@ func detectChanged(root string, changed []string, o options) (*detection, error)
 // every silent case: non-.go inputs, and .go paths that do not exist
 // (a missing file can no longer be resolved through its directory,
 // because an unverifiable path is indistinguishable from a typo).
-func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg, unresolved []string) {
-	seen := map[*pkg]bool{}
-	seed := func(p *pkg) {
-		if !seen[p] {
-			seen[p] = true
-			seeds = append(seeds, p)
+func (d *Detection) resolveChanged(changed []string, strict bool) (seeds []*Package, unresolved []string) {
+	seen := map[*Package]bool{}
+	seed := func(ps ...*Package) {
+		for _, p := range ps {
+			if !seen[p] {
+				seen[p] = true
+				seeds = append(seeds, p)
+			}
 		}
 	}
 	for _, f := range changed {
@@ -101,33 +112,31 @@ func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg,
 		}
 		abs := f
 		if !filepath.IsAbs(abs) {
-			abs = filepath.Join(d.root, f)
+			abs = filepath.Join(d.Root, f)
 		}
 		abs = filepath.Clean(abs)
 		info, statErr := os.Stat(abs)
 		if statErr == nil && info.IsDir() {
-			d.warnings = append(d.warnings, fmt.Sprintf("%s: is a directory, not a .go file (skipped)", f))
+			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: is a directory, not a .go file (skipped)", f))
 			unresolved = append(unresolved, f)
 			continue
 		}
 		// A '\' in a path that does not exist is almost certainly a
 		// Windows separator; a real file may legitimately contain one.
 		if statErr != nil && filepath.Separator != '\\' && strings.ContainsRune(f, '\\') {
-			d.warnings = append(d.warnings, fmt.Sprintf("%s: contains '\\'; pass '/'-separated paths on this platform (skipped)", f))
+			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: contains '\\'; pass '/'-separated paths on this platform (skipped)", f))
 			unresolved = append(unresolved, f)
 			continue
 		}
-		if !strict && os.IsNotExist(statErr) && filepath.Base(abs) == "go.mod" && !skipped(relDisplay(d.root, filepath.Dir(abs))) {
+		if !strict && os.IsNotExist(statErr) && filepath.Base(abs) == "go.mod" && !skipped(relDisplay(d.Root, filepath.Dir(abs))) {
 			// Nothing here tells the import paths its packages had.
-			d.warnings = append(d.warnings, fmt.Sprintf("%s: the module was deleted; selecting every package", f))
-			for _, p := range d.graph.byDir {
-				seed(p)
-			}
+			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: the module was deleted; selecting every package", f))
+			seed(d.graph.packagesBelow(d.Root)...)
 			continue
 		}
 		if !strings.HasSuffix(f, ".go") {
 			if strict {
-				d.warnings = append(d.warnings, fmt.Sprintf("%s: not a .go file (skipped)", f))
+				d.Warnings = append(d.Warnings, fmt.Sprintf("%s: not a .go file (skipped)", f))
 			}
 			unresolved = append(unresolved, f)
 			continue
@@ -136,20 +145,18 @@ func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg,
 			// A deleted file normally resolves through its directory,
 			// but a missing path is indistinguishable from a typo —
 			// under the fallback it must not silently pick a package.
-			d.warnings = append(d.warnings, fmt.Sprintf("%s: does not exist (skipped)", f))
+			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: does not exist (skipped)", f))
 			unresolved = append(unresolved, f)
 			continue
 		}
 		p, ok := d.graph.byDir[filepath.Dir(abs)]
 		if !ok {
 			if gone := d.importersOfGone(abs); len(gone) > 0 {
-				d.warnings = append(d.warnings, fmt.Sprintf("%s: %s; selecting the %d package(s) that still import it", f, d.whyNotInGraph(abs), len(gone)))
-				for _, p := range gone {
-					seed(p)
-				}
+				d.Warnings = append(d.Warnings, fmt.Sprintf("%s: %s; selecting the %d package(s) that still import it", f, d.whyNotInGraph(abs), len(gone)))
+				seed(gone...)
 				continue
 			}
-			d.warnings = append(d.warnings, fmt.Sprintf("%s: %s (skipped)", f, d.whyNotInGraph(abs)))
+			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: %s (skipped)", f, d.whyNotInGraph(abs)))
 			unresolved = append(unresolved, f)
 			continue
 		}
@@ -161,28 +168,28 @@ func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg,
 // importersOfGone returns the packages that import the package a deleted
 // file belonged to. The directory itself may remain, with a README or
 // testdata in it.
-func (d *detection) importersOfGone(abs string) []*pkg {
+func (d *Detection) importersOfGone(abs string) []*Package {
 	path, m, vendored, ok := d.graph.importPathOf(filepath.Dir(abs))
 	if !ok {
 		return nil
 	}
-	return d.graph.importers(path, m.dir, vendored)
+	return d.graph.importers(path, m.Dir, vendored)
 }
 
 // whyNotInGraph explains why an input's directory produced no package
 // node: the same failure has different fixes depending on whether the
 // path escaped -root, the directory is gone, or the walk skipped it.
-func (d *detection) whyNotInGraph(abs string) string {
-	if abs != d.root && !strings.HasPrefix(abs, d.root+string(filepath.Separator)) {
+func (d *Detection) whyNotInGraph(abs string) string {
+	if abs != d.Root && !strings.HasPrefix(abs, d.Root+string(filepath.Separator)) {
 		return "outside -root"
 	}
 	dir := filepath.Dir(abs)
 	if _, err := os.Stat(dir); os.IsNotExist(err) {
-		return fmt.Sprintf("directory %s does not exist", relDisplay(d.root, dir))
+		return fmt.Sprintf("directory %s does not exist", relDisplay(d.Root, dir))
 	}
 	// The directory exists but produced no package node: either the walk
 	// skipped it by convention or it holds no .go files.
-	rel := relDisplay(d.root, dir)
+	rel := relDisplay(d.Root, dir)
 	if _, _, _, ok := d.graph.importPathOf(dir); !ok && skipped(rel) {
 		return fmt.Sprintf("directory %s is skipped by the walk", rel)
 	}
@@ -213,14 +220,14 @@ func relDisplay(root, dir string) string {
 // importers returns the packages that import path. A vendored package is
 // only visible to the module that vendors it, moduleDir, or to every module
 // when a workspace vendors it and moduleDir is empty.
-func (g *graph) importers(path, moduleDir string, vendored bool) []*pkg {
+func (g *graph) importers(path, moduleDir string, vendored bool) []*Package {
 	all := g.rev[path]
 	if !vendored || moduleDir == "" {
 		return all
 	}
-	var out []*pkg
+	var out []*Package
 	for _, p := range all {
-		if p.moduleDir == moduleDir {
+		if p.ModuleDir == moduleDir {
 			out = append(out, p)
 		}
 	}
@@ -230,21 +237,21 @@ func (g *graph) importers(path, moduleDir string, vendored bool) []*pkg {
 // bfs walks reverse-dependency edges from the seed packages and returns
 // every affected package. Traversal passes through untested packages —
 // a changed leaf still reaches tested dependents through them.
-func bfs(g *graph, seeds []*pkg) []*pkg {
-	seen := map[*pkg]bool{}
-	var queue []*pkg
+func bfs(g *graph, seeds []*Package) []*Package {
+	seen := map[*Package]bool{}
+	var queue []*Package
 	for _, s := range seeds {
 		if !seen[s] {
 			seen[s] = true
 			queue = append(queue, s)
 		}
 	}
-	var out []*pkg
+	var out []*Package
 	for len(queue) > 0 {
 		p := queue[0]
 		queue = queue[1:]
 		out = append(out, p)
-		for _, parent := range g.importers(p.importPath, p.moduleDir, p.vendored) {
+		for _, parent := range g.importers(p.ImportPath, p.ModuleDir, p.vendored) {
 			if !seen[parent] {
 				seen[parent] = true
 				queue = append(queue, parent)
@@ -254,24 +261,24 @@ func bfs(g *graph, seeds []*pkg) []*pkg {
 	return out
 }
 
-// filterAffected drops untested packages (unless includeUntested) and
+// filterAffected drops untested packages (unless IncludeUntested) and
 // excluded import paths. Filtering is output-only: it happens after the
 // BFS, so excluded packages still propagate impact to their dependents.
 // Vendored packages are in neither list.
-func filterAffected(affected []*pkg, o options) (kept, dropped []*pkg) {
+func filterAffected(affected []*Package, o Options) (kept, dropped []*Package) {
 	for _, p := range affected {
 		switch {
 		case p.vendored:
-		case !o.includeUntested && !p.hasTests:
+		case !o.IncludeUntested && !p.HasTests:
 			dropped = append(dropped, p)
-		case excluded(o.exclude, p.importPath):
+		case excluded(o.Exclude, p.ImportPath):
 			dropped = append(dropped, p)
 		default:
 			kept = append(kept, p)
 		}
 	}
-	sort.Slice(kept, func(i, j int) bool { return kept[i].importPath < kept[j].importPath })
-	sort.Slice(dropped, func(i, j int) bool { return dropped[i].importPath < dropped[j].importPath })
+	sort.Slice(kept, func(i, j int) bool { return kept[i].ImportPath < kept[j].ImportPath })
+	sort.Slice(dropped, func(i, j int) bool { return dropped[i].ImportPath < dropped[j].ImportPath })
 	return kept, dropped
 }
 

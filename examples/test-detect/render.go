@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/podhmo/minigo/internal/affected"
 )
 
 // moduleGroup is one discovered module and its affected packages; the
@@ -22,10 +24,10 @@ type moduleGroup struct {
 //	space import paths, space-separated on one line (for go test $(...))
 //	dir   repo-relative directories, one per line
 //	json  [{module_dir, module_path, packages}] grouped per module
-func (d *detection) render(format string) ([]byte, error) {
-	paths := make([]string, 0, len(d.packages))
-	for _, p := range d.packages {
-		paths = append(paths, p.importPath)
+func render(d *affected.Detection, format string) ([]byte, error) {
+	paths := make([]string, 0, len(d.Packages))
+	for _, p := range d.Packages {
+		paths = append(paths, p.ImportPath)
 	}
 	switch format {
 	case "pkg":
@@ -40,8 +42,8 @@ func (d *detection) render(format string) ([]byte, error) {
 		return []byte(strings.Join(paths, " ") + "\n"), nil
 	case "dir":
 		var dirs []string
-		for _, p := range d.packages {
-			rel, err := filepath.Rel(d.root, p.dir)
+		for _, p := range d.Packages {
+			rel, err := filepath.Rel(d.Root, p.Dir)
 			if err != nil {
 				return nil, err
 			}
@@ -52,7 +54,7 @@ func (d *detection) render(format string) ([]byte, error) {
 		}
 		return []byte(strings.Join(dirs, "\n") + "\n"), nil
 	case "json":
-		groups := d.groupByModule()
+		groups := groupByModule(d)
 		if groups == nil {
 			// Match the other formats' honesty about an empty set:
 			// valid JSON, not the "null" a nil slice marshals to.
@@ -70,20 +72,20 @@ func (d *detection) render(format string) ([]byte, error) {
 
 // groupByModule buckets the kept packages under their owning module,
 // with module dirs relative to the scan root.
-func (d *detection) groupByModule() []moduleGroup {
+func groupByModule(d *affected.Detection) []moduleGroup {
 	byModule := map[string]*moduleGroup{}
 	var order []string
-	for _, m := range d.graph.modules {
-		rel, err := filepath.Rel(d.root, m.dir)
+	for _, m := range d.Modules {
+		rel, err := filepath.Rel(d.Root, m.Dir)
 		if err != nil {
-			rel = m.dir
+			rel = m.Dir
 		}
-		byModule[m.dir] = &moduleGroup{ModuleDir: rel, ModulePath: m.path}
-		order = append(order, m.dir)
+		byModule[m.Dir] = &moduleGroup{ModuleDir: rel, ModulePath: m.Path}
+		order = append(order, m.Dir)
 	}
-	for _, p := range d.packages {
-		g := byModule[p.moduleDir]
-		g.Packages = append(g.Packages, p.importPath)
+	for _, p := range d.Packages {
+		g := byModule[p.ModuleDir]
+		g.Packages = append(g.Packages, p.ImportPath)
 	}
 	var out []moduleGroup
 	sort.Strings(order)

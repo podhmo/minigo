@@ -1,4 +1,4 @@
-package main
+package affected
 
 import (
 	"bufio"
@@ -15,35 +15,36 @@ import (
 	"strings"
 )
 
-// module is a Go module rooted at dir, discovered by its go.mod.
-type module struct {
-	dir  string // absolute directory containing go.mod
-	path string // module path declared in go.mod
+// Module is a Go module rooted at dir, discovered by its go.mod.
+type Module struct {
+	Dir  string // absolute directory containing go.mod
+	Path string // module path declared in go.mod
 	// vendor is the absolute vendor directory, "" when `go mod vendor` did
 	// not write one (it always writes modules.txt).
 	vendor string
 }
 
-// pkg is a directory-level package node: a directory's .go files
+// Package is a directory-level package node: a directory's .go files
 // (including _test.go files and the external `foo_test` package) share
 // one node, matching the granularity of `go test`.
-type pkg struct {
-	importPath string
-	dir        string // absolute
-	moduleDir  string // absolute
-	files      []string
-	hasTests   bool
+type Package struct {
+	ImportPath string
+	Dir        string // absolute
+	ModuleDir  string // absolute
+	Files      []string
+	HasTests   bool
 	vendored   bool                // below the module's vendor/: propagates impact, never listed
 	imports    map[string]struct{} // all imports seen in the directory's files
 }
 
 // graph is the repository's internal import graph plus lookups.
 type graph struct {
-	shared   []*module // vendor directories of workspaces
-	modules  []*module
-	byDir    map[string]*pkg   // abs dir -> pkg
-	rev      map[string][]*pkg // imported path -> importing packages, for any path a file imports
-	warnings []string          // non-fatal scan diagnostics (parse errors)
+	shared   []*Module // vendor directories of workspaces
+	replaced []replacement
+	modules  []*Module
+	byDir    map[string]*Package   // abs dir -> pkg
+	rev      map[string][]*Package // imported path -> importing packages, for any path a file imports
+	warnings []string              // non-fatal scan diagnostics (parse errors)
 }
 
 // scanRepo walks every Go module under root and builds the reverse
@@ -55,14 +56,11 @@ func scanRepo(root string) (*graph, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(mods) == 0 {
-		return nil, fmt.Errorf("%s: no go.mod found", root)
-	}
 	g := &graph{
 		shared:  shared,
 		modules: mods,
-		byDir:   map[string]*pkg{},
-		rev:     map[string][]*pkg{},
+		byDir:   map[string]*Package{},
+		rev:     map[string][]*Package{},
 	}
 	for _, m := range mods {
 		if err := scanModule(g, m); err != nil {
@@ -83,9 +81,19 @@ func scanRepo(root string) (*graph, error) {
 
 	// Record who imports each path. Paths without a package node stay in:
 	// they find the importers of a deleted package.
+	if g.replaced, err = findReplacements(root, mods); err != nil {
+		return nil, err
+	}
 	for _, p := range g.byDir {
 		for imp := range p.imports {
 			g.rev[imp] = append(g.rev[imp], p)
+			for _, r := range g.replaced {
+				if rest, ok := cutPath(imp, r.path); ok {
+					if to, _, _, ok := g.importPathOf(filepath.Join(r.dir, filepath.FromSlash(rest))); ok && to != imp {
+						g.rev[to] = append(g.rev[to], p)
+					}
+				}
+			}
 		}
 	}
 	return g, nil
@@ -94,14 +102,14 @@ func scanRepo(root string) (*graph, error) {
 // importPathOf returns the import path of a package in dir and the module
 // it belongs to, whether or not dir still exists. ok is false for a
 // directory outside the scanned modules or below one the walk skips.
-func (g *graph) importPathOf(dir string) (path string, m *module, vendored, ok bool) {
+func (g *graph) importPathOf(dir string) (path string, m *Module, vendored, ok bool) {
 	for _, m := range g.shared {
 		if r, inside := relInside(m.vendor, dir); inside {
 			return filepath.ToSlash(r), m, true, r != "." && !skipped(r)
 		}
 	}
 	for _, m := range g.modules { // deepest first
-		rel, inside := relInside(m.dir, dir)
+		rel, inside := relInside(m.Dir, dir)
 		if !inside {
 			continue
 		}
@@ -111,9 +119,9 @@ func (g *graph) importPathOf(dir string) (path string, m *module, vendored, ok b
 			}
 		}
 		if rel == "." {
-			return m.path, m, false, true
+			return m.Path, m, false, true
 		}
-		return m.path + "/" + filepath.ToSlash(rel), m, false, !skipped(rel)
+		return m.Path + "/" + filepath.ToSlash(rel), m, false, !skipped(rel)
 	}
 	return "", nil, false, false
 }
@@ -142,7 +150,7 @@ func skipped(rel string) bool {
 // go tool ignores plus vendor/. shared has one entry for each directory that
 // `go work vendor` wrote: it serves every module of the workspace, so its
 // module directory is empty.
-func findModules(root string) (mods, shared []*module, err error) {
+func findModules(root string) (mods, shared []*Module, err error) {
 	vendorIn := func(dir string) string {
 		vendor := filepath.Join(dir, "vendor")
 		if info, err := os.Stat(filepath.Join(vendor, "modules.txt")); err == nil && !info.IsDir() {
@@ -162,7 +170,7 @@ func findModules(root string) (mods, shared []*module, err error) {
 		}
 		if d.Name() == "go.work" {
 			if vendor := vendorIn(filepath.Dir(path)); vendor != "" {
-				shared = append(shared, &module{vendor: vendor})
+				shared = append(shared, &Module{vendor: vendor})
 			}
 		}
 		if d.Name() == "go.mod" {
@@ -171,7 +179,7 @@ func findModules(root string) (mods, shared []*module, err error) {
 				return err
 			}
 			dir := filepath.Dir(path)
-			mods = append(mods, &module{dir: dir, path: mp, vendor: vendorIn(dir)})
+			mods = append(mods, &Module{Dir: dir, Path: mp, vendor: vendorIn(dir)})
 		}
 		return nil
 	})
@@ -186,7 +194,7 @@ func findModules(root string) (mods, shared []*module, err error) {
 		}
 	}
 	// Deepest modules first so callers can match the nearest enclosing one.
-	sort.Slice(mods, func(i, j int) bool { return len(mods[i].dir) > len(mods[j].dir) })
+	sort.Slice(mods, func(i, j int) bool { return len(mods[i].Dir) > len(mods[j].Dir) })
 	return mods, shared, nil
 }
 
@@ -206,6 +214,11 @@ func modulePathOf(goModPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return parseModulePath(goModPath, src)
+}
+
+// parseModulePath is modulePathOf for the content of the file.
+func parseModulePath(goModPath string, src []byte) (string, error) {
 	sc := bufio.NewScanner(bytes.NewReader(src))
 	var args []string
 	inBlock := false
@@ -333,13 +346,13 @@ func cutComment(s string) string {
 // scanModule walks one module's directory and parses every .go file.
 // Subdirectories containing their own go.mod are skipped — they belong
 // to a nested module that gets its own walk.
-func scanModule(g *graph, m *module) error {
-	return filepath.WalkDir(m.dir, func(path string, d fs.DirEntry, err error) error {
+func scanModule(g *graph, m *Module) error {
+	return filepath.WalkDir(m.Dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
-			if path != m.dir {
+			if path != m.Dir {
 				if skipDir(d.Name()) {
 					return fs.SkipDir
 				}
@@ -362,7 +375,7 @@ func scanModule(g *graph, m *module) error {
 // scanVendor adds the packages below the module's vendor directory. A
 // dependency update often changes only a package that the module imports
 // indirectly, and these nodes connect it to the module's own packages.
-func scanVendor(g *graph, m *module) error {
+func scanVendor(g *graph, m *Module) error {
 	return filepath.WalkDir(m.vendor, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -385,7 +398,7 @@ func scanVendor(g *graph, m *module) error {
 // were recovered (ImportsOnly only reads the header, so failures live in
 // the package/import declarations) and records a warning — silently
 // dropping the file would silently drop test coverage.
-func addFile(g *graph, m *module, path string) error {
+func addFile(g *graph, m *Module, path string) error {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 	if err != nil {
@@ -398,18 +411,18 @@ func addFile(g *graph, m *module, path string) error {
 	p, ok := g.byDir[dir]
 	if !ok {
 		imp, _, vendored, _ := g.importPathOf(dir)
-		p = &pkg{
-			importPath: imp,
+		p = &Package{
+			ImportPath: imp,
 			vendored:   vendored,
-			dir:        dir,
-			moduleDir:  m.dir,
+			Dir:        dir,
+			ModuleDir:  m.Dir,
 			imports:    map[string]struct{}{},
 		}
 		g.byDir[dir] = p
 	}
-	p.files = append(p.files, path)
+	p.Files = append(p.Files, path)
 	if strings.HasSuffix(path, "_test.go") {
-		p.hasTests = true
+		p.HasTests = true
 	}
 	mergeImports(g, p, path, f)
 	return nil
@@ -421,7 +434,7 @@ func addFile(g *graph, m *module, path string) error {
 // and escapes resolve to the path the compiler sees; a literal that does
 // not decode is kept verbatim with a warning — keeping it can only widen
 // the affected set, while dropping it could silently drop coverage.
-func mergeImports(g *graph, p *pkg, path string, f *ast.File) {
+func mergeImports(g *graph, p *Package, path string, f *ast.File) {
 	for _, imp := range f.Imports {
 		ip, err := strconv.Unquote(imp.Path.Value)
 		if err != nil {
