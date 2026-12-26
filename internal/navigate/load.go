@@ -1,0 +1,249 @@
+// Package navigate answers questions about declarations by name, from
+// syntax alone: the outline of a file, the source of a symbol, its doc,
+// and the symbols a module declares. It never runs, compiles or
+// type-checks code, so it also reads packages that do not build.
+//
+// Whatever it could not read is reported in [Navigator.Notes] rather
+// than left out silently.
+package navigate
+
+import (
+	"errors"
+	"fmt"
+	"go/ast"
+	"go/build"
+	"go/parser"
+	"go/scanner"
+	"go/token"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/podhmo/minigo/pkg/locator"
+	"github.com/podhmo/minigo/resolve"
+)
+
+// Navigator looks up declarations from one directory. It caches what it
+// parsed, so create a new one after the files changed. It is not safe for
+// concurrent use.
+type Navigator struct {
+	// Bound returns the names minigo binds for an import path; ok is false
+	// for a package it interprets from source. Nil leaves bindings out.
+	Bound func(path string) (names []string, ok bool)
+
+	cwd    string
+	ctx    build.Context
+	loc    *locator.Locator
+	fset   *token.FileSet
+	dirs   map[string][]*pkg
+	module []*pkg // the module's packages, once scanned
+	notes  []string
+	// excluded are the files build constraints leave out, over all of dirs.
+	excluded []string
+}
+
+// pkg is the files of one directory that share a package: the package
+// with its in-package tests, or its external test package.
+type pkg struct {
+	path  string // import path; an external test package ends in "_test"
+	name  string
+	dir   string
+	files []*file
+	decls []*Decl // see all
+}
+
+type file struct {
+	name string // absolute
+	test bool
+	src  []byte
+	ast  *ast.File
+}
+
+// New returns a Navigator that resolves import paths and relative
+// directories from dir. Files are selected by the build constraints of
+// cfg.
+func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	loc, err := locator.New(abs, locator.WithGoModuleResolver())
+	if err != nil {
+		return nil, err
+	}
+	return &Navigator{
+		cwd:  abs,
+		ctx:  cfg.Context(),
+		loc:  loc,
+		fset: token.NewFileSet(),
+		dirs: map[string][]*pkg{},
+	}, nil
+}
+
+// Notes lists what the answers so far leave out: files that do not parse
+// completely, and files the build constraints exclude.
+func (n *Navigator) Notes() []string {
+	notes := slices.Clone(n.notes)
+	if len(n.excluded) > 0 {
+		const most = 5
+		names, more := n.excluded, ""
+		if len(names) > most {
+			names, more = names[:most], fmt.Sprintf(" and %d more", len(names)-most)
+		}
+		notes = append(notes, fmt.Sprintf("%d file(s) not read because of build constraints: %s%s", len(n.excluded), strings.Join(names, ", "), more))
+	}
+	return notes
+}
+
+func (n *Navigator) notef(format string, args ...any) {
+	n.notes = append(n.notes, fmt.Sprintf(format, args...))
+}
+
+// importPath names dir after the go.mod that owns it, or "" outside any
+// module.
+func importPath(dir string) string {
+	for root := dir; ; root = filepath.Dir(root) {
+		if st, err := os.Stat(filepath.Join(root, "go.mod")); err == nil && !st.IsDir() {
+			mod := resolve.ModulePath(root)
+			rel, err := filepath.Rel(root, dir)
+			if err != nil || mod == "" {
+				return ""
+			}
+			if rel = filepath.ToSlash(rel); rel != "." {
+				if mod == "std" { // GOROOT/src
+					return rel
+				}
+				return mod + "/" + rel
+			}
+			return mod
+		}
+		if filepath.Dir(root) == root {
+			return ""
+		}
+	}
+}
+
+// load reads the packages of dir: the package itself first, then its
+// external tests. path overrides the import path derived from go.mod. A
+// directory without Go files yields nothing.
+func (n *Navigator) load(dir, path string) ([]*pkg, error) {
+	if ps, ok := n.dirs[dir]; ok {
+		return ps, nil
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	if path == "" {
+		if path = importPath(dir); path == "" {
+			path = filepath.ToSlash(dir)
+		}
+	}
+	main := &pkg{path: path, dir: dir}
+	xtest := &pkg{path: path + "_test", dir: dir}
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || name[0] == '_' || name[0] == '.' {
+			continue
+		}
+		// A file MatchFile cannot judge is broken near its package clause:
+		// read it, and let parse report what is wrong.
+		if ok, err := n.ctx.MatchFile(dir, name); err == nil && !ok {
+			n.excluded = append(n.excluded, n.rel(filepath.Join(dir, name)))
+			continue
+		}
+		f, err := n.parse(filepath.Join(dir, name))
+		if err != nil {
+			return nil, err
+		}
+		if f == nil {
+			continue
+		}
+		p := main
+		if f.test && strings.HasSuffix(f.ast.Name.Name, "_test") {
+			p = xtest
+		}
+		if p.name == "" || (!f.test && p.files[0].test) {
+			p.name = f.ast.Name.Name
+		}
+		p.files = append(p.files, f)
+	}
+	var ps []*pkg
+	for _, p := range []*pkg{main, xtest} {
+		if len(p.files) > 0 {
+			ps = append(ps, p)
+		}
+	}
+	n.dirs[dir] = ps
+	return ps, nil
+}
+
+// parse reads one file, keeping the declarations the parser recovered
+// from a file with syntax errors. It returns nil when nothing is usable.
+func (n *Navigator) parse(name string) (*file, error) {
+	src, err := os.ReadFile(name)
+	if err != nil {
+		return nil, err
+	}
+	f, err := parser.ParseFile(n.fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		msg := err.Error()
+		if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
+			msg = fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
+		}
+		n.notef("%s: syntax error, declarations may be missing: %s", n.rel(name), msg)
+	}
+	if f == nil || f.Name == nil || f.Name.Name == "" {
+		return nil, nil
+	}
+	return &file{name: name, test: strings.HasSuffix(name, "_test.go"), src: src, ast: f}, nil
+}
+
+// modulePackages loads every package of the module that owns the
+// Navigator's directory. Nested modules are not part of it.
+func (n *Navigator) modulePackages() ([]*pkg, error) {
+	if n.module != nil {
+		return n.module, nil
+	}
+	root := n.loc.RootDir()
+	repo, err := resolve.ScanRepo(root)
+	if err != nil {
+		return nil, err
+	}
+	own, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	nested := map[string]bool{}
+	for _, rp := range repo {
+		if rp.ModuleDir != "" && rp.ModuleDir != own {
+			nested[rp.ModuleDir] = true
+			continue
+		}
+		rel, err := filepath.Rel(own, rp.Dir)
+		if err != nil {
+			return nil, err
+		}
+		// Spell the directory from root, so a package reached by import
+		// path and by this scan is one package.
+		ps, err := n.load(filepath.Join(root, rel), "")
+		if err != nil {
+			return nil, err
+		}
+		n.module = append(n.module, ps...)
+	}
+	if len(nested) > 0 {
+		n.notef("%d nested module(s) not searched; run minigo inside one to search it", len(nested))
+	}
+	return n.module, nil
+}
+
+// rel spells a path relative to the Navigator's directory when it is
+// inside it, and always with forward slashes.
+func (n *Navigator) rel(name string) string {
+	if r, err := filepath.Rel(n.cwd, name); err == nil && r != ".." && !strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return filepath.ToSlash(r)
+	}
+	return filepath.ToSlash(name)
+}

@@ -5,6 +5,7 @@
 //	minigo ./path/to/pkg [FuncName]   # shorthand for run
 //	minigo repl                       # interactive session
 //	minigo vet <ref> [--special import/path.Sym]...  # list unregistered stub calls
+//	minigo inspect outline|def|doc|symbols ...       # look up declarations by name
 //	minigo gen-intrinsics -output <dir> <pkg>...     # emit a Bind table
 //	minigo version                                   # print build version
 //	minigo help [command]                            # usage (also -h)
@@ -72,6 +73,8 @@ func main() {
 		err = runTest(ctx, args[1:])
 	case "vet":
 		err = vet(ctx, args[1:])
+	case "inspect":
+		err = inspect(ctx, args[1:])
 	case "version", "-version", "--version":
 		cmd = "version"
 		err = version(args[1:])
@@ -86,9 +89,9 @@ func main() {
 	case err == nil:
 	case errors.Is(err, errHelp):
 		fmt.Print(helps[cmd])
-	case errors.Is(err, testrun.ErrFailed):
-		// the report already printed the FAIL trailer; only the
-		// exit status carries the failure, like go test.
+	case errors.Is(err, testrun.ErrFailed), errors.Is(err, errInspect):
+		// the report already printed what failed (go test's FAIL trailer,
+		// inspect's errors); only the exit status is left.
 		os.Exit(1)
 	case errors.As(err, new(*usageError)):
 		fmt.Fprintf(os.Stderr, "minigo %s: %v\n\n%s", cmd, err, helps[cmd])
