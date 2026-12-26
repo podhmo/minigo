@@ -1225,7 +1225,6 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		for _, fi := range pendingFalls {
 			c.patchA(fi, defStart)
 		}
-		pendingFalls = nil
 		c.fs.pushBlock()
 		if varName != "" && varName != "_" {
 			// default binds the un-narrowed subject value

@@ -118,6 +118,50 @@ ok  	github.com/podhmo/minigo/internal/testrun/testdata/helper	0.00s
 	}
 }
 
+// want is go test -v's own output.
+func TestLogFormat(t *testing.T) {
+	got, err := run(t, "testdata/logformat", func(o *testrun.Options) { o.Verbose = true })
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	want := `=== RUN   TestFormat
+    logformat_test.go:22: {1 [a] <nil> map[x:1]} {X:1 Tags:[a] next:<nil> m:map[x:1]} logformat.point
+    logformat_test.go:23: logformat.point{X:1, Tags:[]string{"a"}, next:(*logformat.point)(nil), m:map[string]int{"x":1}}
+    logformat_test.go:24: high 2 ["a"]    3.142|ab   |
+    logformat_test.go:25: {1 [a] <nil> map[x:1]} &{1 [a] <nil> map[x:1]} high e <nil> 1s [high] [1 2]
+    logformat_test.go:28: <nil> <nil> {V:{X:1 Tags:[a] next:<nil> m:map[x:1]}}
+    logformat_test.go:30: {1 [a] <nil> map[x:1]}|high
+    logformat_test.go:31: {1 [a] <nil> map[x:1]} high
+    logformat_test.go:32: 
+    logformat_test.go:33: {1 [a] <nil> map[x:1]}
+    logformat_test.go:34: got {1 [a] <nil> map[x:1]}, want high
+    logformat_test.go:35: high
+--- FAIL: TestFormat (0.00s)
+=== RUN   TestSkip
+    logformat_test.go:38: high
+--- SKIP: TestSkip (0.00s)
+FAIL
+FAIL	github.com/podhmo/minigo/internal/testrun/testdata/logformat	0.00s
+`
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("output mismatch (-want +got):\n%s", diff)
+	}
+}
+
+// A denied dependency of fmt's source does not fail a test that only logs.
+func TestLogWithDeniedFmtDependency(t *testing.T) {
+	got, err := run(t, "testdata/helper", func(o *testrun.Options) {
+		o.Verbose = true
+		o.Modes = map[string]minigo.PackageMode{"fmt": minigo.ModeSource, "sync": minigo.ModeDeny}
+	})
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+	if !strings.Contains(got, "helper_test.go:11: from helper\n") {
+		t.Errorf("the log line is missing:\n%s", got)
+	}
+}
+
 func TestFail(t *testing.T) {
 	got, err := run(t, "testdata/fail", func(o *testrun.Options) { o.Verbose = true })
 	if !errors.Is(err, testrun.ErrFailed) {

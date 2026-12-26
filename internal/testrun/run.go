@@ -172,6 +172,21 @@ func Run(ctx context.Context, o Options) error {
 	return runPackage(ctx, o, false)
 }
 
+// scriptFmtUsable reports whether t.Log can format with the script's fmt. A
+// denied package must not fail a test that only logs, as it would when fmt or
+// something that fmt's source imports is denied.
+func scriptFmtUsable(modes map[string]minigo.PackageMode) bool {
+	if modes["fmt"] != minigo.ModeSource {
+		return modes["fmt"] != minigo.ModeDeny
+	}
+	for _, m := range modes {
+		if m == minigo.ModeDeny {
+			return false
+		}
+	}
+	return true
+}
+
 // runPackage tests one package directory: build the package's test variant and
 // external test package, discover TestXxx functions, run them one Engine.Call each, and write
 // the `go test -v` shaped report to o.Out. inTree selects the terser
@@ -353,6 +368,12 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	testingPkg, err := e.Package(ctx, "testing")
 	if err != nil {
 		return err
+	}
+
+	if scriptFmtUsable(modes) {
+		// a run that empties fmt has neither
+		suite.Sprintf, _ = e.Member(ctx, "fmt", "Sprintf")
+		suite.Sprintln, _ = e.Member(ctx, "fmt", "Sprintln")
 	}
 
 	proc := &testProcess{engine: e, testingPkg: testingPkg}
