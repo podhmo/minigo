@@ -355,6 +355,9 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		}
 	}
 	opts := engineOptions(o, out, abs, buildCfg, modes)
+	if o.assets != nil {
+		opts = append(opts, minigo.WithAssetCache(o.assets))
+	}
 	e := minigo.NewEngine(abs, opts...)
 	e.WithResolver(located)
 	e.Bind("testing", mtesting.Symbols(suite))

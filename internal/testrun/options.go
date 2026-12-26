@@ -49,6 +49,9 @@ type Options struct {
 	// built — shared helpers compile — but reported as skipped in -v.
 	Tagged string
 
+	// assets, set for a dir/... run, shares parsed files among its packages.
+	assets *minigo.AssetCache
+
 	// Setup, when non-nil, runs once on the base engine after the harness
 	// installs its testing/flag bindings and before the target package
 	// initializes. With Isolate, forked sessions inherit host bindings
