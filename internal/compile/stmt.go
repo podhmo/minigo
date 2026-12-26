@@ -758,11 +758,12 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 		pendingFalls = nil
 		c.fs.pushBlock()
 		var falls []int
+		outer := c.falls // a switch around this one still falls through after it
 		c.falls = &falls
 		for _, bs := range clause.Body {
 			c.stmt(bs)
 		}
-		c.falls = nil
+		c.falls = outer
 		c.fs.popBlock()
 		pendingFalls = falls
 		jumpOuts = append(jumpOuts, c.emit(bytecode.OpJump, 0, 0, clause.Pos()))
@@ -1213,11 +1214,12 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 			c.emit(bytecode.OpPop, 0, 0, clause.Pos())
 		}
 		var falls []int
+		outer := c.falls // a switch around this one still falls through after it
 		c.falls = &falls
 		for _, bs := range clause.Body {
 			c.stmt(bs)
 		}
-		c.falls = nil
+		c.falls = outer
 		c.fs.popBlock()
 		pendingFalls = falls
 		jumpOuts = append(jumpOuts, c.emit(bytecode.OpJump, 0, 0, clause.Pos()))
