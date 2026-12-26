@@ -12,9 +12,14 @@ description: Maintaining minigo's task tracker (TODO.md + TODO-archive.md). Use 
 
 ## Adding a task
 
-Append `- [ ]` under `## To Be Implemented`: a bold title, 1–3 sentences of
-what remains, and links (`docs/sketch/*` docs, issues/PRs). Bugs found
-mid-task get an entry too. Never write done-work narratives here.
+Append `- [ ]` to the matching section under `## To Be Implemented`: a bold
+title, 1–3 sentences of what remains, and links (`docs/sketch/*` docs,
+issues/PRs). Bugs found mid-task get an entry too. Never write done-work
+narratives here.
+
+Sections name a kind of work, not a release. If a release needs a blocker
+list, add a temporary section for it, and when the tag is pushed move its
+open items to their kind and delete the section.
 
 ## Completing a task
 
