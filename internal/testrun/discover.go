@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -176,25 +177,22 @@ func importPathOf(file *syntax.File, local string) string {
 	return ""
 }
 
-// hasOutputComment reports whether the example function's body carries
-// the "// Output:" (or "// Unordered output:") marker that makes an
-// Example runnable — the marker comment lives inside the body, just
-// before the closing brace.
+// outputPrefix is go/doc's marker of an example that go test runs.
+var outputPrefix = regexp.MustCompile(`(?i)^[[:space:]]*(unordered )?output:`)
+
+// hasOutputComment reports whether the example function ends with an
+// "// Output:" (or "// Unordered output:") comment, which makes go test run
+// it. Like go/doc it reads only the last comment of the body.
 func hasOutputComment(d *index.Decl) bool {
 	body := d.Func.Body
 	if body == nil {
 		return false
 	}
+	var last *ast.CommentGroup
 	for _, cg := range d.File.AST.Comments {
-		if cg.Pos() < body.Lbrace || cg.End() > body.Rbrace {
-			continue
-		}
-		for _, c := range cg.List {
-			mark := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
-			if strings.HasPrefix(mark, "Output:") || strings.HasPrefix(mark, "Unordered output:") {
-				return true
-			}
+		if cg.Pos() >= body.Lbrace && cg.End() <= body.Rbrace {
+			last = cg
 		}
 	}
-	return false
+	return last != nil && outputPrefix.MatchString(last.Text())
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -263,8 +265,10 @@ func TestExampleOutputUnsupported(t *testing.T) {
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
-	if !strings.Contains(got, "example: ExampleP is not supported") {
-		t.Errorf("output missing example report:\n%s", got)
+	for name, runs := range map[string]bool{"ExampleP": true, "ExampleLower": true, "ExampleNotLast": false} {
+		if strings.Contains(got, "example: "+name+" is not supported") != runs {
+			t.Errorf("%s reported = %t, want %t:\n%s", name, !runs, runs, got)
+		}
 	}
 	if !strings.Contains(got, "--- PASS: TestOk") {
 		t.Errorf("the test beside the example did not run:\n%s", got)
@@ -346,6 +350,22 @@ ok  	` + pkg + `	0.00s
 				t.Errorf("output mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestExternalPackageStd: utf16.MaxRune is declared in export_test.go.
+func TestExternalPackageStd(t *testing.T) {
+	goroot, err := exec.Command("go", "env", "GOROOT").Output()
+	if err != nil {
+		t.Skipf("go env GOROOT: %v", err)
+	}
+	dir := filepath.Join(strings.TrimSpace(string(goroot)), "src", "unicode", "utf16")
+	got, _ := run(t, dir, func(o *testrun.Options) {
+		o.Verbose = true
+		o.Run = "^TestConstants$"
+	})
+	if !strings.Contains(got, "--- PASS: TestConstants") {
+		t.Errorf("the test did not pass:\n%s", got)
 	}
 }
 
@@ -615,6 +635,7 @@ func TestCleanupSharesProcess(t *testing.T) {
 		"worker stopped\n--- FAIL: TestFatal",
 		"worker stopped\n--- PANIC: TestPanic (0.00s)\n    panic: boom\n",
 		"--- PANIC: TestGoroutinePanic (0.00s)\n    panic: in goroutine\n",
+		"--- TRAP: TestExitZero (0.00s)\n    unexpected call to os.Exit(0) during test\n",
 		"--- TRAP: TestTimeout (0.00s)\n    test timed out",
 		"--- PASS: TestTempDirRemoved",
 	} {
@@ -653,5 +674,23 @@ func TestNewProcessAfterPanic(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("output missing %q:\n%s", want, got)
 		}
+	}
+}
+
+// The package the runner binds itself cannot be emptied.
+func TestEmptyRunnerPackage(t *testing.T) {
+	_, err := run(t, "testdata/pass", func(o *testrun.Options) { o.Empty = []string{"testing"} })
+	if err == nil || errors.Is(err, testrun.ErrFailed) || !strings.Contains(err.Error(), "--empty testing") {
+		t.Errorf("Run = %v, want an operational error naming it", err)
+	}
+}
+
+// Emptying the path an external test package has does not replace it.
+func TestEmptyExternalPath(t *testing.T) {
+	got, err := run(t, "testdata/external", func(o *testrun.Options) {
+		o.Empty = []string{"github.com/podhmo/minigo/internal/testrun/testdata/external_test"}
+	})
+	if err != nil {
+		t.Errorf("Run: %v\n%s", err, got)
 	}
 }

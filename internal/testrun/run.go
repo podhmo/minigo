@@ -112,6 +112,13 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 		}
 		return nil, err
 	}
+	if path, ok := strings.CutPrefix(meta.ImportPath, "std/"); ok && meta.Standard {
+		// GOROOT/src is a module called std, but its packages are
+		// imported without that prefix
+		cp := *meta
+		cp.ImportPath = path
+		meta = &cp
+	}
 	if meta.Dir == r.dir && len(r.testFiles) > 0 {
 		cp := *meta
 		cp.GoFiles = append(append([]string{}, meta.GoFiles...), r.testFiles...)
@@ -121,19 +128,23 @@ func (r *variantResolver) LocateDir(ctx context.Context, dir string) (*resolve.P
 	return meta, nil
 }
 
+// dirImportPath returns the import path of dir in the module of r.
+func dirImportPath(r *resolve.GoScanResolver, dir string) string {
+	if mp, root := r.ModulePath(), r.RootDir(); mp != "" && root != "" {
+		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
+			return path.Join(mp, filepath.ToSlash(rel)) // rel is "." at the module root
+		}
+	}
+	return "<dir>" + dir // LocateDir's spelling for a module-less directory
+}
+
 // testOnlyMeta synthesizes a PackageMeta for a directory that has
 // *_test.go files but no buildable non-test sources.
 func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
-	importPath := "<dir>" + dir // LocateDir's spelling for a module-less directory
-	if mp, root := r.inner.ModulePath(), r.inner.RootDir(); mp != "" && root != "" {
-		if rel, err := filepath.Rel(root, dir); err == nil && !strings.HasPrefix(rel, "..") {
-			importPath = path.Join(mp, filepath.ToSlash(rel)) // rel is "." at the module root
-		}
-	}
 	files := append([]string{}, r.testFiles...)
 	sort.Strings(files)
 	return &resolve.PackageMeta{
-		ImportPath: importPath,
+		ImportPath: dirImportPath(r.inner, dir),
 		Name:       r.pkgName,
 		Dir:        dir,
 		GoFiles:    files,
@@ -147,6 +158,9 @@ func (r *variantResolver) testOnlyMeta(dir string) *resolve.PackageMeta {
 // failure outcome, and another error for operational failures (the
 // directory cannot be scanned, ...).
 func Run(ctx context.Context, o Options) error {
+	if slices.Contains(o.Empty, "testing") {
+		return errors.New("--empty testing: the test runner provides this package")
+	}
 	if root, ok := patternRoot(o.Dir); ok {
 		return runTree(ctx, o, root)
 	}
@@ -236,8 +250,15 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	// trailer, and a locate failure is "[setup failed]" where a build
 	// failure is "[build failed]" (go test's wording).
 	importPath := pathOfDir(abs)
+	if inTree {
+		importPath = dirImportPath(inner, abs)
+	}
+	noTestFiles := inTree && len(scan.all)+len(scan.rejected)+len(scan.cgoSkipped) == 0
 	meta, err := vr.LocateDir(ctx, abs)
 	if err != nil {
+		if noTestFiles && errors.Is(err, resolve.ErrNoBuildableGoFiles) {
+			return errNoPackage
+		}
 		rep.note("%v", err)
 		rep.buildFailed(importPath, time.Since(start), "setup failed")
 		return ErrFailed
@@ -252,7 +273,9 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	}
 	if len(scan.external) > 0 {
 		vr.external = &resolve.PackageMeta{
-			ImportPath: importPath + "_test",
+			// go list's spelling, which neither an import nor a host
+			// binding can name
+			ImportPath: importPath + "_test [" + importPath + ".test]",
 			Name:       scan.pkgName + "_test",
 			Dir:        abs,
 			GoFiles:    scan.external,
@@ -290,6 +313,10 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		rep.note("%v", err)
 		rep.buildFailed(importPath, time.Since(start), "build failed")
 		return ErrFailed
+	}
+	if noTestFiles {
+		fmt.Fprintf(out, "?   \t%s\t[no test files]\n", importPath)
+		return nil
 	}
 
 	testSet := map[string]bool{}
@@ -460,7 +487,7 @@ func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 		return fmt.Errorf("test timed out: %w", ctx.Err())
 	}
 	if err == nil {
-		err = errors.New("the test process exited")
+		err = mtesting.ErrExitZero
 	}
 	return err
 }

@@ -1,6 +1,7 @@
 package mtesting
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -216,6 +217,10 @@ func NewQueue() *Queue {
 	return &Queue{Tests: make(chan *TopTest), Done: make(chan struct{}, 1)}
 }
 
+// ErrExitZero is how a test that calls os.Exit(0) fails. The process ends
+// without an error then, but the test did not finish.
+var ErrExitZero = errors.New("unexpected call to os.Exit(0) during test")
+
 // TopTest is one top-level test for the bound __run to execute.
 type TopTest struct {
 	T   *T
@@ -240,6 +245,9 @@ func (tt *TopTest) run(vc runtime.VMCaller) {
 	}
 	start := time.Now()
 	err := callCatching(vc, tt.Fn, []runtime.Value{&runtime.GoValue{V: t}})
+	if pc, ok := vc.(runtime.ProcessCaller); ok && err == nil && pc.ProcessEnded() {
+		err = ErrExitZero
+	}
 	t.SetElapsed(time.Since(start))
 	t.cancelContext()
 	_ = t.classifyErr(t, err)

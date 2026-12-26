@@ -41,6 +41,11 @@ func TestGoroutinePanic(t *testing.T) {
 	time.Sleep(time.Hour)
 }
 
+func TestExitZero(t *testing.T) {
+	t.Cleanup(func() { t.Log("not reached") })
+	os.Exit(0)
+}
+
 func TestTimeout(t *testing.T) {
 	tempDir = t.TempDir()
 	t.Cleanup(func() { t.Log("not reached") })

@@ -127,10 +127,23 @@ func (v *VM) displayFilename(filename string) string {
 	return filepath.ToSlash("./" + rel)
 }
 
-// CallerPCs implements [runtime.VMCaller]. Frames the in-flight panic
+// CallerPCs implements [runtime.VMCaller]. Each PC stays resolvable for the
+// life of v, so a caller that needs the sites only once uses CallSites.
+func (v *VM) CallerPCs() []uintptr {
+	sites := v.CallSites()
+	base := len(v.pcSites)
+	v.pcSites = append(v.pcSites, sites...)
+	pcs := make([]uintptr, len(sites))
+	for i := range pcs {
+		pcs[i] = uintptr(base + i + 1)
+	}
+	return pcs
+}
+
+// CallSites implements [runtime.CallSiteLister]. Frames the in-flight panic
 // already unwound appear where Go's traceback lists them: between the
 // deferred-call chain and the still-live frames below.
-func (v *VM) CallerPCs() []uintptr {
+func (v *VM) CallSites() []runtime.CallSite {
 	sites := make([]runtime.CallSite, 0, len(v.frames)+len(v.unwinding))
 	depth := len(v.frames)
 	// unwinding stays populated through the drain even after the panic is
@@ -166,13 +179,7 @@ func (v *VM) CallerPCs() []uintptr {
 	for i := depth - 1; i >= 0; i-- {
 		sites = append(sites, v.callSite(v.frames[i]))
 	}
-	base := len(v.pcSites)
-	v.pcSites = append(v.pcSites, sites...)
-	pcs := make([]uintptr, len(sites))
-	for i := range pcs {
-		pcs[i] = uintptr(base + i + 1)
-	}
-	return pcs
+	return sites
 }
 
 // CallerFrame implements [runtime.VMCaller].
