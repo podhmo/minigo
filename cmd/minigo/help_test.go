@@ -16,7 +16,7 @@ func TestHelpTopics(t *testing.T) {
 		got = append(got, k)
 	}
 	sort.Strings(got)
-	want := []string{"", "discovery", "env", "examples", "gen-intrinsics", "repl", "run", "test", "version", "vet"}
+	want := []string{"", "discovery", "env", "examples", "gen-intrinsics", "inspect", "repl", "run", "test", "version", "vet"}
 	if diff := cmp.Diff(want, got); diff != "" {
 		t.Errorf("help topics mismatch (-want +got):\n%s", diff)
 	}
@@ -42,6 +42,14 @@ func TestSubcommandArgs(t *testing.T) {
 		{"vet -h", func() error { return vet(ctx, []string{"-h"}) }, "help"},
 		{"vet", func() error { return vet(ctx, nil) }, "usage"},
 		{"vet two refs", func() error { return vet(ctx, []string{"a", "b"}) }, "usage"},
+		{"inspect", func() error { return inspect(ctx, nil) }, "usage"},
+		{"inspect -h", func() error { return inspect(ctx, []string{"-h"}) }, "help"},
+		{"inspect def -h", func() error { return inspect(ctx, []string{"def", "-h"}) }, "help"},
+		{"inspect unknown", func() error { return inspect(ctx, []string{"refs", "X"}) }, "usage"},
+		{"inspect def", func() error { return inspect(ctx, []string{"def"}) }, "usage"},
+		{"inspect symbols two", func() error { return inspect(ctx, []string{"symbols", "a", "b"}) }, "usage"},
+		{"inspect symbols --limit bad", func() error { return inspect(ctx, []string{"symbols", "a", "--limit", "-1"}) }, "usage"},
+		{"inspect def --limit", func() error { return inspect(ctx, []string{"def", "a", "--limit", "1"}) }, "usage"},
 		{"gen-intrinsics -h", func() error { return genIntrinsics(ctx, []string{"-h"}) }, "help"},
 		{"gen-intrinsics", func() error { return genIntrinsics(ctx, nil) }, "usage"},
 		{"repl -h", func() error { return replArgs([]string{"-h"}) }, "help"},

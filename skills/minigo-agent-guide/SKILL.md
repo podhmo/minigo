@@ -61,6 +61,7 @@ minigo help
 minigo help run
 minigo help test
 minigo help repl
+minigo help inspect
 minigo help discovery
 ```
 

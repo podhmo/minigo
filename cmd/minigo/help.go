@@ -10,6 +10,7 @@ usage:
   minigo repl                                             interactive exploration
   minigo test [dir | dir/...] [flags]                     run *_test.go files
   minigo vet <ref> [--special import/path.Sym]...         find names that will not resolve
+  minigo inspect outline|def|doc|symbols ...              look up declarations by name
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
   minigo version                                          print build version
   minigo help [topic]                                     command details
@@ -38,6 +39,11 @@ Go embedding API:
 script-facing inspect declarations (repository copy):
   go doc github.com/podhmo/minigo/inspect
   go doc -all github.com/podhmo/minigo/inspect
+
+Declarations of your module and its dependencies, by name:
+  minigo inspect symbols <text>
+  minigo inspect def <symbol>
+  minigo help inspect
 
 CLI and live session state:
   minigo help [topic]
@@ -190,6 +196,42 @@ flags:
   --special import/path.Sym   treat Sym as registered, as an embedding
                               app would via RegisterSpecial (repeatable)
   -h, --help                  show this help
+`,
+	"inspect": `usage: minigo inspect outline <file.go | package>...    list declarations
+       minigo inspect def <symbol>...                   print doc and source
+       minigo inspect doc <symbol | package>...         print signature and doc
+       minigo inspect symbols <text>                    search the module by name
+
+Look up declarations by name instead of reading whole files. Only syntax
+is read: nothing is run or type-checked, and code that does not build
+still answers.
+
+A package is a directory (., ./dir) or an import path, as in minigo run.
+A symbol is one of
+  import/path.Name     import/path.Type.Member     ./dir.Type.Member
+where Member is a method, a struct field or an interface method. Inside
+the current module a shorter form works while it names one symbol: Name,
+Type.Member, or either after a package name or the end of an import path.
+Otherwise the candidates are listed. Promoted members are found under the
+type that declares them.
+
+doc also tells how minigo sees a top-level name: "bound" to the host,
+interpreted from "source", or "missing" when Go has it but the host
+binding does not (a script that uses it fails; see --src in help run).
+
+symbols matches Name and Type.Method, ignoring case, in the module of the
+current directory. Test files are included. Nested modules are not.
+
+What an answer leaves out (excluded or broken files, matches past --limit)
+is reported on stderr, or under "notes" with --json. Exits 1 if an
+argument was not found.
+
+flags:
+  --json          print one JSON object: results, notes, errors, and for
+                  symbols the total number of matches
+  --limit n       symbols: print at most n matches (default 50, 0 for all)
+  --tags tag,...  build tags for file selection, like go build -tags
+  -h, --help      show this help
 `,
 	"version": `usage: minigo version
        minigo --version

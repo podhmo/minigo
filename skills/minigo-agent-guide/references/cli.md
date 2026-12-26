@@ -64,6 +64,23 @@ shelling out by habit:
 go doc github.com/podhmo/minigo/x/testkit
 ```
 
+## Finding declarations
+
+`minigo inspect` looks up Go declarations by name, so there is no need to
+read whole files or to match declarations with a regexp:
+
+```sh
+minigo inspect symbols Resolver      # where is it declared?
+minigo inspect outline ./resolve     # what does this package declare?
+minigo inspect def Engine.Run        # doc comment and source
+minigo inspect doc strings.Builder   # signature, doc, and minigo's binding
+```
+
+It reads syntax only and also works on code that does not build. It does not
+find references or implementations; use gopls for those. `doc` marks a
+member that Go has but minigo does not bind, which `go doc` cannot show.
+Read the notes on stderr before concluding that something does not exist.
+
 ## Discovery
 
 For live visibility, prefer the REPL's actual session state over static
