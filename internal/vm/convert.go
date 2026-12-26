@@ -749,15 +749,21 @@ func (v *VM) pointeeConvertible(pt, et *runtime.TypeDef) bool {
 		return pe.HostNew != nil && pp.HostNew != nil &&
 			(runtime.HostType(pe) == runtime.HostType(pp) || runtime.HostUnderlyingEq(runtime.HostType(pe), runtime.HostType(pp)))
 	}
-	if pe.Kind == runtime.KindStruct {
-		return runtime.StructFieldsEq(pe, pp)
+	switch pe.Kind {
+	case runtime.KindStruct, runtime.KindChan:
+		// convShapeEq looks at neither field types nor a channel's direction
+		return runtime.SameUnderlying(pt, et, sigResolver{v})
 	}
 	return v.convShapeEq(pe, pp)
 }
 
 // nilPointerConvertible is [VM.pointeeConvertible] on the pointer types of
-// a nil, which has no pointee value to read a type from.
+// a nil, which has no pointee value to read a type from. A defined pointer
+// type (`type P *T`) converts by its own underlying type only.
 func (v *VM) nilPointerConvertible(from, to *runtime.TypeDef) bool {
+	if from, to := v.peelAlias(from), v.peelAlias(to); from == nil || to == nil || from.Name != "" || to.Name != "" {
+		return false
+	}
 	pf, pt := v.peelNamed(from), v.peelNamed(to)
 	if pf == nil || pt == nil || pf.Kind != runtime.KindPointer || pt.Kind != runtime.KindPointer {
 		return false

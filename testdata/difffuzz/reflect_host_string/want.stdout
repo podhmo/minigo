@@ -1,0 +1,13 @@
+xy 2 121 x template.HTML false template.HTML true xy
+0 120 1 121 xy
+abc 3 98 a template.HTML false template.HTML true abc
+0 97 1 98 2 99 abc
+<b> 3 98 < template.HTML false template.HTML true <b>
+0 60 1 98 2 62 <b>
+plain 5 108 p template.HTML false template.HTML true plain
+0 112 1 108 2 97 3 105 4 110 plain
+true 0 true
+2 in html/template HTML
+2 in time Duration
+2 in time Month
+true

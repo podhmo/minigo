@@ -135,6 +135,10 @@ func TestConversions(t *testing.T) {
 			{"SliceToSliceBad", "cannot convert []rune to []byte"},
 			{"StringToSliceBad", "cannot convert string to []int"},
 			{"PtrToSliceBad", "cannot convert *byte to []byte"},
+			{"NilPtrFieldTypeBad", "cannot convert *Sq to *SqS"},
+			{"NilPtrDefinedBad", "cannot convert *I1 to PI2"},
+			{"NilPtrChanDirBad", "cannot convert *ChI to *ChR"},
+			{"PtrFieldTypeBad", "cannot convert"},
 			{"NilToSliceBad", "cannot convert []rune to []byte"},
 			{"AnonStructCastBad", "cannot convert struct{} to Sq2"},
 
