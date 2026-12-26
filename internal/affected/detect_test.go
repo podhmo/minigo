@@ -306,6 +306,7 @@ func TestModulePathOfRejectsMalformedDirectives(t *testing.T) {
 		{"no args", "module\n"},
 		{"extra arg", "module example.com/m extra\n"},
 		{"unterminated quote", "module \"example.com/m\n"},
+		{"escape at the end of the line", "module \"example.com/m\\\n"},
 		{"backquoted path", "module `example.com/m`\n"},
 		{"quote inside bare path", "module example.com/m\"x\n"},
 		{"single-line block", "module ( example.com/m )\n"},
@@ -690,6 +691,51 @@ func TestVendoredChangeSelectsItsImporters(t *testing.T) {
 		if strings.HasPrefix(p, "example.com/dep") {
 			t.Errorf("-on-unresolved=all lists the vendored %s", p)
 		}
+	}
+}
+
+func TestWorkspaceVendorServesEveryModule(t *testing.T) {
+	for name, rootModule := range map[string]bool{"workspace only": false, "module at the root": true} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			files := map[string]string{
+				"go.work":                       "go 1.26.0\n\nuse ./app\n",
+				"vendor/modules.txt":            "## workspace\n",
+				"vendor/example.com/dep/dep.go": "package dep\n",
+				"app/go.mod":                    "module example.com/app\n",
+				"app/app.go":                    "package app\n\nimport _ \"example.com/dep\"\n",
+				"app/app_test.go":               "package app\n",
+			}
+			if rootModule {
+				files["go.mod"] = "module example.com/root\n"
+			}
+			writeTree(t, root, files)
+			d, err := Detect(root, []string{"vendor/example.com/dep/dep.go"}, Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if diff := cmp.Diff([]string{"example.com/app"}, keptPaths(t, d)); diff != "" {
+				t.Errorf("kept mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestDeletedModuleSelectsEverything(t *testing.T) {
+	root := vendorRepo(t)
+	if err := os.RemoveAll(filepath.Join(root, "sub")); err != nil {
+		t.Fatal(err)
+	}
+	d, err := Detect(root, []string{"sub/go.mod", "sub/s.go"}, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"example.com/m/direct", "example.com/m/other", "example.com/m/user"}
+	if diff := cmp.Diff(want, keptPaths(t, d)); diff != "" {
+		t.Errorf("kept mismatch (-want +got):\n%s", diff)
+	}
+	if got := strings.Join(d.Warnings, "\n"); !strings.Contains(got, "sub/go.mod: the module was deleted") {
+		t.Errorf("warnings = %q", got)
 	}
 }
 

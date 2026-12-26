@@ -97,6 +97,7 @@ type passEntry struct {
 	inputs  []passInput
 	states  map[string]string // passInput.id -> state before the run used it
 	unknown bool
+	environ []string // the process environment when recording began
 }
 
 // openPass computes the package's key. It returns nil when there is none,
@@ -200,17 +201,20 @@ func (p *passEntry) lookup(ctx context.Context) (*pass, bool) {
 // record collects the inputs of the run that follows, up to stop. The engine
 // must load through the returned resolver.
 func (p *passEntry) record() (r resolve.Resolver, stop func()) {
+	p.environ = sortedEnviron()
 	inputlog.Set(p)
 	return recordingResolver{p}, func() { inputlog.Set(nil) }
 }
 
-// save keeps the run as a pass. A failure to write only costs the next run
+// save keeps the run as a pass. Nothing may write to p.output any more. A run
+// that leaves the environment changed is not kept: the packages after it in
+// this process would miss the change. A failure to write only costs the next run
 // its shortcut.
 func (p *passEntry) save(noTestsRan bool) {
 	inputlog.Set(nil)
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if p.unknown {
+	if p.unknown || !slices.Equal(p.environ, sortedEnviron()) {
 		return
 	}
 	// tests may read the same things in another order next time
@@ -303,15 +307,19 @@ func (p *passEntry) state(ctx context.Context, in passInput) (string, error) {
 		v, ok := os.LookupEnv(in.Name)
 		return hashOf(fmt.Sprintf("%q %v", v, ok)), nil // the value may be a secret
 	case "environ":
-		env := os.Environ()
-		sort.Strings(env)
-		return hashOf(strings.Join(env, "\x00")), nil
+		return hashOf(strings.Join(sortedEnviron(), "\x00")), nil
 	case "import":
 		return locatedState(p.resolver.Locate(ctx, in.Args[0], in.Name))
 	case "dir":
 		return locatedState(p.resolver.LocateDir(ctx, in.Name))
 	}
 	return "", errUncheckable
+}
+
+func sortedEnviron() []string {
+	env := os.Environ()
+	sort.Strings(env)
+	return env
 }
 
 func locatedState(meta *resolve.PackageMeta, err error) (string, error) {
@@ -355,6 +363,9 @@ func pathState(path string) (string, error) {
 			return "", err
 		}
 		fmt.Fprintf(&b, "link %q\n", target)
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		fmt.Fprintf(&b, "real %q\n", real) // a directory above may be a link
 	}
 	info, err := os.Stat(path)
 	switch {
@@ -405,15 +416,29 @@ func describeEntry(w io.Writer, dir string, e fs.DirEntry) error {
 	return nil
 }
 
+// treeState covers everything below root. A link to a directory inside it
+// cannot be compared: the walk does not follow it, though a script can.
 func treeState(root string) (string, error) {
+	real, err := filepath.EvalSymlinks(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return "absent", nil
+	}
+	if err != nil {
+		return "", err
+	}
 	h := sha256.New()
 	n := 0
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(real, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if n++; n > maxTreeFiles {
 			return errUncheckable
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			if info, err := os.Stat(path); err == nil && info.IsDir() {
+				return errUncheckable
+			}
 		}
 		s, err := pathState(path)
 		if err != nil {
@@ -422,9 +447,6 @@ func treeState(root string) (string, error) {
 		fmt.Fprintf(h, "%q %s\n", path, s)
 		return nil
 	})
-	if errors.Is(err, fs.ErrNotExist) {
-		return "absent", nil
-	}
 	if err != nil {
 		return "", err
 	}

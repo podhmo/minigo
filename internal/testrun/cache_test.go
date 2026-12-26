@@ -2,6 +2,7 @@ package testrun_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -114,6 +115,51 @@ func TestCacheInputs(t *testing.T) {
 	}
 }
 
+func TestCacheLinks(t *testing.T) {
+	link := func(t *testing.T, c *cacheCase, target string) {
+		t.Helper()
+		name := filepath.Join(c.dir, "p", "current")
+		_ = os.Remove(name)
+		if err := os.Symlink(target, name); err != nil {
+			t.Skip(err)
+		}
+	}
+	setup := func(t *testing.T, imports, body string) *cacheCase {
+		c := newCacheCase(t, imports, body)
+		c.write("p/v1/config.txt", "aa")
+		c.write("p/v2/config.txt", "aa")
+		link(t, c, "v1")
+		c.expect("first run", false)
+		return c
+	}
+	const readFS, imports = `if b, err := fs.ReadFile(os.DirFS(%q), %q); err != nil || len(b) != 2 { t.Fatal(err) }`, `"os"
+		"io/fs"`
+
+	t.Run("DirFS of a link", func(t *testing.T) {
+		c := setup(t, imports, fmt.Sprintf(readFS, "current", "config.txt"))
+		c.expect("no change", true)
+		c.write("p/v1/config.txt", "bb")
+		c.expect("other content behind the link", false)
+	})
+	t.Run("link in a DirFS", func(t *testing.T) {
+		c := setup(t, imports, fmt.Sprintf(readFS, ".", "current/config.txt"))
+		c.expect("the walk does not follow the link", false)
+	})
+	t.Run("link above a file", func(t *testing.T) {
+		c := setup(t, `"path/filepath"`, `if _, err := filepath.EvalSymlinks("current/config.txt"); err != nil { t.Fatal(err) }`)
+		c.expect("no change", true)
+		link(t, c, "v2")
+		c.expect("another target with the same content", false)
+	})
+}
+
+// A goroutine that the last test leaves behind prints while the pass is kept.
+func TestCacheLateOutput(t *testing.T) {
+	c := newCacheCase(t, `"fmt"`, `go func() { for { fmt.Print("") ; fmt.Print("x") } }()`)
+	c.expect("first run", false)
+	c.expect("second run", true)
+}
+
 func TestCacheEmbed(t *testing.T) {
 	c := newCacheCase(t, `"embed"`, `if _, err := files.ReadFile("testdata/in.txt"); err != nil { t.Fatal(err) }`)
 	c.write("p/embed_test.go", "package p\n\nimport \"embed\"\n\n//go:embed testdata/*.txt\nvar files embed.FS\n")
@@ -166,6 +212,10 @@ func TestCacheNeverKeeps(t *testing.T) {
 		{"template file by method", `"text/template"`, `template.New("x").ParseGlob("testdata/*")`},
 		{"host function in a template", `"text/template"
 			"net"`, `template.New("x").Funcs(template.FuncMap{"lookup": net.LookupHost})`},
+		{"file function in a template", `"text/template"
+			"os"
+			"io"`, `template.Must(template.New("x").Funcs(template.FuncMap{"ls": os.ReadDir}).Parse("{{ls \".\"}}")).Execute(io.Discard, nil)`},
+		{"changed environment", `"os"`, `n := os.Getenv("MINIGO_CACHE_TEST_N"); os.Setenv("MINIGO_CACHE_TEST_N", n+"x")`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newCacheCase(t, tt.imports, tt.body)
@@ -183,6 +233,10 @@ func TestCacheKeeps(t *testing.T) {
 			if err != nil { t.Fatal(err) }
 			defer os.RemoveAll(d)
 			os.ReadDir(d)`},
+		{"pure function in a template", `"text/template"
+			"strings"
+			"strconv"`, `template.New("x").Funcs(template.FuncMap{"up": strings.ToUpper, "itoa": strconv.Itoa})`},
+		{"environment restored", `"os"`, `os.Setenv("MINIGO_CACHE_TEST_R", "1"); os.Unsetenv("MINIGO_CACHE_TEST_R")`},
 		{"file removed again", `"os"`, `os.WriteFile("out.txt", nil, 0o644); os.ReadFile("out.txt"); os.Remove("out.txt")`},
 		{"local server", `"net/http"
 			"net/http/httptest"`, `s := httptest.NewServer(http.NotFoundHandler())
