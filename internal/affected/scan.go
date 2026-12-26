@@ -40,6 +40,7 @@ type Package struct {
 // graph is the repository's internal import graph plus lookups.
 type graph struct {
 	shared   []*Module // vendor directories of workspaces
+	replaced []replacement
 	modules  []*Module
 	byDir    map[string]*Package   // abs dir -> pkg
 	rev      map[string][]*Package // imported path -> importing packages, for any path a file imports
@@ -54,9 +55,6 @@ func scanRepo(root string) (*graph, error) {
 	mods, shared, err := findModules(root)
 	if err != nil {
 		return nil, err
-	}
-	if len(mods) == 0 {
-		return nil, fmt.Errorf("%s: no go.mod found", root)
 	}
 	g := &graph{
 		shared:  shared,
@@ -83,9 +81,19 @@ func scanRepo(root string) (*graph, error) {
 
 	// Record who imports each path. Paths without a package node stay in:
 	// they find the importers of a deleted package.
+	if g.replaced, err = findReplacements(root, mods); err != nil {
+		return nil, err
+	}
 	for _, p := range g.byDir {
 		for imp := range p.imports {
 			g.rev[imp] = append(g.rev[imp], p)
+			for _, r := range g.replaced {
+				if rest, ok := cutPath(imp, r.path); ok {
+					if to, _, _, ok := g.importPathOf(filepath.Join(r.dir, filepath.FromSlash(rest))); ok && to != imp {
+						g.rev[to] = append(g.rev[to], p)
+					}
+				}
+			}
 		}
 	}
 	return g, nil
@@ -206,6 +214,11 @@ func modulePathOf(goModPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return parseModulePath(goModPath, src)
+}
+
+// parseModulePath is modulePathOf for the content of the file.
+func parseModulePath(goModPath string, src []byte) (string, error) {
 	sc := bufio.NewScanner(bytes.NewReader(src))
 	var args []string
 	inBlock := false

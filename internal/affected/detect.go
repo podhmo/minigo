@@ -55,6 +55,9 @@ func Detect(root string, changed []string, o Options) (*Detection, error) {
 	}
 	d := &Detection{graph: g, Root: root, Modules: g.modules, Warnings: g.warnings}
 	d.Stats.Modules = len(g.modules)
+	if d.Stats.Modules == 0 {
+		return nil, fmt.Errorf("%s: no go.mod found", root)
+	}
 	for _, p := range g.byDir {
 		d.Stats.Files += len(p.Files)
 	}
@@ -94,10 +97,12 @@ func Detect(root string, changed []string, o Options) (*Detection, error) {
 // because an unverifiable path is indistinguishable from a typo).
 func (d *Detection) resolveChanged(changed []string, strict bool) (seeds []*Package, unresolved []string) {
 	seen := map[*Package]bool{}
-	seed := func(p *Package) {
-		if !seen[p] {
-			seen[p] = true
-			seeds = append(seeds, p)
+	seed := func(ps ...*Package) {
+		for _, p := range ps {
+			if !seen[p] {
+				seen[p] = true
+				seeds = append(seeds, p)
+			}
 		}
 	}
 	for _, f := range changed {
@@ -126,9 +131,7 @@ func (d *Detection) resolveChanged(changed []string, strict bool) (seeds []*Pack
 		if !strict && os.IsNotExist(statErr) && filepath.Base(abs) == "go.mod" && !skipped(relDisplay(d.Root, filepath.Dir(abs))) {
 			// Nothing here tells the import paths its packages had.
 			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: the module was deleted; selecting every package", f))
-			for _, p := range d.graph.byDir {
-				seed(p)
-			}
+			seed(d.graph.packagesBelow(d.Root)...)
 			continue
 		}
 		if !strings.HasSuffix(f, ".go") {
@@ -150,9 +153,7 @@ func (d *Detection) resolveChanged(changed []string, strict bool) (seeds []*Pack
 		if !ok {
 			if gone := d.importersOfGone(abs); len(gone) > 0 {
 				d.Warnings = append(d.Warnings, fmt.Sprintf("%s: %s; selecting the %d package(s) that still import it", f, d.whyNotInGraph(abs), len(gone)))
-				for _, p := range gone {
-					seed(p)
-				}
+				seed(gone...)
 				continue
 			}
 			d.Warnings = append(d.Warnings, fmt.Sprintf("%s: %s (skipped)", f, d.whyNotInGraph(abs)))

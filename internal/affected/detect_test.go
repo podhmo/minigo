@@ -1,7 +1,6 @@
 package affected
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -696,8 +695,8 @@ func TestVendoredChangeSelectsItsImporters(t *testing.T) {
 }
 
 func TestWorkspaceVendorServesEveryModule(t *testing.T) {
-	for _, rootModule := range []bool{false, true} {
-		t.Run(fmt.Sprintf("module at the root: %v", rootModule), func(t *testing.T) {
+	for name, rootModule := range map[string]bool{"workspace only": false, "module at the root": true} {
+		t.Run(name, func(t *testing.T) {
 			root := t.TempDir()
 			files := map[string]string{
 				"go.work":                       "go 1.26.0\n\nuse ./app\n",

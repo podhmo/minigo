@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -35,8 +36,9 @@ func selectChanged(ctx context.Context, dir, rev string) (*affected.Selection, e
 	if err != nil {
 		return fail(errors.New("no common ancestor with HEAD (a shallow clone lacks the history to find it)"))
 	}
+	base = strings.TrimSpace(base)
 	// --no-renames lists the old path of a moved file too
-	changed, err := git(ctx, root, "diff", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "-z", strings.TrimSpace(base), "--")
+	changed, err := git(ctx, root, "diff", "--name-only", "--no-renames", "--no-relative", "--no-ext-diff", "-z", base, "--")
 	if err != nil {
 		return fail(err)
 	}
@@ -50,7 +52,17 @@ func selectChanged(ctx context.Context, dir, rev string) (*affected.Selection, e
 			paths = append(paths, filepath.FromSlash(p))
 		}
 	}
-	s, err := affected.Select(root, paths)
+	before := func(name string) ([]byte, error) {
+		name = filepath.ToSlash(name)
+		if out, err := git(ctx, root, "ls-tree", "--name-only", base, "--", name); err != nil {
+			return nil, err
+		} else if out == "" {
+			return nil, fs.ErrNotExist
+		}
+		out, err := git(ctx, root, "show", base+":"+name)
+		return []byte(out), err
+	}
+	s, err := affected.Select(root, paths, before)
 	if err != nil {
 		return fail(err)
 	}
