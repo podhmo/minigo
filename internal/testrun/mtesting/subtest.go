@@ -124,7 +124,7 @@ func cutSubtestNumber(name string) (prefix string, n int, ok bool) {
 	}
 	prefix = name[:i]
 	n, err := strconv.Atoi(name[i+1:])
-	if err != nil || fmt.Sprintf("%s#%02d", prefix, n) != name || n == 0 && prefix != "" {
+	if err != nil || n < 0 || fmt.Sprintf("%s#%02d", prefix, n) != name || n == 0 && prefix != "" {
 		return "", 0, false
 	}
 	return prefix, n, true
