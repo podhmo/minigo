@@ -55,8 +55,9 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	// shape. A nil pointer/interface answers null below without a call
 	// (gc's nil-pointer exception).
 	switch v.(type) {
+	case nil, runtime.Nil: // the untyped nil of json.Marshal(nil)
+		return nil
 	case *runtime.TypedNil, *runtime.IfaceNil:
-	case nil:
 	default:
 		if !jsonNilish(v) {
 			pv := jsonMarshalProbe(v, addr)
