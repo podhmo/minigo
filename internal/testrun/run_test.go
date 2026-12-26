@@ -615,6 +615,7 @@ func TestCleanupSharesProcess(t *testing.T) {
 		"worker stopped\n--- FAIL: TestFatal",
 		"worker stopped\n--- PANIC: TestPanic (0.00s)\n    panic: boom\n",
 		"--- PANIC: TestGoroutinePanic (0.00s)\n    panic: in goroutine\n",
+		"--- TRAP: TestExitZero (0.00s)\n    unexpected call to os.Exit(0) during test\n",
 		"--- TRAP: TestTimeout (0.00s)\n    test timed out",
 		"--- PASS: TestTempDirRemoved",
 	} {
