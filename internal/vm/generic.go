@@ -1407,7 +1407,7 @@ func (v *VM) satisfiesConstraint(ctx *runtime.TypeDef, cons ast.Expr, td *runtim
 			return true
 		}
 		if isBuiltinTypeName(t.Name) {
-			return tdNameOrAnon(td) == t.Name
+			return v.satisfiesBasic(ctx, t.Name, td, false)
 		}
 		// named constraint — resolve it and check its requirements
 		if ok, done := v.satisfiesNamed(ctx, t, td); done {
@@ -1443,7 +1443,7 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			// `~int` matches any type whose UNDERLYING type is int —
 			// a named `type MyInt int` satisfies it; peel the argument.
 			u := v.peelNamed(td)
-			if underlyingNameOf(u) == typeExprName(td.Pkg, t.X) {
+			if v.satisfiesBasic(ctx, typeExprName(td.Pkg, t.X), u, true) {
 				return true
 			}
 			// a composite element usually mentions the other type
@@ -1504,9 +1504,9 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			}
 		}
 		// bare type element: exact type-name match
-		return typeExprName(td.Pkg, e) == tdNameOrAnon(td)
+		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	default:
-		return typeExprName(td.Pkg, e) == tdNameOrAnon(td)
+		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	}
 }
 
@@ -1658,6 +1658,34 @@ func tdNameOrAnon(td *runtime.TypeDef) string {
 		return typeExprName(td.Pkg, td.Anon)
 	}
 	return ""
+}
+
+// satisfiesBasic reports whether td is the type that the constraint
+// element name spells, by name; with under set (`~name`), whether td, an
+// underlying type, is the underlying type of name. byte and rune are the
+// types they are aliases of, unless a declaration gives them another
+// meaning.
+func (v *VM) satisfiesBasic(ctx *runtime.TypeDef, name string, td *runtime.TypeDef, under bool) bool {
+	if (name == "byte" || name == "rune") && v.H.ResolveType != nil {
+		if nt, err := v.H.ResolveType(ctx, ast.NewIdent(name)); err == nil && nt != nil {
+			switch nt = v.peelAlias(nt); {
+			case nt == nil:
+			case nt.Spec != nil && !under:
+				return v.sameTypeDef(td, nt)
+			default:
+				if u := v.peelNamed(nt); u != nil {
+					name = underlyingNameOf(u)
+				}
+			}
+		}
+	}
+	have := tdNameOrAnon(td)
+	if under {
+		have = underlyingNameOf(td)
+	} else if (have == "byte" || have == "rune") && td.Spec != nil {
+		return have == name
+	}
+	return runtime.CanonicalBasicName(have) == runtime.CanonicalBasicName(name)
 }
 
 // underlyingNameOf follows Anon to a builtin-ish shape name for `~T`.
