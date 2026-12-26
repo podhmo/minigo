@@ -39,6 +39,8 @@ type Package struct {
 
 // graph is the repository's internal import graph plus lookups.
 type graph struct {
+	shared   []*Module // vendor directories of workspaces
+	replaced []replacement
 	modules  []*Module
 	byDir    map[string]*Package   // abs dir -> pkg
 	rev      map[string][]*Package // imported path -> importing packages, for any path a file imports
@@ -50,14 +52,12 @@ type graph struct {
 // the package clause and import declarations only — no type checking,
 // no module resolution, no network.
 func scanRepo(root string) (*graph, error) {
-	mods, err := findModules(root)
+	mods, shared, err := findModules(root)
 	if err != nil {
 		return nil, err
 	}
-	if len(mods) == 0 {
-		return nil, fmt.Errorf("%s: no go.mod found", root)
-	}
 	g := &graph{
+		shared:  shared,
 		modules: mods,
 		byDir:   map[string]*Package{},
 		rev:     map[string][]*Package{},
@@ -73,11 +73,27 @@ func scanRepo(root string) (*graph, error) {
 		}
 	}
 
+	for _, m := range shared {
+		if err := scanVendor(g, m); err != nil {
+			return nil, err
+		}
+	}
+
 	// Record who imports each path. Paths without a package node stay in:
 	// they find the importers of a deleted package.
+	if g.replaced, err = findReplacements(root, mods); err != nil {
+		return nil, err
+	}
 	for _, p := range g.byDir {
 		for imp := range p.imports {
 			g.rev[imp] = append(g.rev[imp], p)
+			for _, r := range g.replaced {
+				if rest, ok := cutPath(imp, r.path); ok {
+					if to, _, _, ok := g.importPathOf(filepath.Join(r.dir, filepath.FromSlash(rest))); ok && to != imp {
+						g.rev[to] = append(g.rev[to], p)
+					}
+				}
+			}
 		}
 	}
 	return g, nil
@@ -87,6 +103,11 @@ func scanRepo(root string) (*graph, error) {
 // it belongs to, whether or not dir still exists. ok is false for a
 // directory outside the scanned modules or below one the walk skips.
 func (g *graph) importPathOf(dir string) (path string, m *Module, vendored, ok bool) {
+	for _, m := range g.shared {
+		if r, inside := relInside(m.vendor, dir); inside {
+			return filepath.ToSlash(r), m, true, r != "." && !skipped(r)
+		}
+	}
 	for _, m := range g.modules { // deepest first
 		rel, inside := relInside(m.Dir, dir)
 		if !inside {
@@ -126,10 +147,18 @@ func skipped(rel string) bool {
 }
 
 // findModules returns every go.mod under root, skipping directories the
-// go tool ignores plus vendor/.
-func findModules(root string) ([]*Module, error) {
-	var mods []*Module
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+// go tool ignores plus vendor/. shared has one entry for each directory that
+// `go work vendor` wrote: it serves every module of the workspace, so its
+// module directory is empty.
+func findModules(root string) (mods, shared []*Module, err error) {
+	vendorIn := func(dir string) string {
+		vendor := filepath.Join(dir, "vendor")
+		if info, err := os.Stat(filepath.Join(vendor, "modules.txt")); err == nil && !info.IsDir() {
+			return vendor
+		}
+		return ""
+	}
+	err = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -139,26 +168,34 @@ func findModules(root string) ([]*Module, error) {
 			}
 			return nil
 		}
+		if d.Name() == "go.work" {
+			if vendor := vendorIn(filepath.Dir(path)); vendor != "" {
+				shared = append(shared, &Module{vendor: vendor})
+			}
+		}
 		if d.Name() == "go.mod" {
 			mp, err := modulePathOf(path)
 			if err != nil {
 				return err
 			}
-			m := &Module{Dir: filepath.Dir(path), Path: mp}
-			vendor := filepath.Join(m.Dir, "vendor")
-			if info, err := os.Stat(filepath.Join(vendor, "modules.txt")); err == nil && !info.IsDir() {
-				m.vendor = vendor
-			}
-			mods = append(mods, m)
+			dir := filepath.Dir(path)
+			mods = append(mods, &Module{Dir: dir, Path: mp, vendor: vendorIn(dir)})
 		}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	for _, m := range mods {
+		for _, s := range shared {
+			if m.vendor == s.vendor {
+				m.vendor = "" // the module at the workspace's root shares it
+			}
+		}
 	}
 	// Deepest modules first so callers can match the nearest enclosing one.
 	sort.Slice(mods, func(i, j int) bool { return len(mods[i].Dir) > len(mods[j].Dir) })
-	return mods, nil
+	return mods, shared, nil
 }
 
 // modulePathOf reads the `module <path>` directive from a go.mod file.
@@ -177,6 +214,11 @@ func modulePathOf(goModPath string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return parseModulePath(goModPath, src)
+}
+
+// parseModulePath is modulePathOf for the content of the file.
+func parseModulePath(goModPath string, src []byte) (string, error) {
 	sc := bufio.NewScanner(bytes.NewReader(src))
 	var args []string
 	inBlock := false
@@ -269,9 +311,7 @@ func modTokens(s string) []string {
 					break
 				}
 			}
-			if j < len(s) {
-				j++ // include the closing quote
-			}
+			j = min(j+1, len(s)) // include the closing quote; an escape may end the line
 			toks = append(toks, s[i:j])
 			i = j
 		default:
