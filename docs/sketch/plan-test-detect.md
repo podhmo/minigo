@@ -100,8 +100,11 @@ $ git diff --name-only origin/main HEAD | test-detect -stdin
   `.go` file unconditionally over-approximates edges instead: slightly
   wider, never missing. The `hasTests` signal is derivable from the
   `_test.go` filename, so nothing `ImportDir` offers is lost.
-- Skips `vendor`, `testdata`, and `.`/`_`-prefixed directories (the go
-  tool's own conventions).
+- Skips `testdata` and `.`/`_`-prefixed directories (the go tool's own
+  conventions).
+- Scans `vendor/`: a dependency update often touches only an internal
+  package that the repository imports indirectly, so the vendored packages
+  have to be in the graph. They are never output.
 
 ## Verification
 

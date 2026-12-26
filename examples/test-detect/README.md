@@ -44,7 +44,18 @@ $ pkgs=$(go run . -format space inspect/inspect.go) && [ -n "$pkgs" ] && go test
   (e.g. `inspect/` → `examples/gen-sync/`).
 - `_test.go` imports go into the same graph — changes in test-only
   dependencies are detected.
-- `vendor`, `testdata`, and `.`/`_`-prefixed directories are skipped.
+- `testdata` and `.`/`_`-prefixed directories are skipped.
+- `vendor/` is scanned when it has a `modules.txt`. Vendored packages
+  connect a dependency update to the packages that import it, directly or
+  not, and are never listed themselves. A copy that `go work vendor` wrote
+  next to `go.work` serves every module.
+- When a package is deleted, the packages that still import it are
+  selected: they no longer build. A warning says so.
+- When a module is deleted and its `go.mod` is among the inputs, every
+  package is selected, because the import paths it had are unknown.
+- Build constraints are not evaluated. A package whose files all need a
+  tag is listed although `go list ./...` does not know it and `go vet`
+  fails on it; filter the output if that matters.
 - Packages without tests are dropped from the output but still
   propagate impact to their dependents.
 - Changed paths that do not resolve to a scanned package produce a
@@ -73,5 +84,5 @@ $ pkgs=$(go run . -format space inspect/inspect.go) && [ -n "$pkgs" ] && go test
   matches and `-include-untested` also lists untested packages. Under
   `all` a missing `.go` file no longer resolves through its directory
   (an unverifiable path is indistinguishable from a typo), so a diff
-  containing deletions falls back entirely; the default `warn` keeps
-  the old skip-with-warning behavior.
+  containing deletions falls back entirely; the default `warn` skips an
+  unresolved input with a warning.
