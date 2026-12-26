@@ -324,6 +324,7 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 
 	var located resolve.Resolver = vr
 	var cached *passEntry
+	stopCapture := func() {}
 	if _, perTask := out.(runtime.TaskOutputWriter); o.CacheDir != "" && o.Setup == nil && !failed && !noTestFiles && !perTask {
 		cached = openPass(ctx, o, scan, meta, vr)
 	}
@@ -339,9 +340,11 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		var stop, release func()
 		located, stop = cached.record()
 		defer stop()
+		direct := out
 		out, release = lockOutput(io.MultiWriter(out, &cached.output))
-		defer release()
 		rep.w = out
+		stopCapture = func() { release(); rep.w = direct }
+		defer stopCapture()
 	}
 
 	// The test target itself must always be interpreted from source. A
@@ -523,6 +526,7 @@ loop:
 		rep.noTests()
 	}
 	if cached != nil && !failed && ctx.Err() == nil {
+		stopCapture() // a goroutine may still be printing
 		cached.save(rep.noTestsRan)
 	}
 	rep.finish(importPath, failed, time.Since(start))

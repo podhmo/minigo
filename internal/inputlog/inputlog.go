@@ -6,8 +6,10 @@ package inputlog
 
 import (
 	"net"
+	"path"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 )
@@ -82,7 +84,7 @@ func HostCall(name string, fn reflect.Value, args []reflect.Value) {
 		name = f.Name()[strings.LastIndexByte(f.Name(), '.')+1:]
 	}
 	switch {
-	case name == "ParseFiles" || name == "ParseGlob": // text/template, html/template
+	case parsesFiles(name):
 		Unknown(name)
 	case strings.HasPrefix(name, "Dial"): // net.Dialer
 		addr := ""
@@ -94,5 +96,39 @@ func HostCall(name string, fn reflect.Value, args []reflect.Value) {
 		Dial(name, addr)
 	case strings.HasPrefix(name, "Lookup") && len(name) > len("Lookup"): // net.Resolver
 		Unknown(name)
+	}
+}
+
+func parsesFiles(name string) bool { // text/template, html/template
+	return name == "ParseFiles" || name == "ParseGlob"
+}
+
+// pure are the packages whose functions read nothing from the machine, except
+// for those that parsesFiles names. The standard library's encoding packages
+// are pure too.
+var pure = []string{
+	"bytes", "cmp", "errors", "fmt", "html", "html/template", "maps", "math", "math/bits", "net/url", "path",
+	"regexp", "slices", "sort", "strconv", "strings", "text/template", "time", "unicode", "unicode/utf16", "unicode/utf8",
+}
+
+// HostValue logs that the function at pc goes to host code that may call it
+// without its binding. What it reads is then unknown, unless it is a function
+// of a pure package or one that logs by itself.
+func HostValue(pc uintptr) {
+	if current.Load() == nil {
+		return
+	}
+	full := ""
+	if f := runtime.FuncForPC(pc); f != nil {
+		full = f.Name()
+	}
+	dir, last := path.Split(full)
+	pkg, name, _ := strings.Cut(last, ".")
+	pkg = dir + pkg
+	switch {
+	case pkg == "github.com/podhmo/minigo/internal/stdlib": // Getenv and the like
+	case (slices.Contains(pure, pkg) || strings.HasPrefix(pkg, "encoding/")) && !parsesFiles(name):
+	default:
+		Unknown(full)
 	}
 }
