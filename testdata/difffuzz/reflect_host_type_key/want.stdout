@@ -1,0 +1,12 @@
+true true
+true
+A true []time.Duration
+B true map[string]*url.URL
+C true [2]time.Month
+D true *time.Time
+E true []*strconv.NumError
+F true map[time.Month]url.Values
+G true chan time.Time
+H true func(time.Duration) error
+I true []url.Values
+true true true

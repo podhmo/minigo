@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -345,7 +346,7 @@ func (e *Env) bindsKeyOf(td *runtime.TypeDef) string {
 }
 
 // hostElemKey spells a typedef by the host type identity it or its
-// element chain carries — the same words reflect's rt.String() uses —
+// element chain carries — the same words [hostTypeSpelling] uses —
 // or "" when no host identity is recorded, or when the Anon element is
 // already package-qualified (a bound facade's stamped
 // []reflect.Value keys by its own spelling, not the internal
@@ -357,7 +358,7 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 		return ""
 	}
 	if td.HostIdent != nil {
-		return td.HostIdent.String()
+		return hostTypeSpelling(td.HostIdent)
 	}
 	if td.Elem != nil {
 		inner := e.hostElemKey(td.Elem)
@@ -480,12 +481,32 @@ func hostTypeKey(rt reflect.Type) string {
 		return "<nil type>"
 	}
 	if rt.Name() != "" {
+		return hostTypeSpelling(rt)
+	}
+	return "anon:" + hostTypeSpelling(rt)
+}
+
+// hostTypeSpelling is rt.String() with the types it is composed of named
+// by their package path, as [runtime.TypeTag] names them, so a type gets
+// one key whether a host value or a type expression leads to it.
+func hostTypeSpelling(rt reflect.Type) string {
+	if rt.Name() != "" {
 		if pp := rt.PkgPath(); pp != "" {
 			return pp + "." + rt.Name()
 		}
 		return rt.Name()
 	}
-	return "anon:" + rt.String()
+	switch rt.Kind() {
+	case reflect.Pointer:
+		return "*" + hostTypeSpelling(rt.Elem())
+	case reflect.Slice:
+		return "[]" + hostTypeSpelling(rt.Elem())
+	case reflect.Array:
+		return "[" + strconv.Itoa(rt.Len()) + "]" + hostTypeSpelling(rt.Elem())
+	case reflect.Map:
+		return "map[" + hostTypeSpelling(rt.Key()) + "]" + hostTypeSpelling(rt.Elem())
+	}
+	return rt.String()
 }
 
 // elemOf resolves a td's element/pointee typedef.

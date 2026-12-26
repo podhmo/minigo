@@ -114,6 +114,23 @@ func TestIfaceRejectDoesNotInstall(t *testing.T) {
 	}
 }
 
+type hostLevel int
+
+// TestBoundScalarWithoutTypeKeepsItsIdentity: a bound value may have a
+// named host type that nothing binds. reflect gives it one type, however
+// the script reaches the value.
+func TestBoundScalarWithoutTypeKeepsItsIdentity(t *testing.T) {
+	e := NewEngine(".")
+	e.Bind("example.com/host", map[string]runtime.Value{"Level": hostLevel(4)})
+	got, err := e.Run(context.Background(), "./testdata/boundscalar", "Types")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "true minigo.hostLevel minigo.hostLevel truehostLevel"; got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
 // TestPackageNameOfBoundAlias: a source-less bound package answers its
 // registered name, not the import path's last element — the spelling
 // layer matches unaliased qualifiers by it.
@@ -235,5 +252,18 @@ func TestBoundSourceMemberIsLazy(t *testing.T) {
 	}
 	if e.srcs["encoding/json"] == nil {
 		t.Fatal("DefaultOptionsV1 did not come from the source")
+	}
+}
+
+// TestBoundSourceMemberInitializesItsPackage: a source function that a
+// bound package serves works however the script gets hold of it. The hooks
+// that make v2 report errors the v1 way are set by that source's init.
+func TestBoundSourceMemberInitializesItsPackage(t *testing.T) {
+	got, err := NewEngine(".").Run(context.Background(), "./testdata/boundoption", "LegacyError")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != true {
+		t.Errorf("the option did not make v2 report a v1 error")
 	}
 }

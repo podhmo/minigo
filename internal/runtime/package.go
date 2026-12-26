@@ -459,7 +459,7 @@ func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (V
 		// A bound package may serve a function of another package's source
 		// ([Deferred]): touching it initializes the package that declares
 		// it, as touching a member of that package does.
-		if fn, isFn := v.(*Function); isFn && run != nil && ix == nil && fn.Pkg != nil && !fn.Pkg.LazyInit {
+		if fn, isFn := v.(*Function); isFn && ix == nil && fn.Pkg != nil && !fn.Pkg.LazyInit {
 			if err := EnsureReadyRun(fn.Pkg, run); err != nil {
 				return nil, err
 			}
