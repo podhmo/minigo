@@ -14,7 +14,7 @@ chunk RangeSlice (params=1 locals=4 results=1)
   0012  OpLocal slot3
   0013  OpSwap
   0014  OpDup
-  0015  OpDeref
+  0015  OpDeref site0
   0016  OpRot3
   0017  OpBinary +
   0018  OpSetRefs 1
