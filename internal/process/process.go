@@ -100,6 +100,13 @@ func (deadlockError) Error() string {
 // during the delay instead of racing a false fatal.
 const deadlockQuiescence = 200 * time.Millisecond
 
+// deadlockTicks splits [deadlockQuiescence] into this many waits. On a
+// busy machine the whole host process can stop for longer than the delay;
+// when it resumes, one timer covering all of it could fire before the
+// goroutine with the wake runs. Such a stop uses up a single tick, and the
+// ticks that follow leave that goroutine time to run.
+const deadlockTicks = 10
+
 // uintMint is the process-wide uintptr-mint table: `unsafe.Pointer(x)`
 // on an integer payload mints an address-valued pointer, and converting
 // it back to *T revives the recorded referent — a goroutine arg minted
@@ -469,14 +476,20 @@ func (p *Proc) checkDeadLocked() {
 	disarm := make(chan struct{})
 	p.disarmCh = disarm
 	go func() {
-		t := time.NewTimer(deadlockQuiescence)
+		t := time.NewTimer(deadlockQuiescence / deadlockTicks)
 		defer t.Stop()
-		select {
-		case <-disarm:
-			return
-		case <-p.done:
-			return
-		case <-t.C:
+		for tick := 1; ; tick++ {
+			select {
+			case <-disarm:
+				return
+			case <-p.done:
+				return
+			case <-t.C:
+			}
+			if tick == deadlockTicks {
+				break
+			}
+			t.Reset(deadlockQuiescence / deadlockTicks)
 		}
 		p.mu.Lock()
 		still := p.armed && p.epoch == epoch && p.live > 0 && p.parked == p.live && p.wakeable == 0 && p.extWait == 0
