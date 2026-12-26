@@ -1,0 +1,8 @@
+*json.SyntaxError *json.SyntaxError true true true
+*json.UnmarshalTypeError *json.UnmarshalTypeError true true true
+1 6 UnmarshalTypeError encoding/json
+json.UnmarshalTypeError struct 6 string 3
+true string true
+true true true
+2 Error true
+*json.UnmarshalTypeError *json.UnmarshalTypeError

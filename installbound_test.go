@@ -254,3 +254,16 @@ func TestBoundSourceMemberIsLazy(t *testing.T) {
 		t.Fatal("DefaultOptionsV1 did not come from the source")
 	}
 }
+
+// TestBoundSourceMemberInitializesItsPackage: a source function that a
+// bound package serves works however the script gets hold of it. The hooks
+// that make v2 report errors the v1 way are set by that source's init.
+func TestBoundSourceMemberInitializesItsPackage(t *testing.T) {
+	got, err := NewEngine(".").Run(context.Background(), "./testdata/boundoption", "LegacyError")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != true {
+		t.Errorf("the option did not make v2 report a v1 error")
+	}
+}
