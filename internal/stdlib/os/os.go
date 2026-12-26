@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"syscall"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	intbind "github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/pathspelling"
@@ -226,6 +228,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			if err != nil {
 				return nil, err
 			}
+			inputlog.Tree(p) // its reads do not come back through env
 			return &runtime.GoValue{V: os.DirFS(p)}, nil
 		}, os.DirFS),
 		"IsPathSeparator": h.Fn1("os.IsPathSeparator", func(a []any) (any, error) {
@@ -311,15 +314,22 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 	bindLinkOps(ospkg, h, env)
 
 	if len(env.AllowedRoots()) == 0 {
-		ospkg["Getenv"] = h.Fn("os.Getenv", func(a []any) (any, error) { return os.Getenv(stdlib.Str(a[0])), nil }, os.Getenv)
+		ospkg["Getenv"] = h.Fn("os.Getenv", func(a []any) (any, error) { return stdlib.Getenv(stdlib.Str(a[0])), nil }, stdlib.Getenv)
 		ospkg["LookupEnv"] = h.Fn1("os.LookupEnv", func(a []any) (any, error) {
-			v, ok := os.LookupEnv(stdlib.Str(a[0]))
+			v, ok := stdlib.LookupEnv(stdlib.Str(a[0]))
 			return &runtime.Tuple{Elems: []runtime.Value{v, ok}}, nil
-		}, os.LookupEnv)
-		ospkg["Setenv"] = h.Fn2("os.Setenv", func(a []any) (any, error) { return stdlib.ErrVal(os.Setenv(stdlib.Str(a[0]), stdlib.Str(a[1]))), nil }, os.Setenv)
-		ospkg["Unsetenv"] = h.Fn1("os.Unsetenv", func(a []any) (any, error) { return stdlib.ErrVal(os.Unsetenv(stdlib.Str(a[0]))), nil }, os.Unsetenv)
-		ospkg["Clearenv"] = h.Fn("os.Clearenv", func(a []any) (any, error) { os.Clearenv(); return nil, nil }, os.Clearenv)
-		ospkg["Environ"] = h.Fn("os.Environ", func(a []any) (any, error) { return stdlib.StrsSlice(os.Environ()), nil }, os.Environ)
+		}, stdlib.LookupEnv)
+		ospkg["Setenv"] = h.Fn2("os.Setenv", func(a []any) (any, error) {
+			// the value to restore, or to compare with, is the one before
+			inputlog.Env(stdlib.Str(a[0]))
+			return stdlib.ErrVal(os.Setenv(stdlib.Str(a[0]), stdlib.Str(a[1]))), nil
+		}, os.Setenv)
+		ospkg["Unsetenv"] = h.Fn1("os.Unsetenv", func(a []any) (any, error) {
+			inputlog.Env(stdlib.Str(a[0]))
+			return stdlib.ErrVal(os.Unsetenv(stdlib.Str(a[0]))), nil
+		}, os.Unsetenv)
+		ospkg["Clearenv"] = h.Fn("os.Clearenv", func(a []any) (any, error) { inputlog.Environ(); os.Clearenv(); return nil, nil }, os.Clearenv)
+		ospkg["Environ"] = h.Fn("os.Environ", func(a []any) (any, error) { return stdlib.StrsSlice(stdlib.Environ()), nil }, stdlib.Environ)
 		// os.Args is the script-visible argv (WithArgs; else the host
 		// process argv), bound as a VARIABLE like Go's — flag's package
 		// init reads it via len(os.Args).
@@ -344,13 +354,33 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			r, w, err := os.Pipe()
 			return &runtime.Tuple{Elems: []runtime.Value{&runtime.GoValue{V: r}, &runtime.GoValue{V: w}, stdlib.ErrVal(err)}}, nil
 		}, os.Pipe)
-		ospkg["TempDir"] = h.Fn("os.TempDir", func(a []any) (any, error) { return os.TempDir(), nil }, os.TempDir)
-		ospkg["UserHomeDir"] = h.Fn("os.UserHomeDir", func(a []any) (any, error) { return stdlib.RetErr2(os.UserHomeDir()) }, os.UserHomeDir)
-		ospkg["UserCacheDir"] = h.Fn("os.UserCacheDir", func(a []any) (any, error) { return stdlib.RetErr2(os.UserCacheDir()) }, os.UserCacheDir)
-		ospkg["UserConfigDir"] = h.Fn("os.UserConfigDir", func(a []any) (any, error) { return stdlib.RetErr2(os.UserConfigDir()) }, os.UserConfigDir)
+		ospkg["TempDir"] = h.Fn("os.TempDir", func(a []any) (any, error) {
+			logEnvs("TMPDIR", "TMP", "TEMP")
+			return os.TempDir(), nil
+		}, os.TempDir)
+		ospkg["UserHomeDir"] = h.Fn("os.UserHomeDir", func(a []any) (any, error) {
+			logEnvs("HOME", "USERPROFILE")
+			return stdlib.RetErr2(os.UserHomeDir())
+		}, os.UserHomeDir)
+		ospkg["UserCacheDir"] = h.Fn("os.UserCacheDir", func(a []any) (any, error) {
+			logEnvs("HOME", "XDG_CACHE_HOME", "LocalAppData")
+			return stdlib.RetErr2(os.UserCacheDir())
+		}, os.UserCacheDir)
+		ospkg["UserConfigDir"] = h.Fn("os.UserConfigDir", func(a []any) (any, error) {
+			logEnvs("HOME", "XDG_CONFIG_HOME", "AppData")
+			return stdlib.RetErr2(os.UserConfigDir())
+		}, os.UserConfigDir)
 	}
 
 	bind("os", ospkg)
+}
+
+// logEnvs logs the variables a function of package os reads by itself, on
+// whichever platform.
+func logEnvs(names ...string) {
+	for _, name := range names {
+		inputlog.Env(name)
+	}
 }
 
 // bindLinkOps installs the hard/symbolic link surface, keeping link-path

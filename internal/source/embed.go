@@ -8,6 +8,8 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -48,7 +50,8 @@ func EmbedBuiltin(env EmbedEnv, name string, v runtime.VMCaller, args []runtime.
 		}
 		pats = append(pats, s)
 	}
-	files, err := embedFiles(pkg.Dir, pats)
+	inputlog.Embed(pkg.Dir, pats)
+	files, err := EmbedFiles(pkg.Dir, pats)
 	if err != nil {
 		return nil, err
 	}
@@ -83,11 +86,11 @@ func embedFSType(env EmbedEnv, td *runtime.TypeDef) *runtime.TypeDef {
 	return nil
 }
 
-// embedFiles resolves patterns to slash-separated file paths relative to
+// EmbedFiles resolves patterns to slash-separated file paths relative to
 // dir. A matched directory contributes its files recursively, skipping
 // names starting with '.' or '_' unless the pattern carries `all:`, and
 // never descending into a nested module (a directory with go.mod).
-func embedFiles(dir string, pats []string) ([]string, error) {
+func EmbedFiles(dir string, pats []string) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	add := func(rel string) {

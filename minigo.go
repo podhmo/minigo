@@ -37,6 +37,8 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/assetaudit"
 	"github.com/podhmo/minigo/internal/bind"
 	"github.com/podhmo/minigo/internal/builtin"
@@ -1503,6 +1505,7 @@ func (e *Engine) loadFileMode(ctx context.Context, filename string, lenient bool
 	}
 	e.buildMu.Lock()
 	defer e.buildMu.Unlock()
+	inputlog.Path(abs)
 	lang := resolve.ModuleLang(filepath.Dir(abs))
 	sfs, failed, err := e.pcache.Files(e.fset, []string{abs}, lang)
 	if err != nil {
@@ -1551,6 +1554,7 @@ func (e *Engine) LoadDirScope(ctx context.Context, filename string) (*runtime.Pa
 	// only files declaring the same package name. Filename invisibility
 	// (_GOOS/_GOARCH suffixes, _test.go, _/.-prefixed) applies like a
 	// real package load; //go:build constraints do not.
+	inputlog.Unknown("LoadDirScope")
 	gofiles, err := resolve.FileScopeFiles(dir, abs, e.cfg)
 	if err != nil {
 		return nil, fmt.Errorf("reading package dir %s: %w", dir, err)

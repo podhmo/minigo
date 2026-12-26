@@ -386,6 +386,7 @@
     "7a0d5060538aa23a1c68d132bbea4349532e5784@package_image_test.go|package_instance_test.go",
     "7a0d5060538aa23a1c68d132bbea4349532e5784@package_instance_test.go|package_instance_test.go#2",
     "7a746d1cfa303abd15d2f34d161531ca5873f204@internal/hostbridge/callsync.go|internal/hostbridge/callsync.go#2",
+    "7b20b27b4902bd5168697e8282676561d2a6408a@integrationtest/difffuzz_test.go|internal/testrun/cache_test.go",
     "7b3e76fa6dfe96373bbde3a8b82078c4c1a67434@pkg/locator/locator_test.go|pkg/locator/locator_test.go#2",
     "7bbf54610d5df8cb87618861979773d91045c093@internal/bytecode/verify.go|internal/bytecode/verify_kinds.go",
     "7c01e08c408fa583d59bcbff16204b1cca5e9368@pkg/locator/locator_test.go|pkg/locator/locator_test.go#2",

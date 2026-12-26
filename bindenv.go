@@ -7,6 +7,8 @@ package minigo
 import (
 	"io"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -15,13 +17,22 @@ import (
 // oracle, without handing the closures *Engine itself.
 type bindEnv struct{ e *Engine }
 
-func (b bindEnv) FsPath(p string) (string, error) { return b.e.fsPath(p) }
-func (b bindEnv) CheckPath(p string) error        { return b.e.cfg.CheckPath(p) }
-func (b bindEnv) AllowedRoots() []string          { return b.e.cfg.AllowedRoots }
-func (b bindEnv) Cwd() string                     { return b.e.cwd }
-func (b bindEnv) SetCwd(dir string)               { b.e.cwd = dir }
-func (b bindEnv) CwdAbs(p string) string          { return b.e.cwdAbs(p) }
-func (b bindEnv) Args() []string                  { return b.e.args }
+func (b bindEnv) FsPath(p string) (string, error) {
+	hp, err := b.e.fsPath(p)
+	if err == nil {
+		inputlog.Path(hp)
+	}
+	return hp, err
+}
+func (b bindEnv) CheckPath(p string) error {
+	inputlog.Path(p)
+	return b.e.cfg.CheckPath(p)
+}
+func (b bindEnv) AllowedRoots() []string { return b.e.cfg.AllowedRoots }
+func (b bindEnv) Cwd() string            { return b.e.cwd }
+func (b bindEnv) SetCwd(dir string)      { b.e.cwd = dir }
+func (b bindEnv) CwdAbs(p string) string { return b.e.cwdAbs(p) }
+func (b bindEnv) Args() []string         { return b.e.args }
 
 func (b bindEnv) Out() io.Writer {
 	if b.e.out == nil {

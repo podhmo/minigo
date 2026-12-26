@@ -322,6 +322,31 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		refs = append(refs, vr.external.ImportPath)
 	}
 
+	var located resolve.Resolver = vr
+	var cached *passEntry
+	stopCapture := func() {}
+	if _, perTask := out.(runtime.TaskOutputWriter); o.CacheDir != "" && o.Setup == nil && !failed && !noTestFiles && !perTask {
+		cached = openPass(ctx, o, scan, meta, vr)
+	}
+	if cached != nil {
+		if p, ok := cached.lookup(ctx); ok {
+			if _, err := io.WriteString(out, p.Output); err != nil {
+				return err
+			}
+			rep.cached, rep.noTestsRan = true, p.NoTestsRan
+			rep.finish(importPath, false, 0)
+			return nil
+		}
+		var stop, release func()
+		located, stop = cached.record()
+		defer stop()
+		direct := out
+		out, release = lockOutput(io.MultiWriter(out, &cached.output))
+		rep.w = out
+		stopCapture = func() { release(); rep.w = direct }
+		defer stopCapture()
+	}
+
 	// The test target itself must always be interpreted from source. A
 	// host-bound package may expose the same import path for ordinary
 	// scripts, but its bound package has no syntax index to scan for
@@ -334,7 +359,7 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	}
 	opts := engineOptions(o, out, abs, buildCfg, modes)
 	e := minigo.NewEngine(abs, opts...)
-	e.WithResolver(vr)
+	e.WithResolver(located)
 	e.Bind("testing", mtesting.Symbols(suite))
 	for _, p := range o.Empty {
 		e.Bind(p, nil)
@@ -499,6 +524,10 @@ loop:
 	}
 	if ran == 0 && !failed {
 		rep.noTests()
+	}
+	if cached != nil && !failed && ctx.Err() == nil {
+		stopCapture() // a goroutine may still be printing
+		cached.save(rep.noTestsRan)
 	}
 	rep.finish(importPath, failed, time.Since(start))
 	if failed {

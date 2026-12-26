@@ -178,7 +178,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo test`: run only the packages a change affects** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): the selection of `examples/test-detect` is not connected to `minigo test`. Add it to `minigo test dir/...`, after the item above.
 
-- [ ] **`minigo test`: reuse the last pass of an unchanged package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): every run executes everything again; the second run of a 1.5s test takes 0.06s with `go test` and 1.5s with `minigo test`. Reusing a stale pass is the worst outcome, so compare the rules with `go test`'s (sources, dependencies, flags, environment variables, files the test reads, minigo's own version) and run again whenever something cannot be checked.
+- [x] **`minigo test`: reuse the last pass of an unchanged package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): every run executes everything again; the second run of a 1.5s test takes 0.06s with `go test` and 1.5s with `minigo test`. Reusing a stale pass is the worst outcome, so compare the rules with `go test`'s (sources, dependencies, flags, environment variables, files the test reads, minigo's own version) and run again whenever something cannot be checked.
 
 - [ ] **decide whether to keep parse results on disk** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): `AssetCache` shares them within one process only. Measure on a large repository how much of a run they cost, and drop the idea if it does not pay.
 

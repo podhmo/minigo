@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"reflect"
 
+	"github.com/podhmo/minigo/internal/inputlog"
+
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -249,6 +251,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 		in[i] = rv
 		backs = append(backs, mb.argBackOf(a, rv))
 	}
+	inputlog.HostCall(name, m, in)
 	var out []reflect.Value
 	watched := false
 	wakeable := false
