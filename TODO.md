@@ -37,7 +37,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
 
-- [ ] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
+- [x] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
 
 - [ ] **SQL as a host-binding use case** (low priority, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): not a goal of `minigo test`, only a check of how far host bindings go. With `database/sql` and SQLite bound to the host, `rows.Scan(&v)` fails with `unsupported Scan, storing driver.Value type int64 into type *runtime.Cell`, because the host cannot write through a script pointer passed as `any`.
 
@@ -46,6 +46,10 @@ migration; history above that point lives in the source repository.
 - [ ] **`%T` names minigo's wrapper for a failing `MarshalText`** (found while testing the position reported for an unencodable map key): `fmt.Printf("%T", err)` prints `*stdjson.jsonMarshalTextErr`; go prints `*json.MarshalerError`. `errors.As` and the message match go. The wrapper exists because `MarshalerError.sourceFunc` is unexported (`jsonMarshalerErr`, `internal/stdlib/json/json.go`).
 
 - [ ] **a slice the host keeps from a view does not alias the script slice** (left over from sharing named host slices of slices and maps with script slices): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
+
+- [ ] **a host `[]string` result loses its spare capacity** (found in the review of [PR #1645](https://github.com/podhmo/minigo/pull/1645)): when a host method or a `minigo.WrapFuncResults` function returns a slice with `cap > len`, the script slice has `cap == len`, so `xs[:cap]` panics and an `append` does not write into the host's array.
+
+- [ ] **converting a host container that holds itself overflows the stack** (found in the review of [PR #1645](https://github.com/podhmo/minigo/pull/1645)): `hostbridge.GoValueOf` walks a `[]any` or `map[any]any` returned by a host method without a cycle check. `minigo.WrapFuncResults` keeps such a result boxed instead.
 
 - [ ] **a pointer to a script slice does not convert to a pointer to a host slice type** (found while testing named host slices of slices and maps): `(*sort.IntSlice)(&xs)` and `(*net.Buffers)(&src)` trap `cannot convert *[]int to *sort.IntSlice`.
 

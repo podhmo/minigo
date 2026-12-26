@@ -66,7 +66,10 @@ func TestGenIntrinsicsExternalModule(t *testing.T) {
 	writeFile(t, filepath.Join(root, "go.work"), goLine+"\n\nuse (\n\t.\n\t"+strconv.Quote(repo)+"\n)\n")
 	writeFile(t, filepath.Join(root, "lib", "lib.go"), `package lib
 
-import "math"
+import (
+	"errors"
+	"math"
+)
 
 const (
 	Small        = 42
@@ -85,6 +88,36 @@ const (
 type Point struct{ X, Y int }
 
 func Sum(p Point) int { return p.X + p.Y }
+
+var ErrEmpty = errors.New("empty")
+
+func Len(s string) (int, error) {
+	if s == "" {
+		return 0, ErrEmpty
+	}
+	return len(s), nil
+}
+
+func Check(s string) error { _, err := Len(s); return err }
+
+func Find(s string) (*Point, error) {
+	n, err := Len(s)
+	if err != nil {
+		return nil, err
+	}
+	return &Point{X: n}, nil
+}
+
+func Split(s string) (head string, rest []string, err error) {
+	if s == "" {
+		return "", nil, ErrEmpty
+	}
+	return s[:1], []string{s[1:], "end"}, nil
+}
+
+func Raw() ([]byte, error)    { return []byte("raw"), nil }
+func Sized() (uint8, error)   { return 200, nil }
+func Joined(xs ...string) int { return len(xs) }
 
 func init() { println("lib init") }
 `)
@@ -113,6 +146,7 @@ func init() { create() }
 	writeFile(t, filepath.Join(root, "script", "main.go"), `package main
 
 import (
+	"errors"
 	"fmt"
 
 	"example.com/app/lib"
@@ -128,7 +162,33 @@ func main() {
 	fmt.Println(lib.Huge>>98, lib.NegHuge>>98, lib.HugeFloat/1e399)
 	fmt.Println(target.Wide+1<<100, uint64(wideonly.Mask>>70), wideonly.Mask&255)
 	fmt.Println(lib.Sum(lib.Point{X: 1, Y: 2}), runtime.Name())
+
+	for _, s := range []string{"abc", ""} {
+		n, err := lib.Len(s)
+		fmt.Println(n, err, err == nil, errors.Is(err, lib.ErrEmpty))
+		if err := lib.Check(s); err != nil {
+			fmt.Println("check:", err.Error(), errors.Is(fmt.Errorf("wrap: %w", err), lib.ErrEmpty))
+		}
+		p, err := lib.Find(s)
+		fmt.Println(p == nil, err)
+		if p != nil {
+			fmt.Println(p.X)
+		}
+		head, rest, err := lib.Split(s)
+		fmt.Println(head, len(rest), rest == nil, err)
+		rest = append(rest, "more")
+		fmt.Println(rest, lib.Joined(rest...))
+	}
+	lib.Check("") // the error is dropped, as in Go
+	raw, _ := lib.Raw()
+	size, _ := lib.Sized()
+	fmt.Println(string(raw), size+100)
+	fmt.Printf("%T %T\n", raw, size)
+	fmt.Println(length("abcd"))
+	fmt.Println(length(""))
 }
+
+func length(s string) (int, error) { return lib.Len(s) }
 `)
 	writeFile(t, filepath.Join(root, "main.go"), `package main
 

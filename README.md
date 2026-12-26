@@ -150,10 +150,15 @@ e.Bind("github.com/yuin/goldmark-alert", map[string]runtime.Value{
 }, minigo.BindAs("alert")) // the declared name differs from the path
 ```
 
+`WrapFunc` turns a trailing `error` result into a failure of the call, which
+stops the script. To let scripts write `v, err := pkg.F()` as in Go, wrap the
+function with `minigo.WrapFuncResults("pkg.F", pkg.F)`.
+
 Go cannot enumerate a package's members at run time, so the map lists the
 symbols scripts use. To bind every exported member, generate the table:
 `minigo gen-intrinsics -output <dir> <pkg>` writes `<dir>/<path>/install.go`
-with a `Bind(*minigo.Engine)` function.
+with a `Bind(*minigo.Engine)` function. Generated tables use
+`WrapFuncResults`.
 
 ## Running script tests from Go
 
