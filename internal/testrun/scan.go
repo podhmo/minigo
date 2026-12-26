@@ -1,5 +1,6 @@
 // Package testrun implements `minigo test`: the package test-variant
-// build (non-test files + internal *_test.go files), test discovery,
+// build (non-test files + internal *_test.go files) and its external
+// test package, test discovery,
 // the per-test Engine.Call loop, and the `go test -v` shaped report.
 package testrun
 
@@ -24,8 +25,8 @@ type scanFiles struct {
 	// internal are `package <pkg>` test files — they merge into the
 	// test-variant build.
 	internal []string
-	// external are `package <pkg>_test` files — v1 cannot build them;
-	// the runner reports them loudly.
+	// external are `package <pkg>_test` files — a second package that
+	// imports the test variant.
 	external []string
 	// other are test files with a third package clause — a build error
 	// in go too, reported as a problem.

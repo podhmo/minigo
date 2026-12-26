@@ -14,8 +14,8 @@ func BenchmarkV(b *testing.B) {}
 // FuzzV likewise.
 func FuzzV(f *testing.F) {}
 
-// ExampleV is reported unsupported but not fatal: without an
-// // Output: comment go test would never run it either.
+// ExampleV has no // Output: comment, so go test does not run it and
+// minigo test does not report it.
 func ExampleV() {}
 
 // TestTwoParams declares two parameters in one field — malformed.

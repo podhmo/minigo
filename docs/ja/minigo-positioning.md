@@ -20,7 +20,7 @@
 | `io.Copy` や gofmt 的なストリーム処理 | △ 条件付きで速い | 両端がホスト値ならネイティブ直通（README "Performance notes"）。逆にスクリプト側で `[]byte` を1要素ずつ触る処理は boxing/copy コストが乗るので苦手 |
 | eager 全読み込み + 完全型チェック（`go/packages`/`go/types` 型） | × 拒絶 | 起動コストが pitch と矛盾。部分的な型情報しか扱わない設計（AGENTS.md でも禁止） |
 | リポジトリ全体のフルスキャン | × 範囲外 | AST 解析だけでも実行速度で律速。gosimilarity で実測済み（同上） |
-| `go test` の完全互換代替 | × 非目標 | `minigo test` はビルドなし反復のための subset runner。外部 `foo_test`、Example、TestMain、並列テストなどは現状非対応で、完全互換を追わない |
+| `go test` の完全互換代替 | × 非目標 | `minigo test` はビルドなし反復のための subset runner。Example、TestMain、並列テストなどは現状非対応で、完全互換を追わない |
 | 常駐デーモン・フルセットのツール提供 | × 範囲外 | Go 製で十分。minigo は「毎回起動して即終わる」実行 + インクリメンタルな機能提供に絞る |
 
 ### AI エージェントとの競合
@@ -31,7 +31,7 @@
 
 - **単純な main 実行だけでは弱い** → 柔軟なエントリーポイント指定が軸。`Engine.Run(ctx, ref, fnName)` の ref は import path / dir / `.go` ファイルの3形態で、「読む箇所と読まない箇所」を呼び出し側が分けられる。複数ファイルは `RunFiles`/`minigo run file.go...`（`docs/ja/minigo-engine.md`）。
 - **実行環境を外から組み立てる** —— preview/test では本番依存をそのまま動かすより、必要な部分だけ host binding や fake に置き換えたい。`Bind` が host package を供給し、`ReplaceSourceFunc` が source package の package-level 関数を初期化前に差し替える。`NewSession` はこの差し替えを保ったままロード状態を分ける。
-- **テスト実行はビルドなし反復の代表例** —— `minigo test` は内部 `*_test.go` の `TestXxx(*testing.T)` を走らせる subset runner、`x/testkit` は同じ runner を埋め込み Go アプリから使う公開 API。`Options.Setup` でアプリ固有の binding/replacement を初期化前に登録できる。
+- **テスト実行はビルドなし反復の代表例** —— `minigo test` は `*_test.go`（外部 `foo_test` を含む）の `TestXxx(*testing.T)` を走らせる subset runner、`x/testkit` は同じ runner を埋め込み Go アプリから使う公開 API。`Options.Setup` でアプリ固有の binding/replacement を初期化前に登録できる。
 - **quoted go（特殊フォーム）** —— スクリプト内で Go 構文に触れられる。`OpSpecialCall` が呼び出しを AST のままホストハンドラに渡し、`SpecialContext.Quote/Eval/Resolve*` が quoted なコード片を操作する（`examples/convert-define`）。
 - **スタブで済ませる設計がコア**。LSP/fmt 等の再実装はしない。`github.com/podhmo/minigo/host` や `inspect/stub.go` のように本体が `panic("minigo intrinsic")` の宣言だけを置き、gopls/gofmt/go doc が効く静的に正しい Go のまま実行時は intrinsic が横取りする。解釈を変えれば同じ stub が minigo 側・Go 側双方への機能提供になる（`minigo vet` は未登録 stub 呼び出しの静的検出）。
 - **不足している部分**: code walk（AST/宣言の走査 —— `inspect` が半分）、code writer（生成・書き戻し —— `gen-sync` の managed block が最初の形）、LLM に渡す情報断片の収集・出力。可視化は AI 任せで十分。

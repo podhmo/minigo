@@ -245,7 +245,6 @@ func TestUnsupported(t *testing.T) {
 	}
 	for _, want := range []string{
 		"fuzz target: FuzzV is not supported",
-		"example: ExampleV is not supported",
 		"TestBadShape has a signature minigo test does not run",
 		"TestTwoParams has a signature minigo test does not run",
 		"--- PASS: TestFine",
@@ -254,9 +253,12 @@ func TestUnsupported(t *testing.T) {
 			t.Errorf("output missing %q:\n%s", want, got)
 		}
 	}
+	if strings.Contains(got, "ExampleV") {
+		t.Errorf("an example without // Output: was reported:\n%s", got)
+	}
 }
 
-func TestExampleOutputFatal(t *testing.T) {
+func TestExampleOutputUnsupported(t *testing.T) {
 	got, err := run(t, "testdata/exampleout", func(o *testrun.Options) { o.Verbose = true })
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
@@ -264,8 +266,8 @@ func TestExampleOutputFatal(t *testing.T) {
 	if !strings.Contains(got, "example: ExampleP is not supported") {
 		t.Errorf("output missing example report:\n%s", got)
 	}
-	if strings.Contains(got, "=== RUN") {
-		t.Errorf("tests ran despite a fatal output example:\n%s", got)
+	if !strings.Contains(got, "--- PASS: TestOk") {
+		t.Errorf("the test beside the example did not run:\n%s", got)
 	}
 }
 
@@ -308,12 +310,68 @@ func TestTestMainFatal(t *testing.T) {
 }
 
 func TestExternalPackage(t *testing.T) {
-	got, err := run(t, "testdata/external", func(o *testrun.Options) { o.Verbose = true })
+	const pkg = "github.com/podhmo/minigo/internal/testrun/testdata/external"
+	report := func(externalV string) string {
+		return `=== RUN   TestSame
+    int_test.go:5: internal 1
+--- PASS: TestSame (0.00s)
+=== RUN   TestInternalSets
+--- PASS: TestInternalSets (0.00s)
+=== RUN   TestSame
+    ext_test.go:12: external ` + externalV + `
+--- PASS: TestSame (0.00s)
+=== RUN   TestVariant
+--- PASS: TestVariant (0.00s)
+PASS
+ok  	` + pkg + `	0.00s
+`
+	}
+	for _, tt := range []struct {
+		name    string
+		isolate bool
+		want    string
+	}{
+		{"shared", false, report("5")}, // the internal test's write is visible, as in go test
+		{"isolate", true, report("1")},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := run(t, "testdata/external", func(o *testrun.Options) {
+				o.Verbose = true
+				o.Isolate = tt.isolate
+			})
+			if err != nil {
+				t.Errorf("Run: %v", err)
+			}
+			if diff := cmp.Diff(tt.want, got); diff != "" {
+				t.Errorf("output mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestExternalPackageOnly(t *testing.T) {
+	got, err := run(t, "testdata/externalonly", func(o *testrun.Options) { o.Verbose = true })
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+	if !strings.Contains(got, "--- PASS: TestOnly") ||
+		!strings.Contains(got, "ok  \tgithub.com/podhmo/minigo/internal/testrun/testdata/externalonly\t") {
+		t.Errorf("external-only directory did not run:\n%s", got)
+	}
+}
+
+func TestExternalPackageFail(t *testing.T) {
+	got, err := run(t, "testdata/externalfail", nil)
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
-	if !strings.Contains(got, "ext_test.go: external test package") {
-		t.Errorf("output missing external-package report:\n%s", got)
+	want := `--- FAIL: TestFails (0.00s)
+    f_test.go:5: boom
+FAIL
+FAIL	github.com/podhmo/minigo/internal/testrun/testdata/externalfail	0.00s
+`
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("output mismatch (-want +got):\n%s", diff)
 	}
 }
 
