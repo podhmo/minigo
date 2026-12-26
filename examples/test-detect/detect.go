@@ -117,6 +117,14 @@ func (d *detection) resolveChanged(changed []string, strict bool) (seeds []*pkg,
 			unresolved = append(unresolved, f)
 			continue
 		}
+		if !strict && os.IsNotExist(statErr) && filepath.Base(abs) == "go.mod" && !skipped(relDisplay(d.root, filepath.Dir(abs))) {
+			// Nothing here tells the import paths its packages had.
+			d.warnings = append(d.warnings, fmt.Sprintf("%s: the module was deleted; selecting every package", f))
+			for _, p := range d.graph.byDir {
+				seed(p)
+			}
+			continue
+		}
 		if !strings.HasSuffix(f, ".go") {
 			if strict {
 				d.warnings = append(d.warnings, fmt.Sprintf("%s: not a .go file (skipped)", f))
@@ -203,10 +211,11 @@ func relDisplay(root, dir string) string {
 }
 
 // importers returns the packages that import path. A vendored package is
-// only visible to the module that vendors it, moduleDir.
+// only visible to the module that vendors it, moduleDir, or to every module
+// when a workspace vendors it and moduleDir is empty.
 func (g *graph) importers(path, moduleDir string, vendored bool) []*pkg {
 	all := g.rev[path]
-	if !vendored {
+	if !vendored || moduleDir == "" {
 		return all
 	}
 	var out []*pkg
