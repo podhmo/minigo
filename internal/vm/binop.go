@@ -199,7 +199,7 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 		a, b = hostbridge.RawHostScalarOperands(a, b)
 	}
 	atd, btd := v.typeOfValue(a), v.typeOfValue(b)
-	if !sameTypeDef(atd, btd) && !v.sameTypedef(atd, btd) {
+	if !v.sameTypeDef(atd, btd) && !v.sameTypedef(atd, btd) {
 		// a nil host *T is the same dynamic type as its twin's *T
 		return false
 	}
@@ -217,7 +217,7 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 		return false
 	}
 	if aNamed {
-		if !sameTypeDef(an.Typ, bn.Typ) {
+		if !v.sameTypeDef(an.Typ, bn.Typ) {
 			return false
 		}
 		// `r := *p` snapshots a host pointee's storage — gc's `r == *p`
@@ -308,7 +308,7 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 						bi, ok = constant.Int64Val(constant.ToInt(bv.V))
 					}
 				case *runtime.Named:
-					if iv, isInt := bv.V.(int64); isInt && sameTypeDef(v.peelAlias(na.Typ), v.peelAlias(bv.Typ)) {
+					if iv, isInt := bv.V.(int64); isInt && v.sameTypeDef(v.peelAlias(na.Typ), v.peelAlias(bv.Typ)) {
 						bi, ok = iv, true
 					}
 				}
@@ -473,7 +473,7 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 		runtime.HostStructTagged(a) && runtime.HostStructTagged(b) {
 		an := a.(*runtime.Named)
 		bn := b.(*runtime.Named)
-		if sameTypeDef(an.Typ, bn.Typ) {
+		if v.sameTypeDef(an.Typ, bn.Typ) {
 			if eq, ok := hostbridge.HostPointeeEql(an.V, bn.V); ok {
 				if op == bytecode.BinNeq {
 					return !eq
@@ -496,7 +496,7 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 		// a `type A = B` alias operand is the target type itself —
 		// `var m os.FileMode` compares equal to an `fs.FileMode`
 		// value, like gc.
-		if aTd != nil && !sameTypeDef(v.peelAlias(aTd), v.peelAlias(n.Typ)) {
+		if aTd != nil && !v.sameTypeDef(v.peelAlias(aTd), v.peelAlias(n.Typ)) {
 			// a nil operand asks nilness, not typedef identity:
 			// `s == nil` on a nilable named type is lawful and true
 			// when s holds nil — only a non-nilable named type
@@ -1538,7 +1538,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 	// on == — `any([]int(nil)) == any([]int{1})` traps on the *type*,
 	// not the values — whatever nil-ness the pair holds.
 	if ua := uncomparableDynamicTyp(a); ua != nil {
-		if ub := uncomparableDynamicTyp(b); ub != nil && sameTypeDef(ua, ub) {
+		if ub := uncomparableDynamicTyp(b); ub != nil && v.sameTypeDef(ua, ub) {
 			panic(runtime.ComparingUncomparablePanic(spelledTyp(ua)))
 		}
 	}
@@ -1559,11 +1559,11 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 		switch bi := b.(type) {
 		case *runtime.IfaceNil:
 			if bt := runtime.BoxedNilTyp(bi); bt != nil {
-				return sameTypeDef(in.Typ, bt) || v.sameTypedef(in.Typ, bt)
+				return v.sameTypeDef(in.Typ, bt) || v.sameTypedef(in.Typ, bt)
 			}
 			return false
 		case *runtime.TypedNil:
-			return sameTypeDef(in.Typ, bi.Typ) || v.sameTypedef(in.Typ, bi.Typ)
+			return v.sameTypeDef(in.Typ, bi.Typ) || v.sameTypedef(in.Typ, bi.Typ)
 		}
 		return false
 	}
@@ -1575,7 +1575,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			// two typed nils of different dynamic types are just unequal
 			// (Go's interface == compares the (type, value) pair);
 			// only the SAME type can panic for being uncomparable.
-			if !runtime.TypIdentical(tn.Typ, bi.Typ) {
+			if !v.sameTypeDef(tn.Typ, bi.Typ) {
 				// a nil host *T equals a nil of its source twin's *T
 				return v.sameTypedef(tn.Typ, bi.Typ)
 			}
@@ -1587,7 +1587,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			return true
 		case *runtime.IfaceNil:
 			if bt := runtime.BoxedNilTyp(bi); bt != nil {
-				return sameTypeDef(tn.Typ, bt) || v.sameTypedef(tn.Typ, bt)
+				return v.sameTypeDef(tn.Typ, bt) || v.sameTypedef(tn.Typ, bt)
 			}
 			return false
 		}
@@ -1618,7 +1618,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 		if !ok || len(av.Fields) != len(bs.Fields) {
 			return false
 		}
-		if !runtime.TypIdentical(av.Def, bs.Def) &&
+		if !v.sameTypeDef(av.Def, bs.Def) &&
 			!(av.Def != nil && bs.Def != nil && v.tdShapeEq(av.Def, bs.Def)) {
 			return false
 		}
@@ -1645,7 +1645,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			// Arrays relax to the underlying shape: `OutputID == [32]any`
 			// compares element-wise (issue23545) — the named tag already
 			// peels above for scalars, so the same lax rule applies here.
-			if !runtime.TypIdentical(av.Typ, bs.Typ) &&
+			if !v.sameTypeDef(av.Typ, bs.Typ) &&
 				!(av.Typ != nil && bs.Typ != nil && runtime.ArrayTypedef(av.Typ) && runtime.ArrayTypedef(bs.Typ) && v.tdShapeEq(av.Typ, bs.Typ)) {
 				return false
 			}
@@ -1675,7 +1675,7 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 		return false
 	case *runtime.Map:
 		if bm, ok := b.(*runtime.Map); ok {
-			if !runtime.TypIdentical(av.Typ, bm.Typ) {
+			if !v.sameTypeDef(av.Typ, bm.Typ) {
 				return false
 			}
 			panic(runtime.ComparingUncomparablePanic(spelledTyp(av.Typ)))

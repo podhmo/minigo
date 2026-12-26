@@ -204,7 +204,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			// from a real *T box a host call returned.
 			srcTag = n.Typ
 		}
-		if sameTypeDef(n.Typ, td) {
+		if v.sameTypeDef(n.Typ, td) {
 			return x, nil
 		}
 		if unsignedName(sizedNameOf(n.Typ)) {
@@ -435,7 +435,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			// int16 — leaving Named{MyI16, Named{int16, v}}; binary ops
 			// peel one level and would lose the declared tag. Flatten
 			// to the single level the const-materialized form carries.
-			if cn, ok := cv.(*runtime.Named); ok && sameTypeDef(cn.Typ, u) {
+			if cn, ok := cv.(*runtime.Named); ok && v.sameTypeDef(cn.Typ, u) {
 				cv = cn.V
 			}
 			return runtime.Tag(td, cv), nil
@@ -871,7 +871,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			}
 		} else {
 			ptag = pt
-			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && !sameTypeDef(pt, et) && !sameTypeDef(pt, v.peelAlias(et)) {
+			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && !v.sameTypeDef(pt, et) && !v.sameTypeDef(pt, v.peelAlias(et)) {
 				pe, pp := v.peelNamed(et), v.peelNamed(pt)
 				// host pointees carry no script-modeled field list —
 				// StructFieldsEq on two empty lists is vacuously true,
@@ -906,7 +906,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 	}
 	if v.H.ElemOf != nil {
 		if et, err := v.H.ElemOf(td); err == nil && et != nil &&
-			(declaredType(et) || (ptag != nil && !sameTypeDef(ptag, et) && !sameTypeDef(ptag, v.peelAlias(et)))) {
+			(declaredType(et) || (ptag != nil && !v.sameTypeDef(ptag, et) && !v.sameTypeDef(ptag, v.peelAlias(et)))) {
 			return runtime.Tag(td, x), nil
 		}
 	}
@@ -1059,7 +1059,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		// a Named value keeps its identity only for the identical declared
 		// type — aliases count (they ARE the type), `type A B` chains do
 		// not (Go: named-to-named needs a conversion).
-		if sameTypeDef(n.Typ, td) || sameTypeDef(n.Typ, v.peelAlias(td)) {
+		if v.sameTypeDef(n.Typ, td) || v.sameTypeDef(n.Typ, v.peelAlias(td)) {
 			if u, ok := n.V.(*runtime.UConst); ok {
 				// a typed constant materializes at the storage
 				// boundary — `a[i] = uint8(c)` stores a concrete
@@ -1156,7 +1156,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 	}
 	if tn, ok := x.(*runtime.TypedNil); ok {
 		utd0 := v.peelNamed(td)
-		if sameTypeDef(tn.Typ, td) || v.tdShapeEq(tn.Typ, td) || v.samePointeeAlias(tn.Typ, td) ||
+		if v.sameTypeDef(tn.Typ, td) || v.tdShapeEq(tn.Typ, td) || v.samePointeeAlias(tn.Typ, td) ||
 			// A nil carries no payload, so a value tagged with the host
 			// twin of the target type — a source-interpreted io/fs's
 			// `[]DirEntry` result fed by a host []fs.DirEntry nil —
@@ -1189,7 +1189,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		// nil on a matching concrete slot — reflect.Call marshals a
 		// Zero(*T).Interface() arg into the callee's *T parameter.
 		utd0 := v.peelNamed(td)
-		if sameTypeDef(bn, td) || v.tdShapeEq(bn, td) || v.samePointeeAlias(bn, td) ||
+		if v.sameTypeDef(bn, td) || v.tdShapeEq(bn, td) || v.samePointeeAlias(bn, td) ||
 			(v.sameTypedef(bn, td) && utd0 != nil &&
 				(utd0.Kind == runtime.KindSlice || utd0.Kind == runtime.KindMap || utd0.Kind == runtime.KindChan)) ||
 			v.sameTypedef(bn, td) {
@@ -1215,7 +1215,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 	// values carry no tag at all.
 	utd := v.peelNamed(td)
 	if tag := declaredTag(x); tag != nil {
-		if sameTypeDef(tag, td) || sameTypeDef(tag, v.peelAlias(td)) {
+		if v.sameTypeDef(tag, td) || v.sameTypeDef(tag, v.peelAlias(td)) {
 			return x
 		}
 		// a host-produced slice tagged with the target type's twin —
@@ -1249,8 +1249,8 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			v.arrayLen(f, pt)
 			if et, err := v.H.ElemOf(utd); err == nil && et != nil {
 				v.arrayLen(f, et)
-				if !sameTypeDef(ptag, et) && !sameTypeDef(ptag, v.peelAlias(et)) &&
-					!sameTypeDef(pt, v.peelAlias(et)) &&
+				if !v.sameTypeDef(ptag, et) && !v.sameTypeDef(ptag, v.peelAlias(et)) &&
+					!v.sameTypeDef(pt, v.peelAlias(et)) &&
 					(tagIsNamed(pt) || !v.tdShapeEq(pt, et)) {
 					f.trap("cannot use %s as %s", "&"+tdName(ptag), tdName(td))
 				}
@@ -1341,7 +1341,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 			// reads/writes coerce and missing-key reads yield the
 			// declared element zero instead of NIL.
 			x = stampContainerTyp(x, td)
-		} else if !sameTypeDef(ct, td) {
+		} else if !v.sameTypeDef(ct, td) {
 			if v.sameTypedef(ct, td) || v.hostElemTwin(f, ct, td) {
 				// a host-produced container tagged with the target
 				// type's twin — a host []fs.DirEntry feeding a
@@ -1534,7 +1534,7 @@ func (v *VM) hostStructBox(x runtime.Value, u, srcTag *runtime.TypeDef) (*runtim
 		// a `*p` read tags the source with the pointee's interned
 		// typedef — it spells the same host struct by HostIdent, not
 		// the bound type's declared name (`Tpl(*t)`).
-		same := sameTypeDef(tag, u)
+		same := v.sameTypeDef(tag, u)
 		if !same && tag.HostIdent != nil {
 			same = tag.HostIdent == wantT
 		}

@@ -47,6 +47,8 @@ type VM struct {
 	// was filled under.
 	ifaceMemo  map[ifaceKey]bool
 	ifaceEpoch uint64
+	// sameTypMemo memoizes sameTypeDef's structural compare.
+	sameTypMemo map[[2]*runtime.TypeDef]bool
 
 	// keyCtx is the scratch resolve ctx for instTypeKey's constraint
 	// lookups — a TypeDef is ~1 KB, so the specialization key reuses
@@ -209,7 +211,7 @@ func (v *VM) retypeStore(f *frame, oldElem runtime.Value, typ *runtime.TypeDef, 
 	}
 	if vn, ok := val.(*runtime.Named); ok && vn.Typ != nil && ct != nil &&
 		vn.Typ.Name != "" && ct.Name != "" && ct.Kind != runtime.KindInterface &&
-		!sameTypeDef(vn.Typ, ct) {
+		!v.sameTypeDef(vn.Typ, ct) {
 		f.trap("cannot use value (type %s) as %s in assignment", spelledTyp(vn.Typ), spelledTyp(ct))
 	}
 	if u, isConst := constPayload(val); isConst {
@@ -439,7 +441,7 @@ func (v *VM) convertedPtrStore(f *frame, ptrTd *runtime.TypeDef, val runtime.Val
 	// drop only the conversion view so a nested dynamic type survives.
 	for {
 		n, ok := val.(*runtime.Named)
-		if !ok || et == nil || !sameTypeDef(n.Typ, et) {
+		if !ok || et == nil || !v.sameTypeDef(n.Typ, et) {
 			return val
 		}
 		val = n.V

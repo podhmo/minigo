@@ -1,0 +1,24 @@
+false false false true
+false false false false
+false false false false false false
+true true
+true true true
+false false false
+true true false false
+true true false
+true false true
+true true true
+true true true
+true false
+true false true
+true true
+true false
+true true true true false
+true true true
+true true
+Gen[Lit] Gen[Two] *Gen[Lit] Gen[[]Lit] Gen[Gen[Lit]] Gen[HasCode] none
+true true true true false false
+true false true
+true
+2 2 3
+true 1

@@ -1615,7 +1615,7 @@ func (v *VM) satisfiesNamed(ctx *runtime.TypeDef, e ast.Expr, td *runtime.TypeDe
 		}
 		return v.typeHasMethods(td, v.ifaceReqNames(nt)), true
 	}
-	return sameTypeDef(td, nt), true
+	return v.sameTypeDef(td, nt), true
 }
 
 // ifaceReqNames collects a resolved interface typedef's required method
