@@ -537,17 +537,17 @@ func jsonIntWidth(name string) (bits int, signed bool) {
 	return 64, name == "int" || name == "int64"
 }
 
-// jsonDeep rewrites the tree encoding/json produces — map[string]any keys —
-// into the map[any]any shape scriptVal already handles. keepNum leaves
+// jsonDeep rewrites the tree encoding/json produces into the values
+// scriptVal passes on, its objects into script maps. keepNum leaves
 // a UseNumber decoder's json.Number on `any` targets; without it the
 // literal flattens to float64 like gc's default decode.
 
 func jsonDeep(v any, keepNum bool) any {
 	switch x := v.(type) {
 	case map[string]any:
-		out := make(map[any]any, len(x))
+		out := newAnyMap()
 		for k, e := range x {
-			out[k] = jsonDeep(e, keepNum)
+			out.Insert(k, stdlib.ScriptVal(jsonDeep(e, keepNum)))
 		}
 		return out
 	case []any:

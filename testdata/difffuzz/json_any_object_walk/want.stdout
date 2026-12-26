@@ -1,0 +1,25 @@
+<nil>
+0 n
+<nil> <nil>
+0 z
+1 k
+float64 2
+0 z2
+{"n":null,"new":3,"z":{"k":[1]},"z2":{}} <nil>
+{
+ "n": null,
+ "new": 3,
+ "z": {
+  "k": [
+   1
+  ]
+ },
+ "z2": {}
+} 4
+map[n:<nil> new:3 z2:map[]] true
+true false false
+map[n:5 new:3 z2:map[]]
+map[q:6]
+map[string]interface {} []interface {}{map[string]interface {}{"a":1}}
+unexpected end of JSON input map[q:6]
+interface conversion: interface {} is map[string]interface {}, not map[string]string

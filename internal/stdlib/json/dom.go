@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"reflect"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // jsonDom is one decoded JSON value plus the input byte span it was
@@ -141,9 +144,9 @@ func jsonDomDeep(n *jsonDom, ectx *jsonErrCtx) any {
 	}
 	switch x := n.val.(type) {
 	case []jsonMember:
-		out := make(map[any]any, len(x))
+		out := newAnyMap()
 		for _, m := range x {
-			out[m.key] = jsonDomDeep(m.node, ectx)
+			out.Insert(m.key, stdlib.ScriptVal(jsonDomDeep(m.node, ectx)))
 		}
 		return out
 	case []*jsonDom:
@@ -169,4 +172,9 @@ func jsonDomDeep(n *jsonDom, ectx *jsonErrCtx) any {
 	default:
 		return x
 	}
+}
+
+// newAnyMap makes the map[string]any that an object decodes to in an any.
+func newAnyMap() *runtime.Map {
+	return runtime.NewMap(hostbridge.HostMapTypOf(reflect.TypeFor[map[string]any]()), false)
 }
