@@ -27,7 +27,7 @@ migration; history above that point lives in the source repository.
 
 ### Host boundary
 
-- [ ] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
+- [x] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
 
 - [ ] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
 
