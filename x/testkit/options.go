@@ -38,7 +38,7 @@ type Options struct {
 	Tagged string
 
 	// Setup runs once per package on the base engine after the runner installs its
-	// testing and flag bindings and before the target package initializes.
+	// testing binding and before the target package initializes.
 	// It can register host packages with [minigo.Engine.Bind] or replace
 	// source functions with [minigo.Engine.ReplaceSourceFunc]; the replacement
 	// registration may load the target package, but [minigo.Engine.Package]

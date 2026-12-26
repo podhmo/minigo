@@ -42,13 +42,6 @@ func runSetupFixture(t *testing.T, isolate bool, count int) (string, int, error)
 			if _, ok := testingPkg.Globals.Get("T"); !ok {
 				return errors.New("testing binding is missing T")
 			}
-			flagPkg, err := e.Package(ctx, "flag")
-			if err != nil {
-				return fmt.Errorf("flag binding is not installed: %w", err)
-			}
-			if _, ok := flagPkg.Globals.Get("NewFlagSet"); !ok {
-				return errors.New("flag binding is missing NewFlagSet")
-			}
 			e.Bind("example.com/driver", nil)
 			e.Bind("example.com/hostonly", map[string]any{
 				"Answer": func() int { return 42 },

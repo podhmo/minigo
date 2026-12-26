@@ -53,7 +53,6 @@ func engineOptions(o Options, out io.Writer, arg0 string, buildCfg resolve.Build
 func isolatedSession(ctx context.Context, e *minigo.Engine, suite *mtesting.Suite, refs []string) (*minigo.Engine, []*runtime.Package, *runtime.Package, error) {
 	se := e.NewSession()
 	se.Bind("testing", mtesting.Symbols(suite))
-	se.Bind("flag", mtesting.FlagSymbols(suite))
 	pkgs, err := loadPackages(ctx, se, refs)
 	if err != nil {
 		return nil, nil, nil, err
@@ -277,7 +276,6 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	e := minigo.NewEngine(abs, opts...)
 	e.WithResolver(vr)
 	e.Bind("testing", mtesting.Symbols(suite))
-	e.Bind("flag", mtesting.FlagSymbols(suite))
 	for _, p := range o.Empty {
 		e.Bind(p, nil)
 	}

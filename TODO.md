@@ -158,7 +158,7 @@ migration; history above that point lives in the source repository.
 
 - [-] **`minigo test`: run `go-classic-mpa-sample`'s `internal/web`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): with the driver emptied and `golang.org/x/crypto/argon2` bound to the host through `x/testkit`, every test that does not open the database matches `go test` (144 of 154). Left: plain `minigo test` still stops at the bodiless `cpu.cpuid` of `golang.org/x/sys/cpu`, and interpreting argon2 at its production cost takes minutes, so the command needs a way to run such a package on the host.
 
-- [ ] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
+- [x] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
 
 - [ ] **`minigo run --watch` and `minigo test --watch`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): rerun on file changes. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
 

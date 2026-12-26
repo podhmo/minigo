@@ -54,8 +54,8 @@ func TestFlagSetTypes(t *testing.T) {
 	if err := flag.Set("level", "not-an-int"); err == nil {
 		t.Error("flag.Set(level, not-an-int) succeeded")
 	}
-	if *level != 8 {
-		t.Errorf("level = %d after a failed Set, want 8", *level)
+	if *level != 0 { // like go, a value that does not parse stores zero
+		t.Errorf("level = %d after a failed Set, want 0", *level)
 	}
 	lf := flag.Lookup("level")
 	if lf == nil {
@@ -64,8 +64,8 @@ func TestFlagSetTypes(t *testing.T) {
 	if lf.Name != "level" || lf.Usage != "test level" || lf.DefValue != "7" {
 		t.Errorf("flag.Lookup(level) metadata = %q %q %q", lf.Name, lf.Usage, lf.DefValue)
 	}
-	if got := lf.Value.String(); got != "8" {
-		t.Errorf("flag.Lookup(level).Value.String() = %q, want 8", got)
+	if got := lf.Value.String(); got != "0" {
+		t.Errorf("flag.Lookup(level).Value.String() = %q, want 0", got)
 	}
 }
 
@@ -180,5 +180,36 @@ func TestNewFlagSet(t *testing.T) {
 	}
 	if !bool(yes) || fs2.NArg() != 1 || fs2.Arg(0) != "input" {
 		t.Fatalf("bool Var parse = %v, args %d %q", bool(yes), fs2.NArg(), fs2.Arg(0))
+	}
+}
+
+type serveOptions struct {
+	flags *flag.FlagSet
+	port  int
+}
+
+func (o *serveOptions) register(fs *flag.FlagSet) {
+	fs.IntVar(&o.port, "port", 80, "port to listen on")
+	o.flags = fs
+}
+
+// TestFlagSetParameter passes a *flag.FlagSet to a function and keeps it
+// in a field.
+func TestFlagSetParameter(t *testing.T) {
+	var o serveOptions
+	o.register(flag.NewFlagSet("serve", flag.ContinueOnError))
+	if err := o.flags.Parse([]string{"-port", "8080", "rest"}); err != nil {
+		t.Fatal(err)
+	}
+	if o.port != 8080 || o.flags.Arg(0) != "rest" {
+		t.Errorf("port = %d, arg = %q", o.port, o.flags.Arg(0))
+	}
+	o.flags.Visit(func(f *flag.Flag) {
+		if f.Name != "port" {
+			t.Errorf("visited %q", f.Name)
+		}
+	})
+	if flag.CommandLine.Lookup("port") != nil {
+		t.Error("port is registered on flag.CommandLine")
 	}
 }
