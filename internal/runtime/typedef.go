@@ -1,11 +1,13 @@
 package runtime
 
 import (
+	"cmp"
 	"fmt"
 	"go/ast"
 	"go/token"
+	"maps"
 	"reflect"
-	"sort"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -648,34 +650,7 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 			}
 			return "\x00embedded"
 		}
-		type methodSpelling struct{ key, spelled string }
-		var entries []methodSpelling
-		for _, m := range t.Methods.List {
-			if len(m.Names) == 0 {
-				if ctx != nil && ctx.reflectMode {
-					// reflect flattens embedded interfaces into the
-					// method set; the source element is not the answer.
-					return "\x00embedded"
-				}
-				// embedded interface — the type itself stands in
-				em := TypGoSpelling(m.Type, ctx)
-				entries = append(entries, methodSpelling{em, em})
-				continue
-			}
-			for _, n := range m.Names {
-				if ft, ok := m.Type.(*ast.FuncType); ok {
-					entries = append(entries, methodSpelling{n.Name, n.Name + goFuncSig(ft, ctx)})
-				}
-			}
-		}
-		// reflect spells an interface's methods in name order, however
-		// the source declared them.
-		sort.SliceStable(entries, func(i, j int) bool { return entries[i].key < entries[j].key })
-		ms := make([]string, 0, len(entries))
-		for _, e := range entries {
-			ms = append(ms, e.spelled)
-		}
-		return "interface { " + strings.Join(ms, "; ") + " }"
+		return goInterfaceSpelling(t, ctx)
 	case *ast.StructType:
 		if t.Fields == nil || len(t.Fields.List) == 0 {
 			return "struct {}"
@@ -703,6 +678,104 @@ func TypGoSpelling(e ast.Expr, ctx *TypeDef) string {
 		return "func" + goFuncSig(t, ctx)
 	}
 	return fmt.Sprintf("%T", e)
+}
+
+// goInterfaceSpelling spells a non-empty interface literal as
+// Type.String does: the methods of embedded interfaces in place, exported
+// methods first, each group in name order. Embedded elements stand in for
+// their methods when these have no finite spelling to offer: one that does
+// not resolve or knows no signatures, or a literal that contains itself.
+func goInterfaceSpelling(it *ast.InterfaceType, ctx *TypeDef) string {
+	type method struct{ name, pkg, spelled string }
+	methods := map[string]method{} // by identity
+	add := func(name string, ft *ast.FuncType, ctx *TypeDef) {
+		m := method{name: name, spelled: name}
+		var p *Package
+		if ctx != nil {
+			p = ctx.Pkg
+		}
+		if p != nil && !ast.IsExported(name) {
+			m.pkg = p.Path
+			m.spelled = p.Name + "." + name
+		}
+		m.spelled += goFuncSig(ft, ctx)
+		methods[methodKey(p, name)] = m
+	}
+	if spellableMethods(it, ctx) {
+		eachMethod(it, ctx, tagResolver(ctx), add)
+	} else {
+		for _, m := range it.Methods.List {
+			if len(m.Names) == 0 {
+				if ctx != nil && ctx.reflectMode {
+					// reflect flattens embedded interfaces into the
+					// method set; the source element is not the answer.
+					return "\x00embedded"
+				}
+				em := TypGoSpelling(m.Type, ctx)
+				methods[em] = method{name: em, spelled: em}
+				continue
+			}
+			for _, n := range m.Names {
+				if ft, ok := m.Type.(*ast.FuncType); ok {
+					add(n.Name, ft, ctx)
+				}
+			}
+		}
+	}
+	if len(methods) == 0 {
+		return "interface {}"
+	}
+	sorted := slices.SortedFunc(maps.Values(methods), func(a, b method) int {
+		if ast.IsExported(a.name) != ast.IsExported(b.name) {
+			if ast.IsExported(a.name) {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(strings.Compare(a.name, b.name), strings.Compare(a.pkg, b.pkg))
+	})
+	parts := make([]string, len(sorted))
+	for i, m := range sorted {
+		parts[i] = m.spelled
+	}
+	return "interface { " + strings.Join(parts, "; ") + " }"
+}
+
+// spellableMethods reports whether the method set of it has a finite
+// spelling with every signature. Go rejects an interface literal that
+// contains itself (`type I interface{ M() interface{ I } }`), but nothing
+// has checked for that here.
+func spellableMethods(it *ast.InterfaceType, ctx *TypeDef) bool {
+	res := tagResolver(ctx)
+	if res == nil {
+		return false
+	}
+	active := map[*ast.InterfaceType]bool{}
+	var literal func(it *ast.InterfaceType, ctx *TypeDef) bool
+	expr := func(e ast.Expr, ctx *TypeDef) bool {
+		ok := true
+		ast.Inspect(e, func(n ast.Node) bool {
+			if it, isIface := n.(*ast.InterfaceType); isIface && ok {
+				ok = literal(it, ctx)
+				return false
+			}
+			return ok
+		})
+		return ok
+	}
+	literal = func(it *ast.InterfaceType, ctx *TypeDef) bool {
+		if active[it] {
+			return false
+		}
+		active[it] = true
+		defer delete(active, it)
+		ok := true
+		resolved := eachMethod(it, ctx, res, func(_ string, ft *ast.FuncType, ctx *TypeDef) {
+			ok = ok && ft != nil && expr(ft, ctx)
+		})
+		return ok && resolved
+	}
+	return literal(it, ctx)
 }
 
 // FuncSigOf returns the declared signature of a function value, together
