@@ -15,6 +15,8 @@ migration; history above that point lives in the source repository.
 
 ### Correctness: language and types
 
+- [ ] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
+
 - [ ] **`reflect.Type` embedded in an anonymous interface still prints by name** (left over from printing embedded interfaces as their flattened method set): `fmt.Printf("%T", []interface{ reflect.Type }{})` prints `[]interface { reflect.Type }` where go lists the signatures. Its binding in `internal/minireflect/minireflect.go` declares method names only; `stdlib.InterfaceType` would add the signatures.
 
 - [ ] **derive anonymous composite result types of host functions without evaluating operands** ([#1592 discussion](https://github.com/podhmo/minigo/pull/1592#issuecomment-7998208524)): `unsafe.Sizeof(strings.Split("a", "b"))` and `unsafe.Sizeof(time.After(0))` still depend on the opaque-host-result fallback, so strict lazy can size the boxed value instead of the declared anonymous result type. Represent anonymous reflect results such as `[]string` and `<-chan time.Time` accurately enough for compile-time facts, and pin non-evaluation with host functions that panic when called.
@@ -113,6 +115,8 @@ migration; history above that point lives in the source repository.
 
 ### Validation and coverage
 
+- [ ] **run the test suites of real libraries under `minigo test`**: compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
+
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): re-run the minigo-usecasefuzz corpus after each boundary-affecting round to catch regressions. Current state: everything PASSes except lim-cgo (REJECT — cgo unsupported, expected) and `inspectuse` (ACCEPT). Earlier fix rounds and re-run logs are in `TODO-archive.md`.
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation (it works once `internal/godebug` is stub-bound). Also open: same-depth embedded-field ambiguity resolves first-wins where Go rejects at compile time; `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
 
@@ -124,9 +128,17 @@ migration; history above that point lives in the source repository.
 
 ### Tools and UX
 
+- [ ] **`minigo test`: external test packages (`package foo_test`)** ([docs/sketch/ja/exploration-minigo-test.md](./docs/sketch/ja/exploration-minigo-test.md) §1): these files are reported as unsupported and skipped. In `santhosh-tekuri/jsonschema` 18 of 27 tests are external, in `golang.org/x/mod` 15 of 110. The design note already describes loading the test variant first and the external package after it.
+
+- [ ] **`minigo test`: let packages that use a SQL driver run**: a blank import of `modernc.org/sqlite` traps in package init (`cannot use [1042]uint32 as struct{}`), so in `go-classic-mpa-sample` every test of `internal/api` and `internal/export` traps, most of `internal/client` do, and `internal/store` and `internal/web` stop at init. Decide between binding `database/sql` with a host driver (as an `x/testkit` recipe or a CLI option) and fixing the trap; interpreting the whole driver would likely be slow.
+
+- [ ] **`minigo run --watch`** ([docs/sketch/ja/improvement-ideas.md](./docs/sketch/ja/improvement-ideas.md) F3): rerun on file changes, and the same for `minigo test`. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
+
+- [ ] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907)): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
+
 - [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
 
-- [ ] **investigate deep trap enumeration before choosing its command shape** (docs/ja/open-questions.md check-command): clarify which user problem the report solves and prototype the output shape. The current leaning is `minigo vet --deep` rather than a new public command, but do not commit the interface before the problem is clear.
+- [ ] **report names that will not resolve before a script runs** (docs/ja/open-questions.md check-command): `minigo vet` exits 0 on a package whose unreached function calls `undefinedThing()` or `strings.NoSuch`. Listing `OpTrap` from a strict compile does not solve this: a prototype over 11 packages (~1,900 functions that compile with go) printed 38 traps, 37 of them `missing return` on functions `go build` accepts, and it missed both names above, because undefined names and missing bound members resolve at run time. Resolve identifiers and package members against the index and the bind tables instead, then choose the output shape. The current leaning is `minigo vet --deep` rather than a new public command.
 
 - [ ] **storybook Library static export** ([#1498](https://github.com/podhmo/minigo/issues/1498)): `Library` covers the live multi-book server chrome, but there is no multi-book snapshot layout. Design namespaced story/grid output and static asset collision rules, then add the export API and coverage.
 
