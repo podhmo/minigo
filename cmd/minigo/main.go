@@ -5,7 +5,7 @@
 //	minigo ./path/to/pkg [FuncName]   # shorthand for run
 //	minigo repl                       # interactive session
 //	minigo vet <ref> [--special import/path.Sym]...  # list unregistered stub calls
-//	minigo inspect outline|def|doc|symbols ...       # look up declarations by name
+//	minigo inspect outline|def|doc|symbols|refs ...  # look up declarations by name
 //	minigo gen-intrinsics -output <dir> <pkg>...     # emit a Bind table
 //	minigo version                                   # print build version
 //	minigo help [command]                            # usage (also -h)

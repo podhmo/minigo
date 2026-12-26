@@ -10,7 +10,7 @@ usage:
   minigo repl                                             interactive exploration
   minigo test [dir | dir/...] [flags]                     run *_test.go files
   minigo vet <ref> [--special import/path.Sym]...         find names that will not resolve
-  minigo inspect outline|def|doc|symbols ...              look up declarations by name
+  minigo inspect outline|def|doc|symbols|refs ...         look up declarations by name
   minigo gen-intrinsics -output <dir> <ref>...            generate host bindings
   minigo version                                          print build version
   minigo help [topic]                                     command details
@@ -43,6 +43,7 @@ script-facing inspect declarations (repository copy):
 Declarations of your module and its dependencies, by name:
   minigo inspect symbols <text>
   minigo inspect def <symbol>
+  minigo inspect refs <symbol>
   minigo help inspect
 
 CLI and live session state:
@@ -201,6 +202,7 @@ flags:
        minigo inspect def <symbol>...                   print doc and source
        minigo inspect doc <symbol | package>...         print signature and doc
        minigo inspect symbols <text>                    search the module by name
+       minigo inspect refs <symbol>...                  list the uses of a symbol
 
 Look up declarations by name instead of reading whole files. Only syntax
 is read: nothing is run or type-checked, and code that does not build
@@ -222,14 +224,21 @@ binding does not (a script that uses it fails; see --src in help run).
 symbols matches Name and Type.Method, ignoring case, in the module of the
 current directory. Test files are included. Nested modules are not.
 
+refs searches the module of the current directory, test files included, for
+uses of a symbol of the module or of a dependency. Types are followed
+without type-checking; places it cannot resolve are listed as undecided
+instead of being dropped. A call through an interface is a use of the
+interface's method, not of the types that implement it.
+
 What an answer leaves out (excluded or broken files, matches past --limit)
 is reported on stderr, or under "notes" with --json. Exits 1 if an
 argument was not found.
 
 flags:
   --json          print one JSON object: results, notes, errors, and for
-                  symbols the total number of matches
-  --limit n       symbols: print at most n matches (default 50, 0 for all)
+                  symbols and refs the total number of matches
+  --limit n       symbols, refs: print at most n matches (default 50, 0
+                  for all)
   --tags tag,...  build tags for file selection, like go build -tags
   -h, --help      show this help
 `,

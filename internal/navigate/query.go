@@ -78,6 +78,7 @@ func (n *Navigator) outline(p *pkg, f *file) *File {
 		}
 		out.Decls = append(out.Decls, d)
 	}
+	sign(out.Decls)
 	return out
 }
 
@@ -95,7 +96,7 @@ func (n *Navigator) Def(symbol string) ([]*Decl, error) {
 		c.Source, c.SourceLine, c.EndLine = n.source(d)
 		ds[i] = &c
 	}
-	return ds, nil
+	return sign(ds), nil
 }
 
 // Binding values of a [Decl] and a [Package].
@@ -144,7 +145,7 @@ func (n *Navigator) Doc(ref string) (*Package, []*Decl, error) {
 		}
 		ds[i] = &c
 	}
-	return nil, ds, nil
+	return nil, sign(ds), nil
 }
 
 func (n *Navigator) packageDoc(p *pkg) *Package {
@@ -174,6 +175,7 @@ func (n *Navigator) packageDoc(p *pkg) *Package {
 			out.Decls = append(out.Decls, &c)
 		}
 	}
+	sign(out.Decls)
 	return out
 }
 
@@ -222,7 +224,7 @@ func (n *Navigator) Symbols(text string, limit int) (ds []*Decl, total int, err 
 	if limit > 0 && total > limit {
 		ds = ds[:limit]
 	}
-	return ds, total, nil
+	return sign(ds), total, nil
 }
 
 // AmbiguousError reports a symbol that names several declarations.

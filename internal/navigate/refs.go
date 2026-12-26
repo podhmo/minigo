@@ -1,0 +1,276 @@
+package navigate
+
+import (
+	"bytes"
+	"fmt"
+	"go/ast"
+	"go/token"
+	"strings"
+
+	"github.com/podhmo/minigo/syntax"
+)
+
+// Ref is one place that mentions a symbol.
+type Ref struct {
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	In     string `json:"in,omitempty"` // the enclosing declaration, a symbol for def
+	Test   bool   `json:"test,omitempty"`
+	Text   string `json:"text"` // the source line, trimmed
+
+	// Reason tells why the place could not be decided.
+	Reason string `json:"reason,omitempty"`
+}
+
+// Refs is the answer of [Navigator.Refs].
+type Refs struct {
+	Symbol string `json:"symbol"`
+	Total  int    `json:"total"` // the number of Refs before the limit cut them
+	Refs   []*Ref `json:"refs"`
+	// Undecided are places that spell the name but whose operand has a
+	// type this package could not follow: any may be a reference.
+	Undecided []*Ref `json:"undecided,omitempty"`
+}
+
+// Refs finds the uses of a symbol in the module, tests included and the
+// declaration itself left out. The symbol may belong to a dependency. A
+// member promoted through an embedded field counts as a use of the member
+// where it is declared; a call through an interface counts for the
+// interface's method, not for the types that implement it. A limit of 0
+// keeps all; Undecided is never cut.
+func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
+	ds, err := n.find(symbol)
+	if err != nil {
+		return nil, err
+	}
+	target := ds[0]
+	mod, err := n.modulePackages()
+	if err != nil {
+		return nil, err
+	}
+	out := &Refs{Symbol: target.Symbol, Refs: []*Ref{}}
+	name := []byte(target.name)
+	for _, p := range mod {
+		for _, f := range p.files {
+			if bytes.Contains(f.src, name) {
+				n.fileRefs(target, f, out)
+			}
+		}
+	}
+	if out.Total = len(out.Refs); limit > 0 && out.Total > limit {
+		out.Refs = out.Refs[:limit]
+	}
+	return out, nil
+}
+
+// same reports whether d is the target's declaration. Build variants and
+// repeated declarations share a symbol.
+func same(target, d *Decl) bool { return d != nil && d.Symbol == target.Symbol }
+
+func (n *Navigator) fileRefs(target *Decl, f *file, out *Refs) {
+	r := &refScan{n: n, target: target, f: f, out: out, defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
+	for _, decl := range f.ast.Decls {
+		if fd, ok := decl.(*ast.FuncDecl); ok {
+			d := &Decl{name: fd.Name.Name}
+			if fd.Recv != nil {
+				d.owner = syntax.AnonFieldName(fd.Recv.List[0].Type)
+			}
+			r.in = f.pkg.path + "." + d.local()
+			ast.Inspect(fd, r.visit)
+			continue
+		}
+		for _, spec := range decl.(*ast.GenDecl).Specs {
+			r.in = ""
+			switch s := spec.(type) {
+			case *ast.TypeSpec:
+				r.in = f.pkg.path + "." + s.Name.Name
+			case *ast.ValueSpec:
+				if s.Names[0].Name != "_" {
+					r.in = f.pkg.path + "." + s.Names[0].Name
+				}
+			}
+			ast.Inspect(spec, r.visit)
+		}
+	}
+}
+
+// refScan visits one file. defs holds the identifiers that a node visited
+// earlier explains, so that the walk does not take them for plain uses.
+type refScan struct {
+	n      *Navigator
+	target *Decl
+	f      *file
+	out    *Refs
+	in     string
+	defs   map[*ast.Ident]bool
+	lits   map[*ast.CompositeLit]typ // types of literals that elide them
+}
+
+func (r *refScan) define(ids ...*ast.Ident) {
+	for _, id := range ids {
+		if id != nil {
+			r.defs[id] = true
+		}
+	}
+}
+
+func (r *refScan) visit(node ast.Node) bool {
+	name := r.target.name
+	switch x := node.(type) {
+	case *ast.FuncDecl:
+		r.define(x.Name)
+	case *ast.TypeSpec:
+		r.define(x.Name)
+	case *ast.ImportSpec:
+		return false
+	case *ast.ValueSpec:
+		r.define(x.Names...)
+	case *ast.Field:
+		r.define(x.Names...)
+	case *ast.LabeledStmt:
+		r.define(x.Label)
+	case *ast.BranchStmt:
+		r.define(x.Label)
+	case *ast.AssignStmt:
+		if x.Tok == token.DEFINE {
+			for _, lhs := range x.Lhs {
+				if id, ok := lhs.(*ast.Ident); ok {
+					r.define(id)
+				}
+			}
+		}
+	case *ast.RangeStmt:
+		if x.Tok == token.DEFINE {
+			for _, e := range []ast.Expr{x.Key, x.Value} {
+				if id, ok := e.(*ast.Ident); ok {
+					r.define(id)
+				}
+			}
+		}
+	case *ast.SelectorExpr:
+		r.define(x.Sel)
+		if x.Sel.Name == name {
+			r.selector(x)
+		}
+	case *ast.CompositeLit:
+		r.literal(x)
+	case *ast.Ident:
+		if x.Name != name || r.target.owner != "" || r.defs[x] || r.f.localScopes().At(name, x.Pos()) {
+			break
+		}
+		if same(r.target, r.n.topLevel(r.f, name)) {
+			r.add(x, &r.out.Refs, "")
+		}
+	}
+	return true
+}
+
+func (r *refScan) selector(x *ast.SelectorExpr) {
+	if path, d, ok := r.n.qualified(r.f, x); ok {
+		if same(r.target, d) || (d == nil && r.target.owner == "" && path == r.target.pkg.path) {
+			r.add(x.Sel, &r.out.Refs, "")
+		}
+		return
+	}
+	if r.target.owner == "" {
+		return
+	}
+	t, ok := r.n.typeOf(x.X, r.f, 0)
+	if !ok {
+		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is unknown", oneLine(x.X)))
+		return
+	}
+	owner, _, res := r.n.member(t, r.target.name)
+	switch res {
+	case memberFound:
+		if r.owns(owner) {
+			r.add(x.Sel, &r.out.Refs, "")
+		}
+	case memberUnknown:
+		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is not fully known", oneLine(x.X)))
+	case memberAbsent:
+		// The code compiles, so a defined type without the member was
+		// inferred wrongly, or declares it in a file that was not read.
+		if _, d, _ := r.n.strip(t); d != nil {
+			r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("%s has no such member here", d.Symbol))
+		}
+	}
+}
+
+func (r *refScan) owns(owner *Decl) bool {
+	return owner != nil && owner.name == r.target.owner && owner.pkg.path == r.target.pkg.path
+}
+
+// literal looks for the target among the keys of a struct literal, and
+// hands the element type to literals that leave theirs out.
+func (r *refScan) literal(x *ast.CompositeLit) {
+	t, ok := r.lits[x]
+	if x.Type != nil {
+		t, ok = typ{expr: x.Type, file: r.f}, true
+	}
+	var u typ
+	if ok {
+		if at, isArray := x.Type.(*ast.ArrayType); isArray { // [...]T too
+			u = typ{expr: at, file: r.f}
+		} else {
+			u, ok = r.n.underlying(t)
+		}
+	}
+	var key, value ast.Expr
+	isStruct := false
+	switch c := u.expr.(type) {
+	case *ast.ArrayType:
+		value = c.Elt
+	case *ast.MapType:
+		key, value = c.Key, c.Value
+	case *ast.StructType:
+		isStruct = true
+	}
+	elide := func(e, of ast.Expr) {
+		if lit, isLit := e.(*ast.CompositeLit); isLit && lit.Type == nil && of != nil {
+			r.lits[lit] = typ{expr: of, file: u.file, args: u.args}
+		}
+	}
+	for _, elt := range x.Elts {
+		kv, isKV := elt.(*ast.KeyValueExpr)
+		if !isKV {
+			elide(elt, value)
+			continue
+		}
+		elide(kv.Key, key)
+		elide(kv.Value, value)
+		id, isIdent := kv.Key.(*ast.Ident)
+		if !isIdent || (ok && !isStruct) {
+			continue // a map key or array index is an ordinary expression
+		}
+		if ok {
+			r.define(id)
+		}
+		if id.Name != r.target.name {
+			continue
+		}
+		if !ok {
+			r.define(id)
+			r.add(id, &r.out.Undecided, "the type of the literal is unknown")
+			continue
+		}
+		if r.target.owner != "" {
+			if owner, _, res := r.n.member(t, id.Name); res == memberFound && r.owns(owner) {
+				r.add(id, &r.out.Refs, "")
+			}
+		}
+	}
+}
+
+func (r *refScan) add(id *ast.Ident, to *[]*Ref, reason string) {
+	pos := r.n.fset.PositionFor(id.Pos(), false)
+	line := r.f.src[pos.Offset-(pos.Column-1):]
+	if i := bytes.IndexByte(line, '\n'); i >= 0 {
+		line = line[:i]
+	}
+	*to = append(*to, &Ref{
+		File: r.n.rel(r.f.name), Line: pos.Line, Column: pos.Column,
+		In: r.in, Test: r.f.test, Text: strings.TrimSpace(string(line)), Reason: reason,
+	})
+}

@@ -204,7 +204,11 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo inspect outline`, `def`, `doc` and `symbols`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): look up declarations by name, as text or `--json`. `doc` also says whether minigo binds the member. An ambiguous name fails with the candidates, and a truncated list reports the total.
 
-- [ ] **`minigo inspect refs` and `impl`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): search the whole module from Go, without `go/types`, and expose the same search to scripts through `inspect`. Report calls through an interface and uses that cannot be decided separately. Struct literal keys and dot imports must count.
+- [x] **`minigo inspect refs`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): find the uses of a symbol in the module from Go, without `go/types`, and list the places that cannot be decided separately.
+
+- [ ] **`minigo inspect impl`, and references through an interface** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): list the module's types that implement an interface, and let `refs` on a method also list the calls through the interfaces its type implements, apart from the direct ones.
+
+- [ ] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl`, and ask for the type of an expression in a body.
 
 - [ ] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): return a declaration with the signatures it uses, its callers and its tests within a size limit. Compare it with the separate commands on real changes first, and drop it if it does not help.
 

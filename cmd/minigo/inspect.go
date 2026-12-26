@@ -21,7 +21,7 @@ var errInspect = errors.New("inspect: not everything was found")
 
 // inspectOutput is the --json form of every minigo inspect command.
 type inspectOutput struct {
-	Results []any    `json:"results"` // *navigate.File, *navigate.Decl or *navigate.Package
+	Results []any    `json:"results"` // *navigate.File, *navigate.Decl, *navigate.Package or *navigate.Refs
 	Total   *int     `json:"total,omitempty"`
 	Notes   []string `json:"notes,omitempty"`
 	Errors  []string `json:"errors,omitempty"`
@@ -29,16 +29,16 @@ type inspectOutput struct {
 
 func inspect(_ context.Context, args []string) error {
 	if len(args) == 0 {
-		return usageErrorf("missing command: outline, def, doc or symbols")
+		return usageErrorf("missing command: outline, def, doc, symbols or refs")
 	}
 	if isHelpFlag(args[0]) {
 		return errHelp
 	}
 	cmd := args[0]
 	switch cmd {
-	case "outline", "def", "doc", "symbols":
+	case "outline", "def", "doc", "symbols", "refs":
 	default:
-		return usageErrorf("unknown command %q: want outline, def, doc or symbols", cmd)
+		return usageErrorf("unknown command %q: want outline, def, doc, symbols or refs", cmd)
 	}
 	limit, limitSet, asJSON := 50, false, false
 	var tags, rest []string
@@ -78,8 +78,8 @@ func inspect(_ context.Context, args []string) error {
 		}
 	}
 	switch {
-	case limitSet && cmd != "symbols":
-		return usageErrorf("--limit applies to symbols only")
+	case limitSet && cmd != "symbols" && cmd != "refs":
+		return usageErrorf("--limit applies to symbols and refs only")
 	case cmd == "symbols" && (len(rest) != 1 || rest[0] == ""):
 		return usageErrorf("symbols takes exactly one text to search for")
 	case len(rest) == 0:
@@ -124,6 +124,14 @@ func inspect(_ context.Context, args []string) error {
 			}
 			add(len(ds), func(i int) any { return ds[i] }, err)
 		}
+	case "refs":
+		for _, sym := range rest {
+			r, err := nav.Refs(sym, limit)
+			add(1, func(int) any { return r }, err)
+			if err == nil && len(r.Refs) < r.Total {
+				out.Notes = append(out.Notes, fmt.Sprintf("showing %d of %d references to %s; raise --limit to see the rest", len(r.Refs), r.Total, r.Symbol))
+			}
+		}
 	case "symbols":
 		ds, total, err := nav.Symbols(rest[0], limit)
 		add(len(ds), func(i int) any { return ds[i] }, err)
@@ -164,6 +172,8 @@ func writeInspect(stdout, stderr io.Writer, cmd string, out *inspectOutput, asJS
 				writeOutline(&b, r)
 			case *navigate.Package:
 				writePackageDoc(&b, r)
+			case *navigate.Refs:
+				writeRefs(&b, r)
 			case *navigate.Decl:
 				switch cmd {
 				case "def":
@@ -189,6 +199,27 @@ func writeInspect(stdout, stderr io.Writer, cmd string, out *inspectOutput, asJS
 		return errInspect
 	}
 	return nil
+}
+
+func writeRefs(b *strings.Builder, r *navigate.Refs) {
+	fmt.Fprintf(b, "%s: %d reference(s)\n", r.Symbol, r.Total)
+	line := func(ref *navigate.Ref) {
+		fmt.Fprintf(b, "%s:%d:%d: %s", ref.File, ref.Line, ref.Column, ref.Text)
+		if ref.In != "" {
+			fmt.Fprintf(b, "  [in %s]", ref.In[strings.LastIndex(ref.In, "/")+1:])
+		}
+		b.WriteByte('\n')
+	}
+	for _, ref := range r.Refs {
+		line(ref)
+	}
+	if len(r.Undecided) > 0 {
+		fmt.Fprintf(b, "undecided: %d place(s) use the name in a way that could not be resolved\n", len(r.Undecided))
+	}
+	for _, ref := range r.Undecided {
+		line(ref)
+		fmt.Fprintf(b, "    %s\n", ref.Reason)
+	}
 }
 
 func writeOutline(b *strings.Builder, f *navigate.File) {

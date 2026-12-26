@@ -1,13 +1,10 @@
 package navigate
 
 import (
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
-	"github.com/podhmo/minigo/resolve"
 )
 
 // files is a small module: a type with fields and methods over two files,
@@ -79,21 +76,7 @@ var _ Saver
 
 func navigator(t *testing.T) *Navigator {
 	t.Helper()
-	root := t.TempDir()
-	for name, src := range files {
-		path := filepath.Join(root, filepath.FromSlash(name))
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	n, err := New(root, resolve.BuildConfig{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return n
+	return writeModule(t, files)
 }
 
 func TestOutline(t *testing.T) {

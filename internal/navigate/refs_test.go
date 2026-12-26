@@ -1,0 +1,297 @@
+package navigate
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/podhmo/minigo/resolve"
+)
+
+// refsFiles marks the uses of a.T.Get with "// ref" and the places that
+// must stay undecided with "// undecided". Every other line that spells Get
+// must not be reported.
+var refsFiles = map[string]string{
+	"go.mod": "module example.com/m\n\ngo 1.26\n",
+	"a/a.go": `package a
+
+type T struct{ N int }
+
+func (t *T) Get() int { return t.N }
+
+type Other struct{}
+
+func (Other) Get() int { return 0 }
+
+type Getter interface{ Get() int }
+
+type Outer struct {
+	*T
+	Named T
+}
+
+type Alias = T
+
+type Box[E any] struct{ Items []E }
+
+func (b *Box[X]) First() X { return b.Items[0] }
+
+func New() (*T, error) { return &T{}, nil }
+
+func Ptr[E any](e E) *E { return &e }
+
+func Map[K comparable, V any](m map[K]V) []V { return nil }
+
+func Last[S ~[]E, E any](s S) E { return s[len(s)-1] }
+
+func Opaque[E any]() E { panic(0) }
+
+var Default, _ = New()
+`,
+	"b/b.go": `package b
+
+import (
+	"slices"
+	. "strings"
+
+	"example.com/m/a"
+)
+
+type local struct{ get func() *a.T }
+
+func direct(t *a.T, o a.Other, g a.Getter, l local) {
+	t.Get() // ref
+	o.Get()
+	g.Get()
+	l.get().Get() // ref
+	a.Default.Get() // ref
+	_ = (*a.T).Get // ref
+	_ = ToUpper("Get")
+}
+
+func inferred(m map[string][]*a.T, ch chan a.T, v any, ts []a.T, o a.Outer) {
+	x, err := a.New()
+	x.Get() // ref
+	_ = err
+	for _, l := range m {
+		l[0].Get() // ref
+		for i := range l {
+			l[i].Get() // ref
+		}
+	}
+	for y := range ch {
+		y.Get() // ref
+	}
+	y, ok := <-ch
+	y.Get() // ref
+	if t, isT := v.(*a.T); ok && isT {
+		t.Get() // ref
+	}
+	switch t := v.(type) {
+	case *a.T:
+		t.Get() // ref
+	case a.Other:
+		t.Get()
+	case *a.T2, a.Getter:
+		_ = t
+	}
+	o.Get() // ref
+	o.Named.Get() // ref
+	new(a.Alias).Get() // ref
+	func() a.T { return ts[0] }().Get() // ref
+	{
+		t := a.Other{}
+		t.Get()
+	}
+	var t = ts[1:][0]
+	t.Get() // ref
+}
+
+func generic[G a.Getter](b a.Box[*a.T], m map[int]a.T, ts []a.T, g G) {
+	b.First().Get() // ref
+	a.Ptr(ts[0]).Get() // ref
+	a.Map(m)[0].Get() // ref
+	a.Last(ts).Get() // ref
+	a.Opaque[a.T]().Get() // ref
+	for _, t := range slices.Backward(ts) {
+		t.Get() // ref
+	}
+	for _, t := range slices.Collect(slices.Values(ts)) {
+		t.Get() // ref
+	}
+	g.Get()
+	missing(ts).Get() // undecided
+}
+`,
+	"b/b_test.go": `package b_test
+
+import "example.com/m/a"
+
+type fake struct{ a.T }
+
+func use(f fake) { f.Get() } // ref
+`,
+}
+
+func writeModule(t *testing.T, files map[string]string) *Navigator {
+	t.Helper()
+	root := t.TempDir()
+	for name, src := range files {
+		path := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	n, err := New(root, resolve.BuildConfig{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// marked lists the lines of files that end in mark, as file:line.
+func marked(files map[string]string, mark string) map[string]bool {
+	out := map[string]bool{}
+	for name, src := range files {
+		for i, line := range strings.Split(src, "\n") {
+			if strings.HasSuffix(line, mark) {
+				out[fmt.Sprintf("%s:%d", name, i+1)] = true
+			}
+		}
+	}
+	return out
+}
+
+func lines(refs []*Ref) map[string]bool {
+	out := map[string]bool{}
+	for _, r := range refs {
+		out[fmt.Sprintf("%s:%d", r.File, r.Line)] = true
+	}
+	return out
+}
+
+func TestRefsFollowsTypes(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	r, err := n.Refs("a.T.Get", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff(marked(refsFiles, "// ref"), lines(r.Refs)); diff != "" {
+		t.Errorf("references mismatch (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(marked(refsFiles, "// undecided"), lines(r.Undecided)); diff != "" {
+		t.Errorf("undecided mismatch (-want +got):\n%s", diff)
+	}
+
+	first := r.Refs[0]
+	want := &Ref{File: "b/b.go", Line: 13, Column: 4, In: "example.com/m/b.direct", Text: "t.Get() // ref"}
+	if diff := cmp.Diff(want, first); diff != "" {
+		t.Errorf("first reference mismatch (-want +got):\n%s", diff)
+	}
+	if last := r.Refs[len(r.Refs)-1]; !last.Test {
+		t.Errorf("%s:%d is not marked as a test", last.File, last.Line)
+	}
+
+	cut, err := n.Refs("a.T.Get", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cut.Refs) != 2 || cut.Total != r.Total || r.Total != len(r.Refs) {
+		t.Errorf("limit 2 gave %d of %d, want 2 of %d", len(cut.Refs), cut.Total, r.Total)
+	}
+}
+
+// TestRefsNames covers what is and is not a use of a top-level name or a
+// field when no selector is involved.
+func TestRefsNames(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"odd-name/a.go": `package a
+
+type Name struct { // decl
+	Name string
+	Next *Name // type
+}
+
+func F(Name string) { // param
+Name:
+	for {
+		Name := Name
+		_ = Name
+		break Name
+	}
+}
+
+var list = []Name{{Name: "x"}, {"y", nil}} // type field
+
+var byName = map[Name]*Name{{Name: "k"}: {Name: "v"}} // type field
+
+func G(Next int) {
+	m := map[string]int{"Name": 1}
+	_ = m
+	_ = struct{ Name int }{Name: 1}
+	_ = Name{ // type
+		Name: "z", // field
+	}
+}
+`,
+		"b/b.go": `package b
+
+import . "example.com/m/odd-name"
+
+type Embeds struct {
+	Name // type
+}
+
+var x = Embeds{Name: Name{}} // type
+`,
+		"c/c.go": `package c
+
+import "example.com/m/odd-name"
+
+var x a.Name // type
+
+var y = x.Name // field
+`,
+	}
+	n := writeModule(t, files)
+	with := func(mark string) map[string]bool {
+		out := marked(files, "// "+mark)
+		for l := range marked(files, "// type field") {
+			out[l] = true
+		}
+		return out
+	}
+	for symbol, mark := range map[string]string{
+		"example.com/m/odd-name.Name":      "type",
+		"example.com/m/odd-name.Name.Name": "field",
+	} {
+		r, err := n.Refs(symbol, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if diff := cmp.Diff(with(mark), lines(r.Refs)); diff != "" {
+			t.Errorf("Refs(%s) mismatch (-want +got):\n%s", symbol, diff)
+		}
+		if len(r.Undecided) > 0 {
+			t.Errorf("Refs(%s): undecided %v", symbol, lines(r.Undecided))
+		}
+	}
+}
+
+func TestRefsOfDependency(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	r, err := n.Refs("slices.Values", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Refs) != 1 {
+		t.Errorf("got %d references to slices.Values, want 1", len(r.Refs))
+	}
+}

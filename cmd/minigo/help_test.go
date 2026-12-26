@@ -45,7 +45,7 @@ func TestSubcommandArgs(t *testing.T) {
 		{"inspect", func() error { return inspect(ctx, nil) }, "usage"},
 		{"inspect -h", func() error { return inspect(ctx, []string{"-h"}) }, "help"},
 		{"inspect def -h", func() error { return inspect(ctx, []string{"def", "-h"}) }, "help"},
-		{"inspect unknown", func() error { return inspect(ctx, []string{"refs", "X"}) }, "usage"},
+		{"inspect unknown", func() error { return inspect(ctx, []string{"nope", "X"}) }, "usage"},
 		{"inspect def", func() error { return inspect(ctx, []string{"def"}) }, "usage"},
 		{"inspect symbols two", func() error { return inspect(ctx, []string{"symbols", "a", "b"}) }, "usage"},
 		{"inspect symbols --limit bad", func() error { return inspect(ctx, []string{"symbols", "a", "--limit", "-1"}) }, "usage"},
