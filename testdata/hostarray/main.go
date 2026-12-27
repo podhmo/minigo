@@ -9,7 +9,9 @@ func ArrAssert() bool {
 	a := hostarray.Pair()
 	var x any = a
 	_, ok := x.([2]time.Duration)
-	return ok
+	_, badLen := x.([3]time.Duration)
+	_, badSlice := x.([]time.Duration)
+	return ok && !badLen && !badSlice
 }
 
 func zeroOf[T any](x T) T {
