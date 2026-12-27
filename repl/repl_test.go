@@ -771,35 +771,28 @@ func TestREPLPinTypeReplacementInvalidatesMethodSets(t *testing.T) {
 	ctx := context.Background()
 	e := minigo.NewEngine(".")
 	r := New(e)
-	eval := func(line string) (any, error) {
-		v, err := r.EvalLine(ctx, line)
-		if err != nil {
-			return nil, err
-		}
-		return r.Display(v), nil
-	}
-	mustEval := func(line string) any {
-		t.Helper()
-		v, err := eval(line)
-		if err != nil {
-			t.Fatalf("EvalLine(%q): %v", line, err)
-		}
-		return v
-	}
 	if _, err := r.Enter(ctx, "github.com/podhmo/minigo/testdata/inspectpkg"); err != nil {
 		t.Fatalf("Enter: %v", err)
 	}
 	if err := r.Pin(); err != nil {
 		t.Fatalf("Pin: %v", err)
 	}
-	mustEval(`type Base2 struct{}`)
-	mustEval(`func (b Base2) PinPromoted() int { return 1 }`)
+	for _, line := range []string{
+		`type Base2 struct{}`,
+		`func (b Base2) PinPromoted() int { return 1 }`,
+	} {
+		if _, err := r.EvalLine(ctx, line); err != nil {
+			t.Fatalf("EvalLine(%q): %v", line, err)
+		}
+	}
 	// Force User's pre-patch method set through interface satisfaction.
-	if _, err := eval(`any(User{}).(interface{ Bye() string })`); err != nil {
+	if _, err := r.EvalLine(ctx, `any(User{}).(interface{ Bye() string })`); err != nil {
 		t.Fatalf("pre-patch assertion: %v", err)
 	}
-	mustEval(`type Base = Base2`)
-	if _, err := eval(`any(User{}).(interface{ PinPromoted() int })`); err != nil {
+	if _, err := r.EvalLine(ctx, `type Base = Base2`); err != nil {
+		t.Fatalf("replace embedded type: %v", err)
+	}
+	if _, err := r.EvalLine(ctx, `any(User{}).(interface{ PinPromoted() int })`); err != nil {
 		t.Fatalf("promoted method after type replacement: %v", err)
 	}
 }
