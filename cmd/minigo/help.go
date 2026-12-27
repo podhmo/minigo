@@ -210,6 +210,17 @@ Look up declarations by name instead of reading whole files. Only syntax
 is read: nothing is run or type-checked, and code that does not build
 still answers.
 
+  minigo inspect symbols Resolver       where is it declared?
+  minigo inspect outline ./resolve      what does this package declare?
+  minigo inspect def Engine.Run         what does it do?
+  minigo inspect refs Engine.Run        where is it used?
+  minigo inspect impl io.Reader         which types here implement it?
+  minigo inspect doc strings.Builder    what is it, and can a script use it?
+
+Before changing a function, run def and refs on it. The tests refs lists
+are those that name the function; others may reach it through its callers.
+There is no rename: use gopls.
+
 A package is a directory (., ./dir) or an import path, as in minigo run.
 A symbol is one of
   import/path.Name     import/path.Type.Member     ./dir.Type.Member
@@ -229,8 +240,9 @@ current directory. Test files are included. Nested modules are not.
 refs searches the module of the current directory, test files included, for
 uses of a symbol of the module or of a dependency. Types are followed
 without type-checking; places it cannot resolve are listed as undecided
-instead of being dropped. For a method, calls through an interface that its
-type implements are listed after the direct ones: they may reach it.
+instead of being dropped, so check those too before a change. For a method,
+calls through an interface that its type implements are listed after the
+direct ones: they may reach it.
 
 impl searches the module for the types, interfaces included, that implement
 an interface of the module or of a dependency; * marks those of which only
@@ -238,8 +250,12 @@ a pointer does. A generic type or interface counts when some type arguments
 fit. Types declared inside a function are not searched.
 
 What an answer leaves out (excluded or broken files, matches past --limit)
-is reported on stderr, or under "notes" with --json. Exits 1 if an
-argument was not found.
+is reported on stderr, or under "notes" with --json: read it before you
+conclude that something does not exist. Exits 1 if an argument was not
+found.
+
+A script asks what refs and impl answer with inspect.SearchIn(dir) and
+gets values to filter: go doc github.com/podhmo/minigo/inspect.Search
 
 flags:
   --json          print one JSON object: results, notes, errors, and for
@@ -274,6 +290,11 @@ Run one file as a script:
 
 Run a package entry function with script arguments:
   minigo run ./cmd/tool --entry Main -- -verbose input.txt
+
+Find a declaration, read it, and list its uses:
+  minigo inspect symbols Resolver
+  minigo inspect def Engine.Run
+  minigo inspect refs Engine.Run
 
 Force a package to interpret from source when its host binding is
 incomplete or when editing a copy of that package:

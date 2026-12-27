@@ -64,34 +64,6 @@ shelling out by habit:
 go doc github.com/podhmo/minigo/x/testkit
 ```
 
-## Finding declarations
-
-`minigo inspect` looks up Go declarations by name, so there is no need to
-read whole files or to match declarations with a regexp:
-
-```sh
-minigo inspect symbols Resolver      # where is it declared?
-minigo inspect outline ./resolve     # what does this package declare?
-minigo inspect def Engine.Run        # doc comment and source
-minigo inspect doc strings.Builder   # signature, doc, and minigo's binding
-minigo inspect refs Engine.Run       # where is it used?
-minigo inspect impl io.Reader        # which types here implement it?
-```
-
-It reads syntax only and also works on code that does not build. It does not
-rename; use gopls for that. `refs` and `impl` list what they could not
-resolve as undecided: check those places before changing a declaration. For a
-method, `refs` lists the calls through an interface after the direct ones.
-`doc` marks a
-member that Go has but minigo does not bind, which `go doc` cannot show.
-Before changing a function, run `def` and `refs` on it together, then look up
-only the declarations its body makes you ask about. Many tests do not call
-the function directly, so a short list of tests in `refs` is not all of them.
-Read the notes on stderr before concluding that something does not exist.
-
-A script asks the same questions with `inspect.SearchIn(dir)`, whose `Refs`
-and `Impl` return the results as values to filter and combine.
-
 ## Discovery
 
 For live visibility, prefer the REPL's actual session state over static
