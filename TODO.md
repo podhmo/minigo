@@ -151,7 +151,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **investigate a CI performance gate or report** (docs/ja/open-questions.md perf-gate): no v0.1 release contract. First measure a representative benchmark suite and CI noise, then choose among a hard startup-time gate, informational benchstat PR reporting, or the current per-PR measurement practice.
 
-- [ ] **Share type argument key encoding** ([normalization survey §1](./docs/sketch/ja/exploration-normalization-opportunities.md)). Extract the sorted binding traversal and output format used by `Engine.instKey` and `VM.instBindsKey`. Test that insertion order is irrelevant and that an unidentified type still keys by pointer in the engine and disables reuse in the VM.
+- [x] **Share type argument key encoding** ([normalization survey §1](./docs/sketch/ja/exploration-normalization-opportunities.md)). Extract the sorted binding traversal and output format used by `Engine.instKey` and `VM.instBindsKey`. Test that insertion order is irrelevant and that an unidentified type still keys by pointer in the engine and disables reuse in the VM.
 
 - [ ] **Compare fully bound composite constraint terms in their declaration context** ([normalization survey §6](./docs/sketch/ja/exploration-normalization-opportunities.md)). Separate a definite mismatch from an unresolved comparison in `satisfiesTypeElem`. Test that `type S []N` with `type N int` satisfies `~[]N` but fails `[]N` and `~[]int`, and cover channel direction and partially inferred arguments.
 
