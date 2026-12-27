@@ -47,3 +47,40 @@ func TestWriteInspect(t *testing.T) {
 		t.Errorf("json wrote to stderr: %s", stderr.String())
 	}
 }
+
+func TestWriteInspectSearches(t *testing.T) {
+	d := &navigate.Decl{Symbol: "a/b.T", Signature: "type T struct", File: "b/f.go", Line: 4, Column: 6}
+	refs := &navigate.Refs{
+		Symbol: "a/b.T.M", Total: 1, ViaTotal: 1,
+		Refs:      []*navigate.Ref{{File: "x.go", Line: 1, Column: 2, In: "a/x.F", Text: "t.M()"}},
+		Via:       []*navigate.Ref{{File: "x.go", Line: 3, Column: 4, Text: "i.M()", Interface: "a/x.I"}},
+		Undecided: []*navigate.Ref{{File: "x.go", Line: 5, Column: 6, Text: "u.M()", Reason: "why"}},
+	}
+	impls := &navigate.Impls{
+		Symbol: "a/x.I", Total: 1,
+		Types:     []*navigate.Impl{{Decl: d, Pointer: true}},
+		Undecided: []*navigate.Impl{{Decl: d, Reason: "why"}},
+	}
+	var stdout, stderr bytes.Buffer
+	if err := writeInspect(&stdout, &stderr, "refs", &inspectOutput{Results: []any{refs, impls}}, false); err != nil {
+		t.Fatal(err)
+	}
+	want := `a/b.T.M: 1 reference(s)
+x.go:1:2: t.M()  [in x.F]
+through an interface: 1 call(s) that may reach it
+x.go:3:4: i.M()
+    a/x.I
+undecided: 1 place(s) use the name in a way that could not be resolved
+x.go:5:6: u.M()
+    why
+
+a/x.I: 1 implementation(s)
+b/f.go:4:6: *a/b.T  type T struct
+undecided: 1 type(s) may implement it
+b/f.go:4:6: a/b.T  type T struct
+    why
+`
+	if diff := cmp.Diff(want, stdout.String()); diff != "" {
+		t.Errorf("stdout mismatch (-want +got):\n%s", diff)
+	}
+}

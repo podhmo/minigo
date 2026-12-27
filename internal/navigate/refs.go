@@ -19,6 +19,9 @@ type Ref struct {
 	Test   bool   `json:"test,omitempty"`
 	Text   string `json:"text"` // the source line, trimmed
 
+	// Interface is set for a call through an interface: its symbol, or its
+	// source when it has no name.
+	Interface string `json:"interface,omitempty"`
 	// Reason tells why the place could not be decided.
 	Reason string `json:"reason,omitempty"`
 }
@@ -28,6 +31,11 @@ type Refs struct {
 	Symbol string `json:"symbol"`
 	Total  int    `json:"total"` // the number of Refs before the limit cut them
 	Refs   []*Ref `json:"refs"`
+	// Via are the calls of a method through an interface that its type, or
+	// a pointer to it, implements: any may reach the method. ViaTotal is
+	// their number before the limit.
+	Via      []*Ref `json:"via_interface,omitempty"`
+	ViaTotal int    `json:"via_interface_total,omitempty"`
 	// Undecided are places that spell the name but whose operand has a
 	// type this package could not follow: any may be a reference.
 	Undecided []*Ref `json:"undecided,omitempty"`
@@ -37,8 +45,8 @@ type Refs struct {
 // declaration itself left out. The symbol may belong to a dependency. A
 // member promoted through an embedded field counts as a use of the member
 // where it is declared; a call through an interface counts for the
-// interface's method, not for the types that implement it. A limit of 0
-// keeps all; Undecided is never cut.
+// interface's method, and is listed apart for the types that implement it.
+// The limit cuts Refs and Via each, 0 keeps all; Undecided is never cut.
 func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
 	ds, err := n.find(symbol)
 	if err != nil {
@@ -58,8 +66,10 @@ func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
 			}
 		}
 	}
-	if out.Total = len(out.Refs); limit > 0 && out.Total > limit {
-		out.Refs = out.Refs[:limit]
+	out.Total, out.ViaTotal = len(out.Refs), len(out.Via)
+	if limit > 0 {
+		out.Refs = out.Refs[:min(limit, len(out.Refs))]
+		out.Via = out.Via[:min(limit, len(out.Via))]
 	}
 	return out, nil
 }
@@ -185,11 +195,13 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is unknown", oneLine(x.X)))
 		return
 	}
-	owner, _, res := r.n.member(t, r.target.name)
+	m, res := r.n.member(t, r.target.name)
 	switch res {
 	case memberFound:
-		if r.owns(owner) {
+		if r.owns(m.owner) {
 			r.add(x.Sel, &r.out.Refs, "")
+		} else if m.iface != nil {
+			r.viaInterface(x, *m.iface)
 		}
 	case memberUnknown:
 		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is not fully known", oneLine(x.X)))
@@ -197,15 +209,38 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 		// Unless the code is broken, the type was inferred wrongly, or
 		// declares the member in a file that was not read.
 		s, d, _ := r.n.strip(t)
-		if id, ok := s.expr.(*ast.Ident); ok && d == nil && id.Name == "error" {
-			return
-		}
 		name := oneLine(s.expr)
 		if d != nil {
 			name = d.Symbol
 		}
 		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("%s has no such member here", name))
 	}
+}
+
+// viaInterface records a call of iface's method when the type that
+// declares the target implements iface.
+func (r *refScan) viaInterface(x *ast.SelectorExpr, iface typ) {
+	if _, isMethod := r.target.node.(*ast.FuncDecl); !isMethod {
+		return
+	}
+	owner := r.n.index(r.target.pkg)[r.target.owner]
+	if owner == nil {
+		return
+	}
+	res := r.n.implements(owner, iface)
+	if res.match == no {
+		return
+	}
+	name := oneLine(iface.expr)
+	if _, d, _ := r.n.strip(iface); d != nil {
+		name = d.Symbol
+	}
+	if res.match == unknown {
+		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("a call through %s: %s", name, res.reason))
+		return
+	}
+	r.add(x.Sel, &r.out.Via, "")
+	r.out.Via[len(r.out.Via)-1].Interface = name
 }
 
 func (r *refScan) owns(owner *Decl) bool {
@@ -266,7 +301,7 @@ func (r *refScan) literal(x *ast.CompositeLit) {
 			continue
 		}
 		if r.target.owner != "" {
-			if owner, _, res := r.n.member(t, id.Name); res == memberFound && r.owns(owner) {
+			if m, res := r.n.member(t, id.Name); res == memberFound && r.owns(m.owner) {
 				r.add(id, &r.out.Refs, "")
 			}
 		}
