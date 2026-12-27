@@ -2644,6 +2644,44 @@ func TestConstraintRejects(t *testing.T) {
 	}
 }
 
+func TestCompositeConstraintDeclarationContext(t *testing.T) {
+	e := newEngine(t)
+	got, err := e.Run(context.Background(), "../testdata/constraintcomposite", "Positive")
+	if err != nil {
+		t.Fatalf("Positive: %v", err)
+	}
+	if diff := cmp.Diff(int64(7), got); diff != "" {
+		t.Fatalf("Positive mismatch (-want +got):\n%s", diff)
+	}
+
+	bads := []struct {
+		fn  string
+		sub string
+	}{
+		// WrongS's element is main.N, not the clib.N named by the constraint.
+		{"WrongTildeNamed", "~[]N"},
+		{"WrongTildeAnon", "~[]N"},
+		{"WrongExactAnon", "[]N"},
+		// A defined type is not the unnamed exact type []N even when its
+		// underlying type is.
+		{"ExactNamed", "[]N"},
+		// ~[]int would require the element itself to erase to int; N stays named.
+		{"TildeInt", "~[]int"},
+		// An explicitly bound E must be substituted before []E is compared.
+		{"FullyBoundTildeInt", "type argument S"},
+		// Underlying comparison must preserve the channel direction.
+		{"ChanBidirectionalAsRecv", "~<-chan N"},
+		{"ChanRecvAsBidirectional", "~chan N"},
+	}
+	for _, c := range bads {
+		_, err := e.Run(context.Background(), "../testdata/constraintcomposite", c.fn)
+		if err == nil || !strings.Contains(err.Error(), "does not satisfy constraint") ||
+			!strings.Contains(err.Error(), c.sub) {
+			t.Fatalf("%s: expected %q constraint trap, got %v", c.fn, c.sub, err)
+		}
+	}
+}
+
 func TestGo1267(t *testing.T) {
 	e := newEngine(t)
 	// Go 1.26/1.27 language deltas; every expected value was verified
