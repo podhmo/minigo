@@ -36,6 +36,7 @@ var concurrencyStressFixtures = []struct {
 	{"CallbackRelease", "../testdata/procrace", "CancelThenReturn", "ok"},
 	{"Reflect", "../testdata/concurrencystress", "Reflect", "level,func,level,level"},
 	{"StringData", "../testdata/concurrencystress", "StringData", int64(400)},
+	{"ColdInit", "../testdata/concurrencystress", "ColdInit", "18446744073709551615"},
 }
 
 func concurrencyStressNames() []string {

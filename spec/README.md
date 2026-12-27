@@ -1,7 +1,9 @@
 # spec — formal models of minigo's implicit state machines
 
 Quint specifications transcribing the implicit state machines of the
-interpreter, starting with lazy package initialization. See
+interpreter: lazy package initialization ([lazypkg.qnt](./lazypkg.qnt))
+and who waits for it on other goroutines ([initwait.qnt](./initwait.qnt)).
+See
 [../docs/lazy-lifecycle-model.md](../docs/lazy-lifecycle-model.md) for
 the analysis these models transcribe, and
 [../docs/sketch/ja/quint-memo.md](../docs/sketch/ja/quint-memo.md) for
@@ -32,4 +34,20 @@ quint run spec/lazypkg.qnt --backend=typescript \
 # symbolic verification via Apalache (needs Java 21+); depth 8 covers
 # indexing both cycle members plus a nested cyclic init through both completions
 quint verify spec/lazypkg.qnt --init=verificationInit --step=verificationStep --invariant=allInvariants --max-steps=8
+```
+
+`initwait.qnt` instantiates one model per rule, so it takes `--main`:
+
+```sh
+# the implemented rule
+quint run spec/initwait.qnt --backend=typescript --main=order \
+  --max-steps=25 --max-samples=5000 --invariant=allInvariants
+
+# the simpler rules: these MUST report violations
+quint run spec/initwait.qnt --backend=typescript --main=owner \
+  --max-steps=25 --invariant=noWaitCycle
+quint run spec/initwait.qnt --backend=typescript --main=scope \
+  --max-steps=25 --invariant=noWaitCycle
+quint run spec/initwait.qnt --backend=typescript --main=cycle \
+  --max-steps=25 --invariant=importerWaits
 ```

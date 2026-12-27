@@ -108,20 +108,33 @@ func EnsureReady(p *Package) error {
 // interpreter initializes the package on that same interpreter. A nil run
 // falls back to RunInit.
 func EnsureReadyRun(p *Package, run func(*Function) error) error {
+	return EnsureReadyIn(p, nil, run)
+}
+
+// EnsureReadyIn is [EnsureReadyRun] for code running in scope. It returns
+// nil without waiting, leaving p in [Initializing], when that code is part
+// of p's initializer, or when p's initializer needs one in scope first.
+func EnsureReadyIn(p *Package, scope *InitScope, run func(*Function) error) error {
 	WaitIndexed(p)
-	// Re-entering from the initializer's own goroutine is not a fresh
-	// initialization request: package-init code must be able to call back
-	// into itself without deadlocking initOnce. Other goroutines still
-	// block in initOnce until the single initialization attempt completes.
-	if p.State() == Initializing && p.initOwner.Load() == execution.GoroutineID() {
+	// Re-entering from the initializer is not a fresh initialization
+	// request: package-init code, and the goroutines it starts, must be
+	// able to call back into the package without deadlocking initOnce.
+	// Everyone else blocks in initOnce until the single attempt completes.
+	if p.State() == Ready || p.initializingHere(scope) {
 		return nil
 	}
+	end, ok := beginInitWait(scope, p)
+	if !ok {
+		return nil
+	}
+	defer end()
 	return p.initOnce.Run(func() error {
 		if p.State() == Ready {
 			return nil
 		}
-		p.advanceState(Initializing)
+		p.initScope = &InitScope{pkg: p, parent: scope}
 		p.initOwner.Store(execution.GoroutineID())
+		p.advanceState(Initializing)
 		p.initStarted.Store(true)
 		spike.NoteInitDuringCompile()
 		if err := p.runBootstrap(run); err != nil {

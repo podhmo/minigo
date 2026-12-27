@@ -2998,9 +2998,12 @@ type Function struct {
 	// ConstOnly marks a synthetic constant evaluator: package-member
 	// reads bind constants without completing the package's runtime init.
 	ConstOnly bool
-	once      sync.Once
-	cerr      error
-	Chunk     CompiledChunk
+	// PkgInit marks a package's __init__: it runs in the package's
+	// [InitScope].
+	PkgInit bool
+	once    sync.Once
+	cerr    error
+	Chunk   CompiledChunk
 }
 
 // EnsureCompiled compiles the function once, through Compile, and

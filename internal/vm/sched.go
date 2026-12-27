@@ -195,6 +195,7 @@ func (v *VM) spawn(fn runtime.Value, args []runtime.Value, statics []*runtime.Ty
 	child := &VM{H: v.H, task: t, syncCall: !failProc, tracebackMode: v.tracebackMode}
 	v.callMu.Unlock()
 	child.proc.Store(p)
+	child.initScope.Store(v.initScope.Load().Active())
 	go func() {
 		r, err := child.callBounded(fn, args, statics, spreadTd)
 		t.Result = r

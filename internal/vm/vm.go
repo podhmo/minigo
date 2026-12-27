@@ -137,7 +137,10 @@ type VM struct {
 	// spawns nothing, so a timer or host callback bound to a finished
 	// run never starts on a detached process.
 	procDead bool
-	task     *runtime.Task // this VM's own spawn handle; nil on the root
+	// initScope is the package initializers this VM's code is part of. The
+	// owner sets it around an initializer; a foreign callback reads it.
+	initScope atomic.Pointer[runtime.InitScope]
+	task      *runtime.Task // this VM's own spawn handle; nil on the root
 	// syncCall marks a VM spawned for a synchronous re-entry — a
 	// callback the host invokes inside a blocking host call
 	// (sync.Once.Do's f) reaching Call from the helper goroutine. Its
@@ -711,8 +714,39 @@ func (v *VM) Copy(x runtime.Value) runtime.Value {
 
 // runInit executes a package __init__ function as a nested call on this VM.
 func (v *VM) runInit(fn *runtime.Function) error {
+	defer v.enterInit(fn)()
 	_, err := v.call(fn, nil, nil, nil)
 	return err
+}
+
+// enterInit makes a package's __init__ run in the package's scope until the
+// returned func runs; any other function keeps the current scope.
+func (v *VM) enterInit(fn *runtime.Function) func() {
+	if !fn.PkgInit {
+		return func() {}
+	}
+	outer := v.initScope.Load()
+	v.initScope.Store(runtime.InitScopeFor(fn.Pkg))
+	return func() { v.initScope.Store(outer) }
+}
+
+// InitScope implements [runtime.InitScopeBearer].
+func (v *VM) InitScope() *runtime.InitScope { return v.initScope.Load() }
+
+// ensureReady initializes p, or waits for the goroutine doing so, before
+// code of p runs or its storage is used. Code that is part of p's own
+// initializer goes on with p as it is.
+func (v *VM) ensureReady(p *runtime.Package) error {
+	return runtime.EnsureReadyIn(p, v.initScope.Load(), v.runInit)
+}
+
+// needsReady reports whether [VM.ensureReady] has anything to do for p.
+func (v *VM) needsReady(p *runtime.Package) bool {
+	if p == nil || p.Index == nil || p.LazyInit {
+		return false
+	}
+	st := p.State()
+	return st < runtime.Initializing || st == runtime.Initializing && !v.initScope.Load().Has(p)
 }
 
 // zeroValue returns the Go zero value of a typedef: runtime.Zero plus a

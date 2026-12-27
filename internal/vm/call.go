@@ -190,6 +190,9 @@ func (v *VM) callEntered(callee runtime.Value, args []runtime.Value, statics []*
 		v.syncCall = true
 		defer func() { v.syncCall = false }()
 	}
+	if fn, ok := callee.(*runtime.Function); ok && fn.PkgInit {
+		defer v.enterInit(fn)()
+	}
 	p := v.proc.Load()
 	if p == nil {
 		v.EnsureProc()
@@ -666,18 +669,18 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 	// the body executes. Method calls reach code the member query never
 	// touched — embed.FS.Open reads dotFile, and an init() writing into
 	// an import expects the import live (go/parser→scannerhooks). A
-	// package mid-init (State == Initializing) keeps running, so an init
-	// cycle cannot deadlock; plain Functions already initialized through
+	// package another goroutine initializes is waited for; its own
+	// initializer keeps running, so an init cycle cannot deadlock. Plain Functions already initialized through
 	// the member touch that served them.
 	if _, isMethod := callee.(*runtime.BoundMethod); isMethod {
-		if p := fn.Pkg; p != nil && p.Index != nil && !p.LazyInit && p.State() < runtime.Initializing {
+		if p := fn.Pkg; v.needsReady(p) {
 			if len(args) > 0 && len(v.recvBuf) > 0 && &args[0] == &v.recvBuf[0] {
 				// init runs on this VM and may issue its own bound-method
 				// spread calls — lift the pending args off the shared
 				// scratch before it can be overwritten.
 				args = append([]runtime.Value(nil), args...)
 			}
-			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
+			if err := v.ensureReady(p); err != nil {
 				return nil, err
 			}
 		}

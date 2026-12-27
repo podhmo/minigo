@@ -328,8 +328,10 @@ type PackageInstance struct {
 	// initOnce runs the initializer at most once and caches its failure
 	// — including panics, which re-panic after being recorded so the
 	// once does not leave the package stuck Initializing. initOwner is
-	// the goroutine running that once, for cycle re-entry detection.
+	// the goroutine running that once, for cycle re-entry detection, and
+	// initScope what its initializer passes to the goroutines it starts.
 	initOnce    execution.Init
+	initScope   *InitScope
 	initOwner   atomic.Int64
 	initStarted atomic.Bool
 	// Bootstrap builds and runs the package initializer (var/const decls +
@@ -445,12 +447,17 @@ func Member(p *Package, name string, materialize func(*Package, IndexedDecl) (Va
 // [Package.EnsureReadyRun]). With a non-nil run, using a var or const
 // member initializes the package fully first, as Go guarantees.
 func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), run func(*Function) error) (Value, error) {
+	return MemberIn(p, name, materialize, nil, run)
+}
+
+// MemberIn is [MemberV] for code running in scope (see [EnsureReadyIn]).
+func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), scope *InitScope, run func(*Function) error) (Value, error) {
 	WaitIndexed(p)
 	ix := ConcreteIndex(p.Index)
 	// A failed initialization must not go unnoticed: globals registered
 	// before the failure are partial state, so surface the error instead.
 	if p.State() == Failed {
-		if err := EnsureReadyRun(p, run); err != nil {
+		if err := EnsureReadyIn(p, scope, run); err != nil {
 			return nil, err
 		}
 		return nil, fmt.Errorf("package %s failed to load", p.Name)
@@ -460,7 +467,7 @@ func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (V
 		// ([Deferred]): touching it initializes the package that declares
 		// it, as touching a member of that package does.
 		if fn, isFn := v.(*Function); isFn && ix == nil && fn.Pkg != nil && !fn.Pkg.LazyInit {
-			if err := EnsureReadyRun(fn.Pkg, run); err != nil {
+			if err := EnsureReadyIn(fn.Pkg, scope, run); err != nil {
 				return nil, err
 			}
 		}
@@ -469,14 +476,15 @@ func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (V
 		// to running VM code would break Go's guarantee that an imported
 		// package is fully initialized before its values serve. In-VM
 		// access to a value member completes the init first; host-side
-		// callers (run == nil) keep the lazy view they asked for. State
-		// must be strictly before Initializing: a package currently
-		// initializing (possibly on this very goroutine, via an init
-		// cycle) keeps serving the in-progress cell rather than
-		// deadlocking on initOnce re-entry.
-		if run != nil && ix != nil && p.State() < Initializing {
-			if d, ok := ix.Lookup(name); ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl) {
-				if err := EnsureReadyRun(p, run); err != nil {
+		// callers (run == nil) keep the lazy view they asked for. While
+		// the package initializes, its cells and the functions its own
+		// code already used are in Globals too: only that initializer may
+		// see them, so everyone else waits for it here.
+		if st := p.State(); run != nil && ix != nil && st < Ready {
+			d, ok := ix.Lookup(name)
+			value := ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl)
+			if value || ok && st == Initializing && d.Kind == index.FuncDecl {
+				if err := EnsureReadyIn(p, scope, run); err != nil {
 					return nil, err
 				}
 				if fresh, ok := p.Globals.Get(name); ok {
@@ -524,14 +532,21 @@ func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (V
 			}
 		}
 	}
-	if p.State() == Initializing && p.initOwner.Load() == execution.GoroutineID() {
-		return nil, fmt.Errorf("initialization cycle: %s.%s is not bound yet", p.Name, name)
+	unbound := func() error {
+		return fmt.Errorf("initialization cycle: %s.%s is not bound yet", p.Name, name)
 	}
-	if err := EnsureReadyRun(p, run); err != nil {
+	if p.initializingHere(scope) {
+		return nil, unbound()
+	}
+	if err := EnsureReadyIn(p, scope, run); err != nil {
 		return nil, err
 	}
 	if v, ok := p.Globals.Get(name); ok {
 		return v, nil
+	}
+	if p.State() == Initializing {
+		// p's initializer waits for this one, so p.name stays unbound.
+		return nil, unbound()
 	}
 	if ix != nil {
 		if d, ok := ix.Lookup(name); ok {

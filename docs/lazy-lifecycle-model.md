@@ -138,8 +138,29 @@ a partial value. `MemberV` detects that the package's `initOnce` is
 already running on the calling goroutine and returns
 `initialization cycle: a.Y is not bound yet`; the active initializer
 fails and the error propagates through the cascade as an ordinary
-dependency failure. A different goroutine still blocks on the once and
-then reads the completed state as before.
+dependency failure.
+
+**Other goroutines wait.** A goroutine that is not part of A's initializer
+blocks until A is `Ready`, whether it reads a member, calls a method, or
+writes a variable of A. "Part of" is an explicit `runtime.InitScope`, not a
+goroutine id: a goroutine started by the initializer inherits the scope, as
+does a callback the initializer handed to the host, so an initializer may
+join a goroutine that uses its own package. Two cases do not wait although
+they are outside the scope, because the wait might never end:
+
+- A imports the package whose initializer is asking. Go would have run that
+  initializer before A's, so it can only have reached A through a value A
+  registered while still initializing, and must take A as it is.
+- The wait would close a cycle of waiting initializers. This remains for
+  import cycles and for imports that are not loaded yet.
+
+[spec/initwait.qnt](../spec/initwait.qnt) models these rules with two
+goroutines and one that an initializer starts and joins, and shows why the
+simpler ones fail.
+
+One difference from Go remains: initializers run while other goroutines are
+already running. An initializer that needs a lock held by a goroutine which
+waits for that initializer deadlocks.
 
 ## Invariants extracted for verification
 

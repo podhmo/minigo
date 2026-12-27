@@ -102,6 +102,27 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 					return c.Value(), c, true, nil
 				}
 			}
+			if d.Kind == index.ConstDecl && !constOnlyFrame(f) && v.needsReady(pkg) {
+				// a function value can run while another goroutine
+				// initializes its package, before the constant is bound.
+				if err := v.ensureReady(pkg); err != nil {
+					return nil, nil, false, err
+				}
+				if pkg.State() == runtime.Initializing {
+					// This initializer cannot wait for that one. Constants
+					// do not depend on it.
+					_ = runtime.EnsureConstsRun(pkg, v.runInit)
+				}
+				if gv, ok := pkg.Globals.Get(name); ok {
+					if c, isCell := gv.(*runtime.Cell); isCell {
+						return c.Value(), c, true, nil
+					}
+					return gv, nil, true, nil
+				}
+				if pkg.State() == runtime.Initializing {
+					return nil, nil, false, fmt.Errorf("initialization cycle: %s.%s is not bound yet", pkg.Name, name)
+				}
+			}
 			mv, err := v.H.Materialize(pkg, d)
 			if err != nil {
 				return nil, nil, false, fmt.Errorf("materialize %s: %s", name, err)
@@ -240,12 +261,12 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 	// ordinary member touch that would have initialized it. Reading or
 	// taking a package var's address is itself a value touch, so complete
 	// initialization here instead of treating the missing cell as absent.
-	// EnsureReadyRun waits for another goroutine's in-progress
-	// initialization; on the initializer's own goroutine it returns
+	// ensureReady waits for another goroutine's in-progress
+	// initialization; code of the initializer itself returns
 	// without re-entering, and the storage is preinitialized below.
 	if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
 		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
-			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
+			if err := v.ensureReady(p); err != nil {
 				f.trapErr(err)
 			}
 			if old, ok := p.Globals.Get(name); ok {

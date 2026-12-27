@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"math/big"
 	"reflect"
 	"sort"
 	"sync"
@@ -90,4 +91,10 @@ func StringData() int {
 	}
 	wg.Wait()
 	return counts[0] + counts[1] + counts[2] + counts[3]
+}
+
+// ColdInit reaches an interpreted package through a method: the first
+// callers of a new engine meet its initializer running.
+func ColdInit() string {
+	return new(big.Int).SetUint64(1<<64 - 1).String()
 }
