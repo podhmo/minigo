@@ -49,8 +49,10 @@ type Navigator struct {
 	noTests map[string]bool       // the dirs read without their test files
 	parsed  map[string]parsedFile // read but not yet part of a package
 	names   map[string]string     // see packageName
+	located map[string]string     // see dirOf
 	scope   string                // the directory modulePackages scans
 	path    string                // the import path of scope, see In
+	scan    *moduleScan           // see parseModule
 	module  []*pkg                // the packages in scope, once scanned
 	notes   []string
 	impls   map[[2]ast.Node]implResult // see implements
@@ -75,9 +77,12 @@ type pkg struct {
 
 type file struct {
 	name string // absolute
+	rel  string // as shown, see Navigator.rel
 	test bool
 	src  []byte
 	ast  *ast.File
+	// blanked are the function bodies of src that ast leaves empty.
+	blanked [][2]int
 
 	pkg     *pkg
 	scopes  map[ast.Decl]*syntax.LocalScopes // see localScopes
@@ -107,7 +112,7 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 		scope: loc.RootDir(),
 		fset:  token.NewFileSet(),
 		dirs:  map[string][]*pkg{}, noTests: map[string]bool{},
-		parsed: map[string]parsedFile{}, names: map[string]string{},
+		parsed: map[string]parsedFile{}, names: map[string]string{}, located: map[string]string{},
 	}, nil
 }
 
@@ -303,6 +308,7 @@ func (n *Navigator) parse(names []string) {
 	for _, name := range names {
 		if _, ok := n.parsed[name]; !ok {
 			todo = append(todo, name)
+			n.parsed[name] = parsedFile{} // names may repeat
 		}
 	}
 	results := make([]parsedFile, len(todo))
@@ -337,6 +343,11 @@ func (n *Navigator) parseFile(name string) parsedFile {
 	read := sync.OnceValues(func() ([]byte, error) { return os.ReadFile(name) })
 	ctx := n.ctx
 	ctx.OpenFile = func(string) (io.ReadCloser, error) {
+		// It only needs the start of a file, which matters for a large one
+		// that it then excludes.
+		if st, err := os.Stat(name); err == nil && st.Size() > 64<<10 {
+			return os.Open(name)
+		}
 		src, err := read()
 		return io.NopCloser(bytes.NewReader(src)), err
 	}
@@ -349,6 +360,12 @@ func (n *Navigator) parseFile(name string) parsedFile {
 	if err != nil {
 		return parsedFile{err: err}
 	}
+	if funcs, ok := bodies(src); ok && len(funcs) > 0 {
+		if out := n.parseSource(name, blank(src, funcs)); out.syntaxErr == "" && out.file != nil {
+			out.file.src, out.file.blanked = src, funcs
+			return out
+		}
+	}
 	return n.parseSource(name, src)
 }
 
@@ -358,15 +375,19 @@ func (n *Navigator) parseSource(name string, src []byte) parsedFile {
 	var out parsedFile
 	f, err := parser.ParseFile(n.fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
-		out.syntaxErr = err.Error()
-		if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
-			out.syntaxErr = fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
-		}
+		out.syntaxErr = firstError(err)
 	}
 	if f != nil && f.Name != nil && f.Name.Name != "" {
-		out.file = &file{name: name, test: strings.HasSuffix(name, "_test.go"), src: src, ast: f}
+		out.file = &file{name: name, rel: n.rel(name), test: strings.HasSuffix(name, "_test.go"), src: src, ast: f}
 	}
 	return out
+}
+
+func firstError(err error) string {
+	if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
+		return fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
+	}
+	return err.Error()
 }
 
 func (n *Navigator) noteSyntax(name string, got parsedFile) {
@@ -382,8 +403,8 @@ func (n *Navigator) packageName(path string) string {
 		return name
 	}
 	n.names[path] = ""
-	dir, err := n.loc.FindPackageDir(path)
-	if err != nil {
+	dir := n.dirOf(path)
+	if dir == "" {
 		return ""
 	}
 	if ps := n.dirs[dir]; len(ps) > 0 {
@@ -412,6 +433,61 @@ func (n *Navigator) packageName(path string) string {
 	return n.names[path]
 }
 
+// moduleScan lists the files that modulePackages loads.
+type moduleScan struct {
+	repo   []*resolve.RepoPackage
+	root   string // scope with its symlinks resolved, as repo spells it
+	module string // the directory of the module that owns root, if any
+}
+
+func (s *moduleScan) nested(rp *resolve.RepoPackage) bool {
+	return rp.ModuleDir != "" && rp.ModuleDir != s.module
+}
+
+// parseModule parses what modulePackages is going to load. A search that
+// also needs the package of symbol gets it parsed at the same time.
+func (n *Navigator) parseModule(symbol string) error {
+	if n.scan == nil {
+		inputlog.Tree(n.scope)
+		repo, err := n.cfg.ScanRepo(n.scope)
+		if err != nil {
+			return err
+		}
+		root, err := filepath.EvalSymlinks(n.scope)
+		if err != nil {
+			return err
+		}
+		n.scan = &moduleScan{repo: repo, root: root}
+		if name := goMod(root); name != "" {
+			n.scan.module = filepath.Dir(name)
+		}
+	}
+	unread := func(dir string) bool {
+		_, loaded := n.dirs[dir]
+		return !loaded || n.noTests[dir]
+	}
+	var files []string
+	if ref, name := pathpkg.Split(symbol); symbol != "" && !isDir(symbol) {
+		for i, c := range name {
+			if dir := n.dirOf(ref + name[:i]); c == '.' && i > 0 && dir != "" && unread(dir) {
+				names, _ := goFiles(dir, false) // find reports the error
+				files = append(files, names...)
+				break
+			}
+		}
+	}
+	for _, rp := range n.scan.repo {
+		if n.scan.nested(rp) || !unread(n.scope+strings.TrimPrefix(rp.Dir, n.scan.root)) {
+			continue
+		}
+		for _, name := range slices.Concat(rp.GoFiles, rp.TestFiles) {
+			files = append(files, n.scope+strings.TrimPrefix(name, n.scan.root))
+		}
+	}
+	n.parse(files)
+	return nil
+}
+
 // modulePackages loads every package of the module that owns the
 // Navigator's directory, or of what In chose instead. Nested modules are
 // not part of it.
@@ -419,38 +495,14 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if n.module != nil {
 		return n.module, nil
 	}
-	root := n.scope
-	inputlog.Tree(root)
-	repo, err := n.cfg.ScanRepo(root)
-	if err != nil {
+	if err := n.parseModule(""); err != nil {
 		return nil, err
 	}
-	own, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		return nil, err
-	}
-	ownModule := ""
-	if name := goMod(own); name != "" {
-		ownModule = filepath.Dir(name)
-	}
-	nestedIn := func(rp *resolve.RepoPackage) bool { return rp.ModuleDir != "" && rp.ModuleDir != ownModule }
-	var files []string
-	for _, rp := range repo {
-		dir := root + strings.TrimPrefix(rp.Dir, own)
-		if _, loaded := n.dirs[dir]; loaded && !n.noTests[dir] {
-			continue
-		}
-		if !nestedIn(rp) {
-			for _, name := range slices.Concat(rp.GoFiles, rp.TestFiles) {
-				files = append(files, root+strings.TrimPrefix(name, own))
-			}
-		}
-	}
-	n.parse(files)
+	root, own := n.scope, n.scan.root
 	var module []*pkg
 	nested := map[string]bool{}
-	for _, rp := range repo {
-		if nestedIn(rp) {
+	for _, rp := range n.scan.repo {
+		if n.scan.nested(rp) {
 			nested[rp.ModuleDir] = true
 			continue
 		}

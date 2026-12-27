@@ -329,6 +329,18 @@ func (n *Navigator) find(symbol string) ([]*Decl, error) {
 	return found, nil
 }
 
+// searched finds the symbol that a search of the whole module is about.
+func (n *Navigator) searched(symbol string) (*Decl, error) {
+	if err := n.parseModule(symbol); err != nil {
+		return nil, err
+	}
+	ds, err := n.find(symbol)
+	if err != nil {
+		return nil, err
+	}
+	return ds[0], nil
+}
+
 // lookup returns what names, a top-level name or a type and its member,
 // declares in p.
 func (n *Navigator) lookup(p *pkg, names []string) []*Decl {
