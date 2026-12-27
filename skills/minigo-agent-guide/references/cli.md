@@ -84,6 +84,9 @@ resolve as undecided: check those places before changing a declaration. For a
 method, `refs` lists the calls through an interface after the direct ones.
 `doc` marks a
 member that Go has but minigo does not bind, which `go doc` cannot show.
+Before changing a function, run `def` and `refs` on it together, then look up
+only the declarations its body makes you ask about. Many tests do not call
+the function directly, so a short list of tests in `refs` is not all of them.
 Read the notes on stderr before concluding that something does not exist.
 
 A script asks the same questions with `inspect.SearchIn(dir)`, whose `Refs`

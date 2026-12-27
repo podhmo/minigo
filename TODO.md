@@ -212,7 +212,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.
 
-- [ ] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): return a declaration with the signatures it uses, its callers and its tests within a size limit. Compare it with the separate commands on real changes first, and drop it if it does not help.
+- [x] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): compared with the separate commands on 44 past commits and dropped. It would save one call and hold a third of what small changes touch together.
 
 - [ ] **`minigo run --watch` and `minigo test --watch`** (low priority, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): rerun on file changes. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
 
