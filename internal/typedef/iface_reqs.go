@@ -19,18 +19,26 @@ func (r *Resolver) IfaceReqs(td *runtime.TypeDef) (map[string]bool, error) {
 // constraint element (~T, unions) or a not-yet-loadable package — is
 // not cached, so it is recomputed exactly as before.
 func (r *Resolver) IfaceReqSet(td *runtime.TypeDef) map[string]bool {
+	set, _ := r.ifaceReqSetComplete(td)
+	return set
+}
+
+// ifaceReqSetComplete is IfaceReqSet plus whether the answer is a
+// complete requirement set. Method-set interning uses it because an
+// unresolved embed must not become immutable type metadata.
+func (r *Resolver) ifaceReqSetComplete(td *runtime.TypeDef) (map[string]bool, bool) {
 	if td == nil {
-		return nil
+		return nil, true
 	}
 	if set, ok := runtime.CachedIfaceReqs(td); ok {
-		return set
+		return set, true
 	}
 	complete := true
 	set := r.ifaceReqsRec(td, map[*runtime.TypeDef]bool{}, &complete)
 	if complete {
 		runtime.SetIfaceReqs(td, set)
 	}
-	return set
+	return set, complete
 }
 
 func (r *Resolver) ifaceReqsRec(td *runtime.TypeDef, seen map[*runtime.TypeDef]bool, complete *bool) map[string]bool {
@@ -97,11 +105,16 @@ func ifaceSigFunc(sig ifaceSig) *runtime.Function {
 // let SigMemo remember each requirement's comparison. A set built while
 // an embed failed to resolve is not cached — it may be incomplete.
 func (r *Resolver) IfaceSigFuncs(td *runtime.TypeDef) map[string]*runtime.Function {
+	out, _ := r.ifaceSigFuncsComplete(td)
+	return out
+}
+
+func (r *Resolver) ifaceSigFuncsComplete(td *runtime.TypeDef) (map[string]*runtime.Function, bool) {
 	if td == nil {
-		return nil
+		return nil, true
 	}
 	if out, ok := runtime.CachedIfaceSigs(td); ok {
-		return out
+		return out, true
 	}
 	complete := true
 	sigs := r.ifaceSigsOf(td, map[*runtime.TypeDef]bool{}, &complete)
@@ -115,7 +128,7 @@ func (r *Resolver) IfaceSigFuncs(td *runtime.TypeDef) map[string]*runtime.Functi
 	if complete {
 		runtime.SetIfaceSigs(td, out)
 	}
-	return out
+	return out, complete
 }
 
 // ifaceSigReqs implements the Hooks.IfaceSigs hook: the interface's

@@ -2919,6 +2919,11 @@ func TestMethodSetDepthContests(t *testing.T) {
 	if got := run(t, e, "../testdata/msetchk", "F13"); got != "7" {
 		t.Errorf("F13: want %q, got %v", "7", got)
 	}
+	// a mutual embed cycle queried from one side first must not cache
+	// the other side's path-cut approximation as its method set.
+	if got := run(t, e, "../testdata/msetchk", "F14"); got != "true true true true" {
+		t.Errorf("F14: want %q, got %v", "true true true true", got)
+	}
 }
 
 // toolchainAtLeast reports whether the host Go toolchain is >= major.minor

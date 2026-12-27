@@ -400,6 +400,7 @@ func (r *REPL) commitWrites() {
 	if p.Index != nil && len(r.pendingDecls)+len(r.pendingMethods) > 0 {
 		p.Index = index.Clone(runtime.ConcreteIndex(p.Index))
 	}
+	typeMetadataChanged := false
 	for _, n := range r.pendingDecls {
 		d, err := r.engine.LookupDeclIn(r.pkg, n)
 		if err != nil || d == nil {
@@ -417,6 +418,7 @@ func (r *REPL) commitWrites() {
 		case *runtime.Function:
 			t.Pkg = p
 		case *runtime.TypeDef:
+			typeMetadataChanged = true
 			t.Pkg = p
 			for _, m := range t.Methods {
 				m.Pkg = p
@@ -457,6 +459,7 @@ func (r *REPL) commitWrites() {
 		if !ok {
 			continue
 		}
+		typeMetadataChanged = true
 		if p.Index != nil {
 			if td, ok := runtime.ConcreteIndex(p.Index).Types[m.recv]; ok && td.Decl != nil {
 				if td.Methods == nil {
@@ -483,9 +486,15 @@ func (r *REPL) commitWrites() {
 					td.Methods = map[string]*runtime.Function{}
 				}
 				td.Methods[m.name] = r.engine.MethodFunc(p, m.recv, d)
-				runtime.MethodSetsChanged()
 			}
 		}
+	}
+	// Type and method patches can rewrite any embedding, alias or
+	// underlying chain an already-interned method set resolved through.
+	// Invalidate once after the publish so sets built from intermediate
+	// patch states are not kept either.
+	if typeMetadataChanged {
+		runtime.MethodSetsChanged()
 	}
 }
 

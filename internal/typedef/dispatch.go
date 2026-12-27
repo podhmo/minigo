@@ -38,7 +38,19 @@ type Resolver struct {
 	// declaration context, and the VM's coerce path asks once per coerced
 	// value.
 	underMemo sync.Map // *runtime.TypeDef -> *runtime.TypeDef
+	// methodMemo interns complete method sets by typedef and receiver
+	// mode. The maps inside a cached MethodSet are read-only.
+	methodMemoMu    sync.RWMutex
+	methodMemo      map[methodMemoKey]*runtime.MethodSet
+	methodMemoEpoch uint64
 }
+
+type methodMemoKey struct {
+	td  *runtime.TypeDef
+	ptr bool
+}
+
+const maxMethodMemo = 4096
 
 // resolvers counts the resolvers made so far.
 var resolvers atomic.Uint64
@@ -420,7 +432,13 @@ func (r *Resolver) TypeMethodInfoU(td *runtime.TypeDef, ptr bool) (*runtime.Meth
 	if ms == nil {
 		ms = &runtime.MethodSet{}
 	}
-	ms.Unsure = unsure || ms.Unsure
+	if unsure && !ms.Unsure {
+		// interned method sets are shared; the pointer-peel prefix's
+		// unsure bit belongs to this query, not to td's cached metadata.
+		cp := *ms
+		cp.Unsure = true
+		ms = &cp
+	}
 	if td.HostNew != nil {
 		// a host-backed typedef's name set is the boxed host type's
 		// reflect set — td.Methods is empty by construction, so
@@ -520,10 +538,46 @@ func embedsItself(td *runtime.TypeDef, spec ast.Expr) bool {
 	return ok && id.Name == td.Spec.Name.Name
 }
 
+// cachedMethodSet reads a complete interned method set. Entries from
+// another method-set epoch never hit; the store side resets them lazily.
+func (r *Resolver) cachedMethodSet(td *runtime.TypeDef, ptr bool) *runtime.MethodSet {
+	epoch := runtime.MethodSetEpoch()
+	r.methodMemoMu.RLock()
+	defer r.methodMemoMu.RUnlock()
+	if r.methodMemoEpoch != epoch {
+		return nil
+	}
+	return r.methodMemo[methodMemoKey{td: td, ptr: ptr}]
+}
+
+func (r *Resolver) storeMethodSet(td *runtime.TypeDef, ptr bool, ms *runtime.MethodSet) {
+	epoch := runtime.MethodSetEpoch()
+	r.methodMemoMu.Lock()
+	defer r.methodMemoMu.Unlock()
+	if r.methodMemoEpoch != epoch || len(r.methodMemo) >= maxMethodMemo {
+		r.methodMemo = map[methodMemoKey]*runtime.MethodSet{}
+		r.methodMemoEpoch = epoch
+	}
+	if r.methodMemo == nil {
+		r.methodMemo = map[methodMemoKey]*runtime.MethodSet{}
+		r.methodMemoEpoch = epoch
+	}
+	r.methodMemo[methodMemoKey{td: td, ptr: ptr}] = ms
+}
+
+// MethodWalkU is the cached method-set walk. The boolean the internal
+// form carries reports whether the result is context-independent: a
+// recursive embedding cut depends on the path that reached it, so that
+// subtree is recomputed next time rather than interned.
 func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]bool) *runtime.MethodSet {
+	ms, _ := r.methodWalkU(td, ptr, seen)
+	return ms
+}
+
+func (r *Resolver) methodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]bool) (*runtime.MethodSet, bool) {
 	td = r.PeelAliasTd(td)
 	if td == nil {
-		return nil
+		return nil, false
 	}
 	key := walkKey{td: td}
 	if td.Spec != nil {
@@ -537,7 +591,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		}
 	}
 	if seen[key] {
-		return nil
+		return nil, false
 	}
 	// seen guards cycles along a path only — a sibling embed path that
 	// reaches the same type under a different ptr condition still has
@@ -554,24 +608,36 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			td, ptr = et, true
 		}
 	}
+	if ms := r.cachedMethodSet(td, ptr); ms != nil {
+		return ms, true
+	}
+	ms, cacheable := r.methodWalkUCompute(td, ptr, seen)
+	if ms != nil && cacheable && !ms.Unsure {
+		r.storeMethodSet(td, ptr, ms)
+	}
+	return ms, cacheable
+}
+
+func (r *Resolver) methodWalkUCompute(td *runtime.TypeDef, ptr bool, seen map[walkKey]bool) (*runtime.MethodSet, bool) {
 	if td.Kind == runtime.KindInterface {
 		// the requirement set carries pkg-qualified keys for unexported
 		// names (M4-2b); the facade's method set also answers under the
 		// plain name so `x.m` and `I.m` keep resolving. Never write
 		// back into the cached req set — copy.
 		names := map[string]bool{}
-		for m := range r.IfaceReqSet(td) {
+		reqs, reqComplete := r.ifaceReqSetComplete(td)
+		for m := range reqs {
 			names[m] = true
 			if p := PlainReqName(m); p != m {
 				names[p] = true
 			}
 		}
-		funcs := r.IfaceSigFuncs(td)
+		funcs, sigComplete := r.ifaceSigFuncsComplete(td)
 		depths := map[string]int{}
 		for m := range names {
 			depths[m] = 0
 		}
-		return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths}
+		return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths}, reqComplete && sigComplete
 	}
 	if td.HostNew != nil {
 		// a bound host type's methods live on its reflect method set:
@@ -586,7 +652,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		// minted descriptor without losing them.
 		rt := runtime.HostType(td)
 		if rt == nil {
-			return &runtime.MethodSet{Unsure: true}
+			return &runtime.MethodSet{Unsure: true}, false
 		}
 		if !ptr && rt.Kind() == reflect.Pointer {
 			// a value embed promotes only the embedded type's value
@@ -610,7 +676,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			members[m] = &runtime.PromotedMember{Depth: fd, Via: "host"}
 		}
 		declMethods(td, ptr, names, funcs)
-		return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths, Members: members}
+		return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths, Members: members}, true
 	}
 	names := map[string]bool{}
 	funcs := map[string]*runtime.Function{}
@@ -662,6 +728,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 	winnerVia := map[string]string{}
 	winnerMethod := map[string]bool{}
 	unsure := false
+	cacheable := true
 	contest := func(m string, d int, fn *runtime.Function, path []int, via string, method bool) {
 		if c, ok := smin[m]; !ok || d < c {
 			smin[m] = d
@@ -694,7 +761,9 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			// embedding the type promotes them exactly like an
 			// embedded `error` — `struct{ E }.Error()` selects on the
 			// stored interface value.
-			for m := range r.IfaceReqSet(u) {
+			reqs, reqComplete := r.ifaceReqSetComplete(u)
+			cacheable = cacheable && reqComplete
+			for m := range reqs {
 				names[m] = true
 				if p := PlainReqName(m); p != m {
 					names[p] = true
@@ -709,7 +778,9 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 					}
 				}
 			}
-			for m, sf := range r.IfaceSigFuncs(u) {
+			sigFuncs, sigComplete := r.ifaceSigFuncsComplete(u)
+			cacheable = cacheable && sigComplete
+			for m, sf := range sigFuncs {
 				if funcs[m] == nil {
 					funcs[m] = sf
 				}
@@ -730,28 +801,32 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 						contest(m, md, nil, nil, "host", true)
 					}
 				}
-			} else if sub2 := r.MethodWalkU(u, ptr, seen); sub2 != nil {
-				unsure = unsure || sub2.Unsure
-				for m := range sub2.Names {
-					if sub2.Depths[m] == 0 || !promoted(m) {
-						continue // declared on the underlying — not promoted
+			} else {
+				sub2, subCacheable := r.methodWalkU(u, ptr, seen)
+				cacheable = cacheable && subCacheable
+				if sub2 != nil {
+					unsure = unsure || sub2.Unsure
+					for m := range sub2.Names {
+						if sub2.Depths[m] == 0 || !promoted(m) {
+							continue // declared on the underlying — not promoted
+						}
+						path, via := []int(nil), "method"
+						if pm := sub2.Members[m]; pm != nil {
+							path, via = pm.Path, pm.Via
+						}
+						contest(m, sub2.Depths[m], sub2.Funcs[m], path, via, true)
 					}
-					path, via := []int(nil), "method"
-					if pm := sub2.Members[m]; pm != nil {
-						path, via = pm.Path, pm.Via
+					for m, pm := range sub2.Members {
+						if sub2.Names[m] || !promoted(m) {
+							continue
+						}
+						contest(m, pm.Depth, nil, pm.Path, pm.Via, pm.Method)
 					}
-					contest(m, sub2.Depths[m], sub2.Funcs[m], path, via, true)
-				}
-				for m, pm := range sub2.Members {
-					if sub2.Names[m] || !promoted(m) {
-						continue
-					}
-					contest(m, pm.Depth, nil, pm.Path, pm.Via, pm.Method)
-				}
-				for m, ad := range sub2.Ambiguous {
-					if promoted(m) {
-						if c, ok := ambig[m]; !ok || ad < c {
-							ambig[m] = ad
+					for m, ad := range sub2.Ambiguous {
+						if promoted(m) {
+							if c, ok := ambig[m]; !ok || ad < c {
+								ambig[m] = ad
+							}
 						}
 					}
 				}
@@ -793,8 +868,11 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 			// one; the receiver is the stored interface value itself.
 			// The signature shell contests with the name so a promoted
 			// requirement keeps its signature for assertion checks.
-			sigs := r.IfaceSigFuncs(peeled)
-			for m := range r.IfaceReqSet(peeled) {
+			sigs, sigComplete := r.ifaceSigFuncsComplete(peeled)
+			cacheable = cacheable && sigComplete
+			reqs, reqComplete := r.ifaceReqSetComplete(peeled)
+			cacheable = cacheable && reqComplete
+			for m := range reqs {
 				if promoted(m) {
 					contest(m, 1, sigs[m], []int{fieldIdx}, "iface", true)
 				}
@@ -814,7 +892,8 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		if _, isStar := spec.(*ast.StarExpr); isStar || emb.Kind == runtime.KindPointer {
 			embPtr = true
 		}
-		sub := r.MethodWalkU(emb, embPtr, seen)
+		sub, subCacheable := r.methodWalkU(emb, embPtr, seen)
+		cacheable = cacheable && subCacheable
 		if sub == nil {
 			continue
 		}
@@ -902,7 +981,7 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		delete(members, m)
 		delete(depths, m)
 	}
-	return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths, Members: members, Ambiguous: ambig, Unsure: unsure}
+	return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths, Members: members, Ambiguous: ambig, Unsure: unsure}, cacheable
 }
 
 // hostDepths maps each method in a bound host type's method set to the
