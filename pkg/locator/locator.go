@@ -123,7 +123,7 @@ func New(startPath string, options ...Option) (*Locator, error) {
 		} else {
 			l.goModCache = cache
 			if len(l.requires) > 0 && !listsAllModules(goModContent) {
-				l.addIndirect()
+				l.addIndirect(goModContent)
 			}
 		}
 	}

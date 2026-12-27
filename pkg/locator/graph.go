@@ -27,12 +27,18 @@ func listsAllModules(content []byte) bool {
 // addIndirect completes l.requires with the modules that the required ones
 // require, each at the highest version anything asks for, as the toolchain
 // selects them. A version that a higher one replaces still counts: what only
-// it requires is in the graph of the toolchain too. The go.mod files come from the module cache; a module whose
-// file is not there adds nothing.
-func (l *Locator) addIndirect() {
+// it requires is in the graph of the toolchain too. One that the exclude
+// directives of goMod, the main module's, name does not. The go.mod files
+// come from the module cache; a module whose file is not there adds nothing.
+func (l *Locator) addIndirect(goMod []byte) {
 	type mod struct{ path, version string }
 	var queue []mod
-	seen := map[mod]bool{}
+	seen := map[mod]bool{} // or excluded
+	if f, err := modfile.Parse("go.mod", goMod, nil); err == nil {
+		for _, x := range f.Exclude {
+			seen[mod{x.Mod.Path, x.Mod.Version}] = true
+		}
+	}
 	want := func(path, version string) {
 		m := mod{path, version}
 		if path == l.modulePath || !semver.IsValid(version) || seen[m] {

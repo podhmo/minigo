@@ -112,3 +112,23 @@ func TestScriptContextOutlivesCall(t *testing.T) {
 		t.Errorf("Cancel mismatch (-want +got):\n%s", diff)
 	}
 }
+
+// TestScriptContextAskedInLaterCall keeps a host context whose parent is a
+// script value. The parent is asked in a later Call, by the process of that.
+func TestScriptContextAskedInLaterCall(t *testing.T) {
+	e := newEngine(t)
+	pkg, err := e.Package(context.Background(), "../testdata/pkgvarcallback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call(context.Background(), pkg, "Hold"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Call(context.Background(), pkg, "Expire")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("true true true truev", got); diff != "" {
+		t.Errorf("Expire mismatch (-want +got):\n%s", diff)
+	}
+}

@@ -152,6 +152,14 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			return stdlib.ErrVal(stdcontext.Cause(c)), nil
 		}, stdcontext.Cause),
 	} {
+		if b, ok := v.(*runtime.BuiltinFunc); ok {
+			// a parent can be a script value from a process that has ended
+			fn := b.Fn
+			b.Fn = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+				defer vm.EnterHostCall(vc)()
+				return fn(vc, args)
+			}
+		}
 		tbl[k] = v
 	}
 	bind("context", tbl)
@@ -243,7 +251,7 @@ func AsCtx(vc runtime.VMCaller, v runtime.Value) (stdcontext.Context, error) {
 	if c, ok := x.(stdcontext.Context); ok {
 		return c, nil
 	}
-	if c, ok := hostbridge.ScriptContext(vc, vm.CallbackCaller, v); ok {
+	if c, ok := vm.ScriptContext(vc, v); ok {
 		return c, nil
 	}
 	return nil, fmt.Errorf("not a context.Context: %T", x)

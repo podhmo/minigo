@@ -42,7 +42,7 @@ func (m *Marshal) adaptIface(v runtime.Value, t reflect.Type, vc runtime.MemberC
 		return reflect.Value{}, false
 	}
 	if t == contextType {
-		if c, ok := ScriptContext(vc, m.AnchorMember, v); ok {
+		if c, ok := m.ScriptContext(vc, v); ok {
 			out := reflect.New(t).Elem()
 			out.Set(reflect.ValueOf(c))
 			return out, true

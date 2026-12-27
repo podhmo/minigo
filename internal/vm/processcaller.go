@@ -1,6 +1,8 @@
 package vm
 
 import (
+	"context"
+
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -134,9 +136,18 @@ type callbackAnchorer interface {
 	callbackAnchor() runtime.VMCaller
 }
 
-// CallbackCaller returns the caller that a host value made from a script
-// value uses for its calls, which can come from another goroutine than vc's.
-func CallbackCaller(vc runtime.MemberCaller) runtime.MemberCaller { return callbackMemberContext(vc) }
+// ScriptContext returns the script value v as a host context if it has the
+// methods of context.Context.
+func ScriptContext(vc runtime.MemberCaller, v runtime.Value) (context.Context, bool) {
+	return marshalHost.ScriptContext(vc, v)
+}
+
+// EnterHostCall makes vc the caller for the script values that the host kept
+// from a process that has ended, until the returned function is called. A
+// bound function that hands host code such values calls it.
+func EnterHostCall(vc runtime.VMCaller) (leave func()) {
+	return marshalHost.PushCallScope(bindCaller(vc))
+}
 
 // callbackMemberContext is callbackContext for host proxies that only
 // probe members and call them: the anchored result keeps at least its

@@ -158,10 +158,10 @@ func (m *Marshal) scopedWalk() *HostMarshal {
 	return m.newMarshal(w, names)
 }
 
-// pushCallScope opens a projection scope for the duration of a host
+// PushCallScope opens a projection scope for the duration of a host
 // call that vc makes; the returned func closes it. Nested calls on one goroutine
 // nest scopes so an inner call's close keeps the outer projections.
-func (m *Marshal) pushCallScope(vc runtime.VMCaller) func() {
+func (m *Marshal) PushCallScope(vc runtime.VMCaller) func() {
 	gid := m.callGid()
 	if gid == 0 {
 		return func() {}

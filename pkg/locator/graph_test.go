@@ -47,6 +47,10 @@ replace example.com/d => example.com/d-fork v0.6.0
 			"example.com/a": "v1.0.0", "example.com/b": "v1.0.0", "example.com/c": "v1.3.0",
 			"example.com/d": "v0.5.0", "example.com/e": "v0.0.1", "example.com/f": "v0.2.0",
 		}},
+		// only a version that is not selected requires what is excluded
+		"exclude": {"exclude (\n\texample.com/f v0.2.0\n\texample.com/d v0.5.0\n)\n", map[string]string{
+			"example.com/a": "v1.0.0", "example.com/b": "v1.0.0", "example.com/c": "v1.3.0",
+		}},
 		"1.17": {"go 1.17\n", direct},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -60,7 +64,7 @@ replace example.com/d => example.com/d-fork v0.6.0
 				t.Fatal(err)
 			}
 			if !listsAllModules(content) {
-				l.addIndirect()
+				l.addIndirect(content)
 			}
 			if diff := cmp.Diff(tt.want, l.requires); diff != "" {
 				t.Errorf("requires mismatch (-want +got):\n%s", diff)
