@@ -10,6 +10,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/podhmo/minigo/internal/bytecode"
@@ -29,16 +30,18 @@ type Resolver struct {
 	builtins      *runtime.Env
 	loadPath      func(ctx context.Context, path string) (*runtime.Package, error)
 	iterSeqTds    sync.Map
-	// underMemo memoizes Underlying(td): a typedef's underlying is
-	// fixed by its declaration context, and the VM's coerce path asks
-	// once per coerced value — caching keeps named-basic coerces off
-	// the resolution machinery (a resolveTypeRef per peel showed up
-	// in the interpreter's call-path profile). Misses are not rare:
-	// synthesized typedefs are fresh pointers, so a large source
-	// program stores thousands of entries, and a store must stay O(1)
-	// (a copy-on-write table went quadratic on oapi-codegen).
+	// id is this resolver's number in the caches of a typedef.
+	id uint64
+	// underMemo memoizes Underlying(td) for the typedefs that another
+	// resolver cached theirs in ([runtime.SetUnderlying]): the predeclared
+	// ones, which the engines share. A typedef's underlying is fixed by its
+	// declaration context, and the VM's coerce path asks once per coerced
+	// value.
 	underMemo sync.Map // *runtime.TypeDef -> *runtime.TypeDef
 }
+
+// resolvers counts the resolvers made so far.
+var resolvers atomic.Uint64
 
 // Deps are the engine operations the resolver reaches back for.
 type Deps struct {
@@ -50,7 +53,7 @@ type Deps struct {
 }
 
 func New(d Deps) *Resolver {
-	return &Resolver{materialize: d.Materialize, internTypedef: d.InternTypedef,
+	return &Resolver{id: resolvers.Add(1), materialize: d.Materialize, internTypedef: d.InternTypedef,
 		hostTwin: d.HostTwin, builtins: d.Builtins, loadPath: d.LoadPath}
 }
 
