@@ -105,6 +105,7 @@ sess := e.NewSession()
 使い分け:
 
 - **spawn する**: スクリプト実行でエンジン状態（index 済みパッケージ、globals、`mainPkg`）を汚したくないとき。REPL は1セッションを切って逐次入力を走らせる。複数タスクを直列に走らせるが互いのロード履歴を見せたくない場合も。
+- **必ず spawn する**: 複数の goroutine から同時に呼ぶとき（HTTP サーバーなど）。1 つの Engine で `Call` を重ねる使い方は保証しない。パッケージ変数を共有するので、`sync.Pool` が別の `Call` の終了に巻き込まれて `process exited` で失敗したり、別の `Call` が持つ mutex を待つだけで deadlock と報告されたりする。goroutine ごとに `NewSession` を作り、package もその session から読み込む。
 - **spawn しない**: 同じコンテキストで連続して使う通常ケース（`Run`/`Call` をそのまま連打）。`Call` 自体は毎回 VM/process を立てるので、**実行の分離は `Call` が既に担保**している — `NewSession` は実行ではなく**ロード状態**の分離。
 
 紛らわしい点: `Call` の中でスクリプトが `go f()` した goroutine は「spawn」だが、これは VM 内 process scope の話で `NewSession` とは別レイヤー。

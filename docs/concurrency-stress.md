@@ -5,6 +5,9 @@ It exercises selected interpreter-owned shared metadata and host callback entry
 paths using a shared Engine and independent root Calls. It does not parallelize
 the differential corpus, prove race freedom, or implement a lifecycle model.
 
+Embedders should still give overlapping Calls separate sessions: concurrent
+Calls on one Engine are not supported, and `TODO.md` lists the known failures.
+
 ## Run
 
 ```sh
