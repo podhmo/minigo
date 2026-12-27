@@ -459,6 +459,20 @@ type Cell struct {
 	Lazy *CellLazyState
 }
 
+// FieldPath is a read-only sequence of declared field indices. Its zero
+// value means no declared path, so a FieldRef searches the value by name.
+type FieldPath struct{ indices []int }
+
+// NewFieldPath shares indices without copying. The caller must not modify
+// the backing array once the path has been published.
+func NewFieldPath(indices ...int) FieldPath { return FieldPath{indices: indices} }
+
+func (p FieldPath) Len() int     { return len(p.indices) }
+func (p FieldPath) At(i int) int { return p.indices[i] }
+
+// Suffix skips the embeds already followed when taking a field address.
+func (p FieldPath) Suffix(start int) FieldPath { return FieldPath{indices: p.indices[start:]} }
+
 // FieldRef is the pointer `&s.f` to a struct field. Base is resolved at
 // each access (a struct value or a pointer to one), and Name may select a
 // promoted field of an embedded struct.
@@ -474,7 +488,7 @@ type FieldRef struct {
 	// Path, when the engine resolved one, pins the declared index path
 	// of the field (reflect's Field.Index convention) — find walks it
 	// instead of the breadth-first name search.
-	Path []int
+	Path FieldPath
 	// Target marks the target of an assignment, x.f = v, as opposed to a
 	// pointer value, &x.f.
 	Target bool
@@ -557,16 +571,16 @@ func (r *FieldRef) find() (st *Struct, idx int, ok bool) {
 	if s == nil {
 		return nil, 0, false
 	}
-	if r.Path != nil {
+	if r.Path.Len() != 0 {
 		// the declared index path pins the slot — a nil embedded
 		// pointer on the way panics on the implicit dereference like
 		// the value walk's hit-through-nil.
 		st = s
-		for i, ix := range r.Path {
+		for i, ix := range r.Path.indices {
 			if ix < 0 || ix >= len(st.Fields) {
 				return nil, 0, false
 			}
-			if i == len(r.Path)-1 {
+			if i == r.Path.Len()-1 {
 				return st, ix, true
 			}
 			emb := StructOf(st.Fields[ix])

@@ -686,7 +686,7 @@ func (v *VM) leadingField(ref runtime.Value, et *runtime.TypeDef) runtime.Value 
 		if err != nil || len(fts) == 0 || len(st.Def.Fields) != len(fts) || len(st.Fields) != len(fts) {
 			return nil
 		}
-		ref = &runtime.FieldRef{Base: ref, Name: st.Def.Fields[0], Path: []int{0}}
+		ref = &runtime.FieldRef{Base: ref, Name: st.Def.Fields[0], Path: runtime.NewFieldPath(0)}
 		if same(fts[0]) {
 			return ref
 		}

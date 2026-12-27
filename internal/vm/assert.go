@@ -1844,7 +1844,7 @@ func anchorMintRef(x runtime.Value) runtime.Value {
 			if st.Def != nil && idx < len(st.Def.Fields) {
 				name = st.Def.Fields[idx]
 			}
-			return &runtime.FieldRef{Base: st, Name: name, Def: r.Def, Path: []int{idx}}
+			return &runtime.FieldRef{Base: st, Name: name, Def: r.Def, Path: runtime.NewFieldPath(idx)}
 		}
 	case *runtime.IndexRef:
 		// the element's slot lives in the backing array — anchor on the
@@ -1894,10 +1894,11 @@ func fieldRefIndirect(r *runtime.FieldRef) bool {
 	if s == nil {
 		return true
 	}
-	if len(r.Path) > 1 {
+	if r.Path.Len() > 1 {
 		// an explicit index path crosses only where an intermediate
 		// field holds a pointer; inline embeds keep s's own storage.
-		for _, ix := range r.Path[:len(r.Path)-1] {
+		for i := 0; i < r.Path.Len()-1; i++ {
+			ix := r.Path.At(i)
 			if ix < 0 || ix >= len(s.Fields) {
 				break
 			}
@@ -2071,7 +2072,7 @@ func mintWeakRefOf(x runtime.Value) (func() runtime.Value, func() bool, runtime.
 				if s == nil {
 					return nil
 				}
-				return &runtime.FieldRef{Base: s, Name: name, Def: def, Path: []int{idx}}
+				return &runtime.FieldRef{Base: s, Name: name, Def: def, Path: runtime.NewFieldPath(idx)}
 			}, func() bool { return w.Value() != nil }, st
 		}
 	case *runtime.IndexRef:

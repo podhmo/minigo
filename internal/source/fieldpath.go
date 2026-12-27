@@ -106,24 +106,33 @@ func (fp *FieldPaths) Of(td *runtime.TypeDef, name string) FieldPathAnswer {
 // Deferred — the value walk owns those. Loading errors and ambiguous
 // selectors come back Failed.
 func (fp *FieldPaths) OfKeyed(td *runtime.TypeDef, name, key string) FieldPathAnswer {
-	cacheable := key != "" && fp != nil
-	if cacheable {
-		if v, ok := fp.cache.Load(fieldPathKey{id: key, name: name}); ok {
-			// copy the path on hit too — the caller gets a slice it may
-			// mutate, and the memo must keep the canonical one.
-			ans := v.(FieldPathAnswer)
-			ans.Index = append([]int(nil), ans.Index...)
-			return ans
-		}
+	ans := fp.lookup(td, name, key)
+	if key != "" {
+		ans.Index = append([]int(nil), ans.Index...)
+	}
+	return ans
+}
+
+// ReadOnly returns the shared path for VM use. Unlike OfKeyed it never
+// exposes the memo's slice, even on the lookup that populated it.
+func (fp *FieldPaths) ReadOnly(td *runtime.TypeDef, name, key string) (runtime.FieldPath, FieldPathKind) {
+	ans := fp.lookup(td, name, key)
+	return runtime.NewFieldPath(ans.Index...), ans.Kind
+}
+
+// lookup owns the slice produced by the declaration walk. Never mutate
+// it or return it directly to a caller that can mutate it.
+func (fp *FieldPaths) lookup(td *runtime.TypeDef, name, key string) FieldPathAnswer {
+	if key == "" || fp == nil {
+		return fp.of(td, name)
+	}
+	k := fieldPathKey{id: key, name: name}
+	if v, ok := fp.cache.Load(k); ok {
+		return v.(FieldPathAnswer)
 	}
 	ans := fp.of(td, name)
-	if cacheable && (ans.Kind == FieldPathFound || ans.Kind == FieldPathMissing) {
-		// the answer is handed out by reference — copy the path so a
-		// caller mutating its slice cannot corrupt the memo.
-		cp := ans
-		cp.Index = append([]int(nil), ans.Index...)
-		fp.cache.Store(fieldPathKey{id: key, name: name}, cp)
-		return FieldPathAnswer{Kind: ans.Kind, Index: append([]int(nil), ans.Index...), Err: ans.Err}
+	if ans.Kind == FieldPathFound || ans.Kind == FieldPathMissing {
+		fp.cache.Store(k, ans)
 	}
 	return ans
 }

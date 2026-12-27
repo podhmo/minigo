@@ -107,7 +107,7 @@ type Hooks struct {
 	// a unique field winner with index set; missing: the name is no
 	// field); !decided falls back to the value-level member search.
 	// Nil keeps the value walk.
-	FieldPath func(td *runtime.TypeDef, name string) (index []int, found, decided bool)
+	FieldPath func(td *runtime.TypeDef, name string) (index runtime.FieldPath, found, decided bool)
 	// InternTypedef returns the session's canonical descriptor for td's
 	// type identity (M4-3c): synthesized typedefs route through it so
 	// every path minting the same type hands back the same pointer.

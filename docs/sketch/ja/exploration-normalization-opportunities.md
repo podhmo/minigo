@@ -2,13 +2,13 @@
 
 - status: `survey`
 - date: 2026-12-28
-- scope: `main` (67cfeeea) のコードリーディング。ベンチマークやプロファイルは今回取っていない。
+- scope: `main` (67cfeeea) のコードリーディング。初版は未計測。§3 に実装後の比較を追記した。
 
 ## 要約
 
 最初の変更には **型引数の束縛（Binds）をキーに書き出す処理の共通化** を勧める。現役の二つの実装で同じ順序と形式が必要で、型を識別できない場合だけ判断が異なる。既存のキーを変えずに重複を減らせる。型全体の intern 完了を待つ必要もない。
 
-優先順位は、何を同じとみなすかが明確で、変更前後の振る舞いを比較しやすい順にした。速度の順位は未計測。以下の候補番号は参照用で、着手順は次の通り。
+優先順位は、何を同じとみなすかが明確で、変更前後の振る舞いを比較しやすい順にした。候補間の速度の比較は未実施。以下の候補番号は参照用で、着手順は次の通り。
 
 | 順 | 最初に扱う範囲 | ここで止める理由 |
 |---|---|---|
@@ -153,6 +153,33 @@ host selector は `internal/vm/selectsite.go:24-49` の `selectSlot` に type-le
 
 - method set は REPL graft で変わり得るので、現行の `MethodSetEpoch` 相当の version は必要。immutable shape を versioned object として差し替える形にすると cache invalidation より分かりやすい。
 - value-dependent resolution（interface に入った値、nil embed、promoted host field）は shape に確定できない。ここは残す。
+
+#### 読み取り専用の経路を導入した結果
+
+`runtime.FieldPath` は添字の配列を公開せず、長さ・各位置の読み取りと、先頭を飛ばした経路の取得だけを許す。宣言の探索で作った配列を `FieldPaths.ReadOnly` から VM に渡し、セレクタとフィールド参照が共有する。`OfKeyed` は引き続き呼び出し側が変更できる配列を返す。未解決時は値側で探索し、命令に未解決の結果を保存しない。
+
+比較対象は #1720 の `60883312` に同じベンチマークを載せたもの。`type E struct{ X int }; type S struct{ E }` の `s.X`（経路は [0, 0]）を測った。Go 1.27.5、linux/amd64、Xeon Platinum 8573C。CPU を一つに固定し、変更前後の実行順を毎回入れ替えて各10回測った中央値を示す。
+
+```sh
+go test -run '^$' -bench '^BenchmarkDeclaredFieldPath$' -benchmem -benchtime=250ms -cpu=1 -count=10 .
+```
+
+| 経路 | 時間 ns/op（前 → 後） | 割り当て B/op（前 → 後） | 回数 allocs/op（前 → 後） |
+|---|---:|---:|---:|
+| 初回 | 1392 → 1369 | 856 → 824 | 15 → 13 |
+| 経路の再取得 | 106 → 74 | 16 → 0 | 1 → 0 |
+| OpSelect / freshSite | 1697 → 1553 | 680 → 664 | 10 → 9 |
+| OpSelect / sameSite | 1038 → 1169 | 496 → 496 | 5 → 5 |
+| OpFieldRef / freshSite | 1337 → 1603 | 656 → 640 | 9 → 8 |
+| OpFieldRef / sameSite | 1111 → 1119 | 576 → 576 | 6 → 6 |
+
+初回は解析済みの index と TypeID を再利用し、経路の探索サービスを毎回作り直す。VM の測定はコンパイルとパッケージ読み込みを除き、解決済みの埋め込み型を使う。別の命令を模した `freshSite` は毎回空の site を作る費用も含む。`sameSite` は同じ命令の記録を繰り返し使う。両者とも VM の呼び出しを含む。
+
+保持量は別の実験で確認した。空の site を10万個用意してから、同じ経路で全 site を埋める前後に GC を実行し、配列を生存させたまま `runtime.MemStats.HeapAlloc` の差を個数で割った。3回とも、1 site あたり `OpSelect` は約160 → 144 B、`OpFieldRef` は64 → 48 B。これは2個の int を持つ配列を site ごとに保持せずに済む差に相当する。
+
+**次の判断**。同じ命令の反復では従来から VM が経路を再利用しており、割り当て量は変わらない。別の命令では経路のコピーが1回減った。一方、時間はばらつきが大きく、たとえば OpFieldRef / freshSite は変更前 1178〜2734 ns、変更後 1236〜2054 ns で、中央値は悪化した。VM 全体の高速化は確認できていない。この結果だけで全メンバーの事前構築を新たな TODO にする根拠はない。
+
+次に調べるなら、既存の TODO「declared field paths recompute type keys for transient typedefs」（[#1160](https://github.com/podhmo/minigo/pull/1160) 関連）を優先する。変更後の追加実験で、同じ S の経路を一度引き、元の TypeDef と事前に作った `runtime.CloneUncached` の複製からそれぞれ `e.fieldPath` を繰り返した。元は約95 ns・0 B・0回、複製は約785 ns・104 B・4回（各10回の中央値、複製作成は計測外）。`typeIDOf` は同一の型を代表する記述子だけを memo に残すため、複製ではキーを組み立て直す。まず既存の実例で複製経由の割合と CPU 時間を再確認したい。
 
 ### 4. OpGlobal を compile-time resolution plan にする
 

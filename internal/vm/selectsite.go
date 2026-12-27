@@ -41,7 +41,7 @@ type selectSlot struct {
 type selRes struct {
 	kind selKind
 	idx  int               // selField: direct field index
-	path []int             // selPath/selMemberSet: declared index path
+	path runtime.FieldPath // selPath/selMemberSet: declared index path
 	m    *runtime.Function // selMethod/selMemberSet: the method
 	via  byte              // selMemberSet: 0 method, 1 iface dispatch, 2 host member
 	ntd  *runtime.TypeDef  // selNamedMethod: the peeled typedef the receiver re-tags to
@@ -51,7 +51,7 @@ type selRes struct {
 // A fieldRefSlot is one OpFieldRef site's cached declaredFieldPath answer.
 type fieldRefSlot struct {
 	def    *runtime.TypeDef // the struct selected on
-	path   []int
+	path   runtime.FieldPath
 	target *runtime.TypeDef // the typedef path lands on
 }
 
@@ -179,7 +179,7 @@ func (v *VM) structMemberRes(f *frame, s *runtime.Struct, name string, recv runt
 				return mv, res
 			}
 			if found {
-				if pr, ok := v.promotedMemberEx(f, s, name, true, false, len(idx)-1); ok {
+				if pr, ok := v.promotedMemberEx(f, s, name, true, false, idx.Len()-1); ok {
 					return v.promotedValue(f, name, pr), nil
 				}
 				// the path is declared, so its identity cannot vary per
