@@ -272,7 +272,11 @@ What an answer leaves out (excluded or broken files, matches past --limit)
 is reported on stderr, or under "notes" with --json: read it before you
 conclude that something does not exist. For an excluded file it shows the
 //go:build expression, whose tags --tags takes. Files for story and for
-!story are never read together: run once with and once without the tag.
+!story are never read together: --also-tags answers for both at once, with
+each place listed once.
+
+  minigo inspect refs --also-tags story --also-tags e2e Engine.Run
+
 Exits 1 if an argument was not found.
 
 A script asks what refs and impl answer with inspect.SearchIn(dir) and
@@ -286,6 +290,9 @@ flags:
   --limit n       symbols, refs, impl: print at most n matches (default
                   50, 0 for all)
   --tags tag,...  build tags for file selection, like go build -tags
+  --also-tags tag,...
+                  symbols, refs, impl: answer again with these tags added to
+                  those of --tags, and merge the answers; may be repeated
   -h, --help      show this help
 `,
 	"version": `usage: minigo version

@@ -214,14 +214,8 @@ func (n *Navigator) Symbols(text string, limit int) (ds []*Decl, total int, err 
 	text = strings.ToLower(text)
 	var ranked [3][]*Decl
 	match := func(d *Decl) {
-		local, name := strings.ToLower(d.local()), strings.ToLower(d.name)
-		switch {
-		case local == text || name == text:
-			ranked[0] = append(ranked[0], d)
-		case strings.HasPrefix(local, text) || strings.HasPrefix(name, text):
-			ranked[1] = append(ranked[1], d)
-		case strings.Contains(local, text):
-			ranked[2] = append(ranked[2], d)
+		if r := d.rank(text); r < len(ranked) {
+			ranked[r] = append(ranked[r], d)
 		}
 	}
 	for _, p := range ps {
@@ -240,6 +234,21 @@ func (n *Navigator) Symbols(text string, limit int) (ds []*Decl, total int, err 
 		ds = ds[:limit]
 	}
 	return sign(ds), total, nil
+}
+
+// rank orders the matches of [Navigator.Symbols]: 0 for an exact name, 1 for
+// a prefix, 2 for any other match, and 3 for none. text is in lower case.
+func (d *Decl) rank(text string) int {
+	local, name := strings.ToLower(d.local()), strings.ToLower(d.name)
+	switch {
+	case local == text || name == text:
+		return 0
+	case strings.HasPrefix(local, text) || strings.HasPrefix(name, text):
+		return 1
+	case strings.Contains(local, text):
+		return 2
+	}
+	return 3
 }
 
 // AmbiguousError reports a symbol that names several declarations.

@@ -45,6 +45,7 @@ func inspect(_ context.Context, args []string) error {
 	limit, limitSet, asJSON := 50, false, false
 	in := ""
 	var tags, rest []string
+	var also [][]string // the tags of each --also-tags
 	for args = args[1:]; len(args) > 0; args = args[1:] {
 		flag, value, inline := strings.Cut(args[0], "=")
 		if !strings.HasPrefix(flag, "-") {
@@ -52,7 +53,7 @@ func inspect(_ context.Context, args []string) error {
 			continue
 		}
 		name := "--" + strings.TrimLeft(flag, "-")
-		if name == "--limit" || name == "--tags" || name == "--in" {
+		if name == "--limit" || name == "--tags" || name == "--also-tags" || name == "--in" {
 			if !inline {
 				if len(args) < 2 {
 					return usageErrorf("%s requires a value", name)
@@ -70,6 +71,12 @@ func inspect(_ context.Context, args []string) error {
 			asJSON = true
 		case name == "--tags":
 			tags = append(tags, splitTags(value)...)
+		case name == "--also-tags":
+			more := splitTags(value)
+			if len(more) == 0 {
+				return usageErrorf("--also-tags requires a tag list")
+			}
+			also = append(also, more)
 		case name == "--in":
 			if value == "" {
 				return usageErrorf("--in requires a package")
@@ -88,6 +95,8 @@ func inspect(_ context.Context, args []string) error {
 	switch {
 	case limitSet && cmd != "symbols" && cmd != "refs" && cmd != "impl":
 		return usageErrorf("--limit applies to symbols, refs and impl only")
+	case also != nil && cmd != "symbols" && cmd != "refs" && cmd != "impl":
+		return usageErrorf("--also-tags applies to symbols, refs and impl only: %s takes --tags", cmd)
 	case in != "" && cmd == "outline":
 		if len(rest) == 0 {
 			rest = []string{in}
@@ -115,15 +124,20 @@ func inspect(_ context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	nav, err := navigate.New(cwd, resolve.BuildConfig{Tags: tags})
-	if err != nil {
-		return err
-	}
-	if in != "" {
-		if err := nav.In(in); err != nil {
-			return writeInspect(os.Stdout, os.Stderr, cmd, &inspectOutput{Errors: []string{"--in: " + err.Error()}}, asJSON)
+	var builds navigate.Union
+	for _, more := range append([][]string{nil}, also...) {
+		nav, err := navigate.New(cwd, resolve.BuildConfig{Tags: slices.Concat(tags, more)})
+		if err != nil {
+			return err
 		}
+		if in != "" {
+			if err := nav.In(in); err != nil {
+				return writeInspect(os.Stdout, os.Stderr, cmd, &inspectOutput{Errors: []string{"--in: " + err.Error()}}, asJSON)
+			}
+		}
+		builds = append(builds, nav)
 	}
+	nav := builds[0] // for the commands that --also-tags does not apply to
 	var out inspectOutput
 	add := func(n int, at func(int) any, err error) {
 		if err != nil {
@@ -161,7 +175,7 @@ func inspect(_ context.Context, args []string) error {
 		}
 	case "refs":
 		for _, sym := range rest {
-			r, err := nav.Refs(sym, limit)
+			r, err := builds.Refs(sym, limit)
 			add(1, func(int) any { return r }, err)
 			if err == nil {
 				cut(len(r.Refs), r.Total, "references to "+r.Symbol)
@@ -170,14 +184,14 @@ func inspect(_ context.Context, args []string) error {
 		}
 	case "impl":
 		for _, sym := range rest {
-			r, err := nav.Impl(sym, limit)
+			r, err := builds.Impl(sym, limit)
 			add(1, func(int) any { return r }, err)
 			if err == nil {
 				cut(len(r.Types), r.Total, "implementations of "+r.Symbol)
 			}
 		}
 	case "symbols":
-		ds, total, err := nav.Symbols(rest[0], limit)
+		ds, total, err := builds.Symbols(rest[0], limit)
 		add(len(ds), func(i int) any { return ds[i] }, err)
 		out.Total = &total
 		if len(ds) < total {
@@ -189,7 +203,7 @@ func inspect(_ context.Context, args []string) error {
 	}
 	// Once def found everything, what was not read no longer matters.
 	if cmd != "def" || len(out.Errors) > 0 {
-		out.Notes = append(out.Notes, nav.Notes()...)
+		out.Notes = append(out.Notes, builds.Notes()...)
 	}
 	return writeInspect(os.Stdout, os.Stderr, cmd, &out, asJSON)
 }
