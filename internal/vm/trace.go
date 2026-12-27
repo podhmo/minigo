@@ -20,7 +20,6 @@ package vm
 
 import (
 	"fmt"
-	"go/ast"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -213,22 +212,6 @@ func FuncSymbol(fn *runtime.Function) string {
 	// the receiver). Synthesized frames (`main.__init__`) are
 	// pre-qualified.
 	return qualifyFuncName(fn.Pkg, name, fn.Recv)
-}
-
-// genericRecv reports whether decl is a method of a generic type.
-func genericRecv(decl *ast.FuncDecl) bool {
-	if decl == nil || decl.Recv == nil || len(decl.Recv.List) == 0 {
-		return false
-	}
-	typ := ast.Unparen(decl.Recv.List[0].Type)
-	if star, ok := typ.(*ast.StarExpr); ok {
-		typ = ast.Unparen(star.X)
-	}
-	switch typ.(type) {
-	case *ast.IndexExpr, *ast.IndexListExpr:
-		return true
-	}
-	return false
 }
 
 // callSite renders one frame for runtime.Callers: the function's Go
