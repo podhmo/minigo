@@ -3,6 +3,7 @@ package navigate
 import (
 	"go/ast"
 	"go/token"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -96,7 +97,7 @@ func (n *Navigator) importOf(f *file, name string) (string, bool) {
 	}
 	find := func(match func(*syntax.Import) bool) bool {
 		for _, spec := range f.ast.Imports {
-			imp := &syntax.Import{Path: importLiteral(spec)}
+			imp := &syntax.Import{Path: n.importedPath(f, spec)}
 			if spec.Name != nil {
 				imp.Alias = spec.Name.Name
 			}
@@ -123,8 +124,23 @@ func (n *Navigator) importOf(f *file, name string) (string, bool) {
 	return f.imports[name], f.imports[name] != ""
 }
 
-func importLiteral(spec *ast.ImportSpec) string {
-	return strings.Trim(spec.Path.Value, "\"`")
+// importedPath returns the import path spec stands for in f. The standard
+// library uses its own copies of some modules, which go list names
+// vendor/path: they are not the packages the current module imports.
+func (n *Navigator) importedPath(f *file, spec *ast.ImportSpec) string {
+	path := strings.Trim(spec.Path.Value, "\"`")
+	src := filepath.Join(n.ctx.GOROOT, "src")
+	if rel, err := filepath.Rel(src, filepath.Dir(f.name)); err != nil || !filepath.IsLocal(rel) {
+		return path
+	}
+	dir, err := n.loc.FindPackageDirFrom(filepath.Dir(f.name), path)
+	if err != nil {
+		return path
+	}
+	if rel, err := filepath.Rel(src, dir); err == nil && strings.Contains("/"+filepath.ToSlash(rel), "/vendor/") {
+		return filepath.ToSlash(rel)
+	}
+	return path
 }
 
 // topLevel resolves an unqualified name that is not local to f: a
@@ -136,7 +152,7 @@ func (n *Navigator) topLevel(f *file, name string) *Decl {
 	}
 	for _, spec := range f.ast.Imports {
 		if spec.Name != nil && spec.Name.Name == "." && ast.IsExported(name) {
-			if p := n.imported(importLiteral(spec)); p != nil {
+			if p := n.imported(n.importedPath(f, spec)); p != nil {
 				if d := n.index(p)[name]; d != nil {
 					return d
 				}

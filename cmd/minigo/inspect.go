@@ -109,7 +109,7 @@ func inspect(_ context.Context, args []string) error {
 	}
 	if in != "" {
 		if err := nav.In(in); err != nil {
-			return fmt.Errorf("--in: %w", err)
+			return writeInspect(os.Stdout, os.Stderr, cmd, &inspectOutput{Errors: []string{"--in: " + err.Error()}}, asJSON)
 		}
 	}
 	var out inspectOutput

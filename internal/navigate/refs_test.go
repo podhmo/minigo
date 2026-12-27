@@ -591,3 +591,32 @@ func TestIn(t *testing.T) {
 		}
 	}
 }
+
+// TestInStandardLibrary: net/http uses the standard library's own copy of
+// httpguts, not the one the module requires.
+func TestInStandardLibrary(t *testing.T) {
+	files := map[string]string{
+		"go.mod":                    "module example.com/m\n\ngo 1.27\n\nrequire golang.org/x/net v1.0.0\n\nreplace golang.org/x/net => ./net\n",
+		"net/go.mod":                "module golang.org/x/net\n\ngo 1.27\n",
+		"net/http/httpguts/guts.go": "package httpguts\n\nfunc ValidHeaderFieldName(v string) bool { return false }\n",
+	}
+	for _, tc := range []struct {
+		symbol string
+		found  bool
+	}{
+		{"golang.org/x/net/http/httpguts.ValidHeaderFieldName", false},
+		{"vendor/golang.org/x/net/http/httpguts.ValidHeaderFieldName", true},
+	} {
+		n := writeModule(t, files)
+		if err := n.In("net/http"); err != nil {
+			t.Fatal(err)
+		}
+		r, err := n.Refs(tc.symbol, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (r.Total > 0) != tc.found {
+			t.Errorf("%s: %d references in net/http, want some: %v", tc.symbol, r.Total, tc.found)
+		}
+	}
+}
