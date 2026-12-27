@@ -19,6 +19,8 @@ func Positive() int {
 	_ = clib.TildeN(s)          // S's underlying type is exactly []clib.N
 	_ = clib.ExactN([]clib.N{}) // the exact anonymous type itself satisfies []N
 
+	_ = clib.ExactFunc(func(clib.N) {})
+
 	var an AN
 	_ = clib.ExactN(an) // an alias is the unnamed type it denotes
 
@@ -46,6 +48,11 @@ func WrongTildeAnon() int {
 
 func WrongExactAnon() int {
 	return len(clib.ExactN([]N{}))
+}
+
+func WrongExactFunc() int {
+	clib.ExactFunc(func(N) {})
+	return 0
 }
 
 func ExactNamed() int {

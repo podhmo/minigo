@@ -2661,6 +2661,7 @@ func TestCompositeConstraintDeclarationContext(t *testing.T) {
 		// WrongS's element is main.N, not the clib.N named by the constraint.
 		{"WrongTildeNamed", "~[]N"},
 		{"WrongTildeAnon", "~[]N"},
+		{"WrongExactFunc", "func()"},
 		{"WrongExactAnon", "[]N"},
 		// A defined type is not the unnamed exact type []N even when its
 		// underlying type is.

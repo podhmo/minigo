@@ -1530,7 +1530,7 @@ func (v *VM) satisfiesConstraint(ctx *runtime.TypeDef, cons ast.Expr, td *runtim
 		// reach the element checker; named/selector/index constraint
 		// exprs resolve against the type index first.
 		switch cons.(type) {
-		case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ArrayType, *ast.MapType, *ast.StarExpr, *ast.ChanType:
+		case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ArrayType, *ast.MapType, *ast.StarExpr, *ast.ChanType, *ast.FuncType:
 			return v.satisfiesTypeElem(ctx, cons, td)
 		case *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
 			if ok, done := v.satisfiesNamed(ctx, cons, td); done {
