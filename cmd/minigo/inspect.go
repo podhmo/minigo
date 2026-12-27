@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"strings"
 
@@ -85,6 +86,10 @@ func inspect(_ context.Context, args []string) error {
 	case len(rest) == 0:
 		return usageErrorf("%s: missing argument", cmd)
 	}
+
+	// The syntax trees live until the process ends, so collecting often
+	// only takes time.
+	debug.SetGCPercent(400)
 
 	cwd, err := os.Getwd()
 	if err != nil {

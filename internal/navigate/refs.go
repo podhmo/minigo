@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"slices"
 	"strings"
 
 	"github.com/podhmo/minigo/syntax"
@@ -79,7 +80,7 @@ func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
 func same(target, d *Decl) bool { return d != nil && d.Symbol == target.Symbol }
 
 func (n *Navigator) fileRefs(target *Decl, f *file, out *Refs) {
-	r := &refScan{n: n, target: target, f: f, out: out, defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
+	r := &refScan{n: n, target: target, f: f, out: out, at: occurrences(f, target.name), defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
 	for _, decl := range f.ast.Decls {
 		gd, _ := decl.(*ast.GenDecl)
 		if fd, ok := decl.(*ast.FuncDecl); ok {
@@ -117,6 +118,7 @@ type refScan struct {
 	f      *file
 	out    *Refs
 	in     string
+	at     []token.Pos // where the source spells the target's name
 	defs   map[*ast.Ident]bool
 	lits   map[*ast.CompositeLit]typ // types of literals that elide them
 }
@@ -129,7 +131,40 @@ func (r *refScan) define(ids ...*ast.Ident) {
 	}
 }
 
+// occurrences finds the places of f that spell name, also as part of a
+// longer word.
+func occurrences(f *file, name string) []token.Pos {
+	var out []token.Pos
+	for from := 0; ; {
+		i := bytes.Index(f.src[from:], []byte(name))
+		if i < 0 {
+			return out
+		}
+		from += i
+		out = append(out, f.ast.FileStart+token.Pos(from))
+		from += len(name)
+	}
+}
+
+// mentions reports whether node spells the name somewhere, so that the
+// walk can skip it otherwise.
+func (r *refScan) mentions(node ast.Node) bool {
+	from := node.Pos()
+	if !from.IsValid() {
+		return true
+	}
+	return r.spelled(from, node.End())
+}
+
+func (r *refScan) spelled(from, to token.Pos) bool {
+	i, _ := slices.BinarySearch(r.at, from)
+	return i < len(r.at) && r.at[i] < to
+}
+
 func (r *refScan) visit(node ast.Node) bool {
+	if node == nil || !r.mentions(node) {
+		return false
+	}
 	name := r.target.name
 	switch x := node.(type) {
 	case *ast.FuncDecl:
@@ -170,7 +205,7 @@ func (r *refScan) visit(node ast.Node) bool {
 	case *ast.CompositeLit:
 		r.literal(x)
 	case *ast.Ident:
-		if x.Name != name || r.target.owner != "" || r.defs[x] || r.f.localScopes().At(name, x.Pos()) {
+		if x.Name != name || r.target.owner != "" || r.defs[x] || r.f.localScopes(x.Pos()).At(name, x.Pos()) {
 			break
 		}
 		if same(r.target, r.n.topLevel(r.f, name)) {
@@ -181,8 +216,12 @@ func (r *refScan) visit(node ast.Node) bool {
 }
 
 func (r *refScan) selector(x *ast.SelectorExpr) {
-	if path, d, ok := r.n.qualified(r.f, x); ok {
-		if same(r.target, d) || (d == nil && r.target.owner == "" && path == r.target.pkg.path) {
+	if r.target.owner != "" {
+		if _, ok := r.n.packageOf(r.f, x); ok {
+			return // a package has no members to look for
+		}
+	} else if path, d, ok := r.n.qualified(r.f, x); ok {
+		if same(r.target, d) || (d == nil && path == r.target.pkg.path) {
 			r.add(x.Sel, &r.out.Refs, "")
 		}
 		return
@@ -250,6 +289,9 @@ func (r *refScan) owns(owner *Decl) bool {
 // literal looks for the target among the keys of a struct literal, and
 // hands the element type to literals that leave theirs out.
 func (r *refScan) literal(x *ast.CompositeLit) {
+	if !r.spelled(x.Lbrace, x.Rbrace) {
+		return
+	}
 	t, ok := r.lits[x]
 	if x.Type != nil {
 		t, ok = typ{expr: x.Type, file: r.f}, true
