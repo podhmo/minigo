@@ -22,6 +22,7 @@ import (
 
 	"github.com/podhmo/minigo/pkg/locator"
 	"github.com/podhmo/minigo/resolve"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // Navigator looks up declarations from one directory. It caches what it
@@ -32,15 +33,19 @@ type Navigator struct {
 	// for a package it interprets from source. Nil leaves bindings out.
 	Bound func(path string) (names []string, ok bool)
 
-	cwd    string
-	ctx    build.Context
-	loc    *locator.Locator
-	fset   *token.FileSet
-	dirs   map[string][]*pkg
-	module []*pkg // the module's packages, once scanned
-	notes  []string
+	cwd     string
+	ctx     build.Context
+	loc     *locator.Locator
+	fset    *token.FileSet
+	dirs    map[string][]*pkg
+	noTests map[string]bool // the dirs read without their test files
+	module  []*pkg          // the module's packages, once scanned
+	notes   []string
 	// excluded are the files build constraints leave out, over all of dirs.
 	excluded []string
+	// following is set while types are traced into packages nobody asked
+	// about; what those leave out is not worth a note.
+	following bool
 }
 
 // pkg is the files of one directory that share a package: the package
@@ -51,6 +56,8 @@ type pkg struct {
 	dir   string
 	files []*file
 	decls []*Decl // see all
+	top   map[string]*Decl
+	owned map[string]map[string]*Decl // type -> method, see index
 }
 
 type file struct {
@@ -58,6 +65,10 @@ type file struct {
 	test bool
 	src  []byte
 	ast  *ast.File
+
+	pkg     *pkg
+	scopes  *syntax.LocalScopes
+	imports map[string]string // name -> import path, see importOf
 }
 
 // New returns a Navigator that resolves import paths and relative
@@ -77,7 +88,7 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 		ctx:  cfg.Context(),
 		loc:  loc,
 		fset: token.NewFileSet(),
-		dirs: map[string][]*pkg{},
+		dirs: map[string][]*pkg{}, noTests: map[string]bool{},
 	}, nil
 }
 
@@ -116,9 +127,11 @@ func importPath(dir string) string {
 
 // load reads the packages of dir: the package itself first, then its
 // external tests. path overrides the import path derived from go.mod. A
-// directory without Go files yields nothing.
+// directory without Go files yields nothing. While types are followed, the
+// test files of a dependency are not read.
 func (n *Navigator) load(dir, path string) ([]*pkg, error) {
-	if ps, ok := n.dirs[dir]; ok {
+	noTests := n.following && !n.inModule(dir)
+	if ps, ok := n.dirs[dir]; ok && (noTests || !n.noTests[dir]) {
 		return ps, nil
 	}
 	entries, err := os.ReadDir(dir)
@@ -137,9 +150,15 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		if e.IsDir() || !strings.HasSuffix(name, ".go") || name[0] == '_' || name[0] == '.' {
 			continue
 		}
+		if noTests && strings.HasSuffix(name, "_test.go") {
+			continue
+		}
 		// A file MatchFile cannot judge is broken near its package clause:
 		// read it, and let parse report what is wrong.
 		if ok, err := n.ctx.MatchFile(dir, name); err == nil && !ok {
+			if n.following {
+				continue
+			}
 			n.excluded = append(n.excluded, n.rel(filepath.Join(dir, name)))
 			continue
 		}
@@ -157,6 +176,7 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		if p.name == "" || (!f.test && p.files[0].test) {
 			p.name = f.ast.Name.Name
 		}
+		f.pkg = p
 		p.files = append(p.files, f)
 	}
 	var ps []*pkg
@@ -165,7 +185,7 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 			ps = append(ps, p)
 		}
 	}
-	n.dirs[dir] = ps
+	n.dirs[dir], n.noTests[dir] = ps, noTests
 	return ps, nil
 }
 
@@ -177,7 +197,7 @@ func (n *Navigator) parse(name string) (*file, error) {
 		return nil, err
 	}
 	f, err := parser.ParseFile(n.fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil {
+	if err != nil && !n.following {
 		msg := err.Error()
 		if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
 			msg = fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
@@ -236,6 +256,12 @@ func modulePath(rp *resolve.RepoPackage) string {
 		return ""
 	}
 	return rp.ImportPath
+}
+
+// inModule reports whether dir is under the Navigator's module.
+func (n *Navigator) inModule(dir string) bool {
+	rel, err := filepath.Rel(n.loc.RootDir(), dir)
+	return err == nil && filepath.IsLocal(rel)
 }
 
 // rel spells a path relative to the Navigator's directory when it is

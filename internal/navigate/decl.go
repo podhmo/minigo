@@ -114,7 +114,7 @@ func (n *Navigator) members(t *Decl) []*Decl {
 	for _, f := range fl.List {
 		if len(f.Names) == 0 { // embedded; a constraint term has no name
 			if name := syntax.AnonFieldName(f.Type); name != "" {
-				out = append(out, n.fill(&Decl{Kind: "field", owner: t.name, node: f}, t.pkg, t.file, &ast.Ident{NamePos: f.Type.Pos(), Name: name}))
+				out = append(out, n.fill(&Decl{Kind: "field", owner: t.name, node: f}, t.pkg, t.file, &ast.Ident{NamePos: embeddedPos(f.Type), Name: name}))
 			}
 			continue
 		}
@@ -131,6 +131,21 @@ func (n *Navigator) members(t *Decl) []*Decl {
 	return out
 }
 
+// embeddedPos is where an embedded field's name is written: T in *pkg.T[A].
+func embeddedPos(x ast.Expr) token.Pos {
+	switch t := x.(type) {
+	case *ast.StarExpr:
+		return embeddedPos(t.X)
+	case *ast.SelectorExpr:
+		return t.Sel.Pos()
+	case *ast.IndexExpr:
+		return embeddedPos(t.X)
+	case *ast.IndexListExpr:
+		return embeddedPos(t.X)
+	}
+	return x.Pos()
+}
+
 func (n *Navigator) fill(d *Decl, p *pkg, f *file, id *ast.Ident) *Decl {
 	d.pkg, d.file, d.name = p, f, id.Name
 	d.Symbol = p.path + "." + d.local()
@@ -140,8 +155,19 @@ func (n *Navigator) fill(d *Decl, p *pkg, f *file, id *ast.Ident) *Decl {
 	d.File, d.Line, d.Column = n.rel(f.name), pos.Line, pos.Column
 	d.EndLine = n.fset.PositionFor(d.node.End(), false).Line
 	d.Test = f.test
-	d.Signature = signature(d)
 	return d
+}
+
+// sign fills in the signatures, which are too slow to print for every
+// declaration a search walks over, and returns ds.
+func sign(ds []*Decl) []*Decl {
+	for _, d := range ds {
+		if d.Signature == "" {
+			d.Signature = signature(d)
+		}
+		sign(d.Members)
+	}
+	return ds
 }
 
 // signature spells the declaration on one line, without a func's body, a

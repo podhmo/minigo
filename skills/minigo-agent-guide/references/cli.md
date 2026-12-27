@@ -74,10 +74,13 @@ minigo inspect symbols Resolver      # where is it declared?
 minigo inspect outline ./resolve     # what does this package declare?
 minigo inspect def Engine.Run        # doc comment and source
 minigo inspect doc strings.Builder   # signature, doc, and minigo's binding
+minigo inspect refs Engine.Run       # where is it used?
 ```
 
 It reads syntax only and also works on code that does not build. It does not
-find references or implementations; use gopls for those. `doc` marks a
+find implementations or rename; use gopls for those. `refs` lists places it
+could not resolve as undecided: check them before changing a declaration, and
+search the interface's method too when the type is used through one. `doc` marks a
 member that Go has but minigo does not bind, which `go doc` cannot show.
 Read the notes on stderr before concluding that something does not exist.
 

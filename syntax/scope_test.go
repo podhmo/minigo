@@ -110,3 +110,49 @@ func Typ() {
 		t.Errorf("scopes (-want +got):\n%s", diff)
 	}
 }
+
+// TestBindingAtReassigned: := declares only the names its block does not
+// have yet, so the binding of the others stays the first one.
+func TestBindingAtReassigned(t *testing.T) {
+	src := `package p
+
+func f(a A) {
+	var b B
+	a, b, c := g()
+	_ = "same block"
+	if a, d := g(); d {
+		_ = "inner block"
+	}
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewLocalScopes(f)
+	got := map[string][]string{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if lit, ok := n.(*ast.BasicLit); ok {
+			for _, name := range []string{"a", "b", "c", "d"} {
+				b, ok := s.BindingAt(name, lit.Pos())
+				from := "none"
+				switch typ, isIdent := b.Type.(*ast.Ident); {
+				case isIdent:
+					from = typ.Name
+				case ok:
+					from = "g()"
+				}
+				got[lit.Value] = append(got[lit.Value], from)
+			}
+		}
+		return true
+	})
+	want := map[string][]string{
+		`"same block"`:  {"A", "B", "g()", "none"},
+		`"inner block"`: {"g()", "B", "g()", "g()"},
+	}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("bindings mismatch (-want +got):\n%s", diff)
+	}
+}
