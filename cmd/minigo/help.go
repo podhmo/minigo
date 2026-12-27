@@ -217,9 +217,12 @@ still answers.
   minigo inspect impl io.Reader         which types here implement it?
   minigo inspect doc strings.Builder    what is it, and can a script use it?
 
-Before changing a function, run def and refs on it. The tests refs lists
-are those that name the function; others may reach it through its callers.
-There is no rename: use gopls.
+Before changing a function, run def and refs on it. For a method, refs also
+names the other methods with the same name and signature, such as those of a
+wrapper or of an interface that asks for more: if your change affects them
+too, run refs on each. The tests refs lists are those that name the
+function; others may reach it through its callers. There is no rename: use
+gopls.
 
 A package is a directory (., ./dir) or an import path, as in minigo run.
 A symbol is one of
@@ -228,26 +231,31 @@ where Member is a method, a struct field or an interface method. Inside
 the current module a shorter form works while it names one symbol: Name,
 Type.Member, or either after a package name or the end of an import path.
 Otherwise the candidates are listed. Promoted members are found under the
-type that declares them.
+type that declares them. (*Type).Member is read as Type.Member.
 
 doc also tells how minigo sees a top-level name: "bound" to the host,
 interpreted from "source", or "missing" when Go has it but the host
 binding does not (a script that uses it fails; see --src in help run).
 
-symbols matches Name and Type.Method, ignoring case, in the module of the
-current directory. Test files are included. Nested modules are not.
+symbols matches Name and Type.Method, the methods of interfaces included,
+ignoring case, in the module of the current directory. Test files are
+included. Nested modules are not.
 
 refs searches the module of the current directory, test files included, for
 uses of a symbol of the module or of a dependency. Types are followed
-without type-checking; places it cannot resolve are listed as undecided
-instead of being dropped, so check those too before a change. For a method,
+without type-checking: a use is listed when its type leads to the symbol,
+not because the name is the same. Places it cannot resolve are listed as
+undecided instead of being dropped: those, and what the notes say was not
+read, are all that needs a check by hand. For a method,
 calls through an interface that its type implements are listed after the
 direct ones: they may reach it.
 
 impl searches the module for the types, interfaces included, that implement
 an interface of the module or of a dependency; * marks those of which only
 a pointer does. A generic type or interface counts when some type arguments
-fit. Types declared inside a function are not searched.
+fit. Types declared inside a function are not searched. Several interfaces
+can be asked about at once, those of the standard library too; one that no
+type implements is answered with 0.
 
 --in looks inside a dependency, or at one part of the module: symbols, refs
 and impl then search that package and those below it, and the shorter form
@@ -257,11 +265,15 @@ current module, so there is no need to change to its directory.
   minigo inspect symbols --in modernc.org/sqlite Driver
   minigo inspect refs --in modernc.org/sqlite Driver.Open
   minigo inspect impl --in ./internal io.Reader
+  minigo inspect impl --in modernc.org/sqlite \
+      database/sql/driver.Pinger database/sql/driver.NamedValueChecker
 
 What an answer leaves out (excluded or broken files, matches past --limit)
 is reported on stderr, or under "notes" with --json: read it before you
-conclude that something does not exist. Exits 1 if an argument was not
-found.
+conclude that something does not exist. For an excluded file it shows the
+//go:build expression, whose tags --tags takes. Files for story and for
+!story are never read together: run once with and once without the tag.
+Exits 1 if an argument was not found.
 
 A script asks what refs and impl answer with inspect.SearchIn(dir) and
 gets values to filter: go doc github.com/podhmo/minigo/inspect.Search

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/build"
+	"go/build/constraint"
 	"go/parser"
 	"go/scanner"
 	"go/token"
@@ -149,13 +150,38 @@ func (n *Navigator) Notes() []string {
 	notes := slices.Clone(n.notes)
 	if len(n.excluded) > 0 {
 		const most = 5
-		names, more := n.excluded, ""
+		names, more := slices.Clone(n.excluded), ""
 		if len(names) > most {
 			names, more = names[:most], fmt.Sprintf(" and %d more", len(names)-most)
+		}
+		for i, name := range names {
+			if expr := buildExpr(n.abs(name)); expr != "" {
+				names[i] += " (" + expr + ")"
+			}
 		}
 		notes = append(notes, fmt.Sprintf("%d file(s) not read because of build constraints: %s%s", len(n.excluded), strings.Join(names, ", "), more))
 	}
 	return notes
+}
+
+// buildExpr returns what the //go:build line of a file asks for, or "" when
+// it has none or a long one: the name of the file is then what excludes it,
+// or tells more.
+func buildExpr(name string) string {
+	f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.PackageClauseOnly|parser.ParseComments)
+	if err != nil {
+		return ""
+	}
+	for _, g := range f.Comments {
+		for _, c := range g.List {
+			if c.Pos() < f.Package && constraint.IsGoBuild(c.Text) {
+				if x, err := constraint.Parse(c.Text); err == nil && len(x.String()) <= 60 {
+					return x.String()
+				}
+			}
+		}
+	}
+	return ""
 }
 
 func (n *Navigator) notef(format string, args ...any) {

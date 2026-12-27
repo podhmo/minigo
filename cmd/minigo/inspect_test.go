@@ -55,6 +55,7 @@ func TestWriteInspectSearches(t *testing.T) {
 		Refs:      []*navigate.Ref{{File: "x.go", Line: 1, Column: 2, In: "a/x.F", Text: "t.M()"}},
 		Via:       []*navigate.Ref{{File: "x.go", Line: 3, Column: 4, Text: "i.M()", Interface: "a/x.I"}},
 		Undecided: []*navigate.Ref{{File: "x.go", Line: 5, Column: 6, Text: "u.M()", Reason: "why"}},
+		Alike:     []*navigate.Decl{{Symbol: "a/b.U.M", File: "b/f.go", Line: 7, Column: 8}},
 	}
 	impls := &navigate.Impls{
 		Symbol: "a/x.I", Total: 1,
@@ -73,6 +74,8 @@ x.go:3:4: i.M()
 undecided: 1 place(s) use the name in a way that could not be resolved
 x.go:5:6: u.M()
     why
+not (fully) covered above: 1 other method(s) with this name and signature; run refs on those your change affects
+b/f.go:7:8: a/b.U.M
 
 a/x.I: 1 implementation(s)
 b/f.go:4:6: *a/b.T  type T struct
@@ -82,5 +85,23 @@ b/f.go:4:6: a/b.T  type T struct
 `
 	if diff := cmp.Diff(want, stdout.String()); diff != "" {
 		t.Errorf("stdout mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestJoined(t *testing.T) {
+	pkg := &navigate.PackageError{Ref: "./store"}
+	for _, tc := range []struct {
+		args []string
+		err  error
+		want string
+	}{
+		{[]string{"./store", "Store.Get"}, pkg, ", such as ./store.Store.Get"},
+		{[]string{"./store"}, pkg, ""},
+		{[]string{"./store", "./web.New"}, pkg, ""},
+		{[]string{"./store", "Store.Get"}, errors.New("other"), ""},
+	} {
+		if diff := cmp.Diff(tc.want, joined(tc.args, tc.err)); diff != "" {
+			t.Errorf("joined(%q, %v) mismatch (-want +got):\n%s", tc.args, tc.err, diff)
+		}
 	}
 }

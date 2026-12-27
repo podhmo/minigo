@@ -175,6 +175,12 @@ func TestFind(t *testing.T) {
 		{"helper", "example.com/app/store.helper"},
 		{"Fine", "example.com/app/broken.Fine"},
 		{"strings.Builder.Grow", "strings.Builder.Grow"},
+		{"(*Store).Save", "example.com/app/store.Store.Save"},
+		{"./store.(*Store).Save", "example.com/app/store.Store.Save"},
+		{"(*Pair[K, V]).Get", "example.com/app/store.Pair.Get"},
+		{"./store.(Pair[string, []int]).Get", "example.com/app/store.Pair.Get"},
+		{"store.(Saver).Save", "example.com/app/store.Saver.Save"},
+		{"(*example.com/app/store.Store).Save", "example.com/app/store.Store.Save"},
 	} {
 		ds, err := n.Def(tc.symbol)
 		if err != nil {
@@ -202,6 +208,9 @@ func TestFindErrors(t *testing.T) {
 		{"store/store.go:3:1", []string{"not a symbol"}},
 		{"store.", []string{"not a symbol"}},
 		{"plan9only", []string{"no symbol plan9only"}},
+		{"./store", []string{"./store is a package, not a symbol; write ./store.Name"}},
+		{"app/store", []string{"app/store is a package, not a symbol"}},
+		{"(*Store).Svae", []string{"did you mean `Store.Save`?"}},
 	} {
 		_, err := n.Def(tc.symbol)
 		if err == nil {
@@ -271,8 +280,8 @@ func TestSymbols(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"example.com/app/store.Store.Save", "example.com/app/store.Saver"}
-	if diff := cmp.Diff(want[:1], names(ds)[:1]); diff != "" {
+	want := []string{"example.com/app/store.Store.Save", "example.com/app/store.Saver.Save", "example.com/app/store.Saver"}
+	if diff := cmp.Diff(want, names(ds)); diff != "" {
 		t.Errorf("Symbols(save) mismatch (-want +got):\n%s", diff)
 	}
 	if total != len(ds) {
@@ -293,5 +302,22 @@ func TestSymbols(t *testing.T) {
 		if !strings.Contains(notes, want) {
 			t.Errorf("notes lack %q:\n%s", want, notes)
 		}
+	}
+}
+
+func TestNotesBuildExpr(t *testing.T) {
+	n := writeModule(t, map[string]string{
+		"go.mod":     "module example.com/m\n\ngo 1.26\n",
+		"a.go":       "package m\n",
+		"story.go":   "// Copyright.\n\n//go:build story && !e2e\n\n// Package m.\npackage m\n",
+		"x_test.go":  "//go:build e2e\n\npackage m\n",
+		"y_plan9.go": "package m\n",
+	})
+	if _, _, err := n.Symbols("x", 0); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"3 file(s) not read because of build constraints: story.go (story && !e2e), x_test.go (e2e), y_plan9.go"}
+	if diff := cmp.Diff(want, n.Notes()); diff != "" {
+		t.Errorf("notes mismatch (-want +got):\n%s", diff)
 	}
 }
