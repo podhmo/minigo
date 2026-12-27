@@ -168,3 +168,40 @@ func names(ds []*Decl) []string {
 	}
 	return out
 }
+
+// TestUnionImplVariants: the symbol is an interface in one build only.
+func TestUnionImplVariants(t *testing.T) {
+	first := writeModule(t, map[string]string{
+		"go.mod":   "module example.com/m\n\ngo 1.26\n",
+		"t.go":     "package m\n\ntype T struct{}\n\nfunc (T) Get() int { return 0 }\n",
+		"iface.go": "//go:build !story\n\npackage m\n\ntype Getter interface{ Get() int }\n",
+		"story.go": "//go:build story\n\npackage m\n\ntype Getter struct{}\n",
+	})
+	with := func(sets ...string) Union {
+		var u Union
+		for _, tags := range sets {
+			n, err := New(first.cwd, resolve.BuildConfig{Tags: strings.Fields(tags)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			u = append(u, n)
+		}
+		return u
+	}
+	for _, u := range []Union{with("", "story"), with("story", "")} {
+		got, err := u.Impl("Getter", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Types) != 1 || got.Types[0].Symbol != "example.com/m.T" {
+			t.Errorf("types: %v", got.Types)
+		}
+		want := []string{"one build is left out: example.com/m.Getter: not an interface"}
+		if diff := cmp.Diff(want, u.Notes()); diff != "" {
+			t.Errorf("notes mismatch (-want +got):\n%s", diff)
+		}
+	}
+	if _, err := with("story", "story x").Impl("Getter", 0); err == nil || !strings.Contains(err.Error(), "not an interface") {
+		t.Errorf("no build has the interface: %v", err)
+	}
+}

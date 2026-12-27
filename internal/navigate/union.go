@@ -111,7 +111,8 @@ func (u Union) Refs(symbol string, limit int) (*Refs, error) {
 }
 
 // Impl is [Navigator.Impl] over all builds: a type counts when it implements
-// the interface in one of them.
+// the interface in one of them. A build where the symbol is no interface to
+// search for is left out with a note, unless all are.
 func (u Union) Impl(symbol string, limit int) (*Impls, error) {
 	if len(u) == 1 {
 		return u[0].Impl(symbol, limit)
@@ -121,13 +122,23 @@ func (u Union) Impl(symbol string, limit int) (*Impls, error) {
 		return nil, err
 	}
 	out := &Impls{Symbol: full, Types: []*Impl{}}
+	var failed []error
 	for _, n := range in {
 		r, err := n.Impl(symbol, 0)
+		if _, ok := err.(*targetError); ok {
+			if failed = append(failed, err); len(failed) == len(in) {
+				return nil, failed[0]
+			}
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		out.Types = append(out.Types, r.Types...)
 		out.Undecided = append(out.Undecided, r.Undecided...)
+	}
+	for _, err := range failed {
+		in[0].notef("one build is left out: %v", err)
 	}
 	// Where only a pointer implements it in some build, say so.
 	slices.SortStableFunc(out.Types, func(a, b *Impl) int {
