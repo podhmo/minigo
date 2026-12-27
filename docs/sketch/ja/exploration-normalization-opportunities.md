@@ -179,7 +179,30 @@ go test -run '^$' -bench '^BenchmarkDeclaredFieldPath$' -benchmem -benchtime=250
 
 **次の判断**。同じ命令の反復では従来から VM が経路を再利用しており、割り当て量は変わらない。別の命令では経路のコピーが1回減った。一方、時間はばらつきが大きく、たとえば OpFieldRef / freshSite は変更前 1178〜2734 ns、変更後 1236〜2054 ns で、中央値は悪化した。VM 全体の高速化は確認できていない。この結果だけで全メンバーの事前構築を新たな TODO にする根拠はない。
 
-次に調べるなら、既存の TODO「declared field paths recompute type keys for transient typedefs」（[#1160](https://github.com/podhmo/minigo/pull/1160) 関連）を優先する。変更後の追加実験で、同じ S の経路を一度引き、元の TypeDef と事前に作った `runtime.CloneUncached` の複製からそれぞれ `e.fieldPath` を繰り返した。元は約95 ns・0 B・0回、複製は約785 ns・104 B・4回（各10回の中央値、複製作成は計測外）。`typeIDOf` は同一の型を代表する記述子だけを memo に残すため、複製ではキーを組み立て直す。まず既存の実例で複製経由の割合と CPU 時間を再確認したい。
+この測定から、既存の TODO「declared field paths recompute type keys for transient typedefs」（[#1160](https://github.com/podhmo/minigo/pull/1160) 関連）を次の調査対象とした。変更後の追加実験で、同じ S の経路を一度引き、元の TypeDef と事前に作った `runtime.CloneUncached` の複製からそれぞれ `e.fieldPath` を繰り返した。元は約95 ns・0 B・0回、複製は約785 ns・104 B・4回（各10回の中央値、複製作成は計測外）。`typeIDOf` は同一の型を代表する記述子だけを memo に残すため、複製ではキーを組み立て直す。
+
+#### 複製された TypeDef からの再取得
+
+通常の構造体宣言では、パッケージパス・解析済みファイル・宣言位置をそのままフィールド経路のキーに使う。これらは `typeIDOfSlow` が文字列にしていた情報で、同じ宣言を指す複製間で共有できる。別の parse は別のファイルとして扱う。型引数、外側の型引数、alias などが絡む場合は従来どおり完全な TypeID を使う。複製ごとのメモは追加していない。
+
+匿名のポインタ型 `*T` と `*pkg.T` も、すでに構築済みの index から型引数のない構造体宣言を確認できれば、その宣言のキーを使う。フィールド経路は T と同じで、ポインタの間接参照と nil 判定は VM に残る。キー生成のために新たなパッケージを読み込まない。
+
+#1721 の `0a175662` と比較した。上記と同じ環境で `BenchmarkDeclaredFieldPath` の `first`、`hit`、`clone`、`pointerClone` を CPU 固定で交互に各8回実行した中央値。複製は元の宣言の検索後に一度作り、作成時間は含めない。
+
+| 検索 | ns/op（前 → 後） | B/op（前 → 後） | allocs/op（前 → 後） |
+|---|---:|---:|---:|
+| 初回 | 1369 → 1345 | 824 → 840 | 13 → 13 |
+| 元の S | 81 → 94 | 0 → 0 | 0 → 0 |
+| S の複製 | 613 → 84 | 104 → 0 | 4 → 0 |
+| *S の複製 | 583 → 108 | 96 → 0 | 4 → 0 |
+
+初回はキーが大きくなる分だけ16 B増える。元の S からの再取得も中央値では13 ns遅くなった（変更前 64〜116 ns、変更後 68〜134 ns）。複製からの再取得ではキーを文字列に組み立てる処理と既存の型を intern 表で探す処理が不要になった。
+
+実例には `minigo-usecasefuzz/realworld` が指定する oapi-codegen `43281d18` の `examples/petstore-expanded/strict/api` を使った。専用の HOME から `--src text/template,encoding/json` で同じ生成指示を変更前後交互に各3回実行し、全出力がネイティブ版とバイト単位で一致した。所要時間は変更前 14.07 / 13.41 / 13.17 秒、変更後 13.88 / 12.55 / 12.27 秒。測定値の幅が重なり、全体の短縮は判断できない。
+
+時間計測とは別に、`Engine.fieldPath` から `typeIDOf` を呼び、`tidMemo` に入力の記述子がなく、同じ ID が別の記述子に intern されていた回数を数えた。変更前は 38,774 件中 1,008 件（`*T` が892件、`*pkg.T` が116件）。変更後は 38,774 件中0件で、ポインタ型の問い合わせ 1,270 件中 1,269 件が宣言キーを使った。ここでの0件はフィールド経路の検索に限った結果で、他の用途の TypeID 計算は変えていない。
+
+変更前の CPU プロファイルでも `Engine.fieldPath` 全体が 0.39%（0.07 / 18.17 秒）だった。今回の実例では過去の約10%という負荷は再現せず、型引数付きの型にまで短縮処理を拡張する根拠は得られなかった。
 
 ### 4. OpGlobal を compile-time resolution plan にする
 

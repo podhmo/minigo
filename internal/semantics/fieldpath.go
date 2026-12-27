@@ -130,6 +130,45 @@ func appendIdx(path []int, i int) []int {
 	return out
 }
 
+// IndexedStructDecl identifies a plain struct declaration for a field
+// path key. Only handle names we can resolve without loading anything;
+// other expressions still go through the full field walk on a miss.
+func (s *Service) IndexedStructDecl(ctx DeclContext, expr ast.Expr) (string, *index.Decl) {
+	pkg := ctx.Pkg
+	var name string
+	switch x := expr.(type) {
+	case *ast.Ident:
+		name = x.Name
+	case *ast.SelectorExpr:
+		id, ok := x.X.(*ast.Ident)
+		if !ok {
+			return "", nil
+		}
+		path, res := s.importPathOf(ctx, id.Name, IndexedOnly)
+		if res.Kind != Found || path == "" {
+			return "", nil
+		}
+		pkg, name = path, x.Sel.Name
+	default:
+		return "", nil
+	}
+	if _, bound := ctx.Binds[name]; bound {
+		return "", nil
+	}
+	d, ok := s.src.Indexed(pkg).Lookup(name)
+	if !ok || d.File == nil {
+		return "", nil
+	}
+	ts, ok := d.Spec.(*ast.TypeSpec)
+	if !ok || ts.Assign.IsValid() || ts.TypeParams != nil {
+		return "", nil
+	}
+	if _, ok := ts.Type.(*ast.StructType); !ok {
+		return "", nil
+	}
+	return pkg, d
+}
+
 // resolveStruct reduces t to the struct type it names: named types
 // resolve through their declaration to the underlying expression —
 // fields are part of the underlying type, so defined types and aliases

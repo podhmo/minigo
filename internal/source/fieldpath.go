@@ -2,11 +2,13 @@ package source
 
 import (
 	"go/ast"
+	"go/token"
 	"sync"
 
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/semantics"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // IndexSource is a semantics.Source over engine-level package access:
@@ -77,10 +79,32 @@ type FieldPaths struct {
 	cache sync.Map // fieldPathKey -> FieldPathAnswer (M4-1d)
 }
 
-// fieldPathKey is the memo key for a decided answer: the caller passes
-// the typedef's identity (its TypeID) and the selector name.
+// FieldPathID identifies the type whose fields are queried. For a plain
+// source declaration, File and Pos identify the declaration within ID
+// (the package path). Otherwise File is nil and ID is the full TypeID.
+// The zero value disables memoization.
+type FieldPathID struct {
+	ID   string
+	File *syntax.File
+	Pos  token.Pos
+}
+
+// PointeeID shares *T and T's declared field paths. The VM still
+// handles pointer indirection on the value, including nil checks.
+func (fp *FieldPaths) PointeeID(td *runtime.TypeDef) (FieldPathID, bool) {
+	ptr, ok := td.Anon.(*ast.StarExpr)
+	if !ok || fp == nil || fp.svc == nil {
+		return FieldPathID{}, false
+	}
+	pkg, d := fp.svc.IndexedStructDecl(semantics.DeclContext{Pkg: td.Pkg.Path, File: td.File}, ptr.X)
+	if d == nil {
+		return FieldPathID{}, false
+	}
+	return FieldPathID{ID: pkg, File: d.File, Pos: d.Spec.Pos()}, true
+}
+
 type fieldPathKey struct {
-	id   string
+	id   FieldPathID
 	name string
 }
 
@@ -106,7 +130,7 @@ func (fp *FieldPaths) Of(td *runtime.TypeDef, name string) FieldPathAnswer {
 // Deferred — the value walk owns those. Loading errors and ambiguous
 // selectors come back Failed.
 func (fp *FieldPaths) OfKeyed(td *runtime.TypeDef, name, key string) FieldPathAnswer {
-	ans := fp.lookup(td, name, key)
+	ans := fp.lookup(td, name, FieldPathID{ID: key})
 	if key != "" {
 		ans.Index = append([]int(nil), ans.Index...)
 	}
@@ -115,15 +139,15 @@ func (fp *FieldPaths) OfKeyed(td *runtime.TypeDef, name, key string) FieldPathAn
 
 // ReadOnly returns the shared path for VM use. Unlike OfKeyed it never
 // exposes the memo's slice, even on the lookup that populated it.
-func (fp *FieldPaths) ReadOnly(td *runtime.TypeDef, name, key string) (runtime.FieldPath, FieldPathKind) {
+func (fp *FieldPaths) ReadOnly(td *runtime.TypeDef, name string, key FieldPathID) (runtime.FieldPath, FieldPathKind) {
 	ans := fp.lookup(td, name, key)
 	return runtime.NewFieldPath(ans.Index...), ans.Kind
 }
 
 // lookup owns the slice produced by the declaration walk. Never mutate
 // it or return it directly to a caller that can mutate it.
-func (fp *FieldPaths) lookup(td *runtime.TypeDef, name, key string) FieldPathAnswer {
-	if key == "" || fp == nil {
+func (fp *FieldPaths) lookup(td *runtime.TypeDef, name string, key FieldPathID) FieldPathAnswer {
+	if key == (FieldPathID{}) || fp == nil {
 		return fp.of(td, name)
 	}
 	k := fieldPathKey{id: key, name: name}

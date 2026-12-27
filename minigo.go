@@ -574,17 +574,7 @@ func (e *Engine) fieldPath(td *runtime.TypeDef, name string) (runtime.FieldPath,
 	if e.fieldPaths == nil {
 		return runtime.FieldPath{}, false, false
 	}
-	// M4-1d: memoize decided answers by (TypeID, name). The key carries
-	// the source version (*syntax.File), so a re-parsed declaration
-	// keys differently and a stale path can never hit. LocalTypes are
-	// func-local — invisible to the index anyway — and "?" keys would
-	// collide across unidentifiable typedefs.
-	var key string
-	if td != nil && len(td.LocalTypes) == 0 && runtime.TypeExpr(td) != nil {
-		if tid := e.typeIDOf(td); tid != "" && tid != "?" {
-			key = string(tid)
-		}
-	}
+	key := e.fieldPathID(td)
 	switch path, kind := e.fieldPaths.ReadOnly(td, name, key); kind {
 	case source.FieldPathFound:
 		return path, true, true
@@ -592,6 +582,31 @@ func (e *Engine) fieldPath(td *runtime.TypeDef, name string) (runtime.FieldPath,
 		return runtime.FieldPath{}, false, true
 	}
 	return runtime.FieldPath{}, false, false
+}
+
+// fieldPathID uses the components of typeIDOfSlow's source key directly
+// when there are no type arguments. Transient copies share a declaration
+// but deliberately have no entry of their own in tidMemo.
+func (e *Engine) fieldPathID(td *runtime.TypeDef) source.FieldPathID {
+	if td == nil || len(td.LocalTypes) != 0 || runtime.TypeExpr(td) == nil {
+		return source.FieldPathID{}
+	}
+	if td.File != nil && td.Pkg != nil && len(td.TParams) == 0 && len(td.Binds) == 0 && len(td.OuterArgs) == 0 {
+		switch {
+		case td.Kind == runtime.KindStruct && td.Spec != nil && td.Spec.TypeParams == nil:
+			return source.FieldPathID{ID: td.Pkg.Path, File: td.File, Pos: td.Spec.Pos()}
+		case td.Kind == runtime.KindPointer && td.Spec == nil:
+			if key, ok := e.fieldPaths.PointeeID(td); ok {
+				return key
+			}
+		}
+	}
+	// Aliases, instantiations (including copies without TParams), and
+	// captured outer arguments still need the engine's full identity.
+	if id := e.typeIDOf(td); id != "" && id != "?" {
+		return source.FieldPathID{ID: string(id)}
+	}
+	return source.FieldPathID{}
 }
 
 // hostTwin implements the VM's HostTwin hook: the typedef this engine
