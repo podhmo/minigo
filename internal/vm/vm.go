@@ -842,6 +842,11 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 	if td.Kind == runtime.KindInterface {
 		return &runtime.IfaceNil{Typ: td}
 	}
+	if td.HostNew != nil && td.Kind == runtime.KindArray {
+		// a named host array's zero is its host value, preserving the
+		// method set; materializing it as a script slice would drop them.
+		return v.wrapZero(orig, runtime.Zero(td))
+	}
 	// an array typedef materializes a fixed-length slice of element
 	// zeros — `var a [3]int` yields [0 0 0], not a nil slice.
 	if n, isArr := v.arrayLen(f, td); isArr {
