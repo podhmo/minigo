@@ -8,6 +8,7 @@
 package navigate
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -15,10 +16,14 @@ import (
 	"go/parser"
 	"go/scanner"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/podhmo/minigo/internal/inputlog"
 	"github.com/podhmo/minigo/pkg/locator"
@@ -40,8 +45,10 @@ type Navigator struct {
 	loc     *locator.Locator
 	fset    *token.FileSet
 	dirs    map[string][]*pkg
-	noTests map[string]bool // the dirs read without their test files
-	module  []*pkg          // the module's packages, once scanned
+	noTests map[string]bool       // the dirs read without their test files
+	parsed  map[string]parsedFile // read but not yet part of a package
+	names   map[string]string     // see packageName
+	module  []*pkg                // the module's packages, once scanned
 	notes   []string
 	impls   map[[2]ast.Node]implResult // see implements
 	// excluded are the files build constraints leave out, over all of dirs.
@@ -70,8 +77,8 @@ type file struct {
 	ast  *ast.File
 
 	pkg     *pkg
-	scopes  *syntax.LocalScopes
-	imports map[string]string // name -> import path, see importOf
+	scopes  map[ast.Decl]*syntax.LocalScopes // see localScopes
+	imports map[string]string                // name -> import path, see importOf
 }
 
 // New returns a Navigator that resolves import paths and relative
@@ -96,6 +103,7 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 		loc:  loc,
 		fset: token.NewFileSet(),
 		dirs: map[string][]*pkg{}, noTests: map[string]bool{},
+		parsed: map[string]parsedFile{}, names: map[string]string{},
 	}, nil
 }
 
@@ -162,10 +170,11 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	if err := n.reads(dir); err != nil {
 		return nil, err
 	}
-	entries, err := os.ReadDir(dir)
+	names, err := goFiles(dir, noTests)
 	if err != nil {
 		return nil, err
 	}
+	n.parse(names)
 	if path == "" {
 		if path = importPath(dir, n.cfg); path == "" {
 			path = filepath.ToSlash(dir)
@@ -173,31 +182,19 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	}
 	main := &pkg{path: path, dir: dir}
 	xtest := &pkg{path: path + "_test", dir: dir}
-	for _, e := range entries {
-		name := e.Name()
-		if e.IsDir() || !strings.HasSuffix(name, ".go") || name[0] == '_' || name[0] == '.' {
-			continue
+	for _, name := range names {
+		got := n.parsed[name]
+		delete(n.parsed, name)
+		if got.err != nil {
+			return nil, got.err
 		}
-		if noTests && strings.HasSuffix(name, "_test.go") {
-			continue
-		}
-		// MatchFile reads the file, also one it then excludes.
-		if err := n.reads(filepath.Join(dir, name)); err != nil {
-			return nil, err
-		}
-		// A file MatchFile cannot judge is broken near its package clause:
-		// read it, and let parse report what is wrong.
-		if ok, err := n.ctx.MatchFile(dir, name); err == nil && !ok {
-			if n.following {
-				continue
+		if !n.following {
+			if got.excluded {
+				n.excluded = append(n.excluded, n.rel(name))
 			}
-			n.excluded = append(n.excluded, n.rel(filepath.Join(dir, name)))
-			continue
+			n.noteSyntax(name, got)
 		}
-		f, err := n.parse(filepath.Join(dir, name))
-		if err != nil {
-			return nil, err
-		}
+		f := got.file
 		if f == nil {
 			continue
 		}
@@ -233,25 +230,147 @@ func (n *Navigator) reads(path string) error {
 	return nil
 }
 
-// parse reads one file, keeping the declarations the parser recovered
-// from a file with syntax errors. It returns nil when nothing is usable.
-func (n *Navigator) parse(name string) (*file, error) {
-	src, err := os.ReadFile(name)
+// goFiles lists the files of dir that the go tool would consider.
+func goFiles(dir string, noTests bool) ([]string, error) {
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	f, err := parser.ParseFile(n.fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
-	if err != nil && !n.following {
-		msg := err.Error()
-		if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
-			msg = fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
+	var out []string
+	for _, e := range entries {
+		name := e.Name()
+		if e.IsDir() || !strings.HasSuffix(name, ".go") || name[0] == '_' || name[0] == '.' {
+			continue
 		}
-		n.notef("%s: syntax error, declarations may be missing: %s", n.rel(name), msg)
+		if noTests && strings.HasSuffix(name, "_test.go") {
+			continue
+		}
+		out = append(out, filepath.Join(dir, name))
 	}
-	if f == nil || f.Name == nil || f.Name.Name == "" {
-		return nil, nil
+	return out, nil
+}
+
+// parsedFile is what reading one file gave.
+type parsedFile struct {
+	file      *file // nil when nothing is usable
+	excluded  bool  // by a build constraint
+	syntaxErr string
+	err       error
+}
+
+// parse reads files, several at a time, into n.parsed for load to take.
+func (n *Navigator) parse(names []string) {
+	var todo []string
+	for _, name := range names {
+		if _, ok := n.parsed[name]; !ok {
+			todo = append(todo, name)
+		}
 	}
-	return &file{name: name, test: strings.HasSuffix(name, "_test.go"), src: src, ast: f}, nil
+	results := make([]parsedFile, len(todo))
+	parallel(len(todo), func(i int) { results[i] = n.parseFile(todo[i]) })
+	for i, name := range todo {
+		n.parsed[name] = results[i]
+	}
+}
+
+// parallel calls do for 0 to count-1, on every CPU.
+func parallel(count int, do func(i int)) {
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(count, runtime.GOMAXPROCS(0)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < count; i = int(next.Add(1)) - 1 {
+				do(i)
+			}
+		})
+	}
+	wg.Wait()
+}
+
+// parseFile reads one file unless a build constraint leaves it out. It
+// runs concurrently with itself.
+func (n *Navigator) parseFile(name string) parsedFile {
+	if err := n.reads(name); err != nil {
+		return parsedFile{err: err}
+	}
+	// MatchFile does not open a file whose name is for another platform,
+	// which may then be a dangling link.
+	read := sync.OnceValues(func() ([]byte, error) { return os.ReadFile(name) })
+	ctx := n.ctx
+	ctx.OpenFile = func(string) (io.ReadCloser, error) {
+		src, err := read()
+		return io.NopCloser(bytes.NewReader(src)), err
+	}
+	if ok, err := ctx.MatchFile(filepath.Split(name)); err == nil && !ok {
+		return parsedFile{excluded: true}
+	}
+	// A file MatchFile cannot judge is broken near its package clause: let
+	// the parser report what is wrong.
+	src, err := read()
+	if err != nil {
+		return parsedFile{err: err}
+	}
+	return n.parseSource(name, src)
+}
+
+// parseSource keeps the declarations the parser recovered from a file with
+// syntax errors.
+func (n *Navigator) parseSource(name string, src []byte) parsedFile {
+	var out parsedFile
+	f, err := parser.ParseFile(n.fset, name, src, parser.ParseComments|parser.SkipObjectResolution)
+	if err != nil {
+		out.syntaxErr = err.Error()
+		if list := (scanner.ErrorList)(nil); errors.As(err, &list) && len(list) > 0 {
+			out.syntaxErr = fmt.Sprintf("line %d: %s", list[0].Pos.Line, list[0].Msg)
+		}
+	}
+	if f != nil && f.Name != nil && f.Name.Name != "" {
+		out.file = &file{name: name, test: strings.HasSuffix(name, "_test.go"), src: src, ast: f}
+	}
+	return out
+}
+
+func (n *Navigator) noteSyntax(name string, got parsedFile) {
+	if got.syntaxErr != "" {
+		n.notef("%s: syntax error, declarations may be missing: %s", n.rel(name), got.syntaxErr)
+	}
+}
+
+// packageName reads only the package clause of what an import path names.
+// It returns "" when the package cannot be found.
+func (n *Navigator) packageName(path string) string {
+	if name, ok := n.names[path]; ok {
+		return name
+	}
+	n.names[path] = ""
+	dir, err := n.loc.FindPackageDir(path)
+	if err != nil {
+		return ""
+	}
+	if ps := n.dirs[dir]; len(ps) > 0 {
+		n.names[path] = ps[0].name
+		return ps[0].name
+	}
+	if n.reads(dir) != nil {
+		return ""
+	}
+	files, err := goFiles(dir, true)
+	if err != nil {
+		return ""
+	}
+	for _, name := range files {
+		if n.reads(name) != nil {
+			continue
+		}
+		if ok, err := n.ctx.MatchFile(filepath.Split(name)); err != nil || !ok {
+			continue
+		}
+		if f, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.PackageClauseOnly); err == nil {
+			n.names[path] = f.Name.Name
+			break
+		}
+	}
+	return n.names[path]
 }
 
 // modulePackages loads every package of the module that owns the
@@ -270,6 +389,19 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if err != nil {
 		return nil, err
 	}
+	var files []string
+	for _, rp := range repo {
+		dir := root + strings.TrimPrefix(rp.Dir, own)
+		if _, loaded := n.dirs[dir]; loaded && !n.noTests[dir] {
+			continue
+		}
+		if rp.ModuleDir == "" || rp.ModuleDir == own {
+			for _, name := range slices.Concat(rp.GoFiles, rp.TestFiles) {
+				files = append(files, root+strings.TrimPrefix(name, own))
+			}
+		}
+	}
+	n.parse(files)
 	var module []*pkg
 	nested := map[string]bool{}
 	for _, rp := range repo {

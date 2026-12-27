@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/doc"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -23,10 +24,14 @@ type File struct {
 // and notes how many there are.
 func (n *Navigator) Outline(ref string) ([]*File, error) {
 	if strings.HasSuffix(ref, ".go") {
-		f, err := n.parse(n.abs(ref))
+		name := n.abs(ref)
+		src, err := os.ReadFile(name)
 		if err != nil {
 			return nil, err
 		}
+		got := n.parseSource(name, src)
+		n.noteSyntax(name, got)
+		f := got.file
 		if f == nil {
 			return nil, fmt.Errorf("%s: no package clause", ref)
 		}

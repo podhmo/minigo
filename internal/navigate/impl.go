@@ -418,7 +418,7 @@ func isTypeParam(t typ) bool {
 	if !ok || !id.Pos().IsValid() {
 		return false
 	}
-	b, ok := t.file.localScopes().BindingAt(id.Name, id.Pos())
+	b, ok := t.file.localScopes(id.Pos()).BindingAt(id.Name, id.Pos())
 	return ok && b.TypeParam
 }
 

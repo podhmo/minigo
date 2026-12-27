@@ -4,7 +4,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -473,14 +475,22 @@ func TestAllowedRoots(t *testing.T) {
 	}
 }
 
-type pathLog map[string]bool
+// pathLog is locked: files are read concurrently.
+type pathLog struct {
+	mu    sync.Mutex
+	paths map[string]bool
+}
 
-func (p pathLog) Path(path string)       { p[path] = true }
-func (p pathLog) Tree(string)            {}
-func (p pathLog) Embed(string, []string) {}
-func (p pathLog) Env(string)             {}
-func (p pathLog) Environ()               {}
-func (p pathLog) Unknown(string)         {}
+func (p *pathLog) Path(path string) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.paths[path] = true
+}
+func (p *pathLog) Tree(string)            {}
+func (p *pathLog) Embed(string, []string) {}
+func (p *pathLog) Env(string)             {}
+func (p *pathLog) Environ()               {}
+func (p *pathLog) Unknown(string)         {}
 
 // TestInputLog: a file its build constraint excludes is an input too, for
 // the constraint may change.
@@ -490,13 +500,33 @@ func TestInputLog(t *testing.T) {
 	if err := os.WriteFile(name, []byte("//go:build never\n\npackage b\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	log := pathLog{}
+	log := &pathLog{paths: map[string]bool{}}
 	inputlog.Set(log)
 	defer inputlog.Set(nil)
 	if _, err := n.Refs("example.com/m/a.T.Get", 0); err != nil {
 		t.Fatal(err)
 	}
-	if !log[name] {
+	if !log.paths[name] {
 		t.Errorf("%s is not logged", name)
+	}
+	// A constraint leaves a file out of its package, not out of an outline
+	// that names it.
+	if fs, err := n.Outline(name); err != nil || len(fs) != 1 {
+		t.Errorf("outline of an excluded file: %v, error %v", fs, err)
+	}
+}
+
+// TestDanglingOtherPlatform: a file whose name excludes it is not opened.
+func TestDanglingOtherPlatform(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	other := "windows"
+	if runtime.GOOS == other {
+		other = "linux"
+	}
+	if err := os.Symlink("missing.go", filepath.Join(n.cwd, "b", "gen_"+other+".go")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := n.Refs("example.com/m/a.T.Get", 0); err != nil {
+		t.Error(err)
 	}
 }

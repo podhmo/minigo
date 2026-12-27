@@ -3,6 +3,7 @@ package navigate
 import (
 	"go/ast"
 	"go/token"
+	"sort"
 	"strings"
 
 	"github.com/podhmo/minigo/syntax"
@@ -28,11 +29,24 @@ func builtinType(f *file, name string) typ {
 	return typ{expr: &ast.Ident{Name: name}, file: f}
 }
 
-func (f *file) localScopes() *syntax.LocalScopes {
-	if f.scopes == nil {
-		f.scopes = syntax.NewLocalScopes(f.ast)
+// localScopes returns the local bindings of the top-level declaration
+// around pos: no binding outlives its declaration, and most of a file is
+// never asked about.
+func (f *file) localScopes(pos token.Pos) *syntax.LocalScopes {
+	i := sort.Search(len(f.ast.Decls), func(i int) bool { return pos < f.ast.Decls[i].End() })
+	if i == len(f.ast.Decls) || pos < f.ast.Decls[i].Pos() {
+		return &syntax.LocalScopes{}
 	}
-	return f.scopes
+	decl := f.ast.Decls[i]
+	s := f.scopes[decl]
+	if s == nil {
+		if f.scopes == nil {
+			f.scopes = map[ast.Decl]*syntax.LocalScopes{}
+		}
+		s = syntax.NewLocalScopes(&ast.File{Name: f.ast.Name, Decls: []ast.Decl{decl}})
+		f.scopes[decl] = s
+	}
+	return s
 }
 
 // index returns p's top-level declarations by name.
@@ -98,15 +112,11 @@ func (n *Navigator) importOf(f *file, name string) (string, bool) {
 			if i.Alias != "" || i.LocalName() != name {
 				return false
 			}
-			p := n.imported(i.Path)
-			return p == nil || p.name == name
+			got := n.packageName(i.Path)
+			return got == "" || got == name
 		}) &&
 		!find(func(i *syntax.Import) bool {
-			if i.Alias != "" {
-				return false
-			}
-			p := n.imported(i.Path)
-			return p != nil && p.name == name
+			return i.Alias == "" && n.packageName(i.Path) == name
 		}) {
 		f.imports[name] = ""
 	}
@@ -139,17 +149,22 @@ func (n *Navigator) topLevel(f *file, name string) *Decl {
 // qualified resolves pkg.Name. ok is false when x does not have that form;
 // d is nil when the package or the name was not found in it.
 func (n *Navigator) qualified(f *file, x *ast.SelectorExpr) (path string, d *Decl, ok bool) {
-	id, isIdent := x.X.(*ast.Ident)
-	if !isIdent || f.localScopes().At(id.Name, id.Pos()) || n.index(f.pkg)[id.Name] != nil {
-		return "", nil, false
-	}
-	if path, ok = n.importOf(f, id.Name); !ok {
+	if path, ok = n.packageOf(f, x); !ok {
 		return "", nil, false
 	}
 	if p := n.imported(path); p != nil {
 		d = n.index(p)[x.Sel.Name]
 	}
 	return path, d, true
+}
+
+// packageOf returns the import path of pkg in pkg.Name, without loading it.
+func (n *Navigator) packageOf(f *file, x *ast.SelectorExpr) (path string, ok bool) {
+	id, isIdent := x.X.(*ast.Ident)
+	if !isIdent || f.localScopes(id.Pos()).At(id.Name, id.Pos()) || n.index(f.pkg)[id.Name] != nil {
+		return "", false
+	}
+	return n.importOf(f, id.Name)
 }
 
 // strip removes parentheses and pointers and replaces names that stand
@@ -187,7 +202,7 @@ func (n *Navigator) resolve(t typ, exact bool) (_ typ, decl *Decl, ok bool) {
 				t = arg
 				continue
 			}
-			if b, ok := t.file.localScopes().BindingAt(x.Name, x.Pos()); ok && x.Pos().IsValid() {
+			if b, ok := t.file.localScopes(x.Pos()).BindingAt(x.Name, x.Pos()); ok && x.Pos().IsValid() {
 				switch {
 				case b.TypeSpec != nil:
 					t.expr = b.TypeSpec.Type
@@ -578,7 +593,7 @@ func (n *Navigator) typeOfDepth(e ast.Expr, f *file, index, depth int) (typ, boo
 		}
 		return instantiate(t, x.Indices, f)
 	case *ast.Ident:
-		if b, ok := f.localScopes().BindingAt(x.Name, x.Pos()); ok {
+		if b, ok := f.localScopes(x.Pos()).BindingAt(x.Name, x.Pos()); ok {
 			switch {
 			case b.TypeSpec != nil || b.TypeParam:
 				return is(x)
@@ -666,7 +681,7 @@ func (n *Navigator) declType(d *Decl, depth int) (typ, bool) {
 
 func (n *Navigator) callType(call *ast.CallExpr, f *file, index, depth int) (typ, bool) {
 	fun := ast.Unparen(call.Fun)
-	if id, ok := fun.(*ast.Ident); ok && !f.localScopes().At(id.Name, id.Pos()) && n.topLevel(f, id.Name) == nil {
+	if id, ok := fun.(*ast.Ident); ok && !f.localScopes(id.Pos()).At(id.Name, id.Pos()) && n.topLevel(f, id.Name) == nil {
 		switch id.Name {
 		case "new", "make":
 			if len(call.Args) == 0 {
@@ -837,7 +852,7 @@ func (n *Navigator) isType(e ast.Expr, f *file) bool {
 	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType, *ast.StructType, *ast.InterfaceType:
 		return true
 	case *ast.Ident:
-		if b, ok := f.localScopes().BindingAt(x.Name, x.Pos()); ok {
+		if b, ok := f.localScopes(x.Pos()).BindingAt(x.Name, x.Pos()); ok {
 			return b.TypeSpec != nil || b.TypeParam
 		}
 		if d := n.topLevel(f, x.Name); d != nil {
