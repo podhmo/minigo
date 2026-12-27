@@ -21,9 +21,8 @@ type scriptContext struct {
 	anchor func(runtime.MemberCaller) runtime.MemberCaller
 	recv   runtime.Value
 
-	mu     sync.Mutex
-	doneOf *runtime.Chan // the script channel that done follows
-	done   <-chan struct{}
+	mu   sync.Mutex
+	done <-chan struct{} // what Done returned last
 }
 
 // ScriptContext returns v as a host context when v is a script value with
@@ -51,7 +50,9 @@ func ScriptContext(vc runtime.MemberCaller, anchor func(runtime.MemberCaller) ru
 func (c *scriptContext) ScriptValue() runtime.Value { return c.recv }
 
 // call calls a method and returns its results. A panic of the script goes
-// on as one of the host call.
+// on as one of the host call. The results are nil when the process of the
+// script has ended: a derived context can still wait for this one on a
+// goroutine of package context, where a panic would end the host program.
 func (c *scriptContext) call(name string, args ...runtime.Value) []runtime.Value {
 	vc := c.vc
 	if c.anchor != nil {
@@ -63,6 +64,9 @@ func (c *scriptContext) call(name string, args ...runtime.Value) []runtime.Value
 	}
 	r, err := vc.Call(m, args)
 	if err != nil {
+		if p, ok := vc.(runtime.ProcessCaller); ok && p.ProcessEnded() {
+			return nil
+		}
 		panic(err)
 	}
 	if t, ok := r.(*runtime.Tuple); ok {
@@ -81,8 +85,18 @@ func (c *scriptContext) Deadline() (deadline time.Time, ok bool) {
 }
 
 func (c *scriptContext) Done() <-chan struct{} {
-	x := runtime.Unwrap(c.call("Done")[0])
-	switch x := x.(type) {
+	rs := c.call("Done")
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if len(rs) != 0 {
+		c.done = hostDone(rs[0])
+	}
+	return c.done
+}
+
+// hostDone returns the script value x, a channel, as a host channel.
+func hostDone(x runtime.Value) <-chan struct{} {
+	switch x := runtime.Unwrap(x).(type) {
 	case *runtime.GoValue:
 		switch ch := x.V.(type) {
 		case <-chan struct{}:
@@ -92,31 +106,38 @@ func (c *scriptContext) Done() <-chan struct{} {
 		}
 	case *runtime.Chan:
 		if x.C != nil {
-			return c.follow(x)
+			return followDone(x)
 		}
 	}
 	return nil
 }
 
-// follow returns a host channel that closes when the script channel ch
+// doneChans maps a script channel to the host channel that follows it, so
+// that contexts derived from one parent share a goroutine.
+var doneChans sync.Map
+
+// followDone returns a host channel that closes when the script channel ch
 // does.
-func (c *scriptContext) follow(ch *runtime.Chan) <-chan struct{} {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.doneOf != nil && c.doneOf.C == ch.C {
-		return c.done
-	}
+func followDone(ch *runtime.Chan) <-chan struct{} {
 	done := make(chan struct{})
-	c.doneOf, c.done = ch, done
+	if other, ok := doneChans.LoadOrStore(ch.C, done); ok {
+		return other.(chan struct{})
+	}
 	go func() {
 		<-ch.C
 		close(done)
+		doneChans.Delete(ch.C)
 	}()
 	return done
 }
 
+// Err returns context.Canceled when the process that could tell has ended:
+// package context asks once Done is closed.
 func (c *scriptContext) Err() error {
 	rs := c.call("Err")
+	if len(rs) == 0 {
+		return context.Canceled
+	}
 	if isNilResult(rs[0]) {
 		return nil
 	}
@@ -134,7 +155,11 @@ func (c *scriptContext) Value(key any) any {
 			k = &runtime.GoValue{V: key}
 		}
 	}
-	x := c.call("Value", k)[0]
+	rs := c.call("Value", k)
+	if len(rs) == 0 {
+		return nil
+	}
+	x := rs[0]
 	if isNilResult(x) {
 		return nil
 	}

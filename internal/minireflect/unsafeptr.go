@@ -570,12 +570,16 @@ func StoreAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p, x runtime.Va
 	if td == nil || !isPtr {
 		return false, nil
 	}
+	t := e.rtypeOf(td)
+	if k := t.Kind(); k == reflect.Struct || k == reflect.Array {
+		return false, nil // x is a composite literal, stored as a whole
+	}
 	for {
 		src := e.pointeeTd(vc, ref)
 		if src == nil {
 			return false, nil
 		}
-		t, s := e.rtypeOf(td), e.rtypeOf(src)
+		s := e.rtypeOf(src)
 		if k := s.Kind(); k == reflect.Struct || k == reflect.Array {
 			if ref, _, ok = e.partAt(vc, ref, 0); !ok {
 				return false, nil

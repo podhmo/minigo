@@ -2,8 +2,10 @@ package integrationtest
 
 import (
 	"context"
+	goruntime "runtime"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
@@ -76,5 +78,37 @@ func TestPackageVarCallbackOutlivesCall(t *testing.T) {
 		if diff := cmp.Diff("7 0 42", got); diff != "" {
 			t.Errorf("call %d mismatch (-want +got):\n%s", i, diff)
 		}
+	}
+}
+
+// TestScriptContextOutlivesCall cancels a context of the script in a later
+// Call than the one that derived contexts from it. Package context then asks
+// the parent on a goroutine of its own, after the first process has ended.
+func TestScriptContextOutlivesCall(t *testing.T) {
+	e := newEngine(t)
+	pkg, err := e.Package(context.Background(), "../testdata/pkgvarcallback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := goruntime.NumGoroutine()
+	if _, err := e.Call(context.Background(), pkg, "Derive", int64(100)); err != nil {
+		t.Fatal(err)
+	}
+	// the canceled contexts leave nothing behind
+	for range 100 {
+		if goruntime.NumGoroutine() < before+10 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if n := goruntime.NumGoroutine(); n >= before+10 {
+		t.Errorf("%d goroutines, %d before", n, before)
+	}
+	got, err := e.Call(context.Background(), pkg, "Cancel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if diff := cmp.Diff("context canceled", got); diff != "" {
+		t.Errorf("Cancel mismatch (-want +got):\n%s", diff)
 	}
 }

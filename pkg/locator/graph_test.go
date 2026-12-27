@@ -15,7 +15,7 @@ func TestIndirectRequirements(t *testing.T) {
 	for file, content := range map[string]string{
 		"cache/download/example.com/a/@v/v1.0.0.mod":      "module example.com/a\nrequire (\n\texample.com/c v1.1.0\n)\n",
 		"cache/download/example.com/b/@v/v1.0.0.mod":      "module example.com/b\nrequire example.com/c v1.3.0\n",
-		"cache/download/example.com/c/@v/v1.1.0.mod":      "module example.com/c\n",
+		"cache/download/example.com/c/@v/v1.1.0.mod":      "module example.com/c\nrequire example.com/f v0.2.0\n",
 		"cache/download/example.com/c/@v/v1.3.0.mod":      "module example.com/c\nrequire (\n\texample.com/d v0.5.0\n\texample.com/a v0.9.0\n)\n",
 		"cache/download/example.com/d-fork/@v/v0.6.0.mod": "module example.com/d\nrequire example.com/e v0.0.1\n",
 	} {
@@ -41,11 +41,11 @@ replace example.com/d => example.com/d-fork v0.6.0
 	}{
 		"before 1.17": {"go 1.16\n", map[string]string{
 			"example.com/a": "v1.0.0", "example.com/b": "v1.0.0", "example.com/c": "v1.3.0",
-			"example.com/d": "v0.5.0", "example.com/e": "v0.0.1",
+			"example.com/d": "v0.5.0", "example.com/e": "v0.0.1", "example.com/f": "v0.2.0",
 		}},
 		"no go line": {"", map[string]string{
 			"example.com/a": "v1.0.0", "example.com/b": "v1.0.0", "example.com/c": "v1.3.0",
-			"example.com/d": "v0.5.0", "example.com/e": "v0.0.1",
+			"example.com/d": "v0.5.0", "example.com/e": "v0.0.1", "example.com/f": "v0.2.0",
 		}},
 		"1.17": {"go 1.17\n", direct},
 	} {
