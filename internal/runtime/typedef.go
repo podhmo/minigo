@@ -1035,7 +1035,7 @@ func (c sigComparer) sigTypEq(a, b *TypeDef) bool {
 		}
 		return c.sigFieldListEq(fa.Params, a, fb.Params, b) &&
 			c.sigFieldListEq(fa.Results, a, fb.Results, b)
-	case KindSlice:
+	case KindSlice, KindArray:
 		at, oka := aa.(*ast.ArrayType)
 		bt, okb := bb.(*ast.ArrayType)
 		if !oka || !okb {
@@ -1121,6 +1121,31 @@ func SetInterfaceShape(td *TypeDef, t *ast.InterfaceType) {
 		for _, n := range m.Names {
 			td.MReqs = append(td.MReqs, n.Name)
 		}
+	}
+}
+
+// SetTypeShape fills td's composite kind and shape metadata from the
+// expression in a type declaration. Ident-like underlying types keep the
+// generic named-basic kind; interface-ness is decided separately because
+// it depends on name resolution in the declaring scope.
+func SetTypeShape(td *TypeDef, x ast.Expr) {
+	switch t := x.(type) {
+	case *ast.StructType:
+		SetStructShape(td, t)
+	case *ast.InterfaceType:
+		SetInterfaceShape(td, t)
+	case *ast.ArrayType:
+		td.Kind = ArrayShapeKind(t)
+	case *ast.MapType:
+		td.Kind = KindMap
+	case *ast.FuncType:
+		td.Kind = KindFunc
+	case *ast.StarExpr:
+		td.Kind = KindPointer
+	case *ast.ChanType:
+		td.Kind = KindChan
+	default:
+		td.Kind = KindNamedBasic
 	}
 }
 
@@ -1622,7 +1647,7 @@ func DisplayName(td *TypeDef) string {
 			if !qualified {
 				return pre + DisplayName(td.Elem)
 			}
-		case KindSlice:
+		case KindSlice, KindArray:
 			at, isArr := td.Anon.(*ast.ArrayType)
 			if !isArr {
 				return "[]" + DisplayName(td.Elem)
@@ -1667,6 +1692,8 @@ func DisplayName(td *TypeDef) string {
 			return "*" + DisplayName(elem)
 		case KindSlice:
 			return "[]" + DisplayName(elem)
+		case KindArray:
+			return "[" + ArrayLenSpelling(td) + "]" + DisplayName(elem)
 		case KindMap:
 			return "map[?]" + DisplayName(elem)
 		case KindChan:

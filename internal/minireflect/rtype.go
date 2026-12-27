@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"reflect"
 	"sort"
 	"strconv"
@@ -312,6 +313,8 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 			return "anon:*" + runtime.TypeTag(td.Elem)
 		case runtime.KindSlice:
 			return "anon:[]" + runtime.TypeTag(td.Elem)
+		case runtime.KindArray:
+			return "anon:[" + runtime.ArrayLenSpelling(td) + "]" + runtime.TypeTag(td.Elem)
 		case runtime.KindChan:
 			return "anon:chan " + runtime.TypeTag(td.Elem)
 		case runtime.KindMap:
@@ -387,7 +390,7 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 		switch td.Kind {
 		case runtime.KindPointer:
 			return "*" + inner
-		case runtime.KindSlice:
+		case runtime.KindSlice, runtime.KindArray:
 			if at, isArr := td.Anon.(*ast.ArrayType); isArr {
 				if runtime.AnonEltQualified(at.Elt) {
 					return ""
@@ -395,6 +398,9 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 				if at.Len != nil {
 					return "[" + runtime.TypLenName(at.Len) + "]" + inner
 				}
+			}
+			if td.Kind == runtime.KindArray {
+				return "[" + runtime.ArrayLenSpelling(td) + "]" + inner
 			}
 			return "[]" + inner
 		case runtime.KindMap:
@@ -485,6 +491,8 @@ func (e *Env) exprOf(td *runtime.TypeDef) ast.Expr {
 			return &ast.StarExpr{X: e.exprOf(td.Elem)}
 		case runtime.KindSlice:
 			return &ast.ArrayType{Elt: e.exprOf(td.Elem)}
+		case runtime.KindArray:
+			return &ast.ArrayType{Len: &ast.BasicLit{Kind: token.INT, Value: runtime.ArrayLenSpelling(td)}, Elt: e.exprOf(td.Elem)}
 		case runtime.KindChan:
 			return &ast.ChanType{Dir: ast.RECV | ast.SEND, Value: e.exprOf(td.Elem)}
 		}
@@ -714,6 +722,8 @@ func (e *Env) kindOfTd(td *runtime.TypeDef) reflect.Kind {
 			return reflect.Array
 		}
 		return reflect.Slice
+	case runtime.KindArray:
+		return reflect.Array
 	case runtime.KindMap:
 		return reflect.Map
 	case runtime.KindFunc:

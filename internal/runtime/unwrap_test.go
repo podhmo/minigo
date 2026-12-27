@@ -163,7 +163,7 @@ func TestDeepUnwrapCycles(t *testing.T) {
 
 func TestDeepUnwrapMapKeys(t *testing.T) {
 	arrayTD := &TypeDef{
-		Kind: KindSlice,
+		Kind: KindArray,
 		Anon: &ast.ArrayType{
 			Len: &ast.BasicLit{Kind: token.INT, Value: "1"},
 			Elt: ast.NewIdent("int"),

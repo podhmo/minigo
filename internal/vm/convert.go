@@ -435,6 +435,11 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		}
 	}
 	switch td.Kind {
+	case runtime.KindArray:
+		if an, isArr := v.arrayLen(v.topFrame(), td); isArr {
+			return v.convertArray(td, x, an)
+		}
+		return nil, fmt.Errorf("cannot evaluate the array length of %s", tdName(td))
 	case runtime.KindSlice:
 		if an, isArr := v.arrayLen(v.topFrame(), td); isArr {
 			return v.convertArray(td, x, an)
@@ -738,7 +743,7 @@ func (v *VM) pointeeShapeEq(dv runtime.Value, et *runtime.TypeDef) bool {
 // too-short or wrongly-shaped source panics/errors like Go.
 func (v *VM) convertArray(td *runtime.TypeDef, x runtime.Value, n int64) (runtime.Value, error) {
 	if tn, isNil := asTypedNil(x); isNil {
-		if ut := v.peelNamed(tn.Typ); ut != nil && ut.Kind == runtime.KindSlice {
+		if ut := v.peelNamed(tn.Typ); ut != nil && runtime.NilKind(ut) == runtime.KindSlice {
 			// a nil slice has length 0 — too short for a non-zero array.
 			if n > 0 {
 				panic(runtime.SliceToArrayPanic(0, n))
@@ -1510,7 +1515,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		if _, ok := x.(*runtime.Struct); ok && tagIsNamed(td) {
 			x = runtime.Tag(td, x)
 		}
-	case runtime.KindMap, runtime.KindSlice, runtime.KindChan:
+	case runtime.KindMap, runtime.KindSlice, runtime.KindArray, runtime.KindChan:
 		if ct := containerTyp(x); ct == nil {
 			// a declared container type stamps the value so element
 			// reads/writes coerce and missing-key reads yield the

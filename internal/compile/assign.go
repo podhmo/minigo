@@ -314,24 +314,7 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 	// decl is not mistaken for the builtin.
 	isIface := c.isIfaceTypeExpr(ts.Type)
 	td.IfaceBase = isIface
-	switch t := ts.Type.(type) {
-	case *ast.StructType:
-		runtime.SetStructShape(td, t)
-	case *ast.InterfaceType:
-		runtime.SetInterfaceShape(td, t)
-	case *ast.ArrayType:
-		td.Kind = runtime.KindSlice
-	case *ast.MapType:
-		td.Kind = runtime.KindMap
-	case *ast.FuncType:
-		td.Kind = runtime.KindFunc
-	case *ast.ChanType:
-		td.Kind = runtime.KindChan
-	case *ast.StarExpr:
-		td.Kind = runtime.KindPointer
-	default:
-		td.Kind = runtime.KindNamedBasic
-	}
+	runtime.SetTypeShape(td, ts.Type)
 	if ts.Assign.IsValid() {
 		td.Kind = runtime.KindAlias
 	}

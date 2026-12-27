@@ -33,6 +33,7 @@ import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/syntax"
 )
 
 type strictMemberLookup interface {
@@ -3085,7 +3086,7 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 		}
 	}
 	switch td.Kind {
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		s := &runtime.Slice{Typ: td}
 		newBacking := func(size int64) {
 			et := v.elemTypedef(f, td)
@@ -3231,7 +3232,7 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			return &runtime.Named{Typ: td, V: runtime.Unwrap(v.compositeOf(f, etd, n, kv, raw))}
 		}
 		switch etd.Kind {
-		case runtime.KindSlice, runtime.KindMap:
+		case runtime.KindSlice, runtime.KindArray, runtime.KindMap:
 			// a named type over a composite (`type B [2]int`,
 			// `type B A`, `type B []int`, `type B map[K]V`): the literal
 			// is the underlying composite built through the same kind
@@ -3487,7 +3488,7 @@ func (v *VM) lenIdxFold(f *frame, base runtime.Value) (runtime.Value, bool) {
 	// declaring package so its folded lengths are findable: folds
 	// keyed by const names live on the owner, and a nil-Pkg typedef
 	// neither reads them nor re-evaluates the name.
-	n, ok := v.arrayLen(f, &runtime.TypeDef{Anon: at, Kind: runtime.KindSlice, Pkg: td.Pkg, File: td.File})
+	n, ok := v.arrayLen(f, &runtime.TypeDef{Anon: at, Kind: runtime.ArrayShapeKind(at), Pkg: td.Pkg, File: td.File})
 	if !ok {
 		return nil, false
 	}
@@ -3550,16 +3551,34 @@ func (v *VM) arrayLen(f *frame, td *runtime.TypeDef) (int64, bool) {
 	if td == nil {
 		return 0, false
 	}
-	info := runtime.ArrayASTInfoOf(td)
-	if info == nil || info.Type.Len == nil {
+	var at *ast.ArrayType
+	var pkg *runtime.Package
+	var file *syntax.File
+	if td.Kind == runtime.KindSlice {
 		return 0, false
 	}
-	at := info.Type
-	pkg := info.Pkg
+	if direct, ok := runtime.TypeExpr(td).(*ast.ArrayType); ok {
+		// A canonical array answers from the typedef itself; building
+		// ArrayTypeInfo here used to allocate on every array-shaped
+		// operation. Slice typedefs returned above without touching the AST.
+		if direct.Len == nil {
+			return 0, false
+		}
+		at = direct
+		pkg = td.Pkg
+		file = td.File
+	} else {
+		info := runtime.ArrayASTInfoOf(td)
+		if info == nil || info.Type.Len == nil {
+			return 0, false
+		}
+		at = info.Type
+		pkg = info.Pkg
+		file = info.File
+	}
 	if pkg == nil {
 		pkg = td.Pkg
 	}
-	file := info.File
 	if file == nil {
 		file = td.File
 	}

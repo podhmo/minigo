@@ -1134,6 +1134,17 @@ func (v *VM) hostTypedefOf(rt hostbridge.Type) *runtime.TypeDef {
 	return v.internTypedef(v.hostTypedefOfNew(rt))
 }
 
+// hostArrayTypeExpr keeps a host array's exact length even when the array
+// type itself is named (AnonExprOf would answer the name before walking
+// the shape). The element expression is descriptive only; Elem carries
+// the resolved element identity.
+func hostArrayTypeExpr(rt hostbridge.Type) *ast.ArrayType {
+	return &ast.ArrayType{
+		Len: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(rt.Len())},
+		Elt: hostbridge.AnonExprOf(rt.Elem()),
+	}
+}
+
 func (v *VM) hostTypedefOfNew(rt hostbridge.Type) *runtime.TypeDef {
 	if rt == nil {
 		return nil
@@ -1161,6 +1172,9 @@ func (v *VM) hostTypedefOfNew(rt hostbridge.Type) *runtime.TypeDef {
 			v.hostTds[rt] = td
 			td.Elem = v.hostTypedefOf(rt.Elem())
 			delete(v.hostTds, rt)
+			if rt.Kind() == hostbridge.KindArray {
+				td.Anon = hostArrayTypeExpr(rt)
+			}
 		}
 		// a HostNew box like the bound typedefs' — reflect.New hands
 		// the pointer-shaped host value the method-set walk reads.
@@ -1170,8 +1184,10 @@ func (v *VM) hostTypedefOfNew(rt hostbridge.Type) *runtime.TypeDef {
 	switch rt.Kind() {
 	case hostbridge.KindPointer:
 		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: v.hostTypedefOf(rt.Elem())}
-	case hostbridge.KindSlice, hostbridge.KindArray:
+	case hostbridge.KindSlice:
 		return &runtime.TypeDef{Kind: runtime.KindSlice, Elem: v.hostTypedefOf(rt.Elem())}
+	case hostbridge.KindArray:
+		return &runtime.TypeDef{Kind: runtime.KindArray, Elem: v.hostTypedefOf(rt.Elem()), Anon: hostArrayTypeExpr(rt)}
 	case hostbridge.KindMap:
 		return &runtime.TypeDef{Kind: runtime.KindMap, Elem: v.hostTypedefOf(rt.Elem())}
 	case hostbridge.KindChan:
@@ -1658,9 +1674,9 @@ func compositeKindMatches(e ast.Expr, td *runtime.TypeDef) bool {
 	if td == nil {
 		return false
 	}
-	switch e.(type) {
+	switch te := e.(type) {
 	case *ast.ArrayType:
-		return td.Kind == runtime.KindSlice
+		return runtime.IsArrayOrSliceKind(td.Kind) && runtime.ArrayTypedef(td) == (te.Len != nil)
 	case *ast.MapType:
 		return td.Kind == runtime.KindMap
 	case *ast.StarExpr:

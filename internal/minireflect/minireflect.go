@@ -898,7 +898,7 @@ func (e *Env) arrayOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, 
 	if t.rt != nil {
 		return &runtime.GoValue{V: e.hostTypeOf(reflect.ArrayOf(int(n), t.rt))}, nil
 	}
-	mtd := &runtime.TypeDef{Kind: runtime.KindSlice, Elem: t.td,
+	mtd := &runtime.TypeDef{Kind: runtime.KindArray, Elem: t.td,
 		Anon: &ast.ArrayType{Len: &ast.BasicLit{Kind: token.INT, Value: strconv.FormatInt(n, 10)},
 			Elt: e.exprOf(t.td)}}
 	runtime.SetElemTag(mtd, nil)

@@ -78,6 +78,9 @@ func (t *typeTagger) typedef(td *TypeDef) string {
 	if td.Kind == KindSlice && td.Elem != nil {
 		return "[]" + t.typedef(td.Elem)
 	}
+	if td.Kind == KindArray && td.Elem != nil {
+		return "[" + ArrayLenSpelling(td) + "]" + t.typedef(td.Elem)
+	}
 	return fmt.Sprintf("%p", td)
 }
 

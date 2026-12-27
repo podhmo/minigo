@@ -80,6 +80,7 @@ const (
 	KindStruct             = rt.KindStruct
 	KindNamedBasic         = rt.KindNamedBasic
 	KindSlice              = rt.KindSlice
+	KindArray              = rt.KindArray
 	KindMap                = rt.KindMap
 	KindFunc               = rt.KindFunc
 	KindInterface          = rt.KindInterface

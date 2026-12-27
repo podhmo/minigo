@@ -224,7 +224,7 @@ func unsafeStaticTyp(hooks minireflect.Hooks, args []runtime.Value) *runtime.Typ
 			// Only a real container yields an element type — a
 			// string's is not byte in this typedef model, and a
 			// non-container's own typedef is not an answer.
-			container := ctd.Kind == runtime.KindSlice ||
+			container := ctd.Kind == runtime.KindSlice || ctd.Kind == runtime.KindArray ||
 				ctd.Kind == runtime.KindMap || ctd.Kind == runtime.KindChan
 			if !container {
 				switch runtime.TypeExpr(ctd).(type) {

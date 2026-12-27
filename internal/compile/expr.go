@@ -569,7 +569,7 @@ func (c *compiler) typeExpr(e ast.Expr) {
 	case *ast.ArrayType:
 		// Anon/Pkg/File let OpElemType resolve the element typedef later;
 		// Binds carries the generic instantiation so `[]T` resolves T.
-		c.emit(bytecode.OpConst, c.constIdx(&runtime.TypeDef{Kind: runtime.KindSlice, Anon: t, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}), 0, e.Pos())
+		c.emit(bytecode.OpConst, c.constIdx(&runtime.TypeDef{Kind: runtime.ArrayShapeKind(t), Anon: t, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}), 0, e.Pos())
 		c.emitLenFolds(t)
 	case *ast.MapType:
 		c.emit(bytecode.OpConst, c.constIdx(&runtime.TypeDef{Kind: runtime.KindMap, Anon: t, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}), 0, e.Pos())

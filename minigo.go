@@ -1876,29 +1876,12 @@ func (e *Engine) typeDefOf(pkg *runtime.Package, d *index.Decl) (runtime.Value, 
 		TParams:      typedef.TypeParamNames(ts.TypeParams),
 		TConstraints: typedef.TypeParamConstraints(ts.TypeParams),
 		Anon:         ts.Type}
-	switch t := ts.Type.(type) {
-	case *ast.StructType:
-		runtime.SetStructShape(td, t)
-	case *ast.InterfaceType:
-		runtime.SetInterfaceShape(td, t)
-	case *ast.ArrayType:
-		td.Kind = runtime.KindSlice
-	case *ast.MapType:
-		td.Kind = runtime.KindMap
-	case *ast.FuncType:
-		td.Kind = runtime.KindFunc
-	case *ast.StarExpr:
-		td.Kind = runtime.KindPointer
-	case *ast.ChanType:
-		td.Kind = runtime.KindChan
-	case *ast.Ident:
-		td.Kind = runtime.KindNamedBasic
+	runtime.SetTypeShape(td, ts.Type)
+	if t, ok := ts.Type.(*ast.Ident); ok {
 		// `type E error` declares an interface-based named type: the
 		// ident resolves in package scope, so a shadowed builtin name
 		// (`type error = int`) is not mistaken for the interface.
 		td.IfaceBase = identSpecIface(pkg, t, 0)
-	default:
-		td.Kind = runtime.KindNamedBasic
 	}
 	if ts.Assign.IsValid() {
 		td.Kind = runtime.KindAlias

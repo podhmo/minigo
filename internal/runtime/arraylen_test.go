@@ -91,7 +91,7 @@ func TestArrayTypedefFollowsNamedChains(t *testing.T) {
 		t.Fatalf("ArrayASTOf(%s) = %p, want the chain's array node %p", derived.Name, got, arr)
 	}
 
-	localArr := &TypeDef{Name: "LA", Anon: arr, Kind: KindSlice}
+	localArr := &TypeDef{Name: "LA", Anon: arr, Kind: KindArray}
 	localSpec := &ast.TypeSpec{Name: ast.NewIdent("LB"), Type: ast.NewIdent("LA")}
 	local := &TypeDef{Name: "LB", Spec: localSpec, Anon: localSpec.Type, Kind: KindNamedBasic, Local: true,
 		LocalTypes: map[string]*TypeDef{"LA": localArr}}
@@ -170,7 +170,7 @@ func TestSpellingFollowsFold(t *testing.T) {
 		t.Fatalf("before fold: %q, want %q", got, want)
 	}
 	// a tag asked for before the length is known must not stick
-	early := &TypeDef{Kind: KindSlice, Anon: at}
+	early := &TypeDef{Kind: KindArray, Anon: at}
 	if got, want := TypeTag(early), "[N]int"; got != want {
 		t.Fatalf("TypeTag before fold: %q, want %q", got, want)
 	}
@@ -181,7 +181,7 @@ func TestSpellingFollowsFold(t *testing.T) {
 	if got, want := TypSpelling(at, nil), "[3]int"; got != want {
 		t.Errorf("after fold: %q, want %q", got, want)
 	}
-	if got, want := TypeTag(&TypeDef{Kind: KindSlice, Anon: at}), "[3]int"; got != want {
+	if got, want := TypeTag(&TypeDef{Kind: KindArray, Anon: at}), "[3]int"; got != want {
 		t.Errorf("TypeTag after fold: %q, want %q", got, want)
 	}
 	if id, ok := at.Len.(*ast.Ident); !ok || id.Name != "N" {

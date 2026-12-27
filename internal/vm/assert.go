@@ -60,7 +60,13 @@ func zeroSizeValue(v runtime.Value) bool {
 // would make later binds deep-copy it like an array (losing the shared
 // backing) and would key it differently as a map key.
 func sliceTypOf(td *runtime.TypeDef) *runtime.TypeDef {
-	at := runtime.ArrayASTOf(td)
+	if !runtime.ArrayTypedef(td) {
+		return td
+	}
+	at, _ := runtime.TypeExpr(td).(*ast.ArrayType)
+	if at == nil {
+		at = runtime.ArrayASTOf(td)
+	}
 	if at == nil || at.Len == nil {
 		return td
 	}
@@ -262,6 +268,8 @@ func tdName(td *runtime.TypeDef) string {
 		return "interface{}"
 	case runtime.KindSlice:
 		return "slice"
+	case runtime.KindArray:
+		return "array"
 	case runtime.KindMap:
 		return "map"
 	case runtime.KindFunc:
@@ -601,7 +609,11 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 	case bool:
 		return td.Name == "bool"
 	case *runtime.Slice:
-		return v.containerAssert(f, td, xv.Typ, runtime.KindSlice)
+		kind := runtime.KindSlice
+		if runtime.ArrayTypedef(xv.Typ) {
+			kind = runtime.KindArray
+		}
+		return v.containerAssert(f, td, xv.Typ, kind)
 	case *runtime.Map:
 		return v.containerAssert(f, td, xv.Typ, runtime.KindMap)
 	case *runtime.Chan:
@@ -682,14 +694,23 @@ func (v *VM) funcAssert(td *runtime.TypeDef, x runtime.Value) bool {
 // tags compare by underlying shape ([]byte IS []uint8), and untagged
 // (host-produced) containers fall back to the kind check.
 func (v *VM) containerAssert(f *frame, td, tag *runtime.TypeDef, kind runtime.TypeKind) bool {
-	if td.Kind != kind {
-		if td.Kind != runtime.KindNamedBasic {
+	u := td
+	if td.Kind == runtime.KindNamedBasic || td.Kind == runtime.KindAlias {
+		if p := v.peelNamed(td); p != nil {
+			u = p
+		}
+	}
+	targetArrayOrSlice := runtime.IsArrayOrSliceKind(u.Kind)
+	dynamicArrayOrSlice := runtime.IsArrayOrSliceKind(kind)
+	if targetArrayOrSlice != dynamicArrayOrSlice {
+		return false
+	}
+	if targetArrayOrSlice {
+		if runtime.ArrayTypedef(u) != (kind == runtime.KindArray) {
 			return false
 		}
-		u := v.peelNamed(td)
-		if u == nil || u.Kind != kind {
-			return false
-		}
+	} else if u.Kind != kind {
+		return false
 	}
 	if tag == nil {
 		// An untagged host container can spell only its anonymous shape;
@@ -699,8 +720,8 @@ func (v *VM) containerAssert(f *frame, td, tag *runtime.TypeDef, kind runtime.Ty
 	if td.Name != "" || tag.Name != "" {
 		return v.typeMatchesTD(f, td, tag, nil)
 	}
-	if kind == runtime.KindSlice && tag.Elem != nil && v.hostElemTwin(f, tag, td) {
-		// a host-unboxed slice spells its element bare (`[]*Field`);
+	if runtime.IsArrayOrSliceKind(kind) && tag.Elem != nil && v.hostElemTwin(f, tag, td) {
+		// a host-unboxed array/slice spells its element bare (`[]*Field`);
 		// the element identity it kept decides x.([]*goast.Field).
 		return true
 	}
@@ -1471,13 +1492,24 @@ func lossySpelling(td *runtime.TypeDef) bool {
 	return lossy
 }
 
-// hostElemTwin reports whether tag is an unnamed host slice whose
-// element ([hostbridge.HostPkgElemTypedef]) is the very type td's element declares
-// in source: host []ast.Stmt against go/ast's []Stmt spelled through a
-// type parameter, which the spelling compare cannot see.
+// hostElemTwin reports whether tag is an unnamed host array or slice
+// whose element ([hostbridge.HostPkgElemTypedef]) is the very type td's
+// element declares in source: host []ast.Stmt against go/ast's []Stmt
+// spelled through a type parameter, which the spelling compare cannot
+// see. Arrays must agree in length as well as element identity.
 func (v *VM) hostElemTwin(f *frame, tag, td *runtime.TypeDef) bool {
-	if tag == nil || tag.Kind != runtime.KindSlice || tag.Name != "" || tag.Elem == nil {
+	if tag == nil || !runtime.IsArrayOrSliceKind(tag.Kind) || tag.Name != "" || tag.Elem == nil {
 		return false
+	}
+	if runtime.ArrayTypedef(tag) != runtime.ArrayTypedef(td) {
+		return false
+	}
+	if runtime.ArrayTypedef(tag) {
+		tn, tok := v.arrayLen(f, tag)
+		dn, dok := v.arrayLen(f, td)
+		if !tok || !dok || tn != dn {
+			return false
+		}
 	}
 	return v.sameTypedef(tag.Elem, v.elemTypedef(f, td))
 }
@@ -1687,7 +1719,7 @@ func (v *VM) shapeOK(f *frame, x runtime.Value, td *runtime.TypeDef) bool {
 			return runtime.StructFieldsEq(s.Def, td)
 		}
 		return false
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		_, ok := x.(*runtime.Slice)
 		return ok
 	case runtime.KindMap:

@@ -74,7 +74,7 @@ func scriptValue(vc runtime.VMCaller, td *runtime.TypeDef, m mode, seen map[*run
 			return vc.Zero(td)
 		}
 		return convertOr(vc, td, &runtime.Cell{Elem: scriptValue(vc, et, m, seen)})
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		et, err := vc.ElemOf(u)
 		if err != nil || et == nil {
 			return vc.Zero(td)

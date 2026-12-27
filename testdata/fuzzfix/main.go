@@ -70,6 +70,12 @@ func SliceToArray() string {
 	return fmt.Sprintf("%v %v", a, p[0])
 }
 
+// A nil named host slice converts to a zero-length array.
+func HostNilSliceToArray() int {
+	a := [0]byte(net.IP(nil))
+	return len(a)
+}
+
 // -x on a sized int keeps the width: -uint8(5) is 251.
 func UnarySizedInt() int64 {
 	var x uint8 = 5

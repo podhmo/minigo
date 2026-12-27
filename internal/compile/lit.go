@@ -39,7 +39,7 @@ func (c *compiler) emitEllipsisLenFold(cl *ast.CompositeLit, te ast.Expr, elPos 
 	} else {
 		localTypes = c.fs.localTypeDefs()
 	}
-	c.emit(bytecode.OpConst, c.constIdx(&runtime.TypeDef{Kind: runtime.KindSlice, Anon: at, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}), 0, cl.Pos())
+	c.emit(bytecode.OpConst, c.constIdx(&runtime.TypeDef{Kind: runtime.ArrayShapeKind(at), Anon: at, Pkg: c.pkg, File: file, Binds: c.binds, LocalTypes: localTypes}), 0, cl.Pos())
 	c.emit(bytecode.OpConst, c.constIdx(runtime.EllipsisLen), 0, cl.Pos())
 	for i, e := range cl.Elts {
 		if kv, ok := e.(*ast.KeyValueExpr); ok {
