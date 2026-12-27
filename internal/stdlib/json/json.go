@@ -113,18 +113,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		"Token": &runtime.TypeDef{Name: "encoding/json.Token", Kind: runtime.KindInterface},
 		// Marshal/MarshalIndent take raw runtime args — h.fn's hostbridge.GoNative
 		// would stringify *runtime.Struct before goJSON can field-map it.
-		"Marshal": &runtime.BuiltinFunc{Name: "json.Marshal", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			if len(args) != 1 {
-				return nil, fmt.Errorf("json.Marshal needs 1 arg, got %d", len(args))
-			}
-			b, err := json.Marshal(goJSON(v, args[0]))
-			err = jsonUnwrapErr(err)
-			var se *jsonScriptErr
-			if errors.As(err, &se) {
-				return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal([]byte{}), stdlib.ErrVal(jsonMarshalerErr(v, se))}}, nil
-			}
-			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(b), stdlib.ErrVal(err)}}, nil
-		}},
+		"Marshal": marshalFunc,
 		"MarshalIndent": &runtime.BuiltinFunc{Name: "json.MarshalIndent", Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 3 {
 				return nil, fmt.Errorf("json.MarshalIndent needs 3 args, got %d", len(args))
@@ -1581,7 +1570,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		// A string decodes as base64 only for a byte SLICE — a [N]byte
 		// array is a number list like any other array (gc has no
 		// base64 special case for arrays).
-		if s, ok := dec.(string); ok && stdlib.ByteSliceTyp(td) && !stdlib.IsArrayTyp(td) {
+		if s, ok := dec.(string); ok && (stdlib.ByteSliceTyp(td) || jsonSliceIsByte(c, td)) && !stdlib.IsArrayTyp(td) {
 			// like gc, spare capacity of the existing slice is reused.
 			var buf []byte
 			if ps, ok := runtime.Unwrap(prior).(*runtime.Slice); ok {
@@ -1592,7 +1581,15 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 				ectx.fail("string", td, err)
 				return priorOr(prior, c, td)
 			}
-			return runtime.NewByteSlice(b, td)
+			et := c.TypeOf(c.ElemZero(td))
+			if et == nil || et.Pkg == nil {
+				return runtime.NewByteSlice(b, td)
+			}
+			elems := make([]runtime.Value, len(b)) // of a declared byte type
+			for i, x := range b {
+				elems[i] = runtime.Tag(et, int64(x))
+			}
+			return runtime.NewSlice(elems, td)
 		}
 		arr, ok := dec.([]*jsonDom)
 		if !ok {
@@ -1949,3 +1946,31 @@ var htmlEscapeBind = &runtime.BuiltinFunc{Name: "json.HTMLEscape", Fn: func(v ru
 	json.HTMLEscape(dst, stdlib.ByteSlice(hostbridge.GoNative(args[1])))
 	return runtime.NIL, nil
 }}
+
+var marshalFunc = &runtime.BuiltinFunc{Name: "json.Marshal", Fn: marshal}
+
+func marshal(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 1 {
+		return nil, fmt.Errorf("json.Marshal needs 1 arg, got %d", len(args))
+	}
+	b, err := json.Marshal(goJSON(v, args[0]))
+	err = jsonUnwrapErr(err)
+	var se *jsonScriptErr
+	if errors.As(err, &se) {
+		return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal([]byte{}), stdlib.ErrVal(jsonMarshalerErr(v, se))}}, nil
+	}
+	return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(b), stdlib.ErrVal(err)}}, nil
+}
+
+// MarshalScript is json.Marshal of a script value for another binding.
+func MarshalScript(vc runtime.VMCaller, x runtime.Value) ([]byte, error) {
+	r, err := marshal(vc, []runtime.Value{x})
+	if err != nil {
+		return nil, err
+	}
+	t := r.(*runtime.Tuple)
+	if err := hostbridge.HostErrOf(vc, t.Elems[1]); err != nil {
+		return nil, err
+	}
+	return stdlib.ByteSlice(t.Elems[0]), nil
+}

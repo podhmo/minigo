@@ -211,8 +211,10 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 }
 
 // importGlobalCell resolves &pkg.name to the package global's storage
-// cell, or nil when the member is not a cell-backed variable (a host
-// binding), leaving the caller's generic ref path in charge.
+// cell. A host binding's variable (os.Stderr) sits in its package without
+// one; it moves into a cell the first time a script takes its address, so
+// that every `&os.Stderr` is one pointer and shares later assignments. The
+// result is nil for a member that is no variable.
 func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runtime.Cell {
 	if !token.IsExported(name) && !b.AllNames {
 		f.trap("cannot refer to unexported name %s.%s", b.Path, name)
@@ -225,8 +227,14 @@ func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runt
 	if err != nil {
 		f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
 	}
-	c, _ := mv.(*runtime.Cell)
-	return c
+	switch mv.(type) {
+	case *runtime.Cell:
+	case nil, *runtime.BuiltinFunc, *runtime.Function, *runtime.TypeDef, *runtime.UConst:
+		return nil
+	default:
+		return p.Globals.CellOf(name)
+	}
+	return mv.(*runtime.Cell)
 }
 
 func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {

@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"go/ast"
 	"slices"
 	"strings"
 
@@ -18,14 +19,18 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 		return v.fieldContainerTyp(base.x, base.field)
 	}
 	td := v.namedContainerTyp(x)
-	if td == nil {
-		return nil
-	}
 	if ins.B > 0 {
-		if fn := f.keptOperand(f.ch.CallSites[ins.C]); !v.concreteResult(fn.x, int(ins.B)-1) {
-			return nil
+		if td == nil && v.pointeeTag(x) == nil {
+			return nil // a later nil takes no type from such a value
+		}
+		res := v.declaredResult(f.keptOperand(f.ch.CallSites[ins.C]).x, int(ins.B)-1)
+		if res == nil || v.peelNamed(res).Kind == runtime.KindInterface {
+			return res
 		}
 		return td
+	}
+	if td == nil {
+		return nil
 	}
 	if ins.C > 0 {
 		name := f.ch.Consts[ins.C-1].(string)
@@ -105,9 +110,10 @@ func (v *VM) containerTyp(td *runtime.TypeDef) *runtime.TypeDef {
 	return nil
 }
 
-// concreteResult reports whether the signature of fn declares result i with
-// a type that is known and no interface.
-func (v *VM) concreteResult(fn runtime.Value, i int) bool {
+// declaredResult is the type the signature of fn declares for result i, or
+// nil when that is not known. A pointer type answers without being resolved:
+// most calls return one, and the caller only tells it from an interface.
+func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 	fn = runtime.Unwrap(fn)
 	if b, ok := fn.(*runtime.BuiltinFunc); ok {
 		var ft hostbridge.Type
@@ -116,23 +122,38 @@ func (v *VM) concreteResult(fn runtime.Value, i int) bool {
 		} else {
 			ft = hostbridge.TypeOf(b.Target)
 		}
-		return ft != nil && ft.Kind() == hostbridge.KindFunc && i < ft.NumOut() &&
-			ft.Out(i).Kind() != hostbridge.KindInterface
+		if ft == nil || ft.Kind() != hostbridge.KindFunc || i >= ft.NumOut() {
+			return nil
+		}
+		if ft.Out(i).Kind() == hostbridge.KindInterface {
+			return anyResult
+		}
+		return v.hostTypedefOf(ft.Out(i))
 	}
 	sig, pkg, file, binds := runtime.FuncSigOf(fn)
 	if sig == nil {
-		return false
+		return nil
 	}
 	results := sigExprs(sig.Results)
 	if i >= len(results) {
-		return false
+		return nil
+	}
+	if _, ptr := ast.Unparen(results[i]).(*ast.StarExpr); ptr {
+		return pointerResult
 	}
 	td, err := v.H.ResolveType(&runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}, results[i])
-	if err != nil || td == nil {
-		return false
+	if err != nil {
+		return nil
 	}
-	return v.peelNamed(td).Kind != runtime.KindInterface
+	return td
 }
+
+// pointerResult stands for any pointer type in the answer of declaredResult,
+// anyResult for any interface type a host function returns.
+var (
+	pointerResult = &runtime.TypeDef{Kind: runtime.KindPointer}
+	anyResult     = &runtime.TypeDef{Kind: runtime.KindInterface}
+)
 
 // fieldContainerTyp is the declared type of the field x.name selects,
 // when that is a named container type; nil for any other field and for a

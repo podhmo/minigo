@@ -20,6 +20,8 @@ import (
 type Adapters struct {
 	MethodSetOf func(any) map[string]bool
 	UnwrapArg   func(any) any
+
+	readerFrom *runtime.TypeDef // io.ReaderFrom, set by Install
 }
 
 // Install binds the io intrinsics: interface typedefs so script values
@@ -73,6 +75,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 		}}
 	}
 
+	ad.readerFrom = stdlib.InterfaceType[io.ReaderFrom]("io.ReaderFrom")
 	bind("io", map[string]runtime.Value{
 		"Reader":          stdlib.InterfaceType[io.Reader]("io.Reader"),
 		"Writer":          stdlib.InterfaceType[io.Writer]("io.Writer"),
@@ -82,7 +85,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 		"ReadSeeker":      stdlib.InterfaceType[io.ReadSeeker]("io.ReadSeeker"),
 		"WriterAt":        stdlib.InterfaceType[io.WriterAt]("io.WriterAt"),
 		"ReaderAt":        stdlib.InterfaceType[io.ReaderAt]("io.ReaderAt"),
-		"ReaderFrom":      stdlib.InterfaceType[io.ReaderFrom]("io.ReaderFrom"),
+		"ReaderFrom":      ad.readerFrom,
 		"WriterTo":        stdlib.InterfaceType[io.WriterTo]("io.WriterTo"),
 		"ByteReader":      stdlib.InterfaceType[io.ByteReader]("io.ByteReader"),
 		"ByteWriter":      stdlib.InterfaceType[io.ByteWriter]("io.ByteWriter"),
@@ -228,8 +231,14 @@ func (ad *Adapters) AsWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error
 	if vc != nil && v != nil && v != runtime.NIL {
 		if runtime.HasIfaceMethod(vc, orig, "Write") {
 			w := &scriptWriter{v: vc, orig: orig}
-			if hostbridge.HasWriteString(vc, orig) {
+			ws, rf := hostbridge.HasWriteString(vc, orig), ad.hasReadFrom(vc, orig)
+			switch {
+			case ws && rf:
+				return &scriptWriterStringerReaderFrom{scriptWriterStringer{w}, scriptReaderFrom{w}}, nil
+			case ws:
 				return &scriptWriterStringer{w}, nil
+			case rf:
+				return &scriptWriterReaderFrom{w, scriptReaderFrom{w}}, nil
 			}
 			return w, nil
 		}
@@ -378,13 +387,5 @@ func (s *scriptReader) Read(p []byte) (int, error) {
 }
 
 func (s *scriptReaderWriterTo) WriteTo(w io.Writer) (int64, error) {
-	m, ok := s.v.Member(s.recv, "WriteTo")
-	if !ok || m == nil || m == runtime.NIL {
-		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
-	}
-	r, err := s.v.Call(m, []runtime.Value{&runtime.GoValue{V: w}})
-	if err != nil {
-		panic(err)
-	}
-	return readResult64(s.v, r)
+	return callCopier(s.v, s.recv, "WriteTo", w)
 }

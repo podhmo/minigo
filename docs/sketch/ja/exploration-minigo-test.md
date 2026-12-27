@@ -61,7 +61,7 @@ host facade では「builtin `Fn` が sentinel error を返す」経路が使え
 | `func ExampleXxx()` | v2 で対応。tmpltests の `scanExamples`/`exampleOutputEqual`（`// Output:` 比較、unordered 対応）がそのまま移植できる |
 | `func BenchmarkXxx(b *testing.B)` | 明示的に非対応と報告（存在を検出したら "not supported" と言う。黙って無視しない） |
 | `func FuzzXxx(f *testing.F)` | 同上 |
-| `func TestMain(m *testing.M)` | 同上。go test では TestMain が entry point なので、無視して通常実行すると「TestMain が skip したはずのテストまで走った」になりうる — 存在を検出したら loud に非対応を報告する |
+| `func TestMain(m *testing.M)` | 同上。go test では TestMain が entry point なので、無視して通常実行すると「TestMain が skip したはずのテストまで走った」になりうる — 存在を検出したら loud に非対応を報告する（その後、対応した。`m.Run` がテストを走らせ、`os.Exit` の値が結果になる） |
 
 ### 2.4 実行モデル
 
@@ -138,7 +138,7 @@ storybook 的な利用では 2 の方が欲しいもの: `--tags story` 相当�
 - `testing.T` の最小セット + `testing.Short()`
 - `-run <re>`（`TestX/sub` の `/` 区切り subtest match）、`-v`、`-short`、`-count`、`-timeout`、`-failfast`、`--src`/`--deny`/`--tags`（`run` と同じ plumbing、build のみに効く）、`--tagged <tag>`（tag-gated ファイル由来のテストだけ実行、§3）
 - 出力は `go test -v` 互換。非 PASS があれば exit 1（§2.5）
-- Benchmark/Fuzz/TestMain は検出したら loud に "not supported"
+- Benchmark/Fuzz（TestMain は後に対応）は検出したら loud に "not supported"
 
 ### v2 以降
 

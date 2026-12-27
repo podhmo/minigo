@@ -660,6 +660,9 @@ func (c *compiler) call(x *ast.CallExpr) {
 	// must land as a single value, so the general path below appends
 	// OpRejectTuple unless the caller armed spreadTuple for this call
 	// (latched and cleared on entry — a call arg must not inherit it).
+	if lit, ok := ast.Unparen(x.Fun).(*ast.FuncLit); ok {
+		c.calledLit = lit
+	}
 	suppressCheck := c.spreadTuple
 	c.spreadTuple = false
 	// F[...] is explicit generic instantiation — unwrap to reach a
@@ -914,7 +917,7 @@ unwrapped:
 		args = args[1:]
 	}
 	c.callArgs(args)
-	c.emit3(bytecode.OpCall, len(x.Args), callSpread(x), c.callSiteArgs(c.argHints(x.Args), x.Pos()), x.Pos())
+	c.emit3(bytecode.OpCall, len(x.Args), callSpread(x), c.callSiteArgs(c.argHints(x.Args), x.Lparen), x.Pos())
 	if !suppressCheck {
 		c.emit(bytecode.OpRejectTuple, 0, 0, x.Pos())
 	}
@@ -1206,6 +1209,73 @@ func (c *compiler) noteViewRead(e ast.Expr) {
 	if c.unsafeName() != "" {
 		c.viewRead = call
 	}
+}
+
+// wordStore compiles *(*T)(p) = v and *(*T)(p) op= v for a number type T,
+// which may write several elements of a []byte at once, and reports whether
+// st is one. It becomes unsafe.Store·As(*T, p, v).
+func (c *compiler) wordStore(st *ast.AssignStmt) bool {
+	if len(st.Lhs) != 1 || len(st.Rhs) != 1 || st.Tok == token.DEFINE {
+		return false
+	}
+	star, ok := ast.Unparen(st.Lhs[0]).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	conv, ok := ast.Unparen(star.X).(*ast.CallExpr)
+	if !ok || len(conv.Args) != 1 || c.unsafeName() == "" {
+		return false
+	}
+	ptr, ok := ast.Unparen(conv.Fun).(*ast.StarExpr)
+	if !ok {
+		return false
+	}
+	t, ok := ptr.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	switch t.Name {
+	case "uint16", "uint32", "uint64", "uint", "uintptr", "int16", "int32", "int64", "int", "float32", "float64":
+	default:
+		return false
+	}
+	if info, found := c.resolveName(t.Name); !found || !info.predecl {
+		return false
+	}
+	pos := st.Pos()
+	ident := func(name string) *ast.Ident { return &ast.Ident{Name: name, NamePos: pos} }
+	store := func(p, v ast.Expr) {
+		c.calleeExpr(&ast.SelectorExpr{X: ident(c.unsafeName()), Sel: ident("Store·As")})
+		c.typeExpr(ptr)
+		c.expr(p)
+		c.expr(v)
+		c.emit3(bytecode.OpCall, 3, 0, c.callSiteArgs(
+			[]bytecode.ArgHint{{Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}}, pos), pos)
+		c.emit(bytecode.OpPop, 0, 0, pos)
+	}
+	if st.Tok == token.ASSIGN {
+		store(conv.Args[0], &ast.CallExpr{Fun: t, Lparen: pos, Args: st.Rhs, Rparen: pos})
+		return true
+	}
+	op, ok := binaryTok(st.Tok)
+	if !ok {
+		return false
+	}
+	c.fs.pushBlock()
+	p := c.fresh("$ptr")
+	c.stmt(&ast.AssignStmt{Lhs: []ast.Expr{ident(p)}, TokPos: pos, Tok: token.DEFINE, Rhs: conv.Args})
+	old := &ast.StarExpr{Star: pos, X: &ast.CallExpr{Fun: conv.Fun, Lparen: pos, Args: []ast.Expr{ident(p)}, Rparen: pos}}
+	store(ident(p), &ast.BinaryExpr{X: old, OpPos: pos, Op: op, Y: &ast.ParenExpr{Lparen: pos, X: st.Rhs[0], Rparen: pos}})
+	c.fs.popBlock()
+	return true
+}
+
+// binaryTok is the operator of a compound assignment such as +=.
+func binaryTok(assign token.Token) (op token.Token, ok bool) {
+	if assign < token.ADD_ASSIGN || token.AND_NOT_ASSIGN < assign {
+		return token.ILLEGAL, false
+	}
+	return assign - token.ADD_ASSIGN + token.ADD, true
 }
 
 // unsafeName returns the name package unsafe has here, or "" when the file

@@ -40,9 +40,13 @@ type compiler struct {
 
 	// symName is the enclosing function's Go-style symbol name
 	// ("main.main"); litCount numbers its func literals so a literal
-	// spells "main.main.func1" like the toolchain names it.
-	symName  string
-	litCount int
+	// spells "main.main.func1" like the toolchain names it, and one
+	// nested in that (inLit) "main.main.func1.1".
+	symName string
+	inLit   bool
+	// calledLit is the literal the call being compiled calls directly.
+	calledLit *ast.FuncLit
+	litCount  int
 
 	// strictLazy makes every indexed-fact query run under
 	// semantics.IndexedOnly: what is not already indexed comes back

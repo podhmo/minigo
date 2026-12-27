@@ -20,7 +20,7 @@
 | `io.Copy` や gofmt 的なストリーム処理 | △ 条件付きで速い | 両端がホスト値ならネイティブ直通（README "Performance notes"）。逆にスクリプト側で `[]byte` を1要素ずつ触る処理は boxing/copy コストが乗るので苦手 |
 | eager 全読み込み + 完全型チェック（`go/packages`/`go/types` 型） | × 拒絶 | 起動コストが pitch と矛盾。部分的な型情報しか扱わない設計（AGENTS.md でも禁止） |
 | スクリプトでのリポジトリ全体のフルスキャン | × 範囲外 | AST 解析だけでも実行速度で律速。gosimilarity で実測済み（同上）。走査を Go 側で行う検索（`minigo inspect`）は対象に含める |
-| `go test` の完全互換代替 | × 非目標 | `minigo test` はビルドなし反復のための subset runner。Example、TestMain、並列テストなどは現状非対応で、完全互換を追わない |
+| `go test` の完全互換代替 | × 非目標 | `minigo test` はビルドなし反復のための subset runner。Example、`testing/synctest`、並列テストなどは現状非対応で、完全互換を追わない |
 | 常駐デーモン・フルセットのツール提供 | × 範囲外 | Go 製で十分。minigo は「毎回起動して即終わる」実行 + インクリメンタルな機能提供に絞る |
 
 ### AI エージェントとの競合

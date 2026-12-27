@@ -175,6 +175,9 @@ func HostStructValue(v Value) (s any, ok bool) {
 		if !isBox {
 			return nil, false
 		}
+		if _, facade := gv.V.(ContentKeyer); facade {
+			return nil, false // its fields are not those of the type it stands for
+		}
 		rv := reflect.ValueOf(gv.V)
 		if rv.Kind() == reflect.Pointer && !rv.IsNil() {
 			rv = rv.Elem()

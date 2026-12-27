@@ -127,71 +127,8 @@ func (v *VM) displayFilename(filename string) string {
 	return filepath.ToSlash("./" + rel)
 }
 
-// CallerPCs implements [runtime.VMCaller]. Each PC stays resolvable for the
-// life of v, so a caller that needs the sites only once uses CallSites.
-func (v *VM) CallerPCs() []uintptr {
-	sites := v.CallSites()
-	base := len(v.pcSites)
-	v.pcSites = append(v.pcSites, sites...)
-	pcs := make([]uintptr, len(sites))
-	for i := range pcs {
-		pcs[i] = uintptr(base + i + 1)
-	}
-	return pcs
-}
-
-// CallSites implements [runtime.CallSiteLister]. Frames the in-flight panic
-// already unwound appear where Go's traceback lists them: between the
-// deferred-call chain and the still-live frames below.
-func (v *VM) CallSites() []runtime.CallSite {
-	sites := make([]runtime.CallSite, 0, len(v.frames)+len(v.unwinding))
-	depth := len(v.frames)
-	// unwinding stays populated through the drain even after the panic is
-	// consumed, so the splice point is unwindDepth whenever it is non-empty.
-	if len(v.unwinding) > 0 && v.unwindDepth < depth {
-		depth = v.unwindDepth
-	}
-	for i := len(v.frames) - 1; i >= depth; i-- {
-		sites = append(sites, v.callSite(v.frames[i]))
-	}
-	// unwound frames list grouped by their panic, newest unwind first:
-	// a superseding panic's frames precede the superseded panic's
-	// leftovers, matching Go's per-panic traceback order. Groups are
-	// keyed by panic and ordered by their last pop.
-	seen := map[*runtime.Panic]bool{}
-	for i := len(v.unwinding) - 1; i >= 0; i-- {
-		pn := v.unwinding[i].pn
-		if seen[pn] {
-			continue
-		}
-		seen[pn] = true
-		// a deferred call's caller is the unwinder itself — Go's stack
-		// lists `runtime.gopanic` between the deferred chain and the
-		// panicking frames, so runtime.Caller(2) inside a deferred
-		// call resolves to the panicking frame (issue5856).
-		sites = append(sites, gopanicCallSite)
-		for _, e := range v.unwinding {
-			if e.pn == pn {
-				sites = append(sites, v.callSite(e.f))
-			}
-		}
-	}
-	for i := depth - 1; i >= 0; i-- {
-		sites = append(sites, v.callSite(v.frames[i]))
-	}
-	return sites
-}
-
-// CallerFrame implements [runtime.VMCaller].
-func (v *VM) CallerFrame(pc uintptr) (runtime.CallSite, bool) {
-	if pc == 0 || int(pc) > len(v.pcSites) {
-		return runtime.CallSite{}, false
-	}
-	return v.pcSites[pc-1], true
-}
-
 // FuncSymbol returns the name Go's symbol table gives fn, such as
-// main.(*T).M.
+// main.(*T).M or example.com/mod/pkg.F.
 func FuncSymbol(fn *runtime.Function) string {
 	name := fn.Name
 	inst := ""
@@ -207,32 +144,17 @@ func FuncSymbol(fn *runtime.Function) string {
 	default:
 		name = fn.Recv + inst + name[len(fn.Recv):]
 	}
-	// runtime.Frame.Function names the fully-qualified symbol —
-	// `main.main`, `main.call.name` for methods (Name already carries
-	// the receiver). Synthesized frames (`main.__init__`) are
-	// pre-qualified.
-	return qualifyFuncName(fn.Pkg, name, fn.Recv)
-}
-
-// callSite renders one frame for runtime.Callers: the function's Go
-// symbol name and the source position it is (or was) executing.
-func (v *VM) callSite(f *frame) runtime.CallSite {
-	site := runtime.CallSite{Name: FuncSymbol(f.fn)}
-	pos := f.pos()
-	if !pos.IsValid() && f.fn.Decl != nil {
-		pos = f.fn.Decl.Pos()
+	if fn.Pkg == nil || fn.Pkg.Name == "" {
+		return name
 	}
-	if pos.IsValid() && f.fn.Pkg != nil && f.fn.Pkg.Fset != nil {
-		p := f.fn.Pkg.Fset.Position(pos)
-		site.File = p.Filename
-		if site.File == "" {
-			// a `//line :N` directive records no filename — gc renders
-			// the unrecorded file as "??" in Frame.File.
-			site.File = "??"
+	if fn.Recv == "" {
+		// a synthesized frame (`main.__init__`) is qualified already
+		name = strings.TrimPrefix(name, fn.Pkg.Name+".")
+		if name == "__init__" {
+			name = "init"
 		}
-		site.Line = p.Line
 	}
-	return site
+	return runtime.SymbolPath(fn.Pkg) + "." + name
 }
 
 // initialTracebackMode captures the display setting when a process VM's

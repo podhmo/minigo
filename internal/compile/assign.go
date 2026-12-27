@@ -354,6 +354,9 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 
 // assign handles =, :=, and compound ops.
 func (c *compiler) assign(st *ast.AssignStmt) {
+	if c.wordStore(st) {
+		return
+	}
 	isDefine := st.Tok == token.DEFINE
 	simple := st.Tok == token.ASSIGN || isDefine
 
@@ -634,7 +637,7 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 			return
 		}
 		for i := len(c.ch.CallSites) - 1; i >= 0; i-- {
-			if s := c.ch.CallSites[i]; s.Pos == call.Pos() && s.Sym < 0 && s.Expr == nil {
+			if s := c.ch.CallSites[i]; (s.Pos == call.Lparen || s.Pos == call.Pos()) && s.Sym < 0 && s.Expr == nil {
 				s.KeepFn = true
 				c.emit3(op, a, res+1, i, pos)
 				return
@@ -668,13 +671,14 @@ func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) (ast.Expr, *
 	switch {
 	case len(rhs) == nlhs:
 		r = rhs[i]
-	case len(rhs) == 1 && i == 0:
+	case len(rhs) == 1 && i == 0 && commaOkStatic(rhs[0]):
 		// a multi-value RHS types only its first result — `x, ok :=
 		// v.(T)` binds x to T.
-		if !commaOkStatic(rhs[0]) {
-			return nil, nil
-		}
 		r = rhs[0]
+	case len(rhs) == 1 && !commaOkStatic(rhs[0]):
+		// a multi-result call: an interface-typed result declares the
+		// interface, so that `x = nil` later is a nil interface.
+		return c.ifaceBindTyp(c.withIface(c.nthResultOpTyp(rhs[0], i)), rhs[0].Pos())
 	default:
 		return nil, nil
 	}
@@ -684,14 +688,19 @@ func (c *compiler) inferredBindTyp(nlhs int, rhs []ast.Expr, i int) (ast.Expr, *
 	// an interface-typed RHS (any(v), an iface var, a call or a field)
 	// declares an interface type with no literal: `var j = i` binds i's
 	// I, not interface{}, so `&j` still builds *I.
-	ot := c.ifaceOpTyp(r)
-	if !ot.iface {
+	return c.ifaceBindTyp(c.ifaceOpTyp(r), r.Pos())
+}
+
+// ifaceBindTyp is the type expression a variable bound to an operand of
+// type t is declared with when t is an interface; nil for any other type.
+func (c *compiler) ifaceBindTyp(t opTyp, pos token.Pos) (ast.Expr, *syntax.File) {
+	if !t.iface {
 		return nil, nil
 	}
-	if ot.ifaceTe == nil {
-		return &ast.InterfaceType{Interface: r.Pos(), Methods: &ast.FieldList{}}, nil
+	if t.ifaceTe == nil {
+		return &ast.InterfaceType{Interface: pos, Methods: &ast.FieldList{}}, nil
 	}
-	return ot.ifaceTe, ot.ifaceFile
+	return t.ifaceTe, t.ifaceFile
 }
 
 // ifaceIdentTypExpr resolves an interface-typed identifier's declared

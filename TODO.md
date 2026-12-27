@@ -17,7 +17,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
 
-- [ ] **`math/rand/v2`: `rand.IntN` can trap with `unsupported types: uint64 & int64`** (found by running `go-classic-mpa-sample`'s `internal/avatar` under `minigo test`): the operands of an `&` in `math/bits` get different types, although `rand.IntN` works in a small script. Reduce it and pin it.
+- [x] **`math/rand/v2`: `rand.IntN` can trap with `unsupported types: uint64 & int64`** (found by running `go-classic-mpa-sample`'s `internal/avatar` under `minigo test`): the operands of an `&` in `math/bits` get different types, although `rand.IntN` works in a small script. Reduce it and pin it.
 
 - [ ] **generic inference takes the dynamic type of a host function's result** (left over from inferring from the static interface type): with `func Name[T any](v T) string { return fmt.Sprintf("%T", new(T)) }`, `Name(context.Background())` prints `*context.backgroundCtx` where go prints `*context.Context`; `io.LimitReader` and `c := context.Background()` do the same. The argument hint and the declared type of the variable should come from the function's reflected signature.
 
@@ -109,7 +109,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **source-interpreted `os/user` needs small-platform syscall surface** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): `os/user.Current()` traps `undefined: syscall.ELOOP` before callers can use portable fallback paths. Decide whether to bind `os/user` directly, expose the needed syscall constants, or document `os.UserHomeDir` as the portable application-side workaround.
 
-- [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reaches `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload. Even bypassing HTTP/2 would still need a decision for TLS/crypto packages; choose between host-bound client pieces, a broader `net/http` binding, or a documented boundary.
+- [ ] **real HTTPS through source-interpreted `net/http`** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): selfish reached `cannot convert *http.Header to *http2.Header` during HTTP/2 setup before a real gist upload; check whether it still does. `httptest.NewTLSServer` and its client now talk to each other over HTTP/1.1 and HTTP/2, with RSA and P-384 arithmetic running on the host, but one connection takes about 5 seconds, most of it in the rest of `bigmod` (`shiftIn`, `sub`). P-256 fails outright: `nistec` reads an embedded string as a table of points through `unsafe` (`byte has no field or method Select`). The hooks of `httptrace` that the host's dialer calls (`ConnectStart`, `ConnectDone`, DNS) never run, because the interpreted `internal/nettrace` key is not the host's (gorilla/websocket `TestTracingDialWithContext`). Next: bind `crypto/tls`, or keep adding single functions.
 
 ### Public API and module model
 
@@ -168,7 +168,12 @@ migration; history above that point lives in the source repository.
 - [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
   - [ ] the 14 tests of mapstructure that still differ, not isolated yet.
 
-- [ ] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters, all called before the template runs. `{{.UseLine}}` on a `*cobra.Command` therefore calls `Execute` too, and prints `<no value>` (cobra `TestSetHelpTemplate`, `TestSetUsageTemplate`). `--src text/template,html/template` avoids it. Call only the methods that the template names, or interpret the packages by default and measure the cost.
+- [-] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters.
+  - fixed: only methods whose names occur in the template are called, and values print through the script's own `String`, `Error` and `MarshalJSON`.
+  - [ ] a named method is called before the template runs, even when the action that names it is not reached.
+  - [ ] a method with parameters (`{{.Add 1 2}}`) fails with "has arguments but cannot be invoked as function", and a method that returns an error does not stop the template with that error.
+  - [ ] `{{html .M}}` for a map of script values prints an address in `html/template`.
+  - [ ] a host function other than a template that takes `any` still gets the results of all such methods.
 
 - [ ] **a type argument is inferred from the value, not the static type** (found with kong `TestBindFor`): `f(context.WithValue(...))` for `func f[T any](v T)` infers the concrete type instead of `context.Context`, so `reflect.TypeFor[T]()` differs.
 
@@ -178,10 +183,22 @@ migration; history above that point lives in the source repository.
 
 - [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit of 10,000, which go-cmp reaches before it detects a transformer that never ends.
 
+- [ ] **what ten more libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §7), one line for each cause.
+  - [ ] `testing/synctest` traps: it needs a scheduler that knows when every goroutine of a bubble waits, and a fake clock (urfave/cli, 2 tests).
+  - [ ] a type declared over a host struct, `type T time.Time`, has no fields in `reflect` (validator `TestNeFieldNamedTimeValidation`).
+  - [ ] `json.RawMessage` is called `jsontext.Value` by `reflect` (validator `TestJSONValidation`).
+  - [ ] `golang.org/x/sys/cpu.cpuid` has no body, so `golang.org/x/crypto/sha3` cannot initialize (validator `TestEthereumAddressChecksumValidation`).
+  - [ ] validator `TestIsEqFieldValidationWithAliasTime`, `TestPrivateFieldsStruct` and `TestValuerInterface`, go-multierror `TestErrorUnwrap/with_errors`: not isolated yet.
+  - [ ] the `go` line of `go.mod` sets no `GODEBUG` default: below 1.24, `rand.Seed` seeds the global source of `math/rand`, and here it never does (gorilla/websocket `TestPreparedMessage`).
+  - [ ] `net.ListenUnixgram` is not bound (zerolog `TestMultiWrite`).
+  - [ ] go-spew, which testify uses to print a difference, reads the flags of a `reflect.Value` through `unsafe` and traps, so a failing assertion ends the test with that trap instead of its message.
+- [ ] **generic pointers are instantiated again on every assignment** (measured with golang-lru): storing a `*entry[K, V]` spends a third of the time in `Resolver.InstantiateBinds`, which rebuilds the methods of the type before it looks for the one it made earlier. Look first.
+- [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
+
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.
 - [ ] **a type declared over another package's interface is not an interface to the VM** (found while fixing `reflect.Type.Implements`): with `type S fmt.Stringer`, `map[S]int{C(1): 1}` traps with "cannot use C as S". `identSpecIface` and `isIfaceTypeExpr` look at plain names only, so `TypeDef.IfaceBase` stays false for a selector.
 
-- [ ] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
+- [-] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function. A declaration that takes a function (`synctest.Run`) traps now; the others still do nothing.
 
 - [ ] **`--src fmt` cannot print a nil pointer field**: `fmt.Sprintf("%v", struct{ P *T }{})` traps with `cannot convert nil to uintptr`, because a nil `unsafe.Pointer` does not convert.
 

@@ -2,6 +2,7 @@ package syscall
 
 import (
 	"go/ast"
+	"go/constant"
 	"syscall"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -14,7 +15,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 	// syscall's sources need unsafe layout (route_bsd's Offsetof) in
 	// init. Bind the portable surface tools reach for — signals and
 	// common errnos — as host values.
-	bind("syscall", map[string]runtime.Value{
+	symbols := map[string]runtime.Value{
 		"SIGINT":  &runtime.GoValue{V: syscall.SIGINT},
 		"SIGQUIT": &runtime.GoValue{V: syscall.SIGQUIT},
 		"SIGTERM": &runtime.GoValue{V: syscall.SIGTERM},
@@ -54,10 +55,25 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"ERANGE":  &runtime.GoValue{V: syscall.ERANGE},
 		"ENOSYS":  &runtime.GoValue{V: syscall.ENOSYS},
 
+		"O_RDONLY": untyped(syscall.O_RDONLY),
+		"O_WRONLY": untyped(syscall.O_WRONLY),
+		"O_RDWR":   untyped(syscall.O_RDWR),
+		"O_APPEND": untyped(syscall.O_APPEND),
+		"O_CREAT":  untyped(syscall.O_CREAT),
+		"O_EXCL":   untyped(syscall.O_EXCL),
+		"O_SYNC":   untyped(syscall.O_SYNC),
+		"O_TRUNC":  untyped(syscall.O_TRUNC),
+
 		"SysProcAttr": sysProcAttrTyp(),
 		"Getpid":      h.Fn("syscall.Getpid", func(a []any) (any, error) { return int(syscall.Getpid()), nil }, syscall.Getpid),
-	})
+	}
+	for name, e := range moreErrnos {
+		symbols[name] = &runtime.GoValue{V: e}
+	}
+	bind("syscall", symbols)
 }
+
+func untyped(n int64) *runtime.UConst { return &runtime.UConst{V: constant.MakeInt64(n)} }
 
 // errnoTyp binds like time.Weekday — a named basic typedef whose
 // HostScalar makes conversions box host errnos that print via their

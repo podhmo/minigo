@@ -2,6 +2,7 @@ package io
 
 import (
 	"fmt"
+	"io"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -20,6 +21,56 @@ type scriptWriter struct {
 // prevents a Write-only script value from answering a host StringWriter
 // type assertion it would fail in Go.
 type scriptWriterStringer struct{ *scriptWriter }
+
+// scriptReaderFrom is the io.ReaderFrom surface of a script writer, which
+// io.Copy prefers to Write.
+type scriptReaderFrom struct{ w *scriptWriter }
+
+type scriptWriterReaderFrom struct {
+	*scriptWriter
+	scriptReaderFrom
+}
+
+type scriptWriterStringerReaderFrom struct {
+	scriptWriterStringer
+	scriptReaderFrom
+}
+
+func (s scriptReaderFrom) ReadFrom(r io.Reader) (int64, error) {
+	return callCopier(s.w.v, s.w.orig, "ReadFrom", r)
+}
+
+// callCopier runs the script method name (ReadFrom or WriteTo) of recv on
+// a stream; a stream that adapts a script value arrives as that value.
+func callCopier(c runtime.MemberCaller, recv runtime.Value, name string, stream any) (int64, error) {
+	m, ok := runtime.StrictIfaceMember(c, recv, name)
+	if !ok || m == nil || m == runtime.NIL {
+		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
+	}
+	var arg runtime.Value = &runtime.GoValue{V: stream}
+	if s, ok := stream.(interface{ ScriptValue() runtime.Value }); ok {
+		arg = s.ScriptValue()
+	}
+	r, err := c.Call(m, []runtime.Value{arg})
+	if err != nil {
+		panic(err)
+	}
+	return readResult64(c, r)
+}
+
+// hasReadFrom reports whether v is an io.ReaderFrom. The name alone does
+// not tell: net.PacketConn's ReadFrom is another method.
+func (ad *Adapters) hasReadFrom(c runtime.MemberCaller, v runtime.Value) bool {
+	if !runtime.HasIfaceMethod(c, v, "ReadFrom") {
+		return false
+	}
+	full, ok := c.(runtime.VMCaller)
+	if !ok || ad.readerFrom == nil {
+		return true
+	}
+	_, err := full.Convert(ad.readerFrom, v)
+	return err == nil
+}
 
 func (w *scriptWriter) ScriptValue() runtime.Value { return w.orig }
 

@@ -1721,7 +1721,10 @@ func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error
 	}
 	e.bindCompiles(p, ch)
 	fn := &runtime.Function{Pkg: p, Name: p.Name + ".__init__", Chunk: ch, PkgInit: true}
-	return run(fn)
+	if err := run(fn); err != nil {
+		return err
+	}
+	return e.registerHostHashes(p)
 }
 
 // bootstrapConsts runs the const-only initializer of a package via run —

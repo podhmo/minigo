@@ -118,6 +118,28 @@ func (e *Env) SetNew(name string, v Value) Value {
 	return v
 }
 
+// CellOf returns the cell that holds name, moving a value bound without
+// one into a new cell. It is nil when name is not bound.
+func (e *Env) CellOf(name string) *Cell {
+	built, _ := e.Get(name) // builds a deferred binding, outside the lock
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	v, ok := e.m[name]
+	if !ok {
+		return nil
+	}
+	if c, ok := v.(*Cell); ok {
+		return c
+	}
+	if _, deferred := v.(*Deferred); !deferred {
+		built = v
+	}
+	c := &Cell{Elem: built}
+	e.m[name] = c
+	e.gen.Add(1)
+	return c
+}
+
 // Delete removes the binding for name, if present.
 func (e *Env) Delete(name string) {
 	e.mu.Lock()

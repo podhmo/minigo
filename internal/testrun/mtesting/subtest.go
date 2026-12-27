@@ -29,7 +29,9 @@ func (t *T) run(vc runtime.VMCaller, name string, f runtime.Value) (runtime.Valu
 		t.suite.Emit("=== RUN   " + sub.name)
 	}
 	start := time.Now()
+	pop := pushRunner(vc)
 	_, err := vc.Call(f, []runtime.Value{&runtime.GoValue{V: sub}})
+	pop()
 	sub.SetElapsed(time.Since(start))
 	sub.cancelContext()
 	if rerr := t.classifyErr(sub, err); rerr != nil {
@@ -224,14 +226,65 @@ type Queue struct {
 	Tests chan *TopTest
 	Done  chan struct{}
 
-	// Ended is set before __run returns if the process ended on its own.
+	// Ended is set before __run returns if the process ended on its own
+	// while the tests ran.
 	Ended bool
+
+	// Main, if not nil, is called in place of running the tests, which wait
+	// for its m.Run.
+	Main  *Main
+	Ready chan struct{} // closed by m.Run
+	Code  int           // what m.Run returned
+}
+
+// Main is a TestMain.
+type Main struct {
+	Pkg *runtime.Package // declares Fn; initialized before the call
+	Fn  runtime.Value
+}
+
+// runTests runs the tests of q until its Tests is closed or the process
+// ends. It returns the exit code of go's m.Run.
+func (q *Queue) runTests(vc runtime.VMCaller) (code int) {
+	ended := func() bool {
+		pc, ok := vc.(runtime.ProcessCaller)
+		return ok && pc.ProcessEnded()
+	}
+	for tt := range q.Tests {
+		if ended() {
+			break
+		}
+		tt.Started = true
+		tt.run(vc)
+		if ended() {
+			break // the runner learns why from the Engine.Call
+		}
+		if tt.InitErr != nil || FailedVerdict(tt.T.Verdict()) {
+			code = 1
+		}
+		q.Done <- struct{}{}
+	}
+	q.Ended = ended()
+	return code
+}
+
+// runMain initializes the package of TestMain and calls it.
+func (q *Queue) runMain(vc runtime.VMCaller) error {
+	err := runtime.EnsureReadyRun(q.Main.Pkg, func(fn *runtime.Function) error {
+		_, err := vc.Call(fn, nil)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	_, err = vc.Call(q.Main.Fn, []runtime.Value{&runtime.GoValue{V: &M{queue: q}}})
+	return err
 }
 
 // NewQueue returns a Queue. Done has room for one test, so that a process
 // that ends just after a test does not wait for the runner.
 func NewQueue() *Queue {
-	return &Queue{Tests: make(chan *TopTest), Done: make(chan struct{}, 1)}
+	return &Queue{Tests: make(chan *TopTest), Done: make(chan struct{}, 1), Ready: make(chan struct{})}
 }
 
 // ErrExitZero is how a test that calls os.Exit(0) fails. The process ends
@@ -264,7 +317,9 @@ func (tt *TopTest) run(vc runtime.VMCaller) {
 		return
 	}
 	start := time.Now()
+	pop := pushRunner(vc)
 	err := callCatching(vc, tt.Fn, []runtime.Value{&runtime.GoValue{V: t}})
+	pop()
 	if pc, ok := vc.(runtime.ProcessCaller); ok && err == nil && pc.ProcessEnded() {
 		err = ErrExitZero
 	}
@@ -278,6 +333,19 @@ func (tt *TopTest) run(vc runtime.VMCaller) {
 	if v := t.Verdict(); v != Panic && v != Trap {
 		_ = t.classifyErr(t, cerr)
 	}
+}
+
+// pushRunner makes runtime.Callers see the test called next at the bottom of
+// a goroutine, below testing.tRunner, until pop.
+func pushRunner(vc runtime.VMCaller) (pop func()) {
+	if r, ok := vc.(runtime.StackRooter); ok {
+		return r.PushStackRoot(runtime.CallSite{
+			Name: "testing.tRunner",
+			// the line of the call differs between go releases
+			File: "testing/testing.go", Line: 1,
+		})
+	}
+	return func() {}
 }
 
 // callCatching calls f so that its panic does not end the process: a

@@ -1,6 +1,7 @@
 package testrun
 
 import (
+	"errors"
 	"fmt"
 	"go/ast"
 	"path/filepath"
@@ -24,13 +25,11 @@ type testItem struct {
 }
 
 // unsupportedDecl is a declaration `go test` semantics cover but
-// `minigo test` v1 does not: the runner reports each loudly, and a
-// TestMain also prevents the suite from running at all.
+// `minigo test` v1 does not: the runner reports each loudly.
 type unsupportedDecl struct {
-	Name  string // declared name: "BenchmarkXxx"
-	Pos   string // "file:line"
-	What  string // "benchmark", "fuzz target", "example", "TestMain"
-	Fatal bool   // true only for TestMain — running tests it would have gated diverges
+	Name string // declared name: "FuzzXxx"
+	Pos  string // "file:line"
+	What string // "fuzz target", "example"
 }
 
 // malformed is a `Test`-prefixed function whose signature is not the
@@ -45,6 +44,7 @@ type malformed struct {
 // discovery is the classified decl list of a built variant package.
 type discovery struct {
 	Tests       []testItem
+	Main        *testItem // func TestMain(m *testing.M), or nil
 	Unsupported []unsupportedDecl
 	Malformed   []malformed
 }
@@ -53,8 +53,9 @@ type discovery struct {
 // the Test/Benchmark/Fuzz/Example/TestMain declarations found in
 // testFiles, appending them to out. pkgIndex is pkg's place among the
 // run's test packages. Decls outside testFiles are ignored — a TestXxx
-// in a non-test .go file is a regular function, as go test sees it.
-func discoverTests(out *discovery, pkg *runtime.Package, pkgIndex int, testFiles map[string]bool, dir string) {
+// in a non-test .go file is a regular function, as go test sees it. An
+// error is one that keeps go test from building the test binary.
+func discoverTests(out *discovery, pkg *runtime.Package, pkgIndex int, testFiles map[string]bool, dir string) error {
 	for _, d := range runtime.ConcreteIndex(pkg.Index).Decls {
 		if d.Kind != index.FuncDecl || d.Func == nil || d.File == nil {
 			continue
@@ -65,10 +66,14 @@ func discoverTests(out *discovery, pkg *runtime.Package, pkgIndex int, testFiles
 		pos := declPos(pkg, d, dir)
 		name := d.Name
 		switch {
-		case name == "TestMain":
-			out.Unsupported = append(out.Unsupported, unsupportedDecl{
-				Name: name, Pos: pos, What: "TestMain", Fatal: true,
-			})
+		case name == "TestMain" && !isTestFunc(d.Func, d.File, "T"):
+			switch {
+			case !isTestFunc(d.Func, d.File, "M"):
+				return fmt.Errorf("%s: wrong signature for TestMain, must be: func TestMain(m *testing.M)", pos)
+			case out.Main != nil:
+				return errors.New("multiple definitions of TestMain")
+			}
+			out.Main = &testItem{Name: name, Pos: pos, File: d.File.Name, Pkg: pkgIndex, Decl: d}
 		case isTestName(name, "Test"):
 			if isTestFunc(d.Func, d.File, "T") {
 				out.Tests = append(out.Tests, testItem{Name: name, Pos: pos, File: d.File.Name, Pkg: pkgIndex, Decl: d})
@@ -102,6 +107,7 @@ func discoverTests(out *discovery, pkg *runtime.Package, pkgIndex int, testFiles
 			}
 		}
 	}
+	return nil
 }
 
 // declPos renders the declaration's position relative to the package

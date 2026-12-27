@@ -12,6 +12,10 @@ import (
 // payload is not a pointee box (the caller falls back to the plain
 // payload compare).
 func HostPointeeEql(a, b runtime.Value) (eq, ok bool) {
+	if ak, ok := contentKeyer(a); ok {
+		bk, ok := contentKeyer(b)
+		return ok && ak.ContentKey() == bk.ContentKey(), true
+	}
 	arv, aok := hostPointeeOf(a)
 	brv, bok := hostPointeeOf(b)
 	if !aok || !bok {
@@ -24,6 +28,16 @@ func HostPointeeEql(a, b runtime.Value) (eq, ok bool) {
 		panic(runtime.ComparingUncomparablePanic(arv.Type().String()))
 	}
 	return arv.Interface() == brv.Interface(), true
+}
+
+// contentKeyer returns what a box answers for its own identity with.
+func contentKeyer(v runtime.Value) (runtime.ContentKeyer, bool) {
+	gv, ok := v.(*runtime.GoValue)
+	if !ok {
+		return nil, false
+	}
+	ck, ok := gv.V.(runtime.ContentKeyer)
+	return ck, ok
 }
 
 // hostPointeeOf reads the pointee a host value box holds: a *T box

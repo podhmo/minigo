@@ -3,11 +3,13 @@
 package htmltemplate
 
 import (
+	"fmt"
 	"go/ast"
 	ht "html/template"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
+	"github.com/podhmo/minigo/internal/stdlib/texttemplate"
 )
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
@@ -22,8 +24,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 
 	bind("html/template", map[string]runtime.Value{
 		"Template": stdlib.HostType("html/template.Template", func() any { return ht.New("") }),
-		"New": h.Fn1("template.New", func(a []any) (any, error) {
-			return &runtime.GoValue{V: ht.New(stdlib.Str(a[0]))}, nil
+		"New": h.Fnvc("template.New", func(vc runtime.VMCaller, a []any) (any, error) {
+			if len(a) != 1 {
+				return nil, fmt.Errorf("template.New needs 1 args, got %d", len(a))
+			}
+			return &runtime.GoValue{V: ht.New(stdlib.Str(a[0])).Funcs(texttemplate.PrintFuncs(vc))}, nil
 		}, ht.New),
 		"Must":       stdlib.TemplateMust("template.Must", ht.Must),
 		"FuncMap":    funcMap, // html/template.FuncMap aliases text/template's

@@ -1669,11 +1669,12 @@ func (c *compiler) scopeSpecTypeNames(p *runtime.Package, sf *syntax.File, e ast
 		return t
 	case *ast.IndexExpr:
 		x := c.scopeSpecTypeNames(p, sf, t.X, tparams)
-		if x == nil {
+		i := c.scopeSpecTypeNames(p, sf, t.Index, tparams)
+		if x == nil || i == nil {
 			return nil
 		}
-		if x != t.X {
-			return &ast.IndexExpr{X: x, Lbrack: t.Lbrack, Index: t.Index, Rbrack: t.Rbrack}
+		if x != t.X || i != t.Index {
+			return &ast.IndexExpr{X: x, Lbrack: t.Lbrack, Index: i, Rbrack: t.Rbrack}
 		}
 		return t
 	case *ast.IndexListExpr:
@@ -1681,8 +1682,16 @@ func (c *compiler) scopeSpecTypeNames(p *runtime.Package, sf *syntax.File, e ast
 		if x == nil {
 			return nil
 		}
-		if x != t.X {
-			return &ast.IndexListExpr{X: x, Lbrack: t.Lbrack, Indices: t.Indices, Rbrack: t.Rbrack}
+		dirty := x != t.X
+		args := make([]ast.Expr, len(t.Indices))
+		for i, a := range t.Indices {
+			if args[i] = c.scopeSpecTypeNames(p, sf, a, tparams); args[i] == nil {
+				return nil
+			}
+			dirty = dirty || args[i] != a
+		}
+		if dirty {
+			return &ast.IndexListExpr{X: x, Lbrack: t.Lbrack, Indices: args, Rbrack: t.Rbrack}
 		}
 		return t
 	}

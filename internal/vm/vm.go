@@ -112,9 +112,8 @@ type VM struct {
 	// to run — so failProc holds off even though the popped owner no
 	// longer counts in len(v.frames).
 	draining int
-	// pcSites is the registry behind runtime.Callers' opaque uintptr
-	// handles: CallerPCs appends a snapshot, CallerFrame resolves one.
-	pcSites []runtime.CallSite
+	// roots are the stack roots of the tests running on this VM.
+	roots []stackRoot
 
 	// srcCache maps filename -> source lines for traceback snippets;
 	// populated lazily and only on the error path.

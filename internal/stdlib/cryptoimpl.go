@@ -215,3 +215,122 @@ func sysrandRead(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error
 	}
 	return runtime.NIL, nil
 }
+
+// addMulVVW is bigmod's addMulVVW(z, x []uint, y uint) (carry uint):
+// z += x * y. RSA spends nearly all its time here.
+func addMulVVW(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("bigmod.addMulVVW: want 3 arguments, got %d", len(args))
+	}
+	z, x := wordElems(args[0]), wordElems(args[1])
+	y, carry := wordOf(args[2]), uint64(0)
+	x = x[:len(z)]
+	for i := range z {
+		hi, lo := bits.Mul64(wordOf(x[i]), y)
+		var c uint64
+		lo, c = bits.Add64(lo, wordOf(z[i]), 0)
+		hi += c
+		lo, c = bits.Add64(lo, carry, 0)
+		carry = hi + c
+		z[i] = int64(lo)
+	}
+	return int64(carry), nil
+}
+
+// p384Limbs is a field element of P-384, least significant limb first. The
+// functions below take and return the reduced form that nistec/fiat keeps
+// its elements in.
+type p384Limbs [6]uint64
+
+// p384Prime is 2^384 - 2^128 - 2^96 + 2^32 - 1.
+var p384Prime = p384Limbs{1<<32 - 1, 0xffffffff << 32, 1<<64 - 2, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1}
+
+// p384Op makes fiat's function f(out, args... *[6]uint64) from op. A
+// function of one argument passes it twice.
+func p384Op(name string, op func(a, b p384Limbs) p384Limbs) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+	return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		var views [3][]runtime.Value
+		if len(args) != 2 && len(args) != 3 {
+			return nil, fmt.Errorf("fiat.%s: want 2 or 3 arguments, got %d", name, len(args))
+		}
+		for i := range views {
+			v, ok := runtime.DerefValue(args[min(i, len(args)-1)])
+			if ok {
+				views[i] = wordElems(v)
+			}
+			if len(views[i]) != len(p384Limbs{}) {
+				return nil, fmt.Errorf("fiat.%s: want a *[6]uint64, got %T", name, args[min(i, len(args)-1)])
+			}
+		}
+		var a, b p384Limbs
+		for i := range a {
+			a[i], b[i] = wordOf(views[1][i]), wordOf(views[2][i])
+		}
+		for i, w := range op(a, b) {
+			views[0][i] = int64(w)
+		}
+		return runtime.NIL, nil
+	}
+}
+
+// p384Mul is the Montgomery product a * b / 2^384 modulo the prime.
+func p384Mul(a, b p384Limbs) p384Limbs {
+	var t [8]uint64
+	addMul := func(x p384Limbs, y uint64) {
+		var carry uint64
+		for j, w := range x {
+			hi, lo := bits.Mul64(w, y)
+			var c uint64
+			lo, c = bits.Add64(lo, t[j], 0)
+			hi += c
+			t[j], c = bits.Add64(lo, carry, 0)
+			carry = hi + c
+		}
+		var c uint64
+		t[6], c = bits.Add64(t[6], carry, 0)
+		t[7] += c
+	}
+	for _, y := range b {
+		addMul(a, y)
+		addMul(p384Prime, t[0]*(1<<32+1)) // makes t[0] zero
+		copy(t[:], t[1:])
+		t[7] = 0
+	}
+	return p384Reduce(p384Limbs(t[:6]), t[6])
+}
+
+func p384Add(a, b p384Limbs) p384Limbs {
+	var c uint64
+	for i := range a {
+		a[i], c = bits.Add64(a[i], b[i], c)
+	}
+	return p384Reduce(a, c)
+}
+
+func p384Sub(a, b p384Limbs) p384Limbs {
+	d, borrow := p384SubLimbs(a, b)
+	if borrow == 0 {
+		return d
+	}
+	var c uint64
+	for i := range d {
+		d[i], c = bits.Add64(d[i], p384Prime[i], c)
+	}
+	return d
+}
+
+// p384Reduce subtracts the prime from a + high*2^384 once if it is not
+// smaller.
+func p384Reduce(a p384Limbs, high uint64) p384Limbs {
+	if d, borrow := p384SubLimbs(a, p384Prime); high >= borrow {
+		return d
+	}
+	return a
+}
+
+func p384SubLimbs(a, b p384Limbs) (d p384Limbs, borrow uint64) {
+	for i := range a {
+		d[i], borrow = bits.Sub64(a[i], b[i], borrow)
+	}
+	return d, borrow
+}

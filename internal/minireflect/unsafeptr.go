@@ -1,6 +1,7 @@
 package minireflect
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"reflect"
@@ -258,6 +259,7 @@ func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
 //   - a string or a slice as a struct of its pointer, length and
 //     capacity, and such a struct as a string or a slice
 //   - a number as a number of another type and at most its size
+//   - several bytes of a []byte or a byte array as a number
 //   - a struct as one with the same field types under other names
 //   - a struct or an array as its first field or element
 //
@@ -318,6 +320,17 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			if sk == tk {
 				return nil, false, nil
 			}
+			if s, i, ok := bytesAt(sk, ref, t.sizeOf()); ok {
+				var b [8]byte
+				for j := range t.sizeOf() {
+					b[j] = byte(intOf(runtime.Unwrap(s.Elem(i + int64(j)))))
+				}
+				v, err := vc.Convert(td, numOf(tk, binary.LittleEndian.Uint64(b[:])))
+				if err != nil {
+					return nil, false, err
+				}
+				return cell(v)
+			}
 			if t.sizeOf() > s.sizeOf() {
 				return nil, false, fmt.Errorf("unsafe: reading a %s as a %s goes past its end", s.String(), t.String())
 			}
@@ -343,6 +356,66 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 		default:
 			return nil, false, nil
 		}
+	}
+}
+
+// bytesAt finds the size bytes from ref on when ref points at an element,
+// of kind k, of a slice or array of bytes. ok is false when they are not
+// that many or size is that of the element.
+func bytesAt(k reflect.Kind, ref runtime.Value, size uintptr) (s *runtime.Slice, i int64, ok bool) {
+	r, isElem := ref.(*runtime.IndexRef)
+	if !isElem || k != reflect.Uint8 || size == 1 {
+		return nil, 0, false
+	}
+	s = r.Slice()
+	i, isInt := runtime.Unwrap(r.Key).(int64)
+	if s == nil || !isInt || i < 0 || i+int64(size) > s.Len() {
+		return nil, 0, false
+	}
+	return s, i, true
+}
+
+// StoreAs stores the number x, of type T, where p, an unsafe.Pointer,
+// points: at a number of the same kind or at bytes, possibly the first of a
+// struct or an array. ptd is the type *T. ok is false when p points at
+// anything else, so that the store is an ordinary one.
+func StoreAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p, x runtime.Value) (ok bool, err error) {
+	e := &Env{h: h}
+	td := e.elemOf(ptd)
+	ref, isPtr := scriptPointer(vc, p)
+	if td == nil || !isPtr {
+		return false, nil
+	}
+	for {
+		src := e.pointeeTd(vc, ref)
+		if src == nil {
+			return false, nil
+		}
+		t, s := e.rtypeOf(td), e.rtypeOf(src)
+		if k := s.Kind(); k == reflect.Struct || k == reflect.Array {
+			if ref, _, ok = e.partAt(vc, ref, 0); !ok {
+				return false, nil
+			}
+			continue
+		}
+		if s.Kind() == t.Kind() {
+			v, err := vc.Convert(src, x)
+			return err == nil && runtime.SetRef(ref, v), err
+		}
+		bytes, i, ok := bytesAt(s.Kind(), ref, t.sizeOf())
+		if !ok {
+			return false, nil
+		}
+		var b [8]byte
+		binary.LittleEndian.PutUint64(b[:], bitsOf(t.Kind(), runtime.Unwrap(x)))
+		for j := range t.sizeOf() {
+			v, err := vc.Convert(src, int64(b[j]))
+			if err != nil {
+				return false, err
+			}
+			bytes.SetElem(i+int64(j), v)
+		}
+		return true, nil
 	}
 }
 

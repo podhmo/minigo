@@ -350,16 +350,45 @@ func TestCgoSkipped(t *testing.T) {
 	}
 }
 
-func TestTestMainFatal(t *testing.T) {
+func TestTestMain(t *testing.T) {
 	got, err := run(t, "testdata/testmain", func(o *testrun.Options) { o.Verbose = true })
+	if err != nil {
+		t.Fatalf("Run err = %v, want nil; output:\n%s", err, got)
+	}
+	at := 0
+	for _, want := range []string{
+		"setup\n", "--- PASS: TestReady", "--- SKIP: TestSkipped", "teardown 0\n", "ok  \t",
+	} {
+		i := strings.Index(got[at:], want)
+		if i < 0 {
+			t.Fatalf("output lacks %q after what precedes it:\n%s", want, got)
+		}
+		at += i
+	}
+}
+
+// The code TestMain exits with decides, even when every test passed.
+func TestTestMainExitCode(t *testing.T) {
+	got, err := run(t, "testdata/testmainexit", func(o *testrun.Options) { o.Verbose = true })
 	if !errors.Is(err, testrun.ErrFailed) {
 		t.Fatalf("Run err = %v, want ErrFailed", err)
 	}
-	if !strings.Contains(got, "TestMain is not supported") {
-		t.Errorf("output missing TestMain report:\n%s", got)
+	for _, want := range []string{"--- PASS: TestPasses", "TestMain: exit status 3"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
 	}
-	if strings.Contains(got, "=== RUN") {
-		t.Errorf("tests ran despite TestMain:\n%s", got)
+}
+
+// testing/synctest needs a scheduler with fake time. Doing nothing in its
+// place would report tests as passed that never ran.
+func TestSynctestTraps(t *testing.T) {
+	got, err := run(t, "testdata/synctest", func(o *testrun.Options) { o.Verbose = true })
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	if want := "--- TRAP: TestBubble"; !strings.Contains(got, want) {
+		t.Errorf("output missing %q:\n%s", want, got)
 	}
 }
 

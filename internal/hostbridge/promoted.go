@@ -274,11 +274,12 @@ func (h *HostMarshal) projMethod(fv reflect.Value, m *runtime.Function, recv run
 	}
 	bm := &runtime.BoundMethod{Recv: r, Fn: m}
 	nout := h.M.TemplateCallableNout(m)
-	if vc == nil || h.Budget <= 0 || nout == 0 || verbatim {
+	if vc == nil || h.Budget <= 0 || h.depth >= templateEvalDepth || nout == 0 || verbatim {
 		fv.Set(reflect.ValueOf(bm))
 		return
 	}
-	if h.M.insideMerge() {
+	if h.names == nil && h.M.insideMerge() {
+		// a template never calls a func field, so its run cannot defer
 		fv.Set(h.lazyMethod(bm, vc, nout))
 		return
 	}
@@ -295,6 +296,8 @@ func (h *HostMarshal) projMethod(fv reflect.Value, m *runtime.Function, recv run
 		}
 		res = t.Elems[0]
 	}
+	h.depth++
+	defer func() { h.depth-- }()
 	if hv := h.M.DeepHost(res, vc, h); hv != nil {
 		fv.Set(reflect.ValueOf(hv))
 	}
@@ -335,7 +338,7 @@ func (h *HostMarshal) lazyMethod(bm *runtime.BoundMethod, vc runtime.VMCaller, n
 // marshal budget, and anything else binds the func value verbatim. A
 // non-nil error result leaves the field nil, printing <no value> like
 // the script side's dropped entry.
-func (h *HostMarshal) projHostMethod(fv reflect.Value, mv reflect.Value) {
+func (h *HostMarshal) projHostMethod(fv reflect.Value, mv reflect.Value, verbatim bool) {
 	mt := mv.Type()
 	nout := 0
 	switch {
@@ -344,7 +347,7 @@ func (h *HostMarshal) projHostMethod(fv reflect.Value, mv reflect.Value) {
 	case mt.NumIn() == 0 && mt.NumOut() == 2 && mt.Out(1).Implements(reflect.TypeFor[error]()):
 		nout = 2
 	}
-	if h.Budget <= 0 || nout == 0 || h.M.insideMerge() {
+	if h.Budget <= 0 || nout == 0 || verbatim || h.M.insideMerge() {
 		// the verbatim bound method already reads lazily — inside a
 		// merge it is also the safe binding (issue #1399).
 		fv.Set(mv)

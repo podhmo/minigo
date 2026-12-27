@@ -81,6 +81,13 @@ type CallSiteLister interface {
 	CallSites() []CallSite
 }
 
+// StackRooter makes what the caller runs until pop look like the start of a
+// goroutine to runtime.Callers: the frames above are hidden, and site is the
+// function that made the call.
+type StackRooter interface {
+	PushStackRoot(site CallSite) (pop func())
+}
+
 // ProcessCaller reports whether the script process of the caller has ended.
 // A host loop that calls script functions stops there: further calls return
 // without running.

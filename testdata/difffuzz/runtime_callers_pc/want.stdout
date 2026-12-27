@@ -1,0 +1,7 @@
+main.main 33
+main.T.val 11
+main.(*T).ptr 12
+main.main.func1 36
+main.init
+30 true
+main.main 41 true
