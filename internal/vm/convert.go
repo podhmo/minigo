@@ -607,6 +607,9 @@ func (v *VM) pointeeShapeEq(dv runtime.Value, et *runtime.TypeDef) bool {
 		if ue, err := v.H.Underlying(et); err == nil && ue != nil && v.convShapeEq(ue, dtd) {
 			return true
 		}
+		if dtd.HostNew == nil && et.HostNew == nil && runtime.SameUnderlying(dtd, et, sigResolver{v}) {
+			return true // they differ in struct tags only
+		}
 	}
 	return typeNameOf(dv) == v.underlyingShape(et)
 }
@@ -765,7 +768,8 @@ func (v *VM) convertSlice(td *runtime.TypeDef, x runtime.Value) (runtime.Value, 
 			}
 			return v.copyArray(v.topFrame(), s.Reslice(0, an, an, td, true), td), nil
 		}
-		if s.Typ != nil && !v.convShapeEq(s.Typ, td) && !v.hostElemTwin(v.topFrame(), s.Typ, td) {
+		if s.Typ != nil && !v.convShapeEq(s.Typ, td) && !v.hostElemTwin(v.topFrame(), s.Typ, td) &&
+			!runtime.ConvertibleTo(s.Typ, td, sigResolver{v}) {
 			// a host-unboxed slice spells its element bare
 			// (`[]*Field`); its kept element identity decides.
 			return nil, fmt.Errorf("cannot convert %s to %s", tdName(s.Typ), tdName(td))

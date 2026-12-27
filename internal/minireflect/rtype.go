@@ -1397,12 +1397,30 @@ func (t *RType) methodFunc(fn *runtime.Function, name string) runtime.Value {
 	return fn
 }
 
+// ifaceBase is the interface type that a type declared over another one
+// (`type E error`, `type S fmt.Stringer`) takes its requirements from, or t
+// for any other type: the declaration spells none itself.
+func (t *RType) ifaceBase() *RType {
+	for t != nil && t.td != nil && t.td.Kind == runtime.KindNamedBasic && t.td.Spec != nil && t.Kind() == reflect.Interface {
+		base, err := reflectResolver{t.e}.ResolveType(t.td, t.td.Spec.Type)
+		if err != nil || base == nil {
+			break
+		}
+		if rt := t.e.hostRTOf(base); rt != nil {
+			return &RType{e: t.e, rt: rt}
+		}
+		t = &RType{e: t.e, td: base}
+	}
+	return t
+}
+
 func (t *RType) Implements(u *RType) bool {
 	// The check compares names and signatures: F(int) does not satisfy
 	// a required F(string).
 	if u != nil && u.Kind() != reflect.Interface {
 		panic(&runtime.Panic{Value: "reflect: non-interface type passed to Type.Implements"})
 	}
+	t, u = t.ifaceBase(), u.ifaceBase()
 	if t.rt != nil {
 		if u.rt != nil {
 			return t.rt.Implements(u.rt)

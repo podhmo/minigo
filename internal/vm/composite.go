@@ -2366,7 +2366,7 @@ func (v *VM) mapKeyTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 func (v *VM) mapKeyOperand(f *frame, td *runtime.TypeDef, idx runtime.Value) runtime.Value {
 	if kt := v.mapKeyTypedef(f, td); kt != nil {
 		k := v.coerce(f, idx, kt)
-		if kt = v.peelAlias(kt); kt.Kind == runtime.KindInterface {
+		if kt = v.peelAlias(kt); kt.Kind == runtime.KindInterface || kt.IfaceBase {
 			// an interface key keeps its dynamic type: the map keys
 			// it by (type, value) (runtime.IfaceKeyOf) and ranging
 			// yields it typed.
