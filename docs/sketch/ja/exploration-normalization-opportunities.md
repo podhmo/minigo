@@ -6,15 +6,18 @@
 
 ## 要約
 
-安直にキャッシュを足すより先に、**正規化された identity / shape / resolution plan を作る**と効きそうな箇所はある。特に大きいのは型 identity である。現在は TypeID intern という正しい方向の仕組みがありながら、用途ごとに別の type spelling / key 生成が残っていて、その隙間を per-site cache や pairwise memo が埋めている。
+最初の変更には **型引数の束縛（Binds）をキーに書き出す処理の共通化** を勧める。現役の二つの実装で同じ順序と形式が必要で、型を識別できない場合だけ判断が異なる。既存のキーを変えずに重複を減らせる。型全体の intern 完了を待つ必要もない。
 
-優先度高と見たのは次の5件。
+優先順位は、何を同じとみなすかが明確で、変更前後の振る舞いを比較しやすい順にした。速度の順位は未計測。以下の候補番号は参照用で、着手順は次の通り。
 
-1. **型 identity の正規化を finish する** — `TypeID` / intern 表へ寄せ、parallel な key 生成を減らす
-2. **host member metadata を reflect.Type ごとの canonical shape にする** — selector site cache の前段を作る
-3. **script member shape を TypeDef/type version の canonical shape にする** — field/member resolution の per-site 複製を減らす
-4. **OpGlobal を compile-time resolution plan にする** — 名前解釈を実行時に毎回やり直さない
-5. **signature typedef を intern する** — `SigMemo` の pairwise memo が肩代わりしている状態を減らす
+| 順 | 最初に扱う範囲 | ここで止める理由 |
+|---|---|---|
+| 1 | 束縛の列挙と出力（候補1の別案） | 共有できない型の扱いは利用側ごとに違う |
+| 2 | 制約のうち、束縛済みの複合型の比較（6） | 未推論の型変数には別の判定が要る |
+| 3 | 宣言から確定したフィールド経路の受け渡し（3） | メソッドとの競合や値に依存する探索は残る |
+| 計測後 | host の埋め込み探索（2）、署名比較（5）、大域名解決（4） | 既存のキャッシュが外れる頻度と、共有する情報の構築費で順序が変わる |
+
+正しさに関する具体的な不一致を再現できた場合は、その回帰テストと修正を先行する。1〜3 は独立して進められる。
 
 ## 観察したパターン
 
@@ -32,7 +35,7 @@
 - `typeid.go` の TypeID intern は「アドレスではなく identity で型を束ねる」方向として正しい
 - `internal/hostbridge/valueof.go` の nil host type まわりは reflect.Type を canonical な単位として扱えている
 
-一方で、最近入った per-site cache 群は効果があったとしても、本来欲しい正規形が欠けていることの症状にも見える。
+site ごとの記録には、現在の命令で使う解決結果を短い経路で再利用する役割もある。複数の site が同じ型を参照するだけでは、型ごとに全メンバーを列挙する費用を回収できるとは限らない。
 
 ## 横断の見え方: 型 identity の key/spelling が複数系統ある
 
@@ -47,23 +50,46 @@
 | vm の `typeExprName` | `internal/vm/assert.go:201-253` | constraint/type spelling の近似 |
 | legacy `writeTypeKey` | `internal/runtime/package.go:641-756` | 旧 generic instantiation key |
 
-`writeTypeKey` 系は現状 production から参照されておらず、新しい `TypeID` ベースの `Engine.instKey` 側へ移行済みに見える。つまり移行の残骸がある。問題は性能だけでなく、「どれが正の identity か」が読み手に伝わらないことである。
+### 何を同じとみなすか
+
+| 入力例 | 必要な区別 | 実装上の境界 |
+|---|---|---|
+| `type A = int` と `type B int` | A は int と同一。B は別の型だが `~int` を満たす | `typeIDOf` の alias 展開と `satisfiesTypeElem` の外側の型を剥がす処理を分ける |
+| 同名のローカル型、再 parse 後の宣言 | 宣言やソースの版を区別する | compile の `namedIdentOf` は手元の宣言を Spec で識別。実行時の source TypeID は package path・File・宣言位置・型引数を含む |
+| `[3]T` と `[4]T`、`map[int]T` と `map[string]T` | 要素型だけでは区別できない | `typeIDOfSlow` は Anon と Pkg があれば TypeTag を利用。Elem から組み立てる分岐でも長さやキー型を補う |
+| 同じ host 型の別の代理表現、同じ箱を使う別の型 | 表す型が同じ場合だけ共有する | `HostIdent` や proxy 対応を使う。箱の reflect.Type だけでは決まらない |
+| ローカルなジェネリック型と外側の型引数 | 宣言が同じでも捕捉した引数が違えば区別する | `typeIDOfSlow` の OuterArgs と `instTypeKey` の外側の引数を維持する |
+
+たとえば `minireflect.Env.keyOf` はローカル型を Spec と束縛で識別し、組み込みの byte/rune と同名のユーザー定義型も区別する。compile の `namedIdentOf` は無名型や型パラメータには答えを返さない。各段階で得られる情報が違うので、共通化の前に「判定できない」という結果も含めて比較する。
 
 ## 候補
 
-### 1. 型 identity の正規化を finish する【高】
+### 1. 型 identity の利用箇所を整理する
 
-**現状**
+**先に試す別案**
+
+`typeid.go` の `Engine.instKey` と `internal/vm/generic.go` の `VM.instBindsKey` は、どちらも map の名前をソートして `|名前=TypeID` を順に出力する。たとえば V、K の順に登録しても K、V の順になる。この処理だけを両者が利用できる `internal/runtime` に置き、既存の builder と、型を識別する関数を引数に取る。新しい常駐表は要らない。
+
+| 入力 | コンパイル済み chunk 用の Engine | インスタンス用の VM |
+|---|---|---|
+| 空の束縛 | 宣言・ファイル・関数名の部分を残す | 空の断片を成功として返す |
+| 安定した TypeID がある | 名前順に出力 | 同じ |
+| TypeID が空または `?` の TypeDef | `@%p` でそのオブジェクトに限定 | キーを作らず通常の処理へ戻る |
+| nil または TypeDef 以外 | キー生成失敗 | キー生成失敗 |
+
+失敗時は途中まで書いたキーを破棄する。VM 側は `deferred.go` などでも使うので全呼び出し元で失敗時の経路を維持する。`instFuncKey` の明示引数や `instTypeKey` の制約の版は利用側に残す。制約名の再宣言で以前の特殊化を再利用してはいけない。
+
+旧 `runtime.InstKey` の呼び出しは `internal/runtime/instkey_test.go` に残っている。削除は独立した整理とし、まず `TestInstKey` の順序不変性を現役のキーでも確認する。旧テストの OuterSpell（表示用の文脈）と現行の OuterArgs（捕捉した型引数）は意味が違う。旧テストの期待値をそのまま新しい型の同一性に持ち込まない。削除自体に実行時の高速化は見込まない。
+
+**より広い移行を考える場合**
 
 `typeid.go` は TypeID を canonical string として作り、session ごとの intern 表で TypeDef を束ねる。一方で、`internal/vm/assert.go:1438-1469` の `sameTypedef` は intern 後でも pointer/key が合わない場合に `tdName` による spelling 比較へ落ちる。その `tdName` は `typeExprName` を使い、`struct{}` / `func()` / `interface{}` を潰す lossy な表現なので、呼び側は `lossySpelling` で補強している。
 
-また、minireflect は `keyOf` で独自の canonical key を作り、compile は `namedTypID` で `*ast.TypeSpec` と文字列を混ぜた identity を作る。どれも個別には理由があるが、型 identity の正規形が途中までしか浸透していないように見える。
-
 **正規化の方向**
 
-- TypeDef を作る境界で intern するか、少なくとも TypeID を必ず持たせる。比較時に初めて正規化するのではなく、生成点で canonical descriptor に寄せる。
+- 安定した identity が得られる生成点だけで intern する。空や `?` は共有しない。
 - `minireflect.Env.keyOf`、compile の `namedTypID`、constraint の `typeExprName` が必要とする概念を TypeID / semantics.TypeRef のどちらに載せるか決める。
-- legacy `InstKey` / `AppendTypeKey` / `writeTypeKey` は production 参照がないなら削除し、identity の正を TypeID 側に一本化する。
+- 旧 `InstKey` / `AppendTypeKey` / `writeTypeKey` の削除時には `Package.SetInstChunk` 周辺の参照コメントも直す。
 - `sameTypedef` の lossy fallback は、intern できない TypeDef が残る限り必要だが、目標としては fallback 自体を消すか、明確に「未正規化入力専用」と分けたい。
 
 **期待効果**
@@ -75,9 +101,9 @@
 **注意点**
 
 - source version（再 parse）と REPL redeclaration の意味論は TypeID に既に織り込まれているので、単純に reflect.Type や package+name へ潰すのは逆方向である。
-- function-local type、outer type args、host proxy carrier は落とし穴が多い。一括移行ではなく、まず key 生成系の対応表を作る方がよい。
+- function-local type、outer type args、host proxy carrier は落とし穴が多い。上の対応表にある境界ごとに同一視する例と区別する例を対でテストする。
 
-### 2. host member metadata を reflect.Type ごとの canonical shape にする【高】
+### 2. host member metadata を reflect.Type ごとの canonical shape にする
 
 **現状**
 
@@ -87,14 +113,11 @@ host selector は `internal/vm/selectsite.go:24-49` の `selectSlot` に type-le
 
 **正規化の方向**
 
-`reflect.Type` から一度だけ canonical な `HostShape` を導出する。
+まず匿名フィールドの宣言順・型・位置だけを取り出し、名前ごとの探索は残す案と比較する。`internal/hostbridge/members.go` の `MethodInner` はポインタ経由かどうかを伝えながら最小深度を探す。`inspect/host_shape.go` の `hostPromoDepthSeen` はポインタのメソッド集合も調べ、最初に見つけた経路を返す。共通にできる入力と、各探索が選ぶ結果を分ける。
 
-- direct field: name → index path / depth / visibility
-- declared/promoted method: name → method index / depth / receiver flavor
-- ambiguous または absent の判定
-- host type内部の embed 経路
+特に、外側と埋め込み先がともに M を宣言する場合、reflect のメソッド一覧からは M がどこで宣言されたかを確定できない。推定した深度を全利用者の確定情報にすると、この近似まで共有してしまう。厳密な宣言情報が要る場合は、宣言を参照できるバインディング生成時に付与する案もある。
 
-`reflect.Type` は Go 側で interned なので、これを key にした shape table は「キャッシュ」というより host type の正規化済みメタデータに近い。site cache は残してもよいが、少なくとも site が覚える前の解決コストは type-level shape の参照だけになる。
+同じ型の多数の名前を複数 site から引く負荷で探索が支配的なら、`HostShape` にフィールドの index path やメソッドの index を持たせる。T と *T、通常の型と `type Wrap Base` で使えるメソッド集合を区別する。
 
 **期待効果**
 
@@ -107,84 +130,55 @@ host selector は `internal/vm/selectsite.go:24-49` の `selectSlot` に type-le
 - unexported field visibility は呼び出し側 package に依存するので、shape は「member existence/depth」と「visibility判定」を分ける必要がある。
 - `ScriptMethoder` のような instance-scoped member は canonical shape に入れられない。
 
-### 3. script member shape を TypeDef/type version の canonical shape にする【高】
+### 3. script member shape を TypeDef/type version の canonical shape にする
 
 **現状**
 
-`structMember` の type-level answer は instruction site の `selectSlot` に入る。一方、declaration-level field path は `internal/source/fieldpath.go:73-129` の `FieldPaths` が `(TypeID, name)` の `sync.Map` に memo し、hit ごとに `[]int` を defensive copy している。
+`structMember` の type-level answer は instruction site の `selectSlot` に入る。一方、declaration-level field path は `internal/source/fieldpath.go:73-129` の `FieldPaths` が `(TypeID, name)` の `sync.Map` に memo し、経路が見つかった場合は hit ごとに `[]int` を defensive copy している。
 
-つまり、同じ「この型のこの名前はどこにあるか」という fact が、
+**先に試す別案**
 
-- site cache
-- FieldPaths memo
-- TypeDef.Methods / iface caches
-- host promotion walk
+`FieldPaths.OfKeyed` → `Engine.fieldPath` → VM の順に、宣言から得た経路を誰が変更できるかを追う。現状の `OfKeyed` は呼び出し側が `Index` を変更できる契約なので、コピーだけを外すと次の検索結果まで書き換えられる。
 
-に分散している。
+まず VM 向けに内部のスライスを公開せず、長さと各位置を読める経路型を用意する。変更可能な `[]int` を要求する境界でだけコピーする。`selRes` と `fieldRefSlot` で経路を共有できても、後者が保持する到達先の型や、前者のメソッドとの競合判定は別に扱う。
 
-**正規化の方向**
-
-TypeDef（または TypeID が指す type version）に対応する immutable な `MemberShape` を作る。
-
-- direct field name → slot index
-- promoted field name → canonical index path / ambiguity
-- method name → function / receiver rule / depth
-- interface-dispatched memberとhost memberの分類
-- unexported member identity を package path込みで保持
-
-`MemberShape` を immutable object にすれば、path slice の defensive copy は不要になる。少なくとも read-only な `[]int` を shared immutable として扱う契約にできる。site は `*MemberShape` への参照と lexical package の判定だけを見ればよい。
+`Found` と `Missing` だけが保存対象。`Missing` はフィールドがないという意味で、メソッド探索は続く。`Deferred` と `Failed` は保存せず、現在のフックではどちらも未決定として値側の探索に戻る。型ごとの全経路を先に構築すると、使わない埋め込み先の index まで読み得る。複数の名前で同じ宣言を繰り返し辿る費用が確認できた段階で、型ごとの `MemberShape` を検討する。
 
 **期待効果**
 
-- per-site cache が type-level shape の duplicate ではなく thin replay になる
-- `FieldPaths` の無制限 `sync.Map` より ownership が明確になる
-- selector、FieldRef、interface satisfaction、REPL completion が同じ shape を参照できる
+- 同じ経路を複数の site で使う場合に、経路のコピーと割り当てを減らせる
+- 宣言から分かる位置と、実行時の値から決めるアクセス方法を分けて検証できる
 
 **注意点**
 
 - method set は REPL graft で変わり得るので、現行の `MethodSetEpoch` 相当の version は必要。immutable shape を versioned object として差し替える形にすると cache invalidation より分かりやすい。
 - value-dependent resolution（interface に入った値、nil embed、promoted host field）は shape に確定できない。ここは残す。
 
-### 4. OpGlobal を compile-time resolution plan にする【高〜中】
+### 4. OpGlobal を compile-time resolution plan にする
 
 **現状**
 
-compile  package のコメントどおり、global は lazy import を保つため `OpGlobal` に名前だけを emit し、runtime が `internal/vm/global_resolve.go:74-188` で毎回、file imports → package globals/index → package-clause fallback → dot imports → builtins の順に解釈する。最近の `globalSlot` は generation counter 付きでこの結果を per-site cache している。
+`internal/vm/loop.go` の `OpGlobal` は site に記録された環境と世代が一致すれば、変数は `Cell.Prepare()` 後の現在値、それ以外は保存した値を読む。名前探索を行うのは初回、世代変更時、site がない場合や保存対象外の場合である。
 
-lazy さを保つ必要はあるが、「名前をどの namespace で解釈するか」自体は多くの場合 compile-time に決まる。今は resolution の意味論そのものを毎回実行している。
+`internal/vm/global_resolve.go` の `resolveGlobalKindMode` は合成された import 名、ファイルの import、package globals と index、package clause による補完、dot import、builtin の順に候補を調べる。dot import は別の環境の変更が見えないので保存しない。
 
-**正規化の方向**
+**先に試す別案**
 
-`OpGlobal` の operand を string name ではなく、lazy さを保った resolution plan にする。例えば次のような enum 付き operandである。
+まず既存の `GlobalImportQualifier` が表す「セレクタの左辺である」という情報と、どの import を参照するかが確定した状態を区別する。後者の実験は、コンパイラが生成し、通常の識別子と衝突しない `.imp:` に限定できる。`internal/runtime/synthimports.go` では同じパスでもセッションごとに異なる参照を保持できる。発行時の参照が分かる場合に限り、その参照を命令から辿れるようにし、遅延評価の再コンパイル用の検索経路は残す。
 
-- direct import ref: 特定の `ImportRef` を materialize する
-- package declaration: 特定の indexed decl を lazy materialize する
-- package env cell: cell を取るだけ
-- builtin: builtin name を引くだけ
-- dynamic fallback: dot import・REPL・shadowingが絡むので runtime resolution
+通常の名前まで広げる前に、異なる環境で同じ chunk を使う場合に参照を取り違えないこと、未実行の import をロードしないことを確認する。環境に属する Cell や値を共有 chunk に固定しない。REPL の再宣言、`Env.Touch`、初期化中の定数解決は従来の経路に残す。合成名がほとんど実行されない、または初回の解決費が小さければ、命令形式の変更は見送る。
 
-これは compile-time 解決であり、eager load ではない。materialization は従来どおり runtime に残せる。
-
-**期待効果**
-
-- `fileOf`、scope map lookup、dot import scan、builtin fallback を毎回なめなくて済む
-- generation-based cache に頼らなくても、静的に決まる解釈は invalidation 不要になる
-- compile の意図が bytecode 上で読みやすくなる
-
-**注意点**
-
-- REPL redeclaration、dot import、monkey patch、`Env.Touch` の意味論があるので全部を静的化はできない。dynamic fallback を残すことが前提。
-- package index は build 後も遅延 materialize を保つ必要がある。plan は decl object を指すだけで値を作らないこと。
-
-### 5. signature typedef を intern する【高〜中】
+### 5. signature typedef を intern する
 
 **現状**
 
 `internal/runtime/typedef.go:903-938` の `SigMemo` は interface method と concrete method の pair を memo する。コメントにあるとおり、毎回の compare は typedef shell allocation と signature walk を伴う。実際 `sigIdentical` は呼ぶたびに `TypeDef{Kind: KindFunc, ...}` を2つ組み立てる。
 
-これは pairwise memo が必要な代表例だが、本来は signature 自体を canonical type として扱えば、pair ではなく type identity の問題に落とせる。
-
 **正規化の方向**
+
+まず同じ Function が何種類の相手と比較されるかを測る。組み合わせが固定なら既存の memo で十分。相手が多い場合は、解決済みの署名を intern する前に、Function ごとに比較用の TypeDef だけを用意し、比較は従来の resolver に任せる案を試せる。宣言のない片側を名前だけで認める `SigIdentical` と、厳密な型比較では結果が異なる。この判定を単一の ID 比較に置換しない。
+
+さらに構造比較が支配的な場合の拡張案は次の通り。
 
 - method declaration の `*ast.FuncType` から canonical な func TypeDef を一度だけ作る
 - interface flattening / method set 構築時にその typedef を保持する
@@ -192,7 +186,7 @@ lazy さを保つ必要はあるが、「名前をどの namespace で解釈す�
 
 **期待効果**
 
-- `(req, dyn)` ペア数ではなく型数に比例した正規化コストになる
+- 署名の準備を Function ごとにまとめられる。比較するペア数は変わらない
 - typedef shell の再生成を減らせる
 - interface satisfaction、reflect facade、constraint checking で signature identity を共有しやすくなる
 
@@ -201,7 +195,7 @@ lazy さを保つ必要はあるが、「名前をどの namespace で解釈す�
 - binds / file / package context が signature identity に入る。単純に AST pointerでinternするとgeneric instantiationを潰す。
 - declared signatureがない host shim は別カテゴリとして扱う必要がある。
 
-### 6. generic constraint の spelling を canonical TypeRef / TypeID に寄せる【中】
+### 6. generic constraint の spelling を canonical TypeRef / TypeID に寄せる
 
 **現状**
 
@@ -209,19 +203,15 @@ lazy さを保つ必要はあるが、「名前をどの namespace で解釈す�
 
 **正規化の方向**
 
-constraint interface の typedef を resolve した時点で、type element を `semantics.TypeRef` または TypeID 付きの canonical form に変換して保持する。`~T`、union、unbound type param、channel direction などを spelling ではなく構造で見る。
+まず `satisfiesTypeElem` の複合型に限り、制約側のファイル・パッケージ・束縛を使って比較する処理を切り出す。結果は一致・不一致・未決定の三つに分け、必要な情報が欠けた場合に限って現行の近似判定に戻す。現状は完全な spelling で一致しなかった後にも近似判定へ進む分岐があるため、結果の変化は個別に Go の判定と照合する。
 
-**期待効果**
+たとえば `type N int` と `type S []N` を用意すると、S は `~[]N` を満たし、`[]N` と `~[]int` を満たさない。前者では S の外側だけを剥がし、要素 N を保持する。これが型引数の TypeID をそのまま比較できない理由である。
 
-- constraint 判定の保守的な approximation を減らせる
-- typeExprName という vm 独自の第2スペリング系を消せる
-- cache key（`instTypeKey`）と実判定で同じ identity を使える
+- `~[]E` で E が未推論なら、今の `mentionsUnbound` と `compositeKindMatches` による暫定判定を維持する。推論前の結果を確定情報として保存しない。
+- `~chan N` と `~<-chan N` は方向を区別する。現行の `underlyingShape` では方向が落ちるため、チャネル専用の比較を残す。
+- `instTypeKey` が必要とするのは名前付き制約の版であり、制約を満たすかどうかの答えとは別に扱う。
 
-**注意点**
-
-- unbound type param を含む要素は instantiate まで確定しない。canonical form は「未解決変数を含む式」を表現できる必要がある。
-
-### 7. host reflect.Type → typedef の関係を binding metadata として登録する【中】
+### 7. host reflect.Type → typedef の関係を binding metadata として登録する
 
 **現状**
 
@@ -249,7 +239,7 @@ bind / install / source package materialize の時点で、canonical な reflect
 - source packageは import 済みでないと typedef を load してはいけない。登録も lazy binding の範囲に限定する必要がある。
 - 同じ reflect.Type に対し source decl と bound typedef が競合する場合の優先順位を明確にする。
 
-### 8. host type descriptor を一つに束ねる【中〜低】
+### 8. host type descriptor を一つに束ねる
 
 **現状**
 
@@ -279,7 +269,7 @@ host type まわりの正規化は既にいくつかあるが、バラバラで�
 
 - typedef は session-scoped、reflect.Type は process-global なので、descriptorをそのまま global共有はできない。共有できるのは reflect.Type identityとhost metadataだけで、typedef resolveはsessionごとの layerに分ける必要がある。
 
-### 9. path/file identity を PackageLocation として正規化する【低〜中】
+### 9. path/file identity を PackageLocation として正規化する
 
 **現状**
 
@@ -306,7 +296,7 @@ path まわりは `internal/pathspelling` に kernel orderを壊さない utilit
 
 - `go run` の semantics と AllowedRoots の security boundary があるので、「常に real path に正規化」は誤り。低優先だが、整理価値はある。
 
-### 10. LocalScopes を parse/index artifact に寄せる【低】
+### 10. LocalScopes を parse/index artifact に寄せる
 
 **現状**
 
@@ -325,7 +315,7 @@ immutable parse artifactとして index build時に1回作るか、`syntax.File`
 
 - 計算量は型まわりほど大きくない可能性が高い。効果は整理寄り。
 
-### 11. untyped constant の contextual typing を compile 側へ寄せる【低〜中・要検証】
+### 11. untyped constant の contextual typing を compile 側へ寄せる
 
 **現状**
 
@@ -349,8 +339,16 @@ staticにexpected typeが分かる位置では、compile時に typed constant �
 - `internal/source/parsecache.go` の parse/index cache は immutable artifactの共有なので方向は妥当。ただし path/file identity の正規化（候補9）でkey設計は改善できる。
 - dot import、REPL、ScriptMethoderのように本当に動的な解決は cache/normalization で消せない。静的に決まる部分だけを plan/shape に分離するのが筋。
 
-## 次にやるなら
+## 実装の採否をどう決めるか
 
-1. まず型 identity の対応表を作る。`TypeID` / `TypeTag` / `TypSpelling` / `keyOf` / `namedTypID` / `typeExprName` / `writeTypeKey` が、named・anon composite・host・local・generic instantiationをどう正規化しているかを1表にする。
-2. そのうえで、比較的小さく効果が高いのは **legacy `writeTypeKey` の削除 + constraint spellingの一本化** と見る。設計整理と correctness の両方に効く。
-3. 性能寄りでやるなら **host member shape** か **OpGlobal resolution plan**。どちらも cache を消すというより、cacheが肩代わりしている解釈を canonical form に落とす方向。
+| 変更 | 既存の確認先 | 追加で確かめること |
+|---|---|---|
+| 束縛の共通化 | `TestInstKeyTypeID`、`TestInstantiateSite` | 入力順を反転した複数の束縛、途中に識別不能な型がある場合に、旧実装とキーおよび生成可否が一致する |
+| 制約の比較 | `TestConstraintRejects`、`TestReplRedeclaredConstraint` | 上記の N と S、方向付きチャネル、E の推論前後を分けて判定する |
+| フィールド経路 | `TestFieldPathsOfKeyed`、`TestSelectSiteCache` | 返却したスライスの変更が他の利用者に漏れず、未使用の import の読み込みも増えない |
+| host の探索 | `TestHostDefinedTypePromotedMethods`、`TestNilHostPtrEmbed` | 同名の直接宣言と昇格、値とポインタ、再帰的な埋め込みを分けて比較する |
+| 大域名解決 | `TestGlobalSiteCache`、`TestREPLGlobalSiteCache` | 再宣言、別セッションの同一パス、未実行の import で挙動を維持する |
+
+性能を目的にする場合は、同じ site を繰り返す負荷と、同じ型や名前を多数の site から一度ずつ使う負荷を分ける。前者は既存のヒット経路、後者は正規化の構築費と共有効果を測る。初回の時間、割り当て量、実行後にも保持するメモリを比較し、短いスクリプトでの負担も記録する。
+
+たとえば `internal/vm` の `BenchmarkGlobalSite` はヒットと単一変数の直接解決を別々に測る。実プログラムで世代が変わる頻度や dot import の割合は分からない。代表的な実行で解決経路ごとの回数と時間を測り、全体に占める割合が小さければ現状を維持する。
