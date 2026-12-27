@@ -1171,6 +1171,9 @@ func TryOpaqueKey(v Value) (ck Value, ok bool) {
 // from. ok is false when v is not such a key; that includes scalars,
 // which OpaqueKey passes through unchanged.
 func OpaqueKeyOrig(v Value) (Value, bool) {
+	if k, ok := v.(chanKey); ok {
+		return &Chan{C: k.c, Typ: k.typ}, true
+	}
 	if _, ok := v.(mapKey); !ok {
 		return nil, false
 	}
@@ -1179,6 +1182,13 @@ func OpaqueKeyOrig(v Value) (Value, bool) {
 		return nil, false
 	}
 	return orig, true
+}
+
+// chanKey is the key of a channel. It holds all of the channel, so nothing
+// has to remember the original.
+type chanKey struct {
+	c   chan Value
+	typ *TypeDef
 }
 
 // opaqueKeyOf folds v to its key form: a Named keeps its tag (interface
@@ -1194,6 +1204,9 @@ func opaqueKeyOf(v Value) Value {
 			panic(&Panic{Value: &RuntimeError{Msg: err.Error()}})
 		}
 		v = mv
+	}
+	if c, ok := v.(*Chan); ok {
+		return chanKey{c: c.C, typ: c.Typ}
 	}
 	if n, ok := v.(*Named); ok {
 		nv := n.V
@@ -2400,6 +2413,9 @@ type TypeDef struct {
 	// see CachedFieldTypes). Copy td through [TypeDef.CloneUncached]:
 	// a shallow `*td` copy races with the Stores filling these slots.
 	fieldTypes atomic.Value
+	// elemType caches the element typedef a container's type expression
+	// resolves to (*TypeDef), see CachedElemType.
+	elemType atomic.Value
 	// ifaceReqs and ifaceSigs cache an interface typedef's flattened
 	// requirement names (map[string]bool) and signature shells
 	// (map[string]*Function), see CachedIfaceReqs/CachedIfaceSigs.
@@ -2452,6 +2468,16 @@ func CachedFieldTypes(td *TypeDef) ([]*TypeDef, bool) {
 // td's own declaration context, so every reader of td can share them. A
 // copy of td whose context differs must call [TypeDef.ResetCaches].
 func SetFieldTypes(td *TypeDef, fts []*TypeDef) { td.fieldTypes.Store(fts) }
+
+// CachedElemType returns the element typedef stored by [SetElemType], or nil.
+func CachedElemType(td *TypeDef) *TypeDef {
+	et, _ := td.elemType.Load().(*TypeDef)
+	return et
+}
+
+// SetElemType caches the resolved element typedef of a container. Like the
+// field typedefs it depends only on td's own declaration context.
+func SetElemType(td, elem *TypeDef) { td.elemType.Store(elem) }
 
 // CachedIfaceReqs returns the requirement names stored by
 // [TypeDef.SetIfaceReqs]; ok is false when none were stored.
@@ -2693,6 +2719,7 @@ func hostFieldsEq(a, b reflect.Type) bool {
 // LocalTypes differ from the original's.
 func ResetCaches(td *TypeDef) {
 	td.fieldTypes = atomic.Value{}
+	td.elemType = atomic.Value{}
 	td.ifaceReqs = atomic.Value{}
 	td.ifaceSigs = atomic.Value{}
 	td.hostType = atomic.Value{}

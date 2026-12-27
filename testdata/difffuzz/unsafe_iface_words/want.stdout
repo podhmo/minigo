@@ -1,0 +1,19 @@
+true true false true false
+true false true
+{9 2} true 9 {9 2} xyz
+<nil> <nil>
+int 1
+string s
+main.My m
+main.P {3 4}
+[]int [1]
+map[string]int map[a:1]
+*main.P <nil>
+float64 2.5
+bool true
+<nil> <nil>
+*errors.errorString e
+*reflect.rtype int
+[2]int [1 2]
+true
+int string 2 true false

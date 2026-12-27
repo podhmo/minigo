@@ -3,6 +3,7 @@ package runtime
 import (
 	"go/ast"
 	"go/token"
+	"iter"
 	"reflect"
 )
 
@@ -115,7 +116,7 @@ type CallerPositioner interface {
 // implement helper-frame elision use it to choose the outer non-helper
 // call site instead of the innermost position.
 type CallerFramer interface {
-	CallerFrames() []CallerFrame
+	CallerFrames() iter.Seq[CallerFrame]
 }
 
 // Narrow caller capabilities (P2-2): a helper takes the smallest

@@ -37,6 +37,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			goruntime.Gosched()
 			return nil, nil
 		}, goruntime.Gosched),
+		"Goexit": &runtime.BuiltinFunc{Name: "runtime.Goexit", Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+			return nil, runtime.GoexitError{}
+		}},
 		"NumCPU": h.Fn("runtime.NumCPU", func(a []any) (any, error) { return goruntime.NumCPU(), nil }, goruntime.NumCPU),
 		"GOMAXPROCS": &runtime.BuiltinFunc{Name: "runtime.GOMAXPROCS", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			// read-only on the script side: GOMAXPROCS(0) reports the

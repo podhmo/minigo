@@ -231,7 +231,7 @@ func MethodFor(hv any, name string, vc runtime.VMCaller) reflect.Value {
 // shared by host method values and callable GoValue funcs.
 func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	vc = h.BindCaller(vc)
-	defer mb.pushCallScope()()
+	defer mb.pushCallScope(vc)()
 	mt := m.Type()
 	nin := mt.NumIn()
 	if !mt.IsVariadic() && len(args) != nin {
@@ -610,6 +610,9 @@ func (mb *Marshal) CallOpaqueStore(h *CallHooks, recv, name string, m reflect.Va
 			return nil, fmt.Errorf("%s arg %d: %w", name, i, err)
 		}
 		in[i] = rv
+	}
+	if recv == "*sync.Pool" && name == "Get" {
+		defer mb.pushCallScope(h.BindCaller(vc))() // Get may call New
 	}
 	return goResults(m.Call(in))
 }

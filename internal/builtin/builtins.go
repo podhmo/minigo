@@ -602,6 +602,14 @@ func lenOf(v runtime.Value) (runtime.Value, error) {
 			return int64(rv.Len()), nil
 		}
 		return nil, fmt.Errorf("len of %T", v)
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		// a pointer to an array
+		if dv, ok := runtime.Deref(x); ok {
+			if a, ok := runtime.Unwrap(dv).(*runtime.Slice); ok && runtime.ArrayTypedef(a.Typ) {
+				return a.Len(), nil
+			}
+		}
+		return nil, fmt.Errorf("len of %T", v)
 	default:
 		return nil, fmt.Errorf("len of %T", v)
 	}

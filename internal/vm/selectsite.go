@@ -368,6 +368,9 @@ func newGenCallSlot(v *VM, fn, inst *runtime.Function, args []runtime.Value, sta
 	g := &genCallSlot{fn: fn, spread: spreadTd, inst: inst,
 		tds: make([]*runtime.TypeDef, len(args)), consts: make([]runtime.Value, len(args))}
 	for i, a := range args {
+		if uninstantiated(a) != nil {
+			return nil
+		}
 		if _, isC := constPayload(a); isC {
 			g.consts[i] = a
 			continue

@@ -7,6 +7,7 @@
 package hostbridge
 
 import (
+	"go/ast"
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/process"
@@ -176,10 +177,24 @@ func ChanRecvRV(h *ChanHooks, chRV reflect.Value, et *runtime.TypeDef, w process
 		if et != nil {
 			return h.ZeroValue(et), false
 		}
-		return runtime.NIL, false
+		return closedZero(h, rv), false
 	}
 	return GoValueOf(rv), true
 }
+
+// closedZero is what a closed host channel yields, given the zero value rv
+// of its element type.
+func closedZero(h *ChanHooks, rv reflect.Value) runtime.Value {
+	if !rv.IsValid() || rv.Kind() == reflect.Interface {
+		return runtime.NIL
+	}
+	if rv.Type() == reflect.TypeFor[struct{}]() {
+		return h.ZeroValue(emptyStructTyp) // ctx.Done(): the script's own struct{}
+	}
+	return GoValueOf(rv)
+}
+
+var emptyStructTyp = &runtime.TypeDef{Kind: runtime.KindStruct, Anon: &ast.StructType{Fields: &ast.FieldList{}}}
 
 // ChanZero is the OpSelWait payload for a receive arm: the received
 // value, or the element type's zero when the channel was closed.
@@ -190,5 +205,5 @@ func ChanZero(h *ChanHooks, a *runtime.SelArm, open bool, rv reflect.Value) runt
 	if a.ETyp != nil {
 		return h.ZeroValue(a.ETyp)
 	}
-	return runtime.NIL
+	return closedZero(h, rv)
 }

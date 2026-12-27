@@ -95,12 +95,12 @@ func (h *hostHelpers) Fnvc(name string, f func(runtime.VMCaller, []any) (any, er
 	return bf
 }
 
-// fnvcRaw is an arity-checked fnvc that also hands f the raw script
+// FnvcRaw is an arity-checked Fnvc, unless arity is negative, that also hands f the raw script
 // args — an error argument must reach hostErrOf unflattened so a script
 // error keeps its identity through the host (hostbridge.GoNative would format it).
 func (h *hostHelpers) FnvcRaw(name string, arity int, f func(runtime.VMCaller, []any, []runtime.Value) (any, error), target ...any) *runtime.BuiltinFunc {
 	bf := &runtime.BuiltinFunc{Name: name, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-		if len(args) != arity {
+		if arity >= 0 && len(args) != arity {
 			return nil, fmt.Errorf("%s needs %d args, got %d", name, arity, len(args))
 		}
 		a, ap := hostArgs(args)

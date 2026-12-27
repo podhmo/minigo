@@ -659,6 +659,36 @@ func (v *VM) arrayAt(ref runtime.Value, at *runtime.TypeDef) (runtime.Value, err
 	return nil, fmt.Errorf("cannot convert to *%s: the array goes past the end of what the pointer points into", tdName(at))
 }
 
+// leadingField returns the pointer to the field of type et that starts
+// where the struct ref points to starts: a struct and its first field have
+// the same address. The field can be nested. It is nil when the struct itself can be an et or has no
+// such field.
+func (v *VM) leadingField(ref runtime.Value, et *runtime.TypeDef) runtime.Value {
+	if v.H.FieldTypes == nil {
+		return nil
+	}
+	same := func(td *runtime.TypeDef) bool {
+		return td != nil && (v.sameTypeDef(td, et) || td.HostNew == nil && et.HostNew == nil && v.convShapeEq(v.peelNamed(td), v.peelNamed(et)))
+	}
+	ref = runtime.Unwrap(ref)
+	for range 8 {
+		x, _ := runtime.Deref(ref)
+		st, ok := runtime.Unwrap(x).(*runtime.Struct)
+		if !ok || st.Def == nil || same(st.Def) {
+			return nil
+		}
+		fts, err := v.H.FieldTypes(st.Def)
+		if err != nil || len(fts) == 0 || len(st.Def.Fields) != len(fts) || len(st.Fields) != len(fts) {
+			return nil
+		}
+		ref = &runtime.FieldRef{Base: ref, Name: st.Def.Fields[0], Path: []int{0}}
+		if same(fts[0]) {
+			return ref
+		}
+	}
+	return nil
+}
+
 // pointeeShapeEq reports whether the value under an untagged pointer
 // shares et's underlying shape: the pointee's own typedef compares by
 // convShapeEq (`(*S)(&struct{X int}{1})` — a bare literal's anonymous
@@ -1005,7 +1035,13 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 	if srcUnsafe && v.H.ElemOf != nil {
 		// the pointer keeps reading the variable as the type it has, so a
 		// T it could never be is refused here rather than read wrongly.
-		if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && v.otherLayout(x, et) {
+		et, err := v.H.ElemOf(v.peelNamed(td))
+		if err == nil && et != nil {
+			if ref := v.leadingField(x, et); ref != nil {
+				x = ref
+			}
+		}
+		if err == nil && et != nil && v.otherLayout(x, et) {
 			dv, _ := runtime.Deref(x)
 			return nil, fmt.Errorf("cannot keep a pointer to %s as %s: only a direct read like *(%s)(p) can look at it as another type", typeNameOf(dv), tdName(td), tdName(td))
 		} else if err == nil && et != nil {

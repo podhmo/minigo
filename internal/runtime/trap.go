@@ -97,6 +97,16 @@ type DrainDefersError interface {
 	DrainDefers()
 }
 
+// GoexitError is what runtime.Goexit stops a goroutine with: its deferred
+// calls run, recover does not see it, and the process goes on. The host
+// gets it only when the main goroutine called Goexit.
+type GoexitError struct{}
+
+func (GoexitError) Error() string { return "the main goroutine called runtime.Goexit" }
+
+// DrainDefers implements [DrainDefersError].
+func (GoexitError) DrainDefers() {}
+
 // TrapDrainsDefers reports whether tr wraps a [DrainDefersError].
 func TrapDrainsDefers(tr *Trap) bool {
 	if tr == nil {

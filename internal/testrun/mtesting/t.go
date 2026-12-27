@@ -895,16 +895,15 @@ func (t *T) markHelper(vc runtime.VMCaller) {
 	if !ok {
 		return
 	}
-	frames := cf.CallerFrames()
-	if len(frames) == 0 || frames[0].Func == nil {
-		return
+	for fr := range cf.CallerFrames() {
+		t.mu.Lock()
+		if t.helpers == nil {
+			t.helpers = map[*runtime.Function]bool{}
+		}
+		t.helpers[fr.Func] = true
+		t.mu.Unlock()
+		return // the innermost one
 	}
-	t.mu.Lock()
-	if t.helpers == nil {
-		t.helpers = map[*runtime.Function]bool{}
-	}
-	t.helpers[frames[0].Func] = true
-	t.mu.Unlock()
 }
 
 func (t *T) isHelper(fn *runtime.Function) bool {
@@ -919,7 +918,7 @@ func (t *T) isHelper(fn *runtime.Function) bool {
 // the test declaration position for thin callers and host-only uses.
 func (t *T) callPosition(vc runtime.VMCaller) string {
 	if cf, ok := vc.(runtime.CallerFramer); ok {
-		for _, fr := range cf.CallerFrames() {
+		for fr := range cf.CallerFrames() {
 			if fr.Func != nil && t.isHelper(fr.Func) {
 				continue
 			}

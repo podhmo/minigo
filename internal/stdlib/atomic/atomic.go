@@ -94,11 +94,8 @@ type AtomicBox struct {
 // panics on them), identical references or scalars match.
 func atomicCellEq(a, b any) bool {
 	ua, ub := runtime.Unwrap(a), runtime.Unwrap(b)
-	if ua == nil || ub == nil {
-		return ua == nil && ub == nil
-	}
-	if ua == runtime.NIL || ub == runtime.NIL {
-		return ua == ub
+	if isNil(ua) || isNil(ub) {
+		return isNil(ua) && isNil(ub)
 	}
 	ta, tb := reflect.TypeOf(ua), reflect.TypeOf(ub)
 	if ta != tb {
@@ -112,6 +109,19 @@ func atomicCellEq(a, b any) bool {
 		return false
 	}
 	return ua == ub
+}
+
+// isNil reports whether x, an unwrapped pointer, is nil. A variable without
+// a value holds a nil that knows its type, and nil itself does not.
+func isNil(x any) bool {
+	switch x := x.(type) {
+	case nil, runtime.Nil, *runtime.TypedNil:
+		return true
+	case *runtime.IfaceNil:
+		return runtime.BoxedNilTyp(x) == nil
+	default:
+		return false
+	}
 }
 
 // atomicOpKind selects which of the pointer-taking sync/atomic function
@@ -206,7 +216,9 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 			}
 			return cur, nil
 		case atomicOpCAS:
-			if !atomicCellEq(cur, args[1]) {
+			// two pointers to one field or element are different values here
+			if !atomicCellEq(cur, args[1]) &&
+				(wordTd != nil || isNil(runtime.Unwrap(cur)) || isNil(runtime.Unwrap(args[1])) || !vc.Equal(nil, runtime.Unwrap(cur), runtime.Unwrap(args[1]))) {
 				return false, nil
 			}
 			if err := set(args[2]); err != nil {

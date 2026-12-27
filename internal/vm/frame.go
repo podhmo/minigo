@@ -20,6 +20,7 @@ package vm
 
 import (
 	"go/token"
+	"iter"
 	"sync"
 
 	"github.com/podhmo/minigo/internal/bytecode"
@@ -443,7 +444,7 @@ func (f *frame) pos() token.Pos {
 // position-bearing script frame's current instruction position, which is
 // the host call's call site while a builtin runs.
 func (v *VM) CallerPosition() (token.Position, bool) {
-	for _, fr := range v.CallerFrames() {
+	for fr := range v.CallerFrames() {
 		if fr.Position.Filename != "" && fr.Position.Line > 0 {
 			return fr.Position, true
 		}
@@ -451,28 +452,26 @@ func (v *VM) CallerPosition() (token.Position, bool) {
 	return token.Position{}, false
 }
 
-// CallerFrames implements [runtime.CallerFramer]. The slice is newest-first
-// and a snapshot: host code can scan it without borrowing the VM's frame
-// slice.
-func (v *VM) CallerFrames() []runtime.CallerFrame {
-	if len(v.frames) == 0 {
-		return nil
-	}
-	out := make([]runtime.CallerFrame, 0, len(v.frames))
-	for i := len(v.frames) - 1; i >= 0; i-- {
-		f := v.frames[i]
-		if f.fn == nil {
-			continue
-		}
-		fr := runtime.CallerFrame{Func: f.fn}
-		if f.fn.Pkg != nil {
-			if pos := f.pos(); pos.IsValid() && f.fn.Pkg.Fset != nil {
-				fr.Position = f.fn.Pkg.Fset.Position(pos)
+// CallerFrames implements [runtime.CallerFramer]. Most readers stop at one of
+// the first frames, so a deep stack is walked only as far as they ask.
+func (v *VM) CallerFrames() iter.Seq[runtime.CallerFrame] {
+	return func(yield func(runtime.CallerFrame) bool) {
+		for i := len(v.frames) - 1; i >= 0; i-- {
+			f := v.frames[i]
+			if f.fn == nil {
+				continue
+			}
+			fr := runtime.CallerFrame{Func: f.fn}
+			if f.fn.Pkg != nil {
+				if pos := f.pos(); pos.IsValid() && f.fn.Pkg.Fset != nil {
+					fr.Position = f.fn.Pkg.Fset.Position(pos)
+				}
+			}
+			if !yield(fr) {
+				return
 			}
 		}
-		out = append(out, fr)
 	}
-	return out
 }
 
 func (f *frame) trap(format string, args ...any) {

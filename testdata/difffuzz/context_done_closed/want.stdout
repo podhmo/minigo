@@ -1,0 +1,4 @@
+struct {} {} false
+{} true
+{}
+false

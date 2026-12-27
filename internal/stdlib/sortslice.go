@@ -748,8 +748,12 @@ func SortByCmpFunc(name string) *runtime.BuiltinFunc {
 // still reject nil pointers, maps, chans like Go's reflect-based check.
 
 func NilSliceArg(v runtime.Value) bool {
-	tn, ok := runtime.Unwrap(v).(*runtime.TypedNil)
-	return ok && tn.Typ != nil && runtime.NilKind(tn.Typ) == runtime.KindSlice && !IsArrayTyp(tn.Typ)
+	v = runtime.Unwrap(v)
+	td := runtime.BoxedNilTyp(v)
+	if tn, ok := v.(*runtime.TypedNil); ok {
+		td = tn.Typ
+	}
+	return td != nil && runtime.NilKind(td) == runtime.KindSlice && !IsArrayTyp(td)
 }
 
 // RetagSlice re-applies orig's named slice type (`type Buffer []byte`)

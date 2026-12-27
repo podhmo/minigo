@@ -1451,16 +1451,20 @@ func (v *VM) sameTypedef(a, b *runtime.TypeDef) bool {
 // discards content: typeExprName folds every StructType to "struct{}",
 // FuncType to "func()" and InterfaceType to "interface{}", so a
 // spelling containing one — "*struct{}" for both *struct{X int} and
-// *struct{Y int} — cannot decide type identity.
+// *struct{Y int} — cannot decide type identity. A type parameter or a local
+// type spells alike in every function.
 func lossySpelling(td *runtime.TypeDef) bool {
 	if td.Name != "" || td.Anon == nil {
 		return false
 	}
 	lossy := false
 	ast.Inspect(td.Anon, func(n ast.Node) bool {
-		switch n.(type) {
+		switch n := n.(type) {
 		case *ast.StructType, *ast.FuncType, *ast.InterfaceType:
 			lossy = true
+		case *ast.Ident:
+			// *T is one type for each T, as is *local for each function
+			lossy = td.Binds[n.Name] != nil || td.LocalTypes[n.Name] != nil
 		}
 		return !lossy
 	})

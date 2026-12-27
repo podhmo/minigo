@@ -19,6 +19,7 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
 	"runtime/debug"
 
@@ -294,8 +295,16 @@ func (v *VM) failProc(r any) {
 		}
 		p.Fail(r)
 	case *runtime.Trap:
+		if v.task != nil && isGoexit(r) {
+			return // only this goroutine ends
+		}
 		p.Fail(asError(r))
 	}
+}
+
+func isGoexit(err error) bool {
+	var g runtime.GoexitError
+	return errors.As(err, &g)
 }
 
 // finalResult computes the frame's return value after its defers ran, so a

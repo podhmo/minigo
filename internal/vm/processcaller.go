@@ -134,6 +134,10 @@ type callbackAnchorer interface {
 	callbackAnchor() runtime.VMCaller
 }
 
+// CallbackCaller returns the caller that a host value made from a script
+// value uses for its calls, which can come from another goroutine than vc's.
+func CallbackCaller(vc runtime.MemberCaller) runtime.MemberCaller { return callbackMemberContext(vc) }
+
 // callbackMemberContext is callbackContext for host proxies that only
 // probe members and call them: the anchored result keeps at least its
 // MemberCaller surface.

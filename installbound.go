@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"sync"
 
+	"github.com/podhmo/minigo/internal/compile"
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -207,6 +208,7 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 		TypeAlias:   proxyHostType,
 		UnwrapHost:  proxyUnwrapHost,
 		HostTwin:    e.hostTwin,
+		ConstEval:   compile.ConstExprValue,
 	}
 }
 

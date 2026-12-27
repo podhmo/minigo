@@ -1,0 +1,6 @@
+true
+INFO x path=p
+INFO y k=1
+WARN z
+level=INFO msg=t
+level=INFO msg="via log"

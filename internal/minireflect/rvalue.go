@@ -1786,6 +1786,10 @@ const maxAlloc = uintptr(1) << (5*unsafe.Sizeof(uintptr(0)) + 8)
 // addrOf is [runtime.AddrOf] with fakeAddr for a value that has no address
 // of its own, such as an empty non-nil slice.
 func addrOf(v runtime.Value) uintptr {
+	if t, ok := v.(*RType); ok {
+		// a reflect.Type is a pointer to the one descriptor of its type
+		return uintptr(unsafe.Pointer(t))
+	}
 	if a, ok := runtime.AddrOf(v); ok {
 		return a
 	}

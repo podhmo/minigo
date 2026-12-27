@@ -94,11 +94,15 @@ func (v *VM) loop(f *frame) {
 			f.push(b)
 		case bytecode.OpFieldRef:
 			base := f.pop()
-			if ir, isImport := base.(*runtime.ImportRef); isImport && ins.B == 0 {
+			if ir, isImport := base.(*runtime.ImportRef); isImport {
 				// &pkg.V is the imported global's own storage cell,
 				// like &v for a same-package global (OpGlobalRef).
-				if c := v.importGlobalCell(f, ir, consts[ins.A].(string)); c != nil {
+				if c := v.importGlobalCell(f, ir, consts[ins.A].(string), ins.B == 0); c != nil {
 					f.push(c)
+					break
+				}
+				if ins.B == 4 {
+					f.push(v.selectMember(f, base, consts[ins.A].(string), v.selSite(f, ins)))
 					break
 				}
 			}

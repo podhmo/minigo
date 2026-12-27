@@ -181,6 +181,7 @@ func (c *compiler) expr(e ast.Expr) {
 		// an index lookup, so `a[i]` and `F[T]` share one encoding. A type
 		// form arg (F[[]int]) compiles to a typedef; anything else stays a
 		// value expr (ident type args resolve through getRef too).
+		c.noteViewRead(x.X)
 		c.expr(x.X)
 		if c.isTypeForm(x.Index) {
 			c.typeExpr(x.Index)

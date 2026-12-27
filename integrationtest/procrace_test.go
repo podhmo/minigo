@@ -58,3 +58,23 @@ func TestReflectValueOutlivesCall(t *testing.T) {
 		}
 	}
 }
+
+// TestPackageVarCallbackOutlivesCall calls script functions that host values
+// in package variables hold, such as the New of a sync.Pool. The process that
+// initialized the variables has ended by the second call.
+func TestPackageVarCallbackOutlivesCall(t *testing.T) {
+	e := newEngine(t)
+	pkg, err := e.Package(context.Background(), "../testdata/pkgvarcallback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		got, err := e.Call(context.Background(), pkg, "Use")
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if diff := cmp.Diff("7 0 42", got); diff != "" {
+			t.Errorf("call %d mismatch (-want +got):\n%s", i, diff)
+		}
+	}
+}

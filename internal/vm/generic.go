@@ -505,7 +505,7 @@ func (v *VM) outerTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 		return td
 	}
 	for _, bv := range outer {
-		if typedefOf(bv) == td {
+		if runtime.TypIdentical(typedefOf(bv), td) {
 			return td
 		}
 	}
@@ -690,6 +690,9 @@ func (v *VM) inferKey(fn *runtime.Function, args []runtime.Value, statics []*run
 			}
 			continue
 		}
+		if uninstantiated(a) != nil {
+			return runtime.InstCacheKey{}, false
+		}
 		conc := staticAt(statics, i)
 		if conc == nil {
 			conc = v.argTypedef(a)
@@ -748,6 +751,16 @@ func (v *VM) inferBinds(fn *runtime.Function, args []runtime.Value, statics []*r
 	// T via f[T], and `g('a', 2.3)` joins at float64 rather than
 	// letting 'a' pin P=rune).
 	constArgs := map[string][]runtime.Value{}
+	// a generic function passed without type arguments has no type yet;
+	// it is inferred together with fn's parameters below
+	var genArgs []genericArg
+	unify := func(et ast.Expr, pos int) {
+		if g := uninstantiated(args[pos]); g != nil {
+			genArgs = append(genArgs, genericArg{pat: et, fn: g})
+			return
+		}
+		v.unifyType(ctx, tset, binds, constArgs, et, args[pos], staticAt(statics, pos))
+	}
 	pos := 0
 	if fn.Decl.Recv != nil {
 		pos = 1 // args[0] is the receiver; declared params exclude it
@@ -767,13 +780,13 @@ func (v *VM) inferBinds(fn *runtime.Function, args []runtime.Value, statics []*r
 			if pos >= len(args) {
 				break
 			}
-			v.unifyType(ctx, tset, binds, constArgs, et, args[pos], staticAt(statics, pos))
+			unify(et, pos)
 			pos++
 		}
 		// ...T consumes all remaining args; the first arg that yields a
 		// typedef wins the binding.
 		for variadic && pos < len(args) {
-			v.unifyType(ctx, tset, binds, constArgs, et, args[pos], staticAt(statics, pos))
+			unify(et, pos)
 			pos++
 		}
 		if variadic && spreadTd != nil {
@@ -787,6 +800,7 @@ func (v *VM) inferBinds(fn *runtime.Function, args []runtime.Value, statics []*r
 	// Go's: in `has([]uint8{0}, 0)` with `S ~[]E`, S teaches E=uint8,
 	// and the constant 0 then converts to it instead of pinning E=int.
 	v.inferCoreTypes(ctx, tset, binds, fn.TParams, fn.TConstraints)
+	v.inferGenericArgs(ctx, tset, binds, fn, genArgs)
 	// Deferred untyped-constant contributors now bind their tparam to
 	// the widest kind's default type ('a' + 2.3 → float64, 3 + 'a' →
 	// rune). A tparam already bound by a real-typed argument keeps that
@@ -804,6 +818,7 @@ func (v *VM) inferBinds(fn *runtime.Function, args []runtime.Value, statics []*r
 		}
 	}
 	v.inferCoreTypes(ctx, tset, binds, fn.TParams, fn.TConstraints)
+	v.inferGenericArgs(ctx, tset, binds, fn, genArgs)
 	if len(binds) == len(fn.Binds) {
 		return fn, nil // nothing inferred
 	}
@@ -816,6 +831,84 @@ func (v *VM) inferBinds(fn *runtime.Function, args []runtime.Value, statics []*r
 		TParams: fn.TParams, TConstraints: fn.TConstraints,
 		Binds: binds, Compile: fn.Compile,
 	}, nil
+}
+
+// genericArg is a generic function passed without all of its type
+// arguments, and the declared type of the parameter it is passed to.
+type genericArg struct {
+	pat ast.Expr
+	fn  *runtime.Function
+}
+
+// uninstantiated returns the generic function x holds when some of its
+// type parameters have no argument yet, else nil.
+func uninstantiated(x runtime.Value) *runtime.Function {
+	fn, ok := x.(*runtime.Function)
+	if !ok || fn.Decl == nil || fn.Decl.Recv != nil {
+		return nil
+	}
+	for _, t := range fn.TParams {
+		if _, ok := fn.Binds[t]; !ok {
+			return fn
+		}
+	}
+	return nil
+}
+
+// inferGenericArgs infers fn's type parameters together with those of the
+// generic functions passed to it. In `Map(seq, ToPtr)`, with
+// `Map[T, R any](seq Seq[T], f func(T) R)` and `ToPtr[T any](x T) *T`, seq
+// gives Map's T, that gives ToPtr's T, and ToPtr's result gives R.
+func (v *VM) inferGenericArgs(ctx *runtime.TypeDef, tset map[string]bool, binds map[string]runtime.Value, fn *runtime.Function, gens []genericArg) {
+	if len(gens) == 0 {
+		return
+	}
+	for before := -1; before != len(binds); {
+		before = len(binds)
+		for _, g := range gens {
+			v.unifyGenericArg(ctx, tset, binds, g)
+		}
+		v.inferCoreTypes(ctx, tset, binds, fn.TParams, fn.TConstraints)
+	}
+}
+
+func (v *VM) unifyGenericArg(ctx *runtime.TypeDef, tset map[string]bool, binds map[string]runtime.Value, g genericArg) {
+	pat, ok := ast.Unparen(g.pat).(*ast.FuncType)
+	if !ok {
+		return
+	}
+	abinds := maps.Clone(g.fn.Binds)
+	if abinds == nil {
+		abinds = map[string]runtime.Value{}
+	}
+	aset := map[string]bool{}
+	for _, t := range g.fn.TParams {
+		if _, ok := abinds[t]; !ok {
+			aset[t] = true
+		}
+	}
+	actx := &runtime.TypeDef{Pkg: g.fn.Pkg, File: g.fn.File, Binds: abinds}
+	sig := g.fn.Decl.Type
+	teach := func(from *runtime.TypeDef, fromParams []string, fromSig *ast.FuncType, to *runtime.TypeDef, toSet map[string]bool, toSig *ast.FuncType) {
+		inf := v.inferer()
+		params := &runtime.TypeDef{TParams: fromParams, Binds: from.Binds}
+		pair := func(ffl, tfl *ast.FieldList) {
+			ts := syntax.FieldTypes(tfl)
+			for i, t := range syntax.FieldTypes(ffl) {
+				if i >= len(ts) || mentionsUnbound(t, params) {
+					continue
+				}
+				if td, err := inf.ResolveOperand(from, t); err == nil && td != nil {
+					inf.UnifyDef(to, toSet, to.Binds, ts[i], td)
+				}
+			}
+		}
+		pair(fromSig.Params, toSig.Params)
+		pair(fromSig.Results, toSig.Results)
+	}
+	teach(ctx, slices.Collect(maps.Keys(tset)), pat, actx, aset, sig)
+	v.inferCoreTypes(actx, aset, abinds, g.fn.TParams, g.fn.TConstraints)
+	teach(actx, g.fn.TParams, sig, ctx, tset, pat)
 }
 
 // inferCoreTypes is Go's constraint type inference: a bound parameter
@@ -932,12 +1025,9 @@ func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
 			if st := v.elemTypedef(nil, xv.Typ); st != nil {
 				ev = st
 			}
-			return &runtime.TypeDef{
-				Kind: xv.Typ.Kind, Name: xv.Typ.Name, Pkg: xv.Typ.Pkg,
-				File: xv.Typ.File, Anon: xv.Typ.Anon, Spec: xv.Typ.Spec,
-				Binds: xv.Typ.Binds, Elem: ev,
-				TParams: xv.Typ.TParams, OuterArgs: xv.Typ.OuterArgs,
-			}
+			td := runtime.CloneUncached(xv.Typ)
+			td.Elem = ev
+			return td
 		}
 		return &runtime.TypeDef{Kind: runtime.KindSlice, Elem: ev}
 	case *runtime.Map:

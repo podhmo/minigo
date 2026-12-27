@@ -156,7 +156,11 @@ func (c *compiler) baseStaticTyp(e ast.Expr) (ast.Expr, baseKind) {
 		case *ast.MapType:
 			// a map element is a detached copy — Go never writes a
 			// pointer-receiver method call back through it, so the
-			// container's cell is never bound.
+			// container's cell is never bound. A pointer element
+			// leads to storage of its own.
+			if _, ok := ast.Unparen(c.unfoldTypExpr(u.Value, 4)).(*ast.StarExpr); ok {
+				return u.Value, baseTyp
+			}
 			return nil, baseCopy
 		}
 		return nil, baseUnknown

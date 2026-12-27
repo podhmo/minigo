@@ -161,7 +161,7 @@ func TestErrorGuidance(t *testing.T) {
 		{"typed entry function", errors.New("undefined: main.mainTask"), "first check whether the script name is misspelled"},
 		{"package policy", errors.New("runtime trap: import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"package policy target", errors.New("minigo: import of \"example.com/p\" denied by package policy"), "package-policy rejection"},
-		{"package policy blank import", errors.New("initialize blank import \"fmt\": minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
+		{"package policy blank import", errors.New("initialize import \"fmt\": minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"package policy dot import", errors.New("runtime trap: dot import fmt: minigo: import of \"fmt\" denied by package policy"), "package-policy rejection"},
 		{"panic mentions policy phrase", errors.New("panic: denied by package policy"), ""},
 		{"panic mentions generated policy error", errors.New("panic: minigo: import of \"fmt\" denied by package policy"), ""},

@@ -223,14 +223,23 @@ func (v *VM) dotImported(f *frame, name string) (*runtime.Package, error) {
 // cell. A host binding's variable (os.Stderr) sits in its package without
 // one; it moves into a cell the first time a script takes its address, so
 // that every `&os.Stderr` is one pointer and shares later assignments. The
-// result is nil for a member that is no variable.
-func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runtime.Cell {
+// result is nil for a member that is no variable, and for a host binding
+// unless move is set.
+func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string, move bool) *runtime.Cell {
 	if !token.IsExported(name) && !b.AllNames {
 		f.trap("cannot refer to unexported name %s.%s", b.Path, name)
 	}
 	p, err := runtime.MaterializeImport(b)
 	if err != nil {
 		f.trap("import %s: %s", b.Path, err)
+	}
+	if !move {
+		mv, err := v.memberOf(p, name)
+		if err != nil {
+			f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
+		}
+		c, _ := mv.(*runtime.Cell)
+		return c
 	}
 	c, err := v.packageCell(p, name)
 	if err != nil {
