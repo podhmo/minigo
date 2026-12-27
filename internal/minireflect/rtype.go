@@ -969,6 +969,18 @@ func (t *RType) hostStruct() *RType {
 	return &RType{e: t.e, rt: rt}
 }
 
+// fieldsRT returns the host struct type whose fields the struct type t has,
+// or nil when a script declares them.
+func (t *RType) fieldsRT() reflect.Type {
+	if t.rt != nil {
+		return t.rt
+	}
+	if h := t.hostStruct(); h != nil {
+		return h.rt
+	}
+	return nil
+}
+
 // isFacade reports whether rt is a type of minigo that stands in for one of
 // the standard library, whose fields a script must not see.
 func isFacade(rt reflect.Type) bool {
@@ -1770,6 +1782,11 @@ func (t *RType) ConvertibleTo(u *RType) bool {
 	tk, uk := t.Kind(), u.Kind()
 	if tk == reflect.Slice && uk == reflect.Slice && t.Elem() == u.Elem() {
 		return true // []byte to net.IP
+	}
+	if tk == reflect.Struct && uk == reflect.Struct {
+		// type T time.Time to time.Time
+		from, to := t.fieldsRT(), u.fieldsRT()
+		return from != nil && to != nil && from.ConvertibleTo(to)
 	}
 	complexKind := func(k reflect.Kind) bool {
 		return k == reflect.Complex64 || k == reflect.Complex128
