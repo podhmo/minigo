@@ -6,6 +6,7 @@ import (
 	"go/doc"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -200,8 +201,9 @@ func (n *Navigator) binding(d *Decl) string {
 	return ""
 }
 
-// Symbols returns the top-level declarations and methods of the module
-// whose Name or Type.Method contains text, ignoring case: exact names
+// Symbols returns the top-level declarations and methods of the module,
+// those an interface type writes out included, whose Name or Type.Method
+// contains text, ignoring case: exact names
 // first, then prefixes, then the rest, each in path order. total counts
 // the matches before limit cut them; a limit of 0 keeps all.
 func (n *Navigator) Symbols(text string, limit int) (ds []*Decl, total int, err error) {
@@ -211,16 +213,24 @@ func (n *Navigator) Symbols(text string, limit int) (ds []*Decl, total int, err 
 	}
 	text = strings.ToLower(text)
 	var ranked [3][]*Decl
+	match := func(d *Decl) {
+		local, name := strings.ToLower(d.local()), strings.ToLower(d.name)
+		switch {
+		case local == text || name == text:
+			ranked[0] = append(ranked[0], d)
+		case strings.HasPrefix(local, text) || strings.HasPrefix(name, text):
+			ranked[1] = append(ranked[1], d)
+		case strings.Contains(local, text):
+			ranked[2] = append(ranked[2], d)
+		}
+	}
 	for _, p := range ps {
 		for _, d := range n.all(p) {
-			local, name := strings.ToLower(d.local()), strings.ToLower(d.name)
-			switch {
-			case local == text || name == text:
-				ranked[0] = append(ranked[0], d)
-			case strings.HasPrefix(local, text) || strings.HasPrefix(name, text):
-				ranked[1] = append(ranked[1], d)
-			case strings.Contains(local, text):
-				ranked[2] = append(ranked[2], d)
+			match(d)
+			for _, m := range n.members(d) {
+				if m.Kind == "method" {
+					match(m)
+				}
 			}
 		}
 	}
@@ -252,12 +262,40 @@ func (e *AmbiguousError) Error() string {
 	return b.String()
 }
 
+// methodExpr matches a method spelled with its receiver in parentheses:
+// (*T).M, pkg.(*T).M, or (*import/path.T).M as go/types prints it.
+var methodExpr = regexp.MustCompile(`^(.*\.)?\(\*?([^()]+)\)\.([^.()/]+)$`)
+
+// plain spells such a method the way find reads it, as T.M.
+func plain(symbol string) string { return methodExpr.ReplaceAllString(symbol, "$1$2.$3") }
+
+// PackageError reports a package where a symbol was asked for.
+type PackageError struct{ Ref string }
+
+func (e *PackageError) Error() string {
+	return fmt.Sprintf("%s is a package, not a symbol; write %[1]s.Name or %[1]s.Type.Member", e.Ref)
+}
+
 // find resolves a symbol: import/path.Name, ./dir.Name, or either with
 // .Member for a method, field or interface method. When the part before
 // the name is no importable package it may also be left out, or be a
 // package name or the end of an import path of the module; that must leave
-// one symbol, or the error is an [AmbiguousError].
+// one symbol, or the error is an [AmbiguousError]. The error for a package
+// is a [PackageError].
 func (n *Navigator) find(symbol string) ([]*Decl, error) {
+	ds, err := n.findSymbol(plain(symbol))
+	if _, ambiguous := err.(*AmbiguousError); err == nil || ambiguous {
+		return ds, err
+	}
+	if _, perr := n.packages(symbol); perr != nil {
+		if _, perr = n.modulePackage(symbol, perr); perr != nil {
+			return nil, err
+		}
+	}
+	return nil, &PackageError{Ref: symbol}
+}
+
+func (n *Navigator) findSymbol(symbol string) ([]*Decl, error) {
 	slash := strings.LastIndex(symbol, "/")
 	dir, segs := symbol[:slash+1], strings.Split(symbol[slash+1:], ".")
 	if slices.Contains(segs[1:], "") || segs[len(segs)-1] == "" || strings.Contains(symbol, ":") {
@@ -331,7 +369,7 @@ func (n *Navigator) find(symbol string) ([]*Decl, error) {
 
 // searched finds the symbol that a search of the whole module is about.
 func (n *Navigator) searched(symbol string) (*Decl, error) {
-	if err := n.parseModule(symbol); err != nil {
+	if err := n.parseModule(plain(symbol)); err != nil {
 		return nil, err
 	}
 	ds, err := n.find(symbol)

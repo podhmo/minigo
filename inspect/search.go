@@ -14,7 +14,7 @@ import (
 //
 // A symbol is spelled import/path.Name, import/path.Type.Member or
 // ./dir.Name. Inside the module, Name and Type.Member alone work as long
-// as they name one symbol.
+// as they name one symbol. (*Type).Member is read as Type.Member.
 //
 // A Search remembers the files it read: create a new one after they
 // changed. It is safe for concurrent use.
@@ -27,7 +27,9 @@ type Search struct {
 type (
 	// Refs is the answer of [Search.Refs]. Refs holds the direct uses, Via
 	// the calls that may reach a method through an interface, and Undecided
-	// the places that spell the name but could not be resolved.
+	// the places that spell the name but could not be resolved. Alike are
+	// other methods with the same name and signature, whose uses the rest
+	// does not, or not fully, cover.
 	Refs = navigate.Refs
 	// Ref is one place in the source: File, Line, Column, the enclosing
 	// declaration In, whether it is in a Test file, and the line's Text.

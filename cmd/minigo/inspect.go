@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -88,7 +89,10 @@ func inspect(_ context.Context, args []string) error {
 	case limitSet && cmd != "symbols" && cmd != "refs" && cmd != "impl":
 		return usageErrorf("--limit applies to symbols, refs and impl only")
 	case in != "" && cmd == "outline":
-		return usageErrorf("--in does not apply to outline: name the package itself")
+		if len(rest) == 0 {
+			rest = []string{in}
+		}
+		return usageErrorf("--in does not apply to outline, which takes the package itself: minigo inspect outline %s", strings.Join(rest, " "))
 	case cmd == "symbols" && (len(rest) != 1 || rest[0] == ""):
 		return usageErrorf("symbols takes exactly one text to search for")
 	case len(rest) == 0:
@@ -117,7 +121,7 @@ func inspect(_ context.Context, args []string) error {
 	var out inspectOutput
 	add := func(n int, at func(int) any, err error) {
 		if err != nil {
-			out.Errors = append(out.Errors, err.Error())
+			out.Errors = append(out.Errors, err.Error()+joined(rest, err))
 			return
 		}
 		for i := range n {
@@ -182,6 +186,20 @@ func inspect(_ context.Context, args []string) error {
 		out.Notes = append(out.Notes, nav.Notes()...)
 	}
 	return writeInspect(os.Stdout, os.Stderr, cmd, &out, asJSON)
+}
+
+// joined suggests the one symbol that args may have been meant as when err
+// is about a package: refs ./store Store.Get, written like minigo run.
+func joined(args []string, err error) string {
+	pe, ok := errors.AsType[*navigate.PackageError](err)
+	if !ok {
+		return ""
+	}
+	i := slices.Index(args, pe.Ref) + 1
+	if i == 0 || i == len(args) || strings.ContainsAny(args[i], "/()") {
+		return ""
+	}
+	return fmt.Sprintf(", such as %s.%s", pe.Ref, args[i])
 }
 
 func writeInspect(stdout, stderr io.Writer, cmd string, out *inspectOutput, asJSON bool) error {
@@ -262,6 +280,17 @@ func writeRefs(b *strings.Builder, r *navigate.Refs) {
 	for _, ref := range r.Undecided {
 		line(ref)
 		fmt.Fprintf(b, "    %s\n", ref.Reason)
+	}
+	if len(r.Alike) > 0 {
+		fmt.Fprintf(b, "not (fully) covered above: %d other method(s) with this name and signature; run refs on those your change affects\n", len(r.Alike))
+	}
+	const most = 20 // String or Close may have many
+	for i, d := range r.Alike {
+		if i == most {
+			fmt.Fprintf(b, "... and %d more; --json lists all\n", len(r.Alike)-most)
+			break
+		}
+		fmt.Fprintf(b, "%s:%d:%d: %s\n", d.File, d.Line, d.Column, d.Symbol)
 	}
 }
 

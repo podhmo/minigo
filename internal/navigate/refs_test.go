@@ -620,3 +620,76 @@ func TestInStandardLibrary(t *testing.T) {
 		}
 	}
 }
+
+// TestRefsAlike: refs on a method names the methods that a change of its
+// signature may have to change too, but whose uses are not in the answer.
+func TestRefsAlike(t *testing.T) {
+	files := map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.26\n",
+		"a.go": `package m
+
+type Store struct{}
+
+func (*Store) Set(id int) error { return nil }
+
+func (*Store) List(ws int) {}
+
+type Scoped struct{ s *Store }
+
+func (c Scoped) Set(id int) error { return c.s.Set(id) }
+
+func (c Scoped) List() {}
+
+type Setter interface{ Set(id int) error } // Store implements it
+
+type More interface { // Store does not
+	Set(int) error
+	List()
+}
+
+type Part interface{ Set(id int) error }
+
+type Whole interface {
+	Part
+	List()
+}
+
+type Generic[T any] struct{}
+
+func (Generic[E]) Set(id E) error { return nil }
+
+type OtherSignature struct{}
+
+func (OtherSignature) Set(id string) error { return nil }
+
+type FuncField struct{ Set func(id int) error }
+
+func Set(id int) error { return nil }
+
+func use(s Setter, w Whole) {
+	s.Set(1)
+	w.Set(1)
+}
+`,
+	}
+	n := writeModule(t, files)
+	for symbol, want := range map[string][]string{
+		// Part is implemented, but the call through Whole is not covered.
+		"Store.Set":  {"Scoped.Set", "More.Set", "Part.Set", "Generic.Set"},
+		"Setter.Set": {"Store.Set", "Scoped.Set", "More.Set", "Part.Set", "Generic.Set"},
+		"Store.List": nil,
+		"Set":        nil,
+	} {
+		r, err := n.Refs(symbol, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, d := range r.Alike {
+			got = append(got, strings.TrimPrefix(d.Symbol, "example.com/m."))
+		}
+		if diff := cmp.Diff(want, got); diff != "" {
+			t.Errorf("Refs(%s).Alike mismatch (-want +got):\n%s", symbol, diff)
+		}
+	}
+}
