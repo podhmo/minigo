@@ -670,7 +670,7 @@ func (c *compiler) identOpTyp(id *ast.Ident) opTyp {
 
 // selOpTyp resolves a selector operand's static type: a field of a
 // known named struct type. A package-qualified member (`time.Sunday`),
-// a method value, or an unknown base reports unknown.
+// or an unknown base reports unknown. A method value has its method's type.
 func (c *compiler) selOpTyp(x *ast.SelectorExpr) opTyp {
 	if id, ok := x.X.(*ast.Ident); ok {
 		// a closer declaration shadows the import name — `v.F` then
@@ -684,7 +684,10 @@ func (c *compiler) selOpTyp(x *ast.SelectorExpr) opTyp {
 		}
 	}
 	base := c.staticOpTyp(x.X)
-	if base.te == nil || base.untyped || base.iface {
+	if base.iface {
+		return c.methodValueOpTyp(base.ifaceTe, base.ifaceFile, x.Sel.Name)
+	}
+	if base.te == nil || base.untyped {
 		return opTyp{}
 	}
 	te, teFile := c.fieldTypExpr(base.te, base.teFile, x.Sel.Name, 4)
@@ -696,12 +699,20 @@ func (c *compiler) selOpTyp(x *ast.SelectorExpr) opTyp {
 		}
 	}
 	if te == nil {
-		return opTyp{}
+		return c.methodValueOpTyp(base.te, base.teFile, x.Sel.Name)
 	}
 	if c.isIfaceTypeExpr(te) {
 		return opTyp{iface: true, ifaceTe: te, ifaceFile: teFile}
 	}
 	return opTyp{te: te, teFile: teFile}
+}
+
+// methodValueOpTyp is the type of the method value te.name.
+func (c *compiler) methodValueOpTyp(te ast.Expr, file *syntax.File, name string) opTyp {
+	if ft, ftFile := c.methodFuncTyp(te, file, name); ft != nil {
+		return opTyp{te: ft, teFile: ftFile}
+	}
+	return opTyp{}
 }
 
 // valueSpecMemberOpTyp types one name of a foreign package's var/const
@@ -1191,12 +1202,10 @@ func (c *compiler) calleeFuncTyp(x *ast.CallExpr) (*ast.FuncType, *syntax.File) 
 		}
 		base := c.staticOpTyp(f.X)
 		if base.te == nil {
-			return nil, nil
+			return c.methodFuncTyp(base.ifaceTe, base.ifaceFile, f.Sel.Name)
 		}
-		if tdi := c.typeDeclOf(base.te); tdi != nil {
-			if md := tdi.Methods[f.Sel.Name]; md != nil {
-				return md.Func.Type, md.File
-			}
+		if ft, file := c.methodFuncTyp(base.te, base.teFile, f.Sel.Name); ft != nil {
+			return ft, file
 		}
 		// a struct field of func type is callable too —
 		// `p := S{F: func() int{…}}; p.F()` has a declared signature.

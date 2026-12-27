@@ -610,11 +610,14 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 		// an opaque call or field: the signature of the callee, or the
 		// field's declaration, decides at run time
 		rhs = ast.Unparen(rhs)
+		if c.keepElemTyp(op, a, rhs, res, pos) {
+			return
+		}
 		if sel, ok := rhs.(*ast.SelectorExpr); ok {
 			for i := len(c.ch.Code) - 1; i >= 0; i-- {
 				if ins := &c.ch.Code[i]; ins.Op == bytecode.OpSelect && ins.Pos == sel.Sel.Pos() {
 					ins.B = 1
-					c.emit3(op, a, -1, int(ins.C), pos)
+					c.emit3(op, a, bytecode.KeepField, int(ins.C), pos)
 					return
 				}
 			}
@@ -648,6 +651,45 @@ func (c *compiler) keepTyp(op bytecode.Op, a int, t opTyp, rhs ast.Expr, res int
 			c.emit3(op, a, 0, c.constIdx(sel.Sel.Name)+1, pos)
 		}
 	}
+}
+
+// keepElemTyp is keepTyp for a value that rhs reads out of a container or
+// through a pointer. It reports whether rhs is such an expression.
+func (c *compiler) keepElemTyp(op bytecode.Op, a int, rhs ast.Expr, res int, pos token.Pos) bool {
+	from := bytecode.KeepElem
+	var read, readOK bytecode.Op
+	var at token.Pos
+	switch x := rhs.(type) {
+	case *ast.IndexExpr:
+		read, readOK, at = bytecode.OpInstantiate, bytecode.OpIndexOK, x.Lbrack
+	case *ast.UnaryExpr:
+		if x.Op != token.ARROW {
+			return false
+		}
+		read, readOK, at = bytecode.OpRecv, bytecode.OpRecvOK, x.Pos()
+	case *ast.StarExpr:
+		from = bytecode.KeepPointee
+		read, readOK, at = bytecode.OpDeref, bytecode.OpDeref, x.Pos()
+	default:
+		return false
+	}
+	if res != 0 {
+		return true
+	}
+	for i := len(c.ch.Code) - 1; i >= 0; i-- {
+		ins := &c.ch.Code[i]
+		if ins.Pos != at || ins.Op != read && ins.Op != readOK || ins.B != 0 {
+			continue
+		}
+		ins.B = bytecode.KeepBase
+		if ins.Op != bytecode.OpDeref && ins.Op != bytecode.OpInstantiate {
+			ins.C = int32(len(c.ch.Sites))
+			c.ch.Sites = append(c.ch.Sites, &bytecode.GlobalSite{})
+		}
+		c.emit3(op, a, from, int(ins.C), pos)
+		return true
+	}
+	return true
 }
 
 // inferredBindTyp returns the declared type expression the i-th LHS

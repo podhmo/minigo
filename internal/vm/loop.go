@@ -337,6 +337,9 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpIndexOK:
 			idx := f.pop()
 			base := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], base, "")
+			}
 			f.push(v.indexOK(f, base, idx))
 		case bytecode.OpSetIndex:
 			val := f.pop()
@@ -354,6 +357,9 @@ func (v *VM) loop(f *frame) {
 			f.push(v.slice(f, base, lo, hi, max))
 		case bytecode.OpDeref:
 			x := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], x, "")
+			}
 			if ir, isIR := x.(*runtime.IndexRef); isIR {
 				// a ref's element read goes through the full index path —
 				// map bases, nil-map zero values, and live cell bases all
@@ -501,6 +507,22 @@ func (v *VM) loop(f *frame) {
 			f.push(v.typeAssertOK(f, x, tdv))
 		case bytecode.OpInstantiate:
 			ntargs := int(ins.A)
+			if ntargs == 1 {
+				idx, base := f.stack[f.sp-1], f.stack[f.sp-2]
+				if ins.B == bytecode.KeepBase {
+					f.keepOperand(f.ch.Sites[ins.C], base, "")
+				}
+				switch base.(type) {
+				case *runtime.Slice, *runtime.Map:
+					// an element read, the common case, needs no site
+					if _, isTyp := idx.(*runtime.TypeDef); !isTyp {
+						f.pop()
+						f.pop()
+						f.push(v.index(f, base, idx))
+						continue
+					}
+				}
+			}
 			targs := make([]runtime.Value, ntargs)
 			v.profAllocs++
 			for i := ntargs - 1; i >= 0; i-- {
@@ -1007,14 +1029,22 @@ func (v *VM) loop(f *frame) {
 			}
 			hostbridge.ChanSend(v.chanHooks(f), chRV, sv, w)
 		case bytecode.OpRecv:
+			ch := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], ch, "")
+			}
 			val, _ := func() (runtime.Value, bool) {
-				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), f.pop())
+				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), ch)
 				return hostbridge.ChanRecvRV(v.chanHooks(f), chRV2, et2, w2)
 			}()
 			f.push(val)
 		case bytecode.OpRecvOK:
+			ch := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], ch, "")
+			}
 			val, ok := func() (runtime.Value, bool) {
-				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), f.pop())
+				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), ch)
 				return hostbridge.ChanRecvRV(v.chanHooks(f), chRV2, et2, w2)
 			}()
 			f.push(&runtime.Tuple{Elems: []runtime.Value{val, ok}})

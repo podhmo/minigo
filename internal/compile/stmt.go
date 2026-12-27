@@ -422,10 +422,12 @@ func (c *compiler) rangeStmt(st *ast.RangeStmt) {
 		if st.Value != nil {
 			c.bindRangeVar(st.Value, st.Tok == token.DEFINE)
 			c.noteBindVar(st.Value, valTyp, tfile, st.Tok == token.DEFINE)
+			c.keepRangeTyp(st.Value, valTyp, bytecode.KeepRangeElem, itSlot)
 		}
 		if st.Key != nil {
 			c.bindRangeVar(st.Key, st.Tok == token.DEFINE)
 			c.noteBindVar(st.Key, keyTyp, tfile, st.Tok == token.DEFINE)
+			c.keepRangeTyp(st.Key, keyTyp, bytecode.KeepRangeKey, itSlot)
 		}
 		if deferred {
 			// the bound names' types are facts of the deferred operand:
@@ -498,6 +500,18 @@ func (c *compiler) noteBindVar(e ast.Expr, te ast.Expr, teFile *syntax.File, def
 	c.pkgScopeTyp = nil
 	if b := c.fs.lookupBinding(id.Name); !iface && b != nil && b.slot >= 0 {
 		c.keepTyp(bytecode.OpKeepTyp, b.slot, opTyp{te: te, teFile: teFile}, nil, 0, id.Pos())
+	}
+}
+
+// keepRangeTyp declares the variable e of a range loop when the compiler does
+// not know its type te: the iterator in itSlot does.
+func (c *compiler) keepRangeTyp(e, te ast.Expr, from, itSlot int) {
+	id, ok := e.(*ast.Ident)
+	if te != nil || !ok || id.Name == "_" {
+		return
+	}
+	if b := c.fs.lookupBinding(id.Name); b != nil && b.slot >= 0 {
+		c.emit3(bytecode.OpKeepTyp, b.slot, from, itSlot, id.Pos())
 	}
 }
 
