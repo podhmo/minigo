@@ -2,6 +2,8 @@
 # keeps the list of tests that differ from go test on the libtests-data
 # branch. A run fails when a difference is new. The harness is
 # https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests
+# The counts of every run are drawn in an HTML artifact of one issue, see
+# tools/libtestchart/README.md.
 name: library tests
 
 on:
@@ -15,6 +17,11 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  # The issue artifact that shows the charts; every run saves a new version.
+  ISSUE: '1609'
+  ARTIFACT: '2'
 
 jobs:
   run:
@@ -78,6 +85,10 @@ jobs:
         fi
         echo "$INPUTS" > .bench/data/inputs
         echo "$GITHUB_RUN_NUMBER" > .bench/data/run
+        rm -f .bench/data/history.jsonl # only the publish job writes it
+        jq -c --arg time "$(git show -s --format=%cI "$GITHUB_SHA")" --arg harness "${INPUTS#* }" \
+          '{commit: .minigo, commit_time: $time, measured_at: (now | todate), harness: $harness, go_version, targets}' \
+          .bench/results.json > .bench/row.json
         cat .bench/changes.md >> "$GITHUB_STEP_SUMMARY"
         echo "status=$status" >> "$GITHUB_OUTPUT"
 
@@ -87,6 +98,14 @@ jobs:
       with:
         name: list
         path: .bench/data
+        include-hidden-files: true
+
+    - name: Upload the row of the charts
+      if: steps.check.outputs.changed == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: row
+        path: .bench/row.json
         include-hidden-files: true
 
     - name: Upload the output of minigo test
@@ -106,17 +125,27 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write # push libtests-data
+      issues: write # edit the issue's artifact
     steps:
     - uses: actions/checkout@v7
+
+    - name: Set up Go and restore the cache
+      uses: ./.github/actions/go-env
+      with:
+        cache: go-test
 
     - uses: actions/download-artifact@v4
       with:
         name: list
         path: ${{ runner.temp }}/list
 
+    - uses: actions/download-artifact@v4
+      with:
+        name: row
+        path: ${{ runner.temp }}/row
+
     - name: Push the list
-      env:
-        STATUS: ${{ needs.run.outputs.status }}
+      id: push
       run: |
         data="$RUNNER_TEMP/libtests-data"
         if [ -n "$(git ls-remote --heads origin libtests-data)" ]; then
@@ -131,6 +160,13 @@ jobs:
           git worktree add --orphan -b libtests-data "$data"
         fi
         cp "$RUNNER_TEMP"/list/* "$data"
+        if [ ! -e "$data/history.jsonl" ]; then
+          cp tools/libtestchart/seed.jsonl "$data/history.jsonl"
+        fi
+        # a re-run of this job finds its row already there
+        if ! grep -qxFf "$RUNNER_TEMP/row/row.json" "$data/history.jsonl"; then
+          cat "$RUNNER_TEMP/row/row.json" >> "$data/history.jsonl"
+        fi
         cd "$data"
         git add -A
         git -c user.name='github-actions[bot]' \
@@ -138,6 +174,23 @@ jobs:
           commit --allow-empty -m "libtests: results at ${GITHUB_SHA::7}"
         git push origin libtests-data
         echo "[All differences](https://github.com/$GITHUB_REPOSITORY/tree/libtests-data)" >> "$GITHUB_STEP_SUMMARY"
+        echo "pushed=true" >> "$GITHUB_OUTPUT"
+
+    - name: Update the issue artifact
+      if: steps.push.outputs.pushed == 'true'
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        go run ./tools/libtestchart -history "$RUNNER_TEMP/libtests-data/history.jsonl" > "$RUNNER_TEMP/chart.html"
+        gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$ISSUE/artifacts/$ARTIFACT" \
+          -F body=@"$RUNNER_TEMP/chart.html" -q '"[Charts](\(.html_url))"' >> "$GITHUB_STEP_SUMMARY"
+
+    # Last, and even when the chart could not be updated.
+    - name: Fail when a difference is new
+      if: "!cancelled() && steps.push.outputs.pushed == 'true'"
+      env:
+        STATUS: ${{ needs.run.outputs.status }}
+      run: |
         if [ "$STATUS" -eq 2 ]; then
           echo "::error::There are new differences from go test; see the summary of the run job."
           exit 1
