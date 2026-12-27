@@ -3194,6 +3194,26 @@ func TestHostReplacesMapElem(t *testing.T) {
 	}
 }
 
+type hostNamedArray [2]int
+
+func (a hostNamedArray) Total() int { return int(a[0] + a[1]) }
+
+// TestHostArrayTypedefs pins unnamed host arrays' element identity in type
+// assertions and named host arrays' method dispatch through generic zeros.
+func TestHostArrayTypedefs(t *testing.T) {
+	e := newEngine(t)
+	e.Bind("example.com/hostarray", map[string]runtime.Value{
+		"Pair":  &runtime.GoValue{V: func() [2]time.Duration { return [2]time.Duration{time.Second, 2 * time.Second} }},
+		"Named": &runtime.GoValue{V: func() hostNamedArray { return hostNamedArray{3, 4} }},
+	})
+	if got := run(t, e, "../testdata/hostarray", "ArrAssert"); got != true {
+		t.Fatalf("ArrAssert = %v; want true", got)
+	}
+	if got := run(t, e, "../testdata/hostarray", "GenericNamedZero"); got != int64(0) {
+		t.Fatalf("GenericNamedZero = %v; want 0", got)
+	}
+}
+
 // TestHostMapInPlaceWrites: a bound host func's in-place writes to a
 // script map arg — add, rewrite, delete — propagate to the caller's map,
 // including writes into a map nested in a slice arg.
