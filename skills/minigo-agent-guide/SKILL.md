@@ -15,6 +15,7 @@ shape is always answered by `go doc`, `minigo help`, or the live REPL.
 | --- | --- | --- |
 | Run a script or task with the CLI | `minigo help` and `minigo help run` | [references/cli.md](references/cli.md) |
 | Embed script execution in a Go application | the embedding playbook below | [references/embedding.md](references/embedding.md) |
+| Look up Go declarations, their uses or implementations by name | `minigo help inspect`; it is complete, so no reference is needed | — |
 | Analyze, generate, or synchronize Go source | query `inspect` docs, then copy the smallest example shape | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
 | Define a Go-syntax DSL or declarations consumed as data | use a special form only when call syntax itself is the data | [references/inspect-and-special-forms.md](references/inspect-and-special-forms.md) |
 | Run script tests | `minigo help test` for CLI use; `go doc github.com/podhmo/minigo/x/testkit` for embedding | [references/cli.md](references/cli.md) and [references/embedding.md](references/embedding.md) |
@@ -109,6 +110,9 @@ resolve the same real import path.
 
 Operational choices:
 
+- one question about a symbol → the `minigo inspect` command, no script
+- uses or implementations across a module, filtered or combined →
+  `inspect.SearchIn`, not a loop over `Packages`
 - analyzing ordinary source → source package APIs
 - analyzing source behind a stdlib/host binding → `SourceOf`
 - absence is valid input → lookup-style APIs
