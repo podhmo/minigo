@@ -260,6 +260,12 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo inspect --in <package>`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): search inside a dependency, or one part of the module, without changing to its directory, resolving imports with the versions of the current module.
 
+- [x] **`minigo inspect` fixes from the cold-agent experiment** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): `refs` names the methods with the same name and signature it does not cover, `symbols` lists interface methods, notes show the `//go:build` expression, `(*T).Method` is read, and mistyped arguments get a usable suggestion.
+
+- [ ] **settle the shape of `inspect.SearchIn`** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): none of the five agents wrote a script with it, so the experiment says nothing about its API. Try it on a real task before calling it stable, and make its documentation reachable from a module that does not require minigo, where both `go doc` and `minigo inspect doc` fail.
+
+- [ ] **more answers for `minigo inspect`** (ideas from the same experiment, wait for a second request): the interfaces a type does and does not implement (`impl` the other way round), and one answer over several `--tags` sets.
+
 - [ ] **an index of dependencies for `minigo inspect`** (idea, deferred): searches parse the source on every run, so the slowest left are those inside a large dependency (`refs --in modernc.org/sqlite modernc.org/libc.TLS`: about 0.2 s). A module in the module cache does not change, so an index keyed by module version, build tags and GOOS/GOARCH would not need invalidation. The current module stays without one.
 
 - [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.

@@ -179,4 +179,5 @@ minigo は `go/types` と `go/packages` を使わない。それで参照を正�
 ## 8. 判断の記録
 
 - **gopls と重なる検索も、部品として minigo に入れる。** podhmo が決定（2026-12-26）。gopls に任せて、段階 3 と minigo 固有の情報だけを作る案は採らなかった。
+- **`refs` は、同じ名前とシグネチャの別のメソッドも挙げる。** 予備知識のないエージェントに使わせると、`Store` のメソッドの `refs` だけでは、`ScopedStore` を受け取る interface 経由の呼び出しに気付けなかった（2026-12-27、[experiment-inspect-cold-agent.md](./experiment-inspect-cold-agent.md)）。
 - **`context` は作らない。** 「差が出なければ作らない」という条件に従った（2026-12-26、§5 の実験）。

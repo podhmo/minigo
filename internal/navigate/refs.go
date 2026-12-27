@@ -40,6 +40,11 @@ type Refs struct {
 	// Undecided are places that spell the name but whose operand has a
 	// type this package could not follow: any may be a reference.
 	Undecided []*Ref `json:"undecided,omitempty"`
+	// Alike are the module's other methods with the name and signature of
+	// the method Symbol names, on types and interfaces whose uses are not,
+	// or not all, among the above. Changing the signature may have to
+	// change them too. It is never cut.
+	Alike []*Decl `json:"alike,omitempty"`
 }
 
 // Refs finds the uses of a symbol in the module, tests included and the
@@ -58,7 +63,8 @@ func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
 		return nil, err
 	}
 	out := &Refs{Symbol: target.Symbol, Refs: []*Ref{}}
-	n.moduleRefs(target, mod, out)
+	partly := n.moduleRefs(target, mod, out)
+	out.Alike = n.alike(target, mod, partly)
 	out.Total, out.ViaTotal = len(out.Refs), len(out.Via)
 	if limit > 0 {
 		out.Refs = out.Refs[:min(limit, len(out.Refs))]
@@ -68,8 +74,11 @@ func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
 }
 
 // moduleRefs searches the files of mod that spell the target's name, with
-// the function bodies that do.
-func (n *Navigator) moduleRefs(target *Decl, mod []*pkg, out *Refs) {
+// the function bodies that do. It returns the interface methods, by symbol,
+// that some call was left out for: the operand's own interface embeds the
+// one that declares the method, and asks for more than the target's type has.
+func (n *Navigator) moduleRefs(target *Decl, mod []*pkg, out *Refs) (partly map[string]bool) {
+	partly = map[string]bool{}
 	var files []*file
 	for _, p := range mod {
 		for _, f := range p.files {
@@ -86,17 +95,74 @@ func (n *Navigator) moduleRefs(target *Decl, mod []*pkg, out *Refs) {
 		}
 		tree, scopes := f.ast, f.scopes
 		f.ast, f.scopes = full[i].ast, full[i].scopes
-		n.fileRefs(target, f, out)
+		n.fileRefs(target, f, out, partly)
 		f.ast, f.scopes = tree, scopes
 	}
+	return partly
+}
+
+// alike lists the methods of mod that share the target's name and
+// signature. It leaves out the interfaces that the target's type
+// implements, whose calls are in Refs.Via, unless they are in partly.
+func (n *Navigator) alike(target *Decl, mod []*pkg, partly map[string]bool) []*Decl {
+	if target.Kind != "method" {
+		return nil
+	}
+	owner := n.index(target.pkg)[target.owner]
+	if owner == nil {
+		return nil
+	}
+	named := func(d *Decl) typ {
+		return typ{expr: d.node.(*ast.TypeSpec).Name, file: d.file, args: ownParams(d)}
+	}
+	want, found := n.member(named(owner), target.name)
+	if found != memberFound {
+		return nil
+	}
+	_, concrete := target.node.(*ast.FuncDecl)
+	var out []*Decl
+	for _, p := range mod {
+		if !slices.ContainsFunc(p.files, func(f *file) bool { return nextWord(f.src, target.name, 0) >= 0 }) {
+			continue
+		}
+		top := n.index(p)
+		for _, d := range n.all(p) {
+			m, t := d, top[d.owner]
+			if d.Kind == "type" {
+				t, m = d, nil
+				for _, x := range n.members(d) {
+					if x.Kind == "method" && x.name == target.name {
+						m = x
+					}
+				}
+			}
+			if m == nil || m.Kind != "method" || m.name != target.name || t == nil || same(target, m) {
+				continue
+			}
+			if !ast.IsExported(m.name) && p.path != target.pkg.path {
+				continue
+			}
+			got, found := n.member(named(t), m.name)
+			cmp := comparison{n: n, bound: map[ast.Expr]typ{}}
+			if found != memberFound || cmp.identical(want.typ, got.typ) == no {
+				continue
+			}
+			if concrete && got.iface != nil && !partly[m.Symbol] && n.implements(owner, named(t)).match != no {
+				continue
+			}
+			c := *m // the caller may change what it gets
+			out = append(out, &c)
+		}
+	}
+	return sign(out)
 }
 
 // same reports whether d is the target's declaration. Build variants and
 // repeated declarations share a symbol.
 func same(target, d *Decl) bool { return d != nil && d.Symbol == target.Symbol }
 
-func (n *Navigator) fileRefs(target *Decl, f *file, out *Refs) {
-	r := &refScan{n: n, target: target, f: f, out: out, at: occurrences(f, target.name), defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
+func (n *Navigator) fileRefs(target *Decl, f *file, out *Refs, partly map[string]bool) {
+	r := &refScan{n: n, target: target, f: f, out: out, partly: partly, at: occurrences(f, target.name), defs: map[*ast.Ident]bool{}, lits: map[*ast.CompositeLit]typ{}}
 	for _, decl := range f.ast.Decls {
 		gd, _ := decl.(*ast.GenDecl)
 		if fd, ok := decl.(*ast.FuncDecl); ok {
@@ -133,6 +199,7 @@ type refScan struct {
 	target *Decl
 	f      *file
 	out    *Refs
+	partly map[string]bool // see moduleRefs
 	in     string
 	at     []token.Pos // where the source spells the target's name
 	defs   map[*ast.Ident]bool
@@ -254,7 +321,7 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 		if r.owns(m.owner) {
 			r.add(x.Sel, &r.out.Refs, "")
 		} else if m.iface != nil {
-			r.viaInterface(x, *m.iface)
+			r.viaInterface(x, *m.iface, m.owner)
 		}
 	case memberUnknown:
 		r.add(x.Sel, &r.out.Undecided, fmt.Sprintf("the type of %s is not fully known", oneLine(x.X)))
@@ -271,8 +338,9 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 }
 
 // viaInterface records a call of iface's method when the type that
-// declares the target implements iface.
-func (r *refScan) viaInterface(x *ast.SelectorExpr, iface typ) {
+// declares the target implements iface. declares is the interface type that
+// writes the method out, nil when it has no name.
+func (r *refScan) viaInterface(x *ast.SelectorExpr, iface typ, declares *Decl) {
 	if _, isMethod := r.target.node.(*ast.FuncDecl); !isMethod {
 		return
 	}
@@ -282,6 +350,9 @@ func (r *refScan) viaInterface(x *ast.SelectorExpr, iface typ) {
 	}
 	res := r.n.implements(owner, iface)
 	if res.match == no {
+		if declares != nil {
+			r.partly[declares.Symbol+"."+r.target.name] = true
+		}
 		return
 	}
 	name := oneLine(iface.expr)
