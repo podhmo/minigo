@@ -220,3 +220,27 @@ func F13() string {
 	b.v = 7
 	return fmt.Sprint(b.Get()) // "7"
 }
+
+// a mutual embed cycle is a legal declaration too: each side's method
+// set is the fixpoint containing both declared methods. Querying CycA
+// first must not freeze CycB's set at the path-cut approximation.
+type CycA struct{ *CycB }
+
+func (CycA) MA() string { return "ma" }
+
+type CycB struct{ *CycA }
+
+func (CycB) MB() string { return "mb" }
+
+type CycMA interface{ MA() string }
+type CycMB interface{ MB() string }
+
+func F14() string {
+	var a any = CycA{}
+	_, aa := a.(CycMA)
+	_, ab := a.(CycMB)
+	var b any = CycB{}
+	_, ba := b.(CycMA)
+	_, bb := b.(CycMB)
+	return fmt.Sprint(aa, ab, ba, bb) // "true true true true"
+}
