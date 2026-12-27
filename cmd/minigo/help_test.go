@@ -52,6 +52,11 @@ func TestSubcommandArgs(t *testing.T) {
 		{"inspect refs --in", func() error { return inspect(ctx, []string{"refs", "a", "--in"}) }, "usage"},
 		{"inspect outline --in", func() error { return inspect(ctx, []string{"outline", "a", "--in", "fmt"}) }, "usage"},
 		{"inspect def --limit", func() error { return inspect(ctx, []string{"def", "a", "--limit", "1"}) }, "usage"},
+		{"inspect def --also-tags", func() error { return inspect(ctx, []string{"def", "a", "--also-tags", "story"}) }, "usage"},
+		{"inspect refs --also-tags empty", func() error { return inspect(ctx, []string{"refs", "a", "--also-tags="}) }, "usage"},
+		{"inspect symbols --also-tags", func() error {
+			return inspect(ctx, []string{"symbols", "--in", "./testdata/tagged", "--also-tags", "story", "Story"})
+		}, ""},
 		{"gen-intrinsics -h", func() error { return genIntrinsics(ctx, []string{"-h"}) }, "help"},
 		{"gen-intrinsics", func() error { return genIntrinsics(ctx, nil) }, "usage"},
 		{"repl -h", func() error { return replArgs([]string{"-h"}) }, "help"},

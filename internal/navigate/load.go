@@ -147,21 +147,22 @@ func (n *Navigator) In(ref string) error {
 // Notes lists what the answers so far leave out: files that do not parse
 // completely, and files the build constraints exclude.
 func (n *Navigator) Notes() []string {
-	notes := slices.Clone(n.notes)
-	if len(n.excluded) > 0 {
-		const most = 5
-		names, more := slices.Clone(n.excluded), ""
-		if len(names) > most {
-			names, more = names[:most], fmt.Sprintf(" and %d more", len(names)-most)
-		}
-		for i, name := range names {
-			if expr := buildExpr(n.abs(name)); expr != "" {
-				names[i] += " (" + expr + ")"
-			}
-		}
-		notes = append(notes, fmt.Sprintf("%d file(s) not read because of build constraints: %s%s", len(n.excluded), strings.Join(names, ", "), more))
+	return Union{n}.Notes()
+}
+
+// excludedNote tells about the files that build constraints exclude.
+func (n *Navigator) excludedNote(excluded []string) string {
+	const most = 5
+	names, more := slices.Clone(excluded), ""
+	if len(names) > most {
+		names, more = names[:most], fmt.Sprintf(" and %d more", len(names)-most)
 	}
-	return notes
+	for i, name := range names {
+		if expr := buildExpr(n.abs(name)); expr != "" {
+			names[i] += " (" + expr + ")"
+		}
+	}
+	return fmt.Sprintf("%d file(s) not read because of build constraints: %s%s", len(excluded), strings.Join(names, ", "), more)
 }
 
 // buildExpr returns what the //go:build line of a file asks for, or "" when
