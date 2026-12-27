@@ -293,16 +293,22 @@ func (n *Navigator) parseFile(name string) parsedFile {
 	if err := n.reads(name); err != nil {
 		return parsedFile{err: err}
 	}
-	src, err := os.ReadFile(name)
-	if err != nil {
-		return parsedFile{err: err}
+	// MatchFile does not open a file whose name is for another platform,
+	// which may then be a dangling link.
+	read := sync.OnceValues(func() ([]byte, error) { return os.ReadFile(name) })
+	ctx := n.ctx
+	ctx.OpenFile = func(string) (io.ReadCloser, error) {
+		src, err := read()
+		return io.NopCloser(bytes.NewReader(src)), err
+	}
+	if ok, err := ctx.MatchFile(filepath.Split(name)); err == nil && !ok {
+		return parsedFile{excluded: true}
 	}
 	// A file MatchFile cannot judge is broken near its package clause: let
 	// the parser report what is wrong.
-	ctx := n.ctx
-	ctx.OpenFile = func(string) (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(src)), nil }
-	if ok, err := ctx.MatchFile(filepath.Split(name)); err == nil && !ok {
-		return parsedFile{excluded: true}
+	src, err := read()
+	if err != nil {
+		return parsedFile{err: err}
 	}
 	return n.parseSource(name, src)
 }

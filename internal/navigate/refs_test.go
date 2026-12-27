@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -512,5 +513,20 @@ func TestInputLog(t *testing.T) {
 	// that names it.
 	if fs, err := n.Outline(name); err != nil || len(fs) != 1 {
 		t.Errorf("outline of an excluded file: %v, error %v", fs, err)
+	}
+}
+
+// TestDanglingOtherPlatform: a file whose name excludes it is not opened.
+func TestDanglingOtherPlatform(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	other := "windows"
+	if runtime.GOOS == other {
+		other = "linux"
+	}
+	if err := os.Symlink("missing.go", filepath.Join(n.cwd, "b", "gen_"+other+".go")); err != nil {
+		t.Skip(err)
+	}
+	if _, err := n.Refs("example.com/m/a.T.Get", 0); err != nil {
+		t.Error(err)
 	}
 }
