@@ -16,7 +16,7 @@ import (
 
 var (
 	concurrencyStress        = flag.Bool("concurrency-stress", false, "run the opt-in shared-engine concurrency stress suite")
-	concurrencyStressCases   = flag.String("concurrency-stress-cases", "ArrayTypes,SyncReentry,FuncMap,CallbackRelease", "comma-separated stress fixture names")
+	concurrencyStressCases   = flag.String("concurrency-stress-cases", strings.Join(concurrencyStressNames(), ","), "comma-separated stress fixture names")
 	concurrencyStressRounds  = flag.Int("concurrency-stress-rounds", 12, "fresh engines per stress case")
 	concurrencyStressWorkers = flag.Int("concurrency-stress-workers", 8, "simultaneous callers per engine")
 	concurrencyStressCalls   = flag.Int("concurrency-stress-calls", 10, "calls per worker on each engine")
@@ -34,6 +34,16 @@ var concurrencyStressFixtures = []struct {
 	{"SyncReentry", "../testdata/concurrencystress", "SyncReentry", int64(2)},
 	{"FuncMap", "../testdata/concurrencystress", "FuncMap", "6"},
 	{"CallbackRelease", "../testdata/procrace", "CancelThenReturn", "ok"},
+	{"Reflect", "../testdata/concurrencystress", "Reflect", "level,func,level,level"},
+	{"StringData", "../testdata/concurrencystress", "StringData", int64(400)},
+}
+
+func concurrencyStressNames() []string {
+	var names []string
+	for _, f := range concurrencyStressFixtures {
+		names = append(names, f.name)
+	}
+	return names
 }
 
 type concurrencyStressConfig struct {
@@ -43,7 +53,7 @@ type concurrencyStressConfig struct {
 // TestConcurrencyStressSmoke keeps the shared-engine runner and its result
 // oracles exercised by ordinary CI, including #1061's callback/release fixture.
 func TestConcurrencyStressSmoke(t *testing.T) {
-	runConcurrencyStress(t, "ArrayTypes,SyncReentry,FuncMap,CallbackRelease", concurrencyStressConfig{2, 2, 2})
+	runConcurrencyStress(t, strings.Join(concurrencyStressNames(), ","), concurrencyStressConfig{2, 2, 2})
 }
 
 // TestConcurrencyStress is bounded by Go's test-process timeout, not by an
@@ -76,7 +86,7 @@ func runConcurrencyStress(t *testing.T, selection string, cfg concurrencyStressC
 			}
 		}
 		if !found || seen[name] {
-			t.Fatalf("unknown or duplicate stress case %q (choose ArrayTypes,SyncReentry,FuncMap,CallbackRelease)", name)
+			t.Fatalf("unknown or duplicate stress case %q (choose %s)", name, strings.Join(concurrencyStressNames(), ","))
 		}
 		seen[name] = true
 	}

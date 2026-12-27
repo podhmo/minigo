@@ -8,6 +8,7 @@ import (
 	"sort"
 	"sync"
 	"text/template"
+	"unsafe"
 )
 
 const width = 3
@@ -49,4 +50,44 @@ func FuncMap() string {
 		panic(err)
 	}
 	return out.String()
+}
+
+type level int
+
+func (l level) Label() string { return "level" }
+
+// These outlive the Call that initializes the package: a later Call has to
+// run them in its own process.
+var (
+	labelFunc   = reflect.ValueOf(func() string { return "func" })
+	labelValue  = reflect.ValueOf(level(1))
+	labelMethod = reflect.TypeOf(level(1)).Method(0)
+)
+
+// Reflect calls script functions through reflect values of this Call and
+// through values an earlier Call built.
+func Reflect() string {
+	m, _ := reflect.TypeOf(level(0)).MethodByName("Label")
+	local := m.Func.Call([]reflect.Value{reflect.ValueOf(level(3))})[0].String()
+	return local +
+		"," + labelFunc.Call(nil)[0].String() +
+		"," + labelValue.Method(0).Call(nil)[0].String() +
+		"," + labelMethod.Func.Call([]reflect.Value{labelValue})[0].String()
+}
+
+// StringData fills the engine's table of string backings from several
+// goroutines of one Call.
+func StringData() int {
+	var wg sync.WaitGroup
+	counts := make([]int, 4)
+	for g := range counts {
+		wg.Go(func() {
+			for i := range 50 {
+				s := string(rune('a'+g)) + string(rune('0'+i))
+				counts[g] += len(unsafe.String(unsafe.StringData(s), len(s)))
+			}
+		})
+	}
+	wg.Wait()
+	return counts[0] + counts[1] + counts[2] + counts[3]
 }

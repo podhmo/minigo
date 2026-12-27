@@ -583,6 +583,12 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 		}
 		return callReflectFunc(name, m, vc, args)
 	}
+	if hostbridge.CallsScript(hv, name) {
+		call = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			vc = bindCaller(vc)
+			return callReflectFunc(name, hostbridge.MethodFor(hv, name, vc), vc, args)
+		}
+	}
 	if slot != nil && slot.opaque != "" {
 		rt := slot.opaque
 		call = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
