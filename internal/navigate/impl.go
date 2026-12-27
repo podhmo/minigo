@@ -33,11 +33,10 @@ type Impls struct {
 // are not checked. Types declared inside a function are not searched. A
 // limit of 0 keeps all; Undecided is never cut.
 func (n *Navigator) Impl(symbol string, limit int) (*Impls, error) {
-	ds, err := n.find(symbol)
+	target, err := n.searched(symbol)
 	if err != nil {
 		return nil, err
 	}
-	target := ds[0]
 	if target.Kind != "type" {
 		return nil, fmt.Errorf("%s is a %s, not an interface", target.Symbol, target.Kind)
 	}

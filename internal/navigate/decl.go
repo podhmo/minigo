@@ -152,7 +152,7 @@ func (n *Navigator) fill(d *Decl, p *pkg, f *file, id *ast.Ident) *Decl {
 	// PositionFor ignores //line directives: the answer is where to open
 	// the file, not where generated code claims to come from.
 	pos := n.fset.PositionFor(id.Pos(), false)
-	d.File, d.Line, d.Column = n.rel(f.name), pos.Line, pos.Column
+	d.File, d.Line, d.Column = f.rel, pos.Line, pos.Column
 	d.EndLine = n.fset.PositionFor(d.node.End(), false).Line
 	d.Test = f.test
 	return d

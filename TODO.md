@@ -212,6 +212,8 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo inspect --in <package>`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): search inside a dependency, or one part of the module, without changing to its directory, resolving imports with the versions of the current module.
 
+- [ ] **an index of dependencies for `minigo inspect`** (idea, deferred): searches parse the source on every run, so the slowest left are those inside a large dependency (`refs --in modernc.org/sqlite modernc.org/libc.TLS`: about 0.2 s). A module in the module cache does not change, so an index keyed by module version, build tags and GOOS/GOARCH would not need invalidation. The current module stays without one.
+
 - [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.
 
 - [x] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): compared with the separate commands on 44 past commits and dropped. It would save one call and hold a third of what small changes touch together.

@@ -49,30 +49,46 @@ type Refs struct {
 // interface's method, and is listed apart for the types that implement it.
 // The limit cuts Refs and Via each, 0 keeps all; Undecided is never cut.
 func (n *Navigator) Refs(symbol string, limit int) (*Refs, error) {
-	ds, err := n.find(symbol)
+	target, err := n.searched(symbol)
 	if err != nil {
 		return nil, err
 	}
-	target := ds[0]
 	mod, err := n.modulePackages()
 	if err != nil {
 		return nil, err
 	}
 	out := &Refs{Symbol: target.Symbol, Refs: []*Ref{}}
-	name := []byte(target.name)
-	for _, p := range mod {
-		for _, f := range p.files {
-			if bytes.Contains(f.src, name) {
-				n.fileRefs(target, f, out)
-			}
-		}
-	}
+	n.moduleRefs(target, mod, out)
 	out.Total, out.ViaTotal = len(out.Refs), len(out.Via)
 	if limit > 0 {
 		out.Refs = out.Refs[:min(limit, len(out.Refs))]
 		out.Via = out.Via[:min(limit, len(out.Via))]
 	}
 	return out, nil
+}
+
+// moduleRefs searches the files of mod that spell the target's name, with
+// the function bodies that do.
+func (n *Navigator) moduleRefs(target *Decl, mod []*pkg, out *Refs) {
+	var files []*file
+	for _, p := range mod {
+		for _, f := range p.files {
+			if nextWord(f.src, target.name, 0) >= 0 {
+				files = append(files, f)
+			}
+		}
+	}
+	full := make([]withBodies, len(files))
+	parallel(len(files), func(i int) { full[i] = files[i].parseBodies(target.name) })
+	for i, f := range files {
+		if err := full[i].err; err != nil {
+			n.notef("%s: syntax error, references may be missing: %s", n.rel(f.name), firstError(err))
+		}
+		tree, scopes := f.ast, f.scopes
+		f.ast, f.scopes = full[i].ast, full[i].scopes
+		n.fileRefs(target, f, out)
+		f.ast, f.scopes = tree, scopes
+	}
 }
 
 // same reports whether d is the target's declaration. Build variants and
@@ -131,19 +147,13 @@ func (r *refScan) define(ids ...*ast.Ident) {
 	}
 }
 
-// occurrences finds the places of f that spell name, also as part of a
-// longer word.
+// occurrences finds the places of f that spell name.
 func occurrences(f *file, name string) []token.Pos {
 	var out []token.Pos
-	for from := 0; ; {
-		i := bytes.Index(f.src[from:], []byte(name))
-		if i < 0 {
-			return out
-		}
-		from += i
-		out = append(out, f.ast.FileStart+token.Pos(from))
-		from += len(name)
+	for i := nextWord(f.src, name, 0); i >= 0; i = nextWord(f.src, name, i+len(name)) {
+		out = append(out, f.ast.FileStart+token.Pos(i))
 	}
+	return out
 }
 
 // mentions reports whether node spells the name somewhere, so that the
@@ -220,7 +230,11 @@ func (r *refScan) selector(x *ast.SelectorExpr) {
 		if _, ok := r.n.packageOf(r.f, x); ok {
 			return // a package has no members to look for
 		}
-	} else if path, d, ok := r.n.qualified(r.f, x); ok {
+	} else if path, ok := r.n.packageOf(r.f, x); ok {
+		if path != r.target.pkg.path && r.n.dirOf(path) != r.target.pkg.dir {
+			return // another package, which need not be loaded
+		}
+		_, d, _ := r.n.qualified(r.f, x)
 		if same(r.target, d) || (d == nil && path == r.target.pkg.path) {
 			r.add(x.Sel, &r.out.Refs, "")
 		}
@@ -357,7 +371,7 @@ func (r *refScan) add(id *ast.Ident, to *[]*Ref, reason string) {
 		line = line[:i]
 	}
 	*to = append(*to, &Ref{
-		File: r.n.rel(r.f.name), Line: pos.Line, Column: pos.Column,
+		File: r.f.rel, Line: pos.Line, Column: pos.Column,
 		In: r.in, Test: r.f.test, Text: strings.TrimSpace(string(line)), Reason: reason,
 	})
 }

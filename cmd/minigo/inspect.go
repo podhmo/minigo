@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime/debug"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -95,9 +95,11 @@ func inspect(_ context.Context, args []string) error {
 		return usageErrorf("%s: missing argument", cmd)
 	}
 
-	// The syntax trees live until the process ends, so collecting often
-	// only takes time.
-	debug.SetGCPercent(400)
+	// The syntax trees live until the process ends, so collecting garbage
+	// only takes time. This block is never written to and so takes no
+	// memory, but the collector starts at twice its size.
+	ballast := make([]byte, 256<<20)
+	defer runtime.KeepAlive(ballast)
 
 	cwd, err := os.Getwd()
 	if err != nil {

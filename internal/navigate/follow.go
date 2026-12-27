@@ -44,10 +44,14 @@ func (f *file) localScopes(pos token.Pos) *syntax.LocalScopes {
 		if f.scopes == nil {
 			f.scopes = map[ast.Decl]*syntax.LocalScopes{}
 		}
-		s = syntax.NewLocalScopes(&ast.File{Name: f.ast.Name, Decls: []ast.Decl{decl}})
+		s = declScopes(decl)
 		f.scopes[decl] = s
 	}
 	return s
+}
+
+func declScopes(decl ast.Decl) *syntax.LocalScopes {
+	return syntax.NewLocalScopes(&ast.File{Name: &ast.Ident{Name: "_"}, Decls: []ast.Decl{decl}})
 }
 
 // index returns p's top-level declarations by name.
@@ -74,8 +78,8 @@ func (n *Navigator) imported(path string) *pkg {
 	was := n.following
 	n.following = true
 	defer func() { n.following = was }()
-	dir, err := n.loc.FindPackageDir(path)
-	if err != nil {
+	dir := n.dirOf(path)
+	if dir == "" {
 		return nil
 	}
 	ps, err := n.load(dir, path)
@@ -83,6 +87,17 @@ func (n *Navigator) imported(path string) *pkg {
 		return nil
 	}
 	return ps[0]
+}
+
+// dirOf returns the directory of an import path, or "" when it cannot be
+// found.
+func (n *Navigator) dirOf(path string) string {
+	dir, ok := n.located[path]
+	if !ok {
+		dir, _ = n.loc.FindPackageDir(path)
+		n.located[path] = dir
+	}
+	return dir
 }
 
 // importOf returns the path f imports under name. The name of an import
@@ -177,10 +192,18 @@ func (n *Navigator) qualified(f *file, x *ast.SelectorExpr) (path string, d *Dec
 // packageOf returns the import path of pkg in pkg.Name, without loading it.
 func (n *Navigator) packageOf(f *file, x *ast.SelectorExpr) (path string, ok bool) {
 	id, isIdent := x.X.(*ast.Ident)
-	if !isIdent || f.localScopes(id.Pos()).At(id.Name, id.Pos()) || n.index(f.pkg)[id.Name] != nil {
+	if !isIdent || f.localScopes(id.Pos()).At(id.Name, id.Pos()) {
 		return "", false
 	}
-	return n.importOf(f, id.Name)
+	if path, ok = n.importOf(f, id.Name); !ok {
+		return "", false
+	}
+	// No package declares a name that one of its files imports. But the
+	// name of an import that cannot be read is a guess.
+	if n.packageName(path) == "" && n.index(f.pkg)[id.Name] != nil {
+		return "", false
+	}
+	return path, true
 }
 
 // strip removes parentheses and pointers and replaces names that stand
