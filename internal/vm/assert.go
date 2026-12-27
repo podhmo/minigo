@@ -720,8 +720,8 @@ func (v *VM) containerAssert(f *frame, td, tag *runtime.TypeDef, kind runtime.Ty
 	if td.Name != "" || tag.Name != "" {
 		return v.typeMatchesTD(f, td, tag, nil)
 	}
-	if kind == runtime.KindSlice && tag.Elem != nil && v.hostElemTwin(f, tag, td) {
-		// a host-unboxed slice spells its element bare (`[]*Field`);
+	if runtime.IsArrayOrSliceKind(kind) && tag.Elem != nil && v.hostElemTwin(f, tag, td) {
+		// a host-unboxed array/slice spells its element bare (`[]*Field`);
 		// the element identity it kept decides x.([]*goast.Field).
 		return true
 	}
@@ -1492,13 +1492,24 @@ func lossySpelling(td *runtime.TypeDef) bool {
 	return lossy
 }
 
-// hostElemTwin reports whether tag is an unnamed host slice whose
-// element ([hostbridge.HostPkgElemTypedef]) is the very type td's element declares
-// in source: host []ast.Stmt against go/ast's []Stmt spelled through a
-// type parameter, which the spelling compare cannot see.
+// hostElemTwin reports whether tag is an unnamed host array or slice
+// whose element ([hostbridge.HostPkgElemTypedef]) is the very type td's
+// element declares in source: host []ast.Stmt against go/ast's []Stmt
+// spelled through a type parameter, which the spelling compare cannot
+// see. Arrays must agree in length as well as element identity.
 func (v *VM) hostElemTwin(f *frame, tag, td *runtime.TypeDef) bool {
-	if tag == nil || tag.Kind != runtime.KindSlice || tag.Name != "" || tag.Elem == nil {
+	if tag == nil || !runtime.IsArrayOrSliceKind(tag.Kind) || tag.Name != "" || tag.Elem == nil {
 		return false
+	}
+	if runtime.ArrayTypedef(tag) != runtime.ArrayTypedef(td) {
+		return false
+	}
+	if runtime.ArrayTypedef(tag) {
+		tn, tok := v.arrayLen(f, tag)
+		dn, dok := v.arrayLen(f, td)
+		if !tok || !dok || tn != dn {
+			return false
+		}
 	}
 	return v.sameTypedef(tag.Elem, v.elemTypedef(f, td))
 }
