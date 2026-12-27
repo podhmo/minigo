@@ -2837,11 +2837,11 @@ func ArrayShapeKind(at *ast.ArrayType) TypeKind {
 	return KindSlice
 }
 
-// arrayShapeLenString is the best static length spelling available for
+// ArrayLenSpelling is the best static length spelling available for
 // an array typedef that carries only its element typedef. Host array
 // identity knows the exact length; otherwise identity callers keep the
 // shape distinct with a placeholder rather than spelling it as a slice.
-func arrayShapeLenString(td *TypeDef) string {
+func ArrayLenSpelling(td *TypeDef) string {
 	if td == nil {
 		return "?"
 	}

@@ -136,7 +136,7 @@ func (c ShapeEq) synthShape(td *TypeDef) string {
 	case KindSlice:
 		return "[]" + elem
 	case KindArray:
-		return "[" + arrayShapeLenString(td) + "]" + elem
+		return "[" + ArrayLenSpelling(td) + "]" + elem
 	case KindChan:
 		return "chan " + elem
 	}

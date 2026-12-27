@@ -79,7 +79,7 @@ func (t *typeTagger) typedef(td *TypeDef) string {
 		return "[]" + t.typedef(td.Elem)
 	}
 	if td.Kind == KindArray && td.Elem != nil {
-		return "[" + arrayShapeLenString(td) + "]" + t.typedef(td.Elem)
+		return "[" + ArrayLenSpelling(td) + "]" + t.typedef(td.Elem)
 	}
 	return fmt.Sprintf("%p", td)
 }

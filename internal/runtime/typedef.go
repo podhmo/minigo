@@ -1124,6 +1124,31 @@ func SetInterfaceShape(td *TypeDef, t *ast.InterfaceType) {
 	}
 }
 
+// SetTypeShape fills td's composite kind and shape metadata from the
+// expression in a type declaration. Ident-like underlying types keep the
+// generic named-basic kind; interface-ness is decided separately because
+// it depends on name resolution in the declaring scope.
+func SetTypeShape(td *TypeDef, x ast.Expr) {
+	switch t := x.(type) {
+	case *ast.StructType:
+		SetStructShape(td, t)
+	case *ast.InterfaceType:
+		SetInterfaceShape(td, t)
+	case *ast.ArrayType:
+		td.Kind = ArrayShapeKind(t)
+	case *ast.MapType:
+		td.Kind = KindMap
+	case *ast.FuncType:
+		td.Kind = KindFunc
+	case *ast.StarExpr:
+		td.Kind = KindPointer
+	case *ast.ChanType:
+		td.Kind = KindChan
+	default:
+		td.Kind = KindNamedBasic
+	}
+}
+
 // TypeExpr returns the type expression a typedef spells — its Anon,
 // or the declared underlying type for a Spec-carrying typedef.
 func TypeExpr(td *TypeDef) ast.Expr {
@@ -1668,7 +1693,7 @@ func DisplayName(td *TypeDef) string {
 		case KindSlice:
 			return "[]" + DisplayName(elem)
 		case KindArray:
-			return "[" + arrayShapeLenString(td) + "]" + DisplayName(elem)
+			return "[" + ArrayLenSpelling(td) + "]" + DisplayName(elem)
 		case KindMap:
 			return "map[?]" + DisplayName(elem)
 		case KindChan:
