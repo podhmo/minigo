@@ -498,7 +498,9 @@ loop:
 			var cerr error
 			if tt.Fn, cerr = proc.engine.Member(testCtx, refs[ti.Pkg], ti.Name); cerr == nil {
 				cerr = proc.run(testCtx, tt)
-				if cerr != nil && !tt.Started && testCtx.Err() == nil {
+				// A test left behind when its time was up still owns tt, so
+				// Started is read last.
+				if cerr != nil && testCtx.Err() == nil && !tt.Started {
 					// The process ended before this test, which gets a new one.
 					rep.note(endedBetweenTests, cerr)
 					failed = true
