@@ -543,6 +543,59 @@ func valueTypedef(x runtime.Value) *runtime.TypeDef {
 	return nil
 }
 
+var integerNames = map[string]bool{
+	"int": true, "int8": true, "int16": true, "int32": true, "int64": true, "rune": true,
+	"uint": true, "uint8": true, "uint16": true, "uint32": true, "uint64": true, "byte": true, "uintptr": true,
+}
+
+// otherLayout reports whether et is of another kind than the variable at
+// ref, among strings, slices, integers, floats, and structs and arrays. It
+// leaves out the pairs it cannot tell apart.
+func (v *VM) otherLayout(ref runtime.Value, et *runtime.TypeDef) bool {
+	const (
+		unknown = iota
+		str
+		slice
+		integer
+		float
+		aggregate // a struct or an array
+	)
+	src, dst := unknown, unknown
+	x, _ := runtime.Deref(ref)
+	switch x := runtime.Unwrap(x).(type) {
+	case string:
+		src = str
+	case int64:
+		src = integer
+	case float64:
+		src = float
+	case *runtime.Slice:
+		src = slice
+		if runtime.ArrayTypedef(x.Typ) {
+			src = aggregate
+		}
+	case *runtime.Struct:
+		src = aggregate
+	}
+	ut := v.peelNamed(et)
+	switch name := v.underlyingShape(et); {
+	case name == "string":
+		dst = str
+	case name == "float32", name == "float64":
+		dst = float
+	case integerNames[name]:
+		dst = integer
+	case ut != nil && ut.Kind == runtime.KindSlice && !runtime.ArrayTypedef(ut):
+		dst = slice
+	case ut != nil && ut.Kind == runtime.KindStruct && ut.HostNew == nil:
+		dst = aggregate
+	}
+	if src == unknown || dst == unknown || dst == aggregate && src > slice {
+		return false
+	}
+	return src != dst
+}
+
 // pointeeShapeEq reports whether the value under an untagged pointer
 // shares et's underlying shape: the pointee's own typedef compares by
 // convShapeEq (`(*S)(&struct{X int}{1})` — a bare literal's anonymous
@@ -881,6 +934,14 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 	}
 	if _, ok := runtime.Deref(x); !ok && !(srcUnsafe && hostPtrBox(x)) {
 		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
+	}
+	if srcUnsafe && v.H.ElemOf != nil {
+		// the pointer keeps reading the variable as the type it has, so a
+		// T it could never be is refused here rather than read wrongly.
+		if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && v.otherLayout(x, et) {
+			dv, _ := runtime.Deref(x)
+			return nil, fmt.Errorf("cannot keep a pointer to %s as %s: only a direct read like *(%s)(p) can look at it as another type", typeNameOf(dv), tdName(td), tdName(td))
+		}
 	}
 	var ptag *runtime.TypeDef
 	// an unsafe.Pointer source converts to any *T — Go exempts it from

@@ -1,0 +1,62 @@
+main.MW map true
+false [a] 1
+true
+a
+main.MW map false
+false [a] 1
+true
+a
+main.SS slice true
+false 1 1
+x
+main.SS slice false
+false 1 1
+x
+time.Time struct true
+1970-01-01 00:00:05 +0000 UTC
+time.Time struct false
+1970-01-01 00:00:05 +0000 UTC
+*time.Time ptr true
+false
+*time.Time ptr false
+false
+time.Duration int64 true
+3ns
+time.Duration int64 false
+3ns
+reflect.Kind uint true
+int
+reflect.Kind uint false
+int
+main.MW map true
+true [] 0
+main.MW map false
+true [] 0
+main.SS slice true
+true 0 0
+main.SS slice false
+true 0 0
+time.Time struct true
+0001-01-01 00:00:00 +0000 UTC
+time.Time struct false
+0001-01-01 00:00:00 +0000 UTC
+*time.Time ptr true
+true
+*time.Time ptr false
+true
+time.Duration int64 true
+0s
+time.Duration int64 false
+0s
+reflect.Kind uint true
+invalid
+reflect.Kind uint false
+invalid
+main.P ptr main.P ptr true
+main.P ptr false
+main.S slice main.S slice true
+main.S slice false
+main.M map main.M map true
+main.M map false
+*main.P ptr main.P ptr false
+main.P ptr true

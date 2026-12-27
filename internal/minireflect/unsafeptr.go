@@ -1,0 +1,520 @@
+package minireflect
+
+import (
+	"fmt"
+	"math"
+	"reflect"
+	"sync"
+
+	"github.com/podhmo/minigo/internal/runtime"
+)
+
+// pointerTable is the part of the engine that converts between script
+// pointers and the integers a uintptr conversion gives them. A
+// [runtime.VMCaller] that implements it lets [RValue.UnsafeAddr]
+// results convert back to pointers.
+type pointerTable interface {
+	// PointerAddr returns the address of ref and records it, so that
+	// PointerAt can find ref again while its referent is alive.
+	PointerAddr(ref runtime.Value) (addr uint64, ok bool)
+	// PointerAt returns the pointer recorded for exactly addr.
+	PointerAt(addr uint64) (ref runtime.Value, ok bool)
+}
+
+// PointerAdd returns the pointer off bytes past p, an unsafe.Pointer
+// value, in the amd64 layout [OffsetOf] and [SizeOf] describe. The result
+// points at a field of the struct p points at (at any depth), or at
+// another element of the slice or array p points into. ok is false when p
+// is not a script pointer or no field or element starts at that offset.
+func PointerAdd(h Hooks, vc runtime.VMCaller, p runtime.Value, off int64) (ref runtime.Value, ok bool) {
+	e := &Env{h: h}
+	if sp := stringPtr(p); sp != nil {
+		if off < 0 || off > int64(len(sp.S)) {
+			return nil, false
+		}
+		return &runtime.GoValue{V: &runtime.StringPtr{S: sp.S[off:]}}, true
+	}
+	ref, ok = scriptPointer(vc, p)
+	if !ok || off == 0 {
+		return ref, ok
+	}
+	if ir, isIndex := ref.(*runtime.IndexRef); isIndex && ir.Slice() != nil {
+		et := e.pointeeTd(vc, ref)
+		if et == nil {
+			return nil, false
+		}
+		size := int64(e.rtypeOf(et).sizeOf())
+		i, isInt := runtime.Unwrap(ir.Key).(int64)
+		if size > 0 && isInt && (off < 0 || off >= size) {
+			// gc allows an address one past the end, but no pointer in
+			// this model names it.
+			n := off / size
+			if off%size < 0 {
+				n--
+			}
+			if i+n < 0 || i+n >= int64(ir.Slice().Len()) {
+				return nil, false
+			}
+			ref, off = &runtime.IndexRef{Base: ir.Base, Key: i + n}, off-n*size
+		}
+	}
+	return e.fieldAt(vc, ref, off)
+}
+
+// fieldAt descends from ref to the field that starts off bytes into its
+// referent.
+func (e *Env) fieldAt(vc runtime.VMCaller, ref runtime.Value, off int64) (runtime.Value, bool) {
+	for off != 0 {
+		next, start, ok := e.partAt(vc, ref, off)
+		if !ok {
+			return nil, false
+		}
+		ref, off = next, off-start
+	}
+	return ref, true
+}
+
+// partAt returns a pointer to the field or array element of ref's
+// referent that covers byte off, and the byte that part starts at.
+func (e *Env) partAt(vc runtime.VMCaller, ref runtime.Value, off int64) (part runtime.Value, start int64, ok bool) {
+	v, ok := runtime.Deref(ref)
+	if !ok || off < 0 {
+		return nil, 0, false
+	}
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.Struct:
+		std := e.structTd(x.Def)
+		if std == nil {
+			return nil, 0, false
+		}
+		fts, t := e.fieldTypes(std), e.rtypeOf(std)
+		for i := range min(len(fts), len(x.Fields)) {
+			if fts[i] == nil {
+				return nil, 0, false
+			}
+			start, size := int64(fieldOffset(t, fts, i)), int64(e.rtypeOf(fts[i]).sizeOf())
+			if off < start || off >= start+size {
+				continue
+			}
+			return &runtime.FieldRef{Base: x, Name: std.Fields[i], Path: []int{i}}, start, true
+		}
+	case *runtime.Slice:
+		td := e.pointeeTd(vc, ref)
+		if td == nil || e.rtypeOf(td).Kind() != reflect.Array {
+			return nil, 0, false
+		}
+		et := e.elemOf(td)
+		if et == nil {
+			return nil, 0, false
+		}
+		size := int64(e.rtypeOf(et).sizeOf())
+		if size == 0 || off/size >= int64(x.Len()) {
+			return nil, 0, false
+		}
+		return &runtime.IndexRef{Base: x, Key: off / size}, off / size * size, true
+	}
+	return nil, 0, false
+}
+
+// scriptPointer returns the script pointer behind p, an unsafe.Pointer
+// value or the integer a uintptr conversion gave one.
+func scriptPointer(vc runtime.VMCaller, p runtime.Value) (runtime.Value, bool) {
+	p = runtime.Unwrap(p)
+	var addr uint64
+	switch x := p.(type) {
+	case int64:
+		addr = uint64(x)
+	case uint64:
+		addr = x
+	default:
+		_, ok := runtime.Deref(p)
+		return p, ok
+	}
+	pt, ok := vc.(pointerTable)
+	if !ok {
+		return nil, false
+	}
+	return pt.PointerAt(addr)
+}
+
+// pointeeTd returns the declared type of the variable ref points at, or
+// nil when it has none.
+func (e *Env) pointeeTd(vc runtime.VMCaller, ref runtime.Value) *runtime.TypeDef {
+	switch r := ref.(type) {
+	case *runtime.Cell:
+		if r.Typ != nil {
+			return r.Typ
+		}
+	case *runtime.FieldRef:
+		if st, i, ok := r.Find(); ok {
+			if std := e.structTd(st.Def); std != nil {
+				if fts := e.fieldTypes(std); i < len(fts) {
+					return fts[i]
+				}
+			}
+			return nil
+		}
+	case *runtime.IndexRef:
+		if sl := r.Slice(); sl != nil && sl.Typ != nil {
+			return e.elemOf(sl.Typ)
+		}
+	}
+	if v, ok := runtime.Deref(ref); ok && vc != nil {
+		return vc.TypeOf(v)
+	}
+	return nil
+}
+
+func (e *Env) newAt(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("reflect.NewAt needs 2 args, got %d", len(args))
+	}
+	t := asRType(args[0])
+	if t == nil {
+		return nil, fmt.Errorf("reflect.NewAt: arg is %T, not a reflect.Type", args[0])
+	}
+	if rv, ok := e.hostAddrs.find(args[1], t); ok {
+		return e.boxValue(e.wrapHost(vc, rv.Addr())), nil
+	}
+	ref, ok := scriptPointer(vc, args[1])
+	if !ok {
+		return nil, fmt.Errorf("reflect.NewAt(%s): the address is not one minigo can turn back into a pointer", t.String())
+	}
+	// a struct and its first field share an address, so ref may be the
+	// outer one of the two.
+	for {
+		td := e.pointeeTd(vc, ref)
+		if td == nil {
+			return nil, fmt.Errorf("reflect.NewAt(%s): the type of the variable at the address is unknown", t.String())
+		}
+		if e.rtypeOf(td) == t {
+			return e.boxValue(&RValue{e: e, vc: vc, val: ref, td: e.pointerTd(td)}), nil
+		}
+		part, _, ok := e.partAt(vc, ref, 0)
+		if !ok {
+			return nil, fmt.Errorf("reflect.NewAt(%s): the variable at the address is a %s; reading memory as another type is not supported", t.String(), e.rtypeOf(td).String())
+		}
+		ref = part
+	}
+}
+
+// hostAddrs remembers the latest host variables whose address
+// [RValue.UnsafeAddr] gave out, so that reflect.NewAt can point at them.
+// The pointer keeps the access rights of the value the address came from:
+// an unexported field stays read-only, unlike in gc, because the fields of
+// a host value can be the interpreter's own state. Code that asks
+// CanInterface first sees the difference, and any other use panics.
+//
+// Only a few are kept, since Go requires the address to be converted in
+// the expression that calls UnsafeAddr.
+type hostAddrs struct {
+	mu   sync.Mutex
+	vars [16]hostVar
+	next int
+}
+
+type hostVar struct {
+	addr uintptr
+	rv   reflect.Value
+}
+
+func (h *hostAddrs) add(addr uintptr, rv reflect.Value) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.vars[h.next] = hostVar{addr, rv}
+	h.next = (h.next + 1) % len(h.vars)
+}
+
+// find returns the remembered variable of type t at the address p holds.
+func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
+	var addr uintptr
+	switch x := runtime.Unwrap(p).(type) {
+	case int64:
+		addr = uintptr(x)
+	case uint64:
+		addr = uintptr(x)
+	default:
+		return reflect.Value{}, false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for i := range h.vars {
+		// the newest first
+		v := h.vars[(h.next-1-i+2*len(h.vars))%len(h.vars)]
+		if v.rv.IsValid() && v.addr == addr && t.e.hostTypeOf(v.rv.Type()) == t {
+			return v.rv, true
+		}
+	}
+	return reflect.Value{}, false
+}
+
+// ViewAs returns what (*T)(p) points at when the variable at p, an
+// unsafe.Pointer, has another layout than T: ptd is the type *T. The
+// result points at a copy, so it only serves a read. These are the views
+// Go code takes of memory without depending on more than the documented
+// layouts:
+//
+//   - a []byte as a string and a string as a []byte
+//   - a string or a slice as a struct of its pointer, length and
+//     capacity, and such a struct as a string or a slice
+//   - a number as a number of another type and at most its size
+//   - a struct as one with the same field types under other names
+//   - a struct or an array as its first field or element
+//
+// ok is false when the two have the same layout or p is none of these.
+func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value) (view runtime.Value, ok bool, err error) {
+	e := &Env{h: h}
+	td := e.elemOf(ptd)
+	if td == nil {
+		return nil, false, nil
+	}
+	t := e.rtypeOf(td)
+	cell := func(v runtime.Value) (runtime.Value, bool, error) {
+		return &runtime.Cell{Elem: v, Typ: td}, true, nil
+	}
+	if sp := stringPtr(p); sp != nil {
+		if t.Kind() != reflect.Uint8 || sp.S == "" {
+			return nil, false, nil
+		}
+		v, err := vc.Convert(td, int64(sp.S[0]))
+		if err != nil {
+			return nil, false, err
+		}
+		return cell(v)
+	}
+	ref, ok := scriptPointer(vc, p)
+	if !ok {
+		return nil, false, nil
+	}
+	for {
+		src := e.pointeeTd(vc, ref)
+		if src == nil {
+			return nil, false, nil
+		}
+		s := e.rtypeOf(src)
+		if s == t {
+			return ref, true, nil
+		}
+		x, ok := runtime.Deref(ref)
+		if !ok {
+			return nil, false, nil
+		}
+		x = runtime.Unwrap(x)
+		sk, tk := s.Kind(), t.Kind()
+		switch {
+		case isHeaderKind(sk) && tk == reflect.Struct:
+			return e.headerOf(vc, td, x)
+		case isHeaderKind(tk) && (sk != tk && isHeaderKind(sk) || sk == reflect.Struct && e.isHeader(src)):
+			data, n, c, ok := headerParts(x)
+			if !ok {
+				return nil, false, fmt.Errorf("unsafe: cannot read a %s as a %s: its pointer is not one to a string or a slice", s.String(), t.String())
+			}
+			v, err := fromHeader(vc, td, tk, data, n, c)
+			if err != nil {
+				return nil, false, fmt.Errorf("unsafe: cannot read a %s as a %s: %w", s.String(), t.String(), err)
+			}
+			return cell(v)
+		case isNumKind(sk) && isNumKind(tk):
+			if sk == tk {
+				return nil, false, nil
+			}
+			if t.sizeOf() > s.sizeOf() {
+				return nil, false, fmt.Errorf("unsafe: reading a %s as a %s goes past its end", s.String(), t.String())
+			}
+			v, err := vc.Convert(td, numOf(tk, bitsOf(sk, x)))
+			if err != nil {
+				return nil, false, err
+			}
+			return cell(v)
+		case sk == reflect.Struct && tk == reflect.Struct && e.sameFields(src, td):
+			st, isStruct := x.(*runtime.Struct)
+			out, zeroed := runtime.Unwrap(vc.Zero(td)).(*runtime.Struct)
+			if !isStruct || !zeroed {
+				return nil, false, nil
+			}
+			for i, f := range st.Fields {
+				out.Fields[i] = runtime.Copy(f)
+			}
+			return cell(runtime.Tag(td, out))
+		case sk == reflect.Struct && tk != reflect.Struct, sk == reflect.Array && tk != reflect.Array:
+			if ref, _, ok = e.partAt(vc, ref, 0); !ok {
+				return nil, false, nil
+			}
+		default:
+			return nil, false, nil
+		}
+	}
+}
+
+// stringPtr returns the string pointer p boxes, or nil.
+func stringPtr(p runtime.Value) *runtime.StringPtr {
+	if gv, ok := runtime.Unwrap(p).(*runtime.GoValue); ok {
+		sp, _ := gv.V.(*runtime.StringPtr)
+		return sp
+	}
+	return nil
+}
+
+func isHeaderKind(k reflect.Kind) bool { return k == reflect.String || k == reflect.Slice }
+
+func isNumKind(k reflect.Kind) bool {
+	return reflect.Int <= k && k <= reflect.Float64
+}
+
+// isHeader reports whether the struct type td is laid out like a string
+// or slice header: a pointer and one or two ints.
+func (e *Env) isHeader(td *runtime.TypeDef) bool {
+	fts := e.fieldTypes(e.structTd(td))
+	if len(fts) != 2 && len(fts) != 3 {
+		return false
+	}
+	for i, ft := range fts {
+		if ft == nil {
+			return false
+		}
+		k := e.rtypeOf(ft).Kind()
+		if i == 0 && k != reflect.UnsafePointer || i > 0 && k != reflect.Int {
+			return false
+		}
+	}
+	return true
+}
+
+// sameFields reports whether the struct types a and b have the same field
+// types in the same order.
+func (e *Env) sameFields(a, b *runtime.TypeDef) bool {
+	as, bs := e.structTd(a), e.structTd(b)
+	if as == nil || bs == nil || len(as.Fields) != len(bs.Fields) {
+		return false
+	}
+	bts := e.fieldTypes(bs)
+	for i, at := range e.fieldTypes(as) {
+		if at == nil || bts[i] == nil || e.rtypeOf(at) != e.rtypeOf(bts[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// headerParts splits a string, a slice or a header struct into the
+// pointer, length and capacity its header holds. data is nil for a nil
+// pointer.
+func headerParts(x runtime.Value) (data runtime.Value, n, c int64, ok bool) {
+	switch x := x.(type) {
+	case string:
+		if x == "" {
+			return nil, 0, 0, true
+		}
+		return &runtime.GoValue{V: &runtime.StringPtr{S: x}}, int64(len(x)), int64(len(x)), true
+	case *runtime.Slice:
+		if x.Cap() == 0 {
+			return nil, 0, 0, true
+		}
+		return &runtime.IndexRef{Base: x.Reslice(0, x.Cap(), x.Cap(), x.Typ, true), Key: int64(0)}, x.Len(), x.Cap(), true
+	case runtime.Nil, *runtime.TypedNil:
+		return nil, 0, 0, true
+	case *runtime.Struct:
+		words := make([]int64, 0, 2)
+		for _, f := range x.Fields[1:] {
+			w, isInt := runtime.Unwrap(f).(int64)
+			if !isInt {
+				return nil, 0, 0, false
+			}
+			words = append(words, w)
+		}
+		n, c = words[0], words[len(words)-1]
+		switch p := runtime.Unwrap(x.Fields[0]).(type) {
+		case runtime.Nil, *runtime.TypedNil:
+			return nil, n, c, true
+		case *runtime.IndexRef:
+			return p, n, c, p.Slice() != nil
+		case *runtime.GoValue:
+			return p, n, c, stringPtr(p) != nil
+		}
+	}
+	return nil, 0, 0, false
+}
+
+// fromHeader builds the string or slice of type td whose header holds
+// data, n and c. It checks what gc trusts: the bytes must exist.
+func fromHeader(vc runtime.VMCaller, td *runtime.TypeDef, k reflect.Kind, data runtime.Value, n, c int64) (runtime.Value, error) {
+	if data == nil {
+		if n != 0 {
+			return nil, fmt.Errorf("the pointer is nil and the length is %d", n)
+		}
+		return vc.Zero(td), nil
+	}
+	if k == reflect.String {
+		c = n // the header has no capacity
+	}
+	if sp := stringPtr(data); sp != nil {
+		// a capacity past the end of the string cannot be used in gc
+		// either; code that fills it in carelessly only reads the length
+		c = min(c, int64(len(sp.S)))
+		if n < 0 || n > c || c > int64(len(sp.S)) {
+			return nil, fmt.Errorf("length %d and capacity %d are out of range for %d bytes", n, c, len(sp.S))
+		}
+		if k == reflect.String {
+			return vc.Convert(td, sp.S[:n])
+		}
+		// gc's slice shares the string's memory, where a store faults
+		b := make([]byte, n)
+		copy(b, sp.S)
+		return vc.Convert(td, runtime.NewByteSlice(b, runtime.BytesOf("").Typ))
+	}
+	ref := data.(*runtime.IndexRef)
+	sl := ref.Slice()
+	i, ok := runtime.Unwrap(ref.Key).(int64)
+	if !ok || n < 0 || n > c || i+c > sl.Cap() {
+		return nil, fmt.Errorf("length %d and capacity %d are out of range for %d elements", n, c, sl.Cap()-i)
+	}
+	return vc.Convert(td, sl.Reslice(i, i+n, i+c, sl.Typ, true))
+}
+
+// headerOf returns a pointer to a struct of type td that holds the header
+// of x, a string or a slice.
+func (e *Env) headerOf(vc runtime.VMCaller, td *runtime.TypeDef, x runtime.Value) (runtime.Value, bool, error) {
+	if !e.isHeader(td) {
+		return nil, false, fmt.Errorf("unsafe: reading a string or slice header as %s is not supported: want fields of type unsafe.Pointer and int", e.rtypeOf(td).String())
+	}
+	data, n, c, ok := headerParts(x)
+	st, isStruct := runtime.Unwrap(vc.Zero(td)).(*runtime.Struct)
+	if !ok || !isStruct {
+		return nil, false, nil
+	}
+	if _, isString := x.(string); isString && len(st.Fields) == 3 {
+		return nil, false, fmt.Errorf("unsafe: reading a string as %s goes past its end", e.rtypeOf(td).String())
+	}
+	if data != nil {
+		st.Fields[0] = runtime.Tag(e.fieldTypes(e.structTd(td))[0], data)
+	}
+	st.Fields[1] = n
+	if len(st.Fields) == 3 {
+		st.Fields[2] = c
+	}
+	return &runtime.Cell{Elem: runtime.Tag(td, st), Typ: td}, true, nil
+}
+
+// bitsOf returns the memory of x, a number of kind k.
+func bitsOf(k reflect.Kind, x runtime.Value) uint64 {
+	switch f, isFloat := x.(float64); {
+	case !isFloat:
+		return uint64(intOf(x))
+	case k == reflect.Float32:
+		return uint64(math.Float32bits(float32(f)))
+	default:
+		return math.Float64bits(f)
+	}
+}
+
+// numOf returns the number of kind k whose memory starts with bits, on a
+// little-endian machine.
+func numOf(k reflect.Kind, bits uint64) runtime.Value {
+	switch k {
+	case reflect.Float32:
+		return float64(math.Float32frombits(uint32(bits)))
+	case reflect.Float64:
+		return math.Float64frombits(bits)
+	}
+	return int64(bits)
+}

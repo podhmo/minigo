@@ -447,7 +447,7 @@ func (c *compiler) undecidableMemberCall(x *ast.CallExpr) (*ast.SelectorExpr, bo
 	if id, ok := sel.X.(*ast.Ident); ok && c.fs.lookupBinding(id.Name) != nil {
 		return nil, false
 	}
-	if ref, _, ok := c.selTypRef(sel); !ok {
+	if ref, _, ok := c.selTypRef(sel); !ok || ref.Path == "unsafe" { // its one type is known
 		return nil, false
 	} else if c.askIndexed(ref).Kind == semantics.Found {
 		return nil, false
@@ -726,6 +726,23 @@ unwrapped:
 				}
 			}
 		}
+	}
+	if x == c.viewRead {
+		// unsafe.View·As(*T, p) for (*T)(p)
+		c.viewRead = nil
+		c.calleeExpr(&ast.SelectorExpr{
+			X:   &ast.Ident{Name: c.unsafeName(), NamePos: x.Pos()},
+			Sel: &ast.Ident{Name: "View·As", NamePos: x.Pos()},
+		})
+		c.typeExpr(ast.Unparen(x.Fun))
+		c.expr(x.Args[0])
+		c.emit3(bytecode.OpCall, 2, 0, c.callSiteArgs(
+			[]bytecode.ArgHint{{Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}}, x.Pos()), x.Pos())
+		return
+	}
+	if add := c.pointerArith(fun, x); add != nil {
+		c.call(add)
+		return
 	}
 	// unsafe.Sizeof(x)/unsafe.Alignof(x): the answer comes from the
 	// operand's DECLARED type — `var x any = int64(1)` measures the
@@ -1158,4 +1175,115 @@ func (c *compiler) starOperandIsValue(e ast.Expr) bool {
 		return c.starOperandIsValue(t.X)
 	}
 	return false
+}
+
+// unsafeFunc reports whether fun names the member of package unsafe.
+func (c *compiler) unsafeFunc(fun ast.Expr, member string) bool {
+	sel, ok := ast.Unparen(fun).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != member {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || c.fs.lookupBinding(id.Name) != nil {
+		return false
+	}
+	ref, ok := c.importRef(id.Name)
+	return ok && ref.Path == "unsafe"
+}
+
+// noteViewRead marks e when it is a conversion (*T)(p), p possibly an
+// unsafe.Pointer, whose result is only read through, as in *(*T)(p).
+// Such a read can look at a variable as another type, a []byte as a
+// string for example, because no pointer of the wrong type outlives it.
+func (c *compiler) noteViewRead(e ast.Expr) {
+	call, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return
+	}
+	if _, isStar := ast.Unparen(call.Fun).(*ast.StarExpr); !isStar || !c.isTypeForm(call.Fun) {
+		return
+	}
+	if c.unsafeName() != "" {
+		c.viewRead = call
+	}
+}
+
+// unsafeName returns the name package unsafe has here, or "" when the file
+// does not import it or a local variable hides the name.
+func (c *compiler) unsafeName() string {
+	if c.file == nil || c.file.AST == nil {
+		return ""
+	}
+	for _, spec := range c.file.AST.Imports {
+		if spec.Path.Value != `"unsafe"` {
+			continue
+		}
+		name := "unsafe"
+		if spec.Name != nil {
+			name = spec.Name.Name
+		}
+		if name != "_" && name != "." && c.fs.lookupBinding(name) == nil {
+			return name
+		}
+	}
+	return ""
+}
+
+// pointerArith rewrites unsafe.Pointer(uintptr(p) + n), with any sum or
+// difference that starts with uintptr(p), to the form of unsafe.Add that
+// takes the added and the subtracted bytes apart, and returns nil for any
+// other call. The unsafe rules only allow the arithmetic inside the one
+// expression, so this is where the pointer and the offset are both known;
+// the sum alone does not say which variable it points into.
+func (c *compiler) pointerArith(fun ast.Expr, x *ast.CallExpr) *ast.CallExpr {
+	if len(x.Args) != 1 || !c.unsafeFunc(fun, "Pointer") {
+		return nil
+	}
+	sel := ast.Unparen(fun).(*ast.SelectorExpr)
+	zero := &ast.CallExpr{
+		Fun:    &ast.Ident{Name: "uintptr", NamePos: x.Lparen},
+		Lparen: x.Lparen, Args: []ast.Expr{&ast.BasicLit{Kind: token.INT, Value: "0", ValuePos: x.Lparen}}, Rparen: x.Lparen,
+	}
+	p, plus, minus := c.splitPointerSum(x.Args[0], zero)
+	if p == nil || (plus == zero && minus == zero) {
+		return nil
+	}
+	return &ast.CallExpr{
+		Fun:    &ast.SelectorExpr{X: sel.X, Sel: &ast.Ident{Name: "Add", NamePos: sel.Sel.NamePos}},
+		Lparen: x.Lparen, Args: []ast.Expr{p, plus, minus}, Rparen: x.Rparen,
+	}
+}
+
+// splitPointerSum finds the conversion uintptr(p) a sum starts with, and
+// returns its operand p with the sum of the terms added to it and the sum
+// of the terms subtracted from it, both starting from zero. They stay
+// apart because uintptr(0) - 4 is not a valid constant. The pointer is
+// nil when the sum starts with anything else.
+func (c *compiler) splitPointerSum(e, zero ast.Expr) (p, plus, minus ast.Expr) {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.CallExpr:
+		id, ok := ast.Unparen(x.Fun).(*ast.Ident)
+		if !ok || id.Name != "uintptr" || len(x.Args) != 1 {
+			return nil, nil, nil
+		}
+		if r, ok := c.resolveName(id.Name); ok && !r.predecl {
+			return nil, nil, nil
+		}
+		return x.Args[0], zero, zero
+	case *ast.BinaryExpr:
+		if x.Op != token.ADD && x.Op != token.SUB {
+			return nil, nil, nil
+		}
+		p, plus, minus := c.splitPointerSum(x.X, zero)
+		if p == nil {
+			return nil, nil, nil
+		}
+		into := &plus
+		if x.Op == token.SUB {
+			into = &minus
+		}
+		*into = &ast.BinaryExpr{X: *into, OpPos: x.OpPos, Op: token.ADD, Y: x.Y}
+		return p, plus, minus
+	}
+	return nil, nil, nil
 }

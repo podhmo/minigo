@@ -1,0 +1,19 @@
+x bool true true
+true
+y int64 true true
+7
+in main.In true true
+{a:1 b:in}
+arr [3]int32 true true
+[1 2 3]
+any interface {} true true
+dyn
+ptr *int true true
+name string true true
+nm
+99 3.5 {1 deep}
+set
+5 viaadd [1 42 3]
+40 10
+true
+false

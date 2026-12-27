@@ -172,7 +172,11 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
 
-- [ ] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Compare binding these packages to the host with modelling the operations.
+- [x] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Only the common forms are modelled, and no system call reaches the host except the terminal check.
+
+- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit of 10,000, which go-cmp reaches before it detects a transformer that never ends.
+
+- [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field.
 
 - [ ] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
 

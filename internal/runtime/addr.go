@@ -145,3 +145,15 @@ func FuncAt(addr uintptr) (ref FuncRef, ok bool) {
 	ref.Fn = at.fn.Value()
 	return ref, ref.Fn != nil
 }
+
+// StringPtr is the pointer to the bytes of S that the data word of a
+// string header holds. Scripts see it boxed in a [GoValue], as an
+// unsafe.Pointer.
+type StringPtr struct{ S string }
+
+// Addr is the address of the first byte. A string and its substrings
+// share memory, so the distance between two of them is their offset.
+func (p *StringPtr) Addr() uintptr { return uintptr(unsafe.Pointer(unsafe.StringData(p.S))) }
+
+// ContentKey makes two pointers to the same byte equal.
+func (p *StringPtr) ContentKey() any { return p.Addr() }

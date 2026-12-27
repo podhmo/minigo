@@ -169,6 +169,7 @@ func (c *compiler) expr(e ast.Expr) {
 			c.getRef(x.Name, x.Pos())
 		}
 	case *ast.SelectorExpr:
+		c.noteViewRead(x.X)
 		c.boxReceiver(x.X, x.Sel.Name)
 		c.selectorBase(x.X, x.Sel.Name)
 		// the member's own position — Go reports a select failure at the
@@ -226,6 +227,7 @@ func (c *compiler) expr(e ast.Expr) {
 		}
 		c.emit(bytecode.OpSlice, 0, 0, x.Lbrack)
 	case *ast.StarExpr:
+		c.noteViewRead(x.X)
 		c.expr(x.X)
 		c.emitDerefSite(x.Pos())
 	case *ast.ParenExpr:

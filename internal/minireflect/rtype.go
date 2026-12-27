@@ -843,7 +843,9 @@ func (t *RType) declPkgPath() string {
 				return "main"
 			}
 		}
-		return t.td.Pkg.Path
+		// a test's external package is loaded as "p_test [p.test]"
+		path, _, _ := strings.Cut(t.td.Pkg.Path, " [")
+		return path
 	}
 	return ""
 }
@@ -1027,13 +1029,7 @@ func (t *RType) FieldByIndex(idx []int) *StructField {
 
 func (t *RType) FieldByName(name string) (*StructField, bool) {
 	if t.rt != nil {
-		f, ok := t.rt.FieldByName(name)
-		if !ok {
-			return nil, false
-		}
-		return &StructField{Name: f.Name, PkgPath: f.PkgPath,
-			Type: t.e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
-			Index: f.Index, Anonymous: f.Anonymous}, true
+		return t.e.foundHostField(t.rt.FieldByName(name))
 	}
 	if t.Kind() != reflect.Struct {
 		trap("FieldByName of non-struct type %s", t.String())
@@ -1068,7 +1064,18 @@ func (t *RType) FieldByName(name string) (*StructField, bool) {
 			}
 		}
 	}
-	return nil, false
+	return &StructField{}, false
+}
+
+// foundHostField converts the result of a field lookup in a host type. The
+// field is zero when there is none.
+func (e *Env) foundHostField(f reflect.StructField, ok bool) (*StructField, bool) {
+	if !ok {
+		return &StructField{}, false
+	}
+	return &StructField{Name: f.Name, PkgPath: f.PkgPath,
+		Type: e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
+		Index: f.Index, Anonymous: f.Anonymous}, true
 }
 
 func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
@@ -1077,13 +1084,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	// other and a struct type reachable through multiple embedded paths
 	// annihilates its own matches.
 	if t.rt != nil {
-		f, ok := t.rt.FieldByNameFunc(match)
-		if !ok {
-			return nil, false
-		}
-		return &StructField{Name: f.Name, PkgPath: f.PkgPath,
-			Type: t.e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
-			Index: f.Index, Anonymous: f.Anonymous}, true
+		return t.e.foundHostField(t.rt.FieldByNameFunc(match))
 	}
 	if t.Kind() != reflect.Struct {
 		trap("FieldByNameFunc of non-struct type %s", t.String())
@@ -1103,7 +1104,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	next := []scan{{td: t.e.structTd(t.td)}}
 	var nextCount map[*runtime.TypeDef]int
 	visited := map[*runtime.TypeDef]bool{}
-	var result *StructField
+	result := &StructField{}
 	ok := false
 	for len(next) > 0 {
 		var current []scan
@@ -1129,7 +1130,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 					// a second match at this depth annihilates both —
 					// Go reports no field at all.
 					if count[st] > 1 || ok {
-						return nil, false
+						return &StructField{}, false
 					}
 					f := t.e.rtypeOf(st).Field(i)
 					f.Index = append(append([]int{}, sc.index...), i)

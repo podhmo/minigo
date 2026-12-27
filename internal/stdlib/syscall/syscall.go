@@ -23,6 +23,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"SIGUSR1": &runtime.GoValue{V: syscall.SIGUSR1},
 		"SIGUSR2": &runtime.GoValue{V: syscall.SIGUSR2},
 		"SIGPIPE": &runtime.GoValue{V: syscall.SIGPIPE},
+		"Signal":  signalTyp(),
 		"Errno":   errnoTyp(),
 		"ENOENT":  &runtime.GoValue{V: syscall.ENOENT},
 		"EEXIST":  &runtime.GoValue{V: syscall.EEXIST},
@@ -64,6 +65,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 func errnoTyp() *runtime.TypeDef {
 	return &runtime.TypeDef{Name: "syscall.Errno", Kind: runtime.KindNamedBasic,
 		Anon: ast.NewIdent("uintptr"), HostScalar: syscall.Errno(0)}
+}
+
+func signalTyp() *runtime.TypeDef {
+	return &runtime.TypeDef{Name: "syscall.Signal", Kind: runtime.KindNamedBasic,
+		Anon: ast.NewIdent("int"), HostScalar: syscall.Signal(0)}
 }
 
 // sysProcAttrTyp is a host struct: scripts fill exported fields and

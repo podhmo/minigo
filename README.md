@@ -216,9 +216,14 @@ internals (e.g. `reflect`'s `internal/abi` init).
 
 - **cgo** — `import "C"` is rejected at load
   (`cgo is not supported: import "C"`)
-- **`unsafe.Pointer` reinterpretation** — anything that needs
-  `unsafe.Pointer`/`SliceHeader` tricks traps (e.g. go-toml's
-  `internal/danger`, `reflect`'s `internal/abi` internals)
+- **most `unsafe.Pointer` reinterpretation** — a pointer that stays a view
+  of memory as another type traps (e.g. `reflect`'s `internal/abi`
+  internals). What works: `reflect.NewAt` on a script variable's address,
+  pointer arithmetic that reaches a field or an element, and a view read at
+  once, `*(*T)(unsafe.Pointer(&x))`, between strings, byte slices, their
+  headers and numbers
+- **system calls through `golang.org/x/sys/unix`** — every call traps, except
+  the one that asks whether a file descriptor is a terminal
 - **source-interpreted `net/netip`** — the bound `netip` package works,
   but `--src net/netip` is unsupported: its `unique.Make`-based
   initialization depends on compiler intrinsics and unsafe reinterpretation

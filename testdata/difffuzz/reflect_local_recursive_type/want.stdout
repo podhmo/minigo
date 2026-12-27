@@ -1,0 +1,14 @@
+main.P ptr
+main.P ptr main.P ptr true
+main.P ptr false
+main.S slice
+main.S slice main.S slice true
+main.S slice false
+main.M map
+main.M map main.M map true
+main.M map false
+*main.P ptr
+*main.P ptr main.P ptr false
+main.P ptr true
+main.N struct
+*main.N ptr

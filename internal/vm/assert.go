@@ -1754,10 +1754,28 @@ func hostPtrBox(x runtime.Value) bool {
 func (v *VM) unsafePtrAddr(x runtime.Value, box *runtime.Named) (uint64, bool) {
 	x = anchorMintRef(runtime.Unwrap(x))
 	if addr, ok := v.unsafePtrAddrOf(x); ok {
+		switch x.(type) {
+		case int64, uint64:
+			// the address of a pointer minted earlier: its entry names
+			// the referent, which this integer must not replace.
+			return addr, true
+		}
 		v.mintUnsafePtr(addr, x, box)
 		return addr, true
 	}
 	return 0, false
+}
+
+// PointerAddr returns the address uintptr(unsafe.Pointer(ref)) gives, and
+// records it for [VM.PointerAt].
+func (v *VM) PointerAddr(ref runtime.Value) (uint64, bool) {
+	return v.unsafePtrAddr(ref, nil)
+}
+
+// PointerAt returns the pointer whose address was converted to the integer
+// addr. ok is false when none was, or when its referent is gone.
+func (v *VM) PointerAt(addr uint64) (ref runtime.Value, ok bool) {
+	return v.reviveUnsafePtr(addr)
 }
 
 // anchorMintRef resolves a ref to the storage its address names, so a
@@ -2208,6 +2226,9 @@ func (v *VM) unsafePtrAddrOf(x runtime.Value) (uint64, bool) {
 		return n, true
 	}
 	if gv, ok := x.(*runtime.GoValue); ok {
+		if sp, ok := gv.V.(*runtime.StringPtr); ok {
+			return uint64(sp.Addr()), true
+		}
 		if rv := hostbridge.RVOf(gv.V); rv.IsValid() && (rv.Kind() == hostbridge.KindPtr || rv.Kind() == hostbridge.KindUnsafePointer) {
 			return uint64(rv.Pointer()), true
 		}

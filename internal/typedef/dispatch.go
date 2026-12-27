@@ -1200,6 +1200,11 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 		if td, ok := from.LocalTypes[t.Name]; ok {
 			return td, nil
 		}
+		// the snapshot predates the declaration itself, whose name is in
+		// scope in its own type (`type S []S`).
+		if from.Spec != nil && from.Spec.Name != nil && from.Spec.Name.Name == t.Name && from.Spec.TypeParams == nil && from.Kind != runtime.KindAlias {
+			return from, nil
+		}
 		if from.Pkg != nil && from.Pkg.Index != nil {
 			if info, ok := runtime.ConcreteIndex(from.Pkg.Index).Types[t.Name]; ok && info.Decl != nil {
 				vv, err := r.materialize(from.Pkg, info.Decl)

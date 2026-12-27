@@ -1,8 +1,10 @@
 package compile
 
 import (
+	"container/heap"
 	"go/ast"
 	"go/token"
+	"slices"
 
 	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -622,6 +624,26 @@ func (o *initTypeOracle) memberRef(ref initTypeRef, sel string, depth int, skipD
 	return initMember{kind: initMemberUnknown}
 }
 
+// specQueue is a heap of the specs still to be emitted. A spec whose
+// priority rises is queued again, so its older entries come out later.
+type specQueue []queuedSpec
+
+type queuedSpec struct {
+	spec *ast.ValueSpec
+	prio [3]int // const rank, outstanding dependencies, declaration order
+}
+
+func (q specQueue) Len() int           { return len(q) }
+func (q specQueue) Less(i, j int) bool { return slices.Compare(q[i].prio[:], q[j].prio[:]) < 0 }
+func (q specQueue) Swap(i, j int)      { q[i], q[j] = q[j], q[i] }
+func (q *specQueue) Push(x any)        { *q = append(*q, x.(queuedSpec)) }
+func (q *specQueue) Pop() any {
+	old := *q
+	last := old[len(old)-1]
+	*q = old[:len(old)-1]
+	return last
+}
+
 // sortInitSpecs returns dependency-gated priority order, matching go's types2 initOrder:
 // repeatedly emit the unemitted spec with the fewest outstanding
 // dependencies, breaking ties by declaration order. Dependencies
@@ -663,24 +685,23 @@ func sortInitSpecs(ix *index.Index, reps []*index.Decl, deps map[*ast.ValueSpec]
 		}
 		return false
 	}
-	for len(emitted) < len(reps) {
-		var best *index.Decl
-		bestDeps, bestOrder := -1, -1
-		bestRank := 1
-		for _, d := range reps {
-			vs := d.Spec.(*ast.ValueSpec)
-			if emitted[vs] {
-				continue
-			}
-			rank := 1
-			if isConstSpec(vs) && ndeps[vs] == 0 {
-				rank = 0
-			}
-			if best == nil || rank < bestRank ||
-				(rank == bestRank && (ndeps[vs] < bestDeps || (ndeps[vs] == bestDeps && order[vs] < bestOrder))) {
-				best, bestDeps, bestOrder, bestRank = d, ndeps[vs], order[vs], rank
-			}
+	ready := make(specQueue, 0, len(reps))
+	push := func(vs *ast.ValueSpec) {
+		rank := 1
+		if ndeps[vs] == 0 && isConstSpec(vs) {
+			rank = 0
 		}
+		heap.Push(&ready, queuedSpec{vs, [3]int{rank, ndeps[vs], order[vs]}})
+	}
+	for _, d := range reps {
+		push(d.Spec.(*ast.ValueSpec))
+	}
+	for len(emitted) < len(bySpec) {
+		next := heap.Pop(&ready).(queuedSpec)
+		if emitted[next.spec] {
+			continue // queued again when a dependency was emitted
+		}
+		best := bySpec[next.spec]
 		// a dependency cycle leaves every node dep-blocked; the minimum
 		// still pops, keeping the order total like go's cycle fallback.
 		vs := best.Spec.(*ast.ValueSpec)
@@ -688,6 +709,9 @@ func sortInitSpecs(ix *index.Index, reps []*index.Decl, deps map[*ast.ValueSpec]
 		out = append(out, best)
 		for _, consumer := range consumers[vs] {
 			ndeps[consumer]--
+			if !emitted[consumer] {
+				push(consumer)
+			}
 		}
 	}
 	return out

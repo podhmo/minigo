@@ -1,0 +1,57 @@
+0 ptr *main.N true
+1 struct main.N true
+m
+2 map map[string]int true
+1 1
+p
+2 ptr *main.S true
+3 struct main.S true
+a
+4 int int true
+b
+4 int int true
+s
+2 struct main.S true
+a
+3 int int true
+b
+3 int int true
+ss
+2 slice []main.S true
+3 struct main.S true
+a
+4 int int true
+b
+4 int int true
+sp
+2 slice []*main.S true
+3 ptr *main.S true
+4 struct main.S true
+a
+5 int int true
+b
+5 int int true
+3 nil *main.S
+e
+2 nil error
+i
+2 interface interface {} true
+3 struct main.S true
+a
+4 int int false
+b
+4 int int false
+f
+2 func func() true
+t
+2 struct time.Time true
+false
+d
+2 int64 time.Duration true
+tp
+2 ptr *time.Time true
+3 struct time.Time true
+false
+nm
+2 map map[string]int true
+0 0

@@ -12,10 +12,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"testing"
 	"time"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -969,3 +971,6 @@ func (t *T) logMsgAt(vc runtime.VMCaller, msg string) {
 	}
 	t.logLineAt(pos, msg)
 }
+
+// APIType is the type reflect reports for t.
+func (t *T) APIType() reflect.Type { return reflect.TypeFor[*testing.T]() }
