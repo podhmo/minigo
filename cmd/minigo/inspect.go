@@ -42,6 +42,7 @@ func inspect(_ context.Context, args []string) error {
 		return usageErrorf("unknown command %q: want outline, def, doc, symbols, refs or impl", cmd)
 	}
 	limit, limitSet, asJSON := 50, false, false
+	in := ""
 	var tags, rest []string
 	for args = args[1:]; len(args) > 0; args = args[1:] {
 		flag, value, inline := strings.Cut(args[0], "=")
@@ -50,7 +51,7 @@ func inspect(_ context.Context, args []string) error {
 			continue
 		}
 		name := "--" + strings.TrimLeft(flag, "-")
-		if name == "--limit" || name == "--tags" {
+		if name == "--limit" || name == "--tags" || name == "--in" {
 			if !inline {
 				if len(args) < 2 {
 					return usageErrorf("%s requires a value", name)
@@ -68,6 +69,11 @@ func inspect(_ context.Context, args []string) error {
 			asJSON = true
 		case name == "--tags":
 			tags = append(tags, splitTags(value)...)
+		case name == "--in":
+			if value == "" {
+				return usageErrorf("--in requires a package")
+			}
+			in = value
 		case name == "--limit":
 			n, err := strconv.Atoi(value)
 			if err != nil || n < 0 {
@@ -81,6 +87,8 @@ func inspect(_ context.Context, args []string) error {
 	switch {
 	case limitSet && cmd != "symbols" && cmd != "refs" && cmd != "impl":
 		return usageErrorf("--limit applies to symbols, refs and impl only")
+	case in != "" && cmd == "outline":
+		return usageErrorf("--in does not apply to outline: name the package itself")
 	case cmd == "symbols" && (len(rest) != 1 || rest[0] == ""):
 		return usageErrorf("symbols takes exactly one text to search for")
 	case len(rest) == 0:
@@ -98,6 +106,11 @@ func inspect(_ context.Context, args []string) error {
 	nav, err := navigate.New(cwd, resolve.BuildConfig{Tags: tags})
 	if err != nil {
 		return err
+	}
+	if in != "" {
+		if err := nav.In(in); err != nil {
+			return fmt.Errorf("--in: %w", err)
+		}
 	}
 	var out inspectOutput
 	add := func(n int, at func(int) any, err error) {

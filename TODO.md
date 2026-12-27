@@ -210,6 +210,8 @@ migration; history above that point lives in the source repository.
 
 - [x] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl` through `inspect.SearchIn`.
 
+- [x] **`minigo inspect --in <package>`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): search inside a dependency, or one part of the module, without changing to its directory, resolving imports with the versions of the current module.
+
 - [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.
 
 - [x] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): compared with the separate commands on 44 past commits and dropped. It would save one call and hold a third of what small changes touch together.

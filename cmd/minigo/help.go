@@ -249,6 +249,15 @@ an interface of the module or of a dependency; * marks those of which only
 a pointer does. A generic type or interface counts when some type arguments
 fit. Types declared inside a function are not searched.
 
+--in looks inside a dependency, or at one part of the module: symbols, refs
+and impl then search that package and those below it, and the shorter form
+of a symbol is looked up there. A dependency keeps the versions of the
+current module, so there is no need to change to its directory.
+
+  minigo inspect symbols --in modernc.org/sqlite Driver
+  minigo inspect refs --in modernc.org/sqlite Driver.Open
+  minigo inspect impl --in ./internal io.Reader
+
 What an answer leaves out (excluded or broken files, matches past --limit)
 is reported on stderr, or under "notes" with --json: read it before you
 conclude that something does not exist. Exits 1 if an argument was not
@@ -260,6 +269,8 @@ gets values to filter: go doc github.com/podhmo/minigo/inspect.Search
 flags:
   --json          print one JSON object: results, notes, errors, and for
                   symbols, refs and impl the total number of matches
+  --in package    all but outline: search this package and those below it
+                  instead of the current module
   --limit n       symbols, refs, impl: print at most n matches (default
                   50, 0 for all)
   --tags tag,...  build tags for file selection, like go build -tags

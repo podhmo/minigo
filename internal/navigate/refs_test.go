@@ -530,3 +530,64 @@ func TestDanglingOtherPlatform(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestIn: a dependency is searched under its own import path, and its
+// imports resolve as the current module does, not as its go.mod says.
+func TestIn(t *testing.T) {
+	files := map[string]string{
+		"go.mod":               "module example.com/m\n\ngo 1.27\n\nrequire (\n\texample.com/dep v1.0.0\n\texample.com/low v1.0.0\n)\n\nreplace (\n\texample.com/dep => ./third/dep\n\texample.com/low => ./third/low\n)\n",
+		"m.go":                 "package m\n\nimport \"example.com/dep\"\n\nfunc F() { dep.New().Get() }\n",
+		"sub/s.go":             "package sub\n\nimport \"example.com/dep\"\n\nfunc G() { dep.New() }\n",
+		"third/dep/go.mod":     "module example.com/dep\n\ngo 1.27\n\nrequire example.com/low v0.9.0\n",
+		"third/dep/dep.go":     "package dep\n\nimport \"example.com/low\"\n\nfunc New() *low.T { return nil }\n\nfunc use() { New().Get() }\n",
+		"third/dep/inner/i.go": "package inner\n\nimport \"example.com/dep\"\n\ntype I interface{ Get() }\n\ntype Impl struct{}\n\nfunc (Impl) Get() { dep.New() }\n",
+		"third/low/go.mod":     "module example.com/low\n\ngo 1.27\n",
+		"third/low/low.go":     "package low\n\ntype T struct{}\n\nfunc (*T) Get() {}\n",
+	}
+	in := func(ref string) *Navigator {
+		n := writeModule(t, files)
+		if err := n.In(ref); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tc := range []struct {
+		in, symbol string
+		want       []string
+	}{
+		{"example.com/dep", "example.com/low.T.Get", []string{"third/dep/dep.go:7"}},
+		{"example.com/dep", "New", []string{"third/dep/dep.go:7", "third/dep/inner/i.go:9"}},
+		{"example.com/dep/inner", "example.com/dep.New", []string{"third/dep/inner/i.go:9"}},
+		{"./sub", "example.com/dep.New", []string{"sub/s.go:5"}},
+		{".", "example.com/dep.New", []string{"m.go:5", "sub/s.go:5"}},
+	} {
+		r, err := in(tc.in).Refs(tc.symbol, 0)
+		if err != nil {
+			t.Errorf("--in %s: %v", tc.in, err)
+			continue
+		}
+		var got []string
+		for _, ref := range r.Refs {
+			got = append(got, fmt.Sprintf("%s:%d", ref.File, ref.Line))
+		}
+		if diff := cmp.Diff(tc.want, got); diff != "" || len(r.Undecided) > 0 {
+			t.Errorf("--in %s: refs %s mismatch (-want +got):\n%s\nundecided: %v", tc.in, tc.symbol, diff, r.Undecided)
+		}
+	}
+	impls, err := in("example.com/dep").Impl("inner.I", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(impls.Types) != 1 || impls.Types[0].Symbol != "example.com/dep/inner.Impl" {
+		t.Errorf("impl inside a dependency: %v", impls.Types)
+	}
+	if _, err := in("./sub").Refs("Nope", 0); err == nil || !strings.Contains(err.Error(), "symbols --in ./sub Nope") {
+		t.Errorf("an unknown symbol: error %v", err)
+	}
+	n := writeModule(t, files)
+	for _, ref := range []string{"./third/dep", "./m.go", "./none", "example.com/none"} {
+		if err := n.In(ref); err == nil {
+			t.Errorf("--in %s: no error", ref)
+		}
+	}
+}
