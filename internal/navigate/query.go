@@ -309,7 +309,17 @@ func (n *Navigator) find(symbol string) ([]*Decl, error) {
 		if missing != nil {
 			return nil, missing
 		}
-		return nil, fmt.Errorf("no symbol %s in module %s, and no package it could belong to%s; search with: minigo inspect symbols %s", symbol, n.loc.ModulePath(), n.hint(mod, segs), segs[len(segs)-1])
+		where, text := "module "+n.loc.ModulePath(), segs[len(segs)-1]
+		if n.path != "" {
+			where, text = n.path, "--in "+n.path+" "+text
+		} else if n.scope != n.loc.RootDir() {
+			where = n.rel(n.scope)
+			if !isDir(where) {
+				where = "./" + where
+			}
+			text = "--in " + where + " " + text
+		}
+		return nil, fmt.Errorf("no symbol %s in %s, and no package it could belong to%s; search with: minigo inspect symbols %s", symbol, where, n.hint(mod, segs), text)
 	}
 	for _, d := range found[1:] {
 		if d.Symbol != found[0].Symbol {
@@ -386,10 +396,15 @@ func (n *Navigator) abs(name string) string {
 	return filepath.Join(n.cwd, filepath.FromSlash(name))
 }
 
+// isDir reports whether ref is spelled as a directory: ., ./dir, /abs/dir.
+func isDir(ref string) bool {
+	return ref == "." || ref == ".." || strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../") || filepath.IsAbs(ref)
+}
+
 // packages loads a package named by directory (., ./dir, /abs/dir) or
 // import path. A path ending in _test may name an external test package.
 func (n *Navigator) packages(ref string) ([]*pkg, error) {
-	if ref == "." || ref == ".." || strings.HasPrefix(ref, "./") || strings.HasPrefix(ref, "../") || filepath.IsAbs(ref) {
+	if isDir(ref) {
 		return n.nonEmpty(n.abs(ref), "", ref)
 	}
 	if ref == "" {

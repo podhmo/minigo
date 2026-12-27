@@ -18,6 +18,7 @@ import (
 	"go/token"
 	"io"
 	"os"
+	pathpkg "path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -48,7 +49,9 @@ type Navigator struct {
 	noTests map[string]bool       // the dirs read without their test files
 	parsed  map[string]parsedFile // read but not yet part of a package
 	names   map[string]string     // see packageName
-	module  []*pkg                // the module's packages, once scanned
+	scope   string                // the directory modulePackages scans
+	path    string                // the import path of scope, see In
+	module  []*pkg                // the packages in scope, once scanned
 	notes   []string
 	impls   map[[2]ast.Node]implResult // see implements
 	// excluded are the files build constraints leave out, over all of dirs.
@@ -97,14 +100,42 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 		return nil, err
 	}
 	return &Navigator{
-		cwd:  cwd,
-		cfg:  cfg,
-		ctx:  cfg.Context(),
-		loc:  loc,
-		fset: token.NewFileSet(),
-		dirs: map[string][]*pkg{}, noTests: map[string]bool{},
+		cwd:   cwd,
+		cfg:   cfg,
+		ctx:   cfg.Context(),
+		loc:   loc,
+		scope: loc.RootDir(),
+		fset:  token.NewFileSet(),
+		dirs:  map[string][]*pkg{}, noTests: map[string]bool{},
 		parsed: map[string]parsedFile{}, names: map[string]string{},
 	}, nil
+}
+
+// In narrows or moves the search from the module that owns the Navigator's
+// directory to ref, a directory of that module or an import path, and the
+// packages below it. Imports still resolve as in that module, so a
+// dependency is searched together with the versions the module builds it
+// with. Call it before asking anything.
+func (n *Navigator) In(ref string) error {
+	if !isDir(ref) {
+		dir, err := n.loc.FindPackageDir(ref)
+		if err != nil {
+			return fmt.Errorf("package %s not found: %w", ref, err)
+		}
+		n.scope, n.path = dir, ref
+		return nil
+	}
+	dir := n.abs(ref)
+	if st, err := os.Stat(dir); err != nil {
+		return err
+	} else if !st.IsDir() {
+		return fmt.Errorf("%s is not a directory", ref)
+	}
+	if goMod(dir) != goMod(n.cwd) {
+		return fmt.Errorf("%s is outside the current module: name a dependency by its import path, or run minigo inside that directory", ref)
+	}
+	n.scope = dir
+	return nil
 }
 
 // Notes lists what the answers so far leave out: files that do not parse
@@ -130,13 +161,21 @@ func (n *Navigator) notef(format string, args ...any) {
 // the allowed roots, which it may be even if dir is inside. It does not
 // open the file.
 func checkGoMod(dir string, cfg resolve.BuildConfig) error {
+	if name := goMod(dir); name != "" {
+		return cfg.CheckPath(name)
+	}
+	return nil
+}
+
+// goMod returns the go.mod that governs dir, or "" outside any module.
+func goMod(dir string) string {
 	for ; ; dir = filepath.Dir(dir) {
 		name := filepath.Join(dir, "go.mod")
 		if _, err := os.Lstat(name); err == nil {
-			return cfg.CheckPath(name)
+			return name
 		}
 		if dir == filepath.Dir(dir) {
-			return nil
+			return ""
 		}
 	}
 }
@@ -374,12 +413,13 @@ func (n *Navigator) packageName(path string) string {
 }
 
 // modulePackages loads every package of the module that owns the
-// Navigator's directory. Nested modules are not part of it.
+// Navigator's directory, or of what In chose instead. Nested modules are
+// not part of it.
 func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if n.module != nil {
 		return n.module, nil
 	}
-	root := n.loc.RootDir()
+	root := n.scope
 	inputlog.Tree(root)
 	repo, err := n.cfg.ScanRepo(root)
 	if err != nil {
@@ -389,13 +429,18 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if err != nil {
 		return nil, err
 	}
+	ownModule := ""
+	if name := goMod(own); name != "" {
+		ownModule = filepath.Dir(name)
+	}
+	nestedIn := func(rp *resolve.RepoPackage) bool { return rp.ModuleDir != "" && rp.ModuleDir != ownModule }
 	var files []string
 	for _, rp := range repo {
 		dir := root + strings.TrimPrefix(rp.Dir, own)
 		if _, loaded := n.dirs[dir]; loaded && !n.noTests[dir] {
 			continue
 		}
-		if rp.ModuleDir == "" || rp.ModuleDir == own {
+		if !nestedIn(rp) {
 			for _, name := range slices.Concat(rp.GoFiles, rp.TestFiles) {
 				files = append(files, root+strings.TrimPrefix(name, own))
 			}
@@ -405,7 +450,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	var module []*pkg
 	nested := map[string]bool{}
 	for _, rp := range repo {
-		if rp.ModuleDir != "" && rp.ModuleDir != own {
+		if nestedIn(rp) {
 			nested[rp.ModuleDir] = true
 			continue
 		}
@@ -415,7 +460,11 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		}
 		// Spell the directory from root, so a package reached by import
 		// path and by this scan is one package.
-		ps, err := n.load(filepath.Join(root, rel), modulePath(rp))
+		path := modulePath(rp)
+		if n.path != "" {
+			path = pathpkg.Join(n.path, filepath.ToSlash(rel))
+		}
+		ps, err := n.load(filepath.Join(root, rel), path)
 		if err != nil {
 			return nil, err
 		}
@@ -437,9 +486,9 @@ func modulePath(rp *resolve.RepoPackage) string {
 	return rp.ImportPath
 }
 
-// inModule reports whether dir is under the Navigator's module.
+// inModule reports whether dir is part of what modulePackages loads.
 func (n *Navigator) inModule(dir string) bool {
-	rel, err := filepath.Rel(n.loc.RootDir(), dir)
+	rel, err := filepath.Rel(n.scope, dir)
 	return err == nil && filepath.IsLocal(rel)
 }
 
