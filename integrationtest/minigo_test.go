@@ -4062,6 +4062,7 @@ func TestFuzzFixes(t *testing.T) {
 		{"ArraySliceCap", int64(3)},
 		{"ArrayCopy", int64(1)},
 		{"SliceToArray", "[1 2 3] 7"},
+		{"HostNilSliceToArray", int64(0)},
 		{"UnarySizedInt", int64(251)},
 		{"ParenCompoundAssign", int64(12)},
 		{"AndNotAssign", int64(8)},
