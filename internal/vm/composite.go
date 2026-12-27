@@ -1002,7 +1002,48 @@ func (v *VM) ptrReceiver(r runtime.Value) runtime.Value {
 		// the field but may use the pointer to it
 		addr := *fr
 		addr.Target = false
-		return &addr
+		r = &addr
+	}
+	return v.pinReceiver(r)
+}
+
+// pinReceiver follows the pointers and slices on the way to the storage that
+// the ref r names, so that a method value or a deferred call keeps the
+// receiver it was made with when one of them is assigned anew. Storage inside
+// a variable stays relative to the variable.
+func (v *VM) pinReceiver(r runtime.Value) runtime.Value {
+	switch x := r.(type) {
+	case *runtime.FieldRef:
+		base, path := x.Base, x.Path
+		if held, ok := runtime.Deref(base); ok {
+			if _, inline := runtime.Unwrap(held).(*runtime.Struct); inline {
+				base = v.pinReceiver(base)
+			} else {
+				base = held
+			}
+		}
+		if len(path) > 1 {
+			base, path = v.pinPromoted(nil, base, x.Name, path)
+		}
+		if base != x.Base {
+			return &runtime.FieldRef{Base: base, Name: x.Name, Def: x.Def, Path: path, Target: x.Target}
+		}
+	case *runtime.IndexRef:
+		held, ok := runtime.Deref(x.Base)
+		if !ok {
+			return r
+		}
+		base := held
+		if s, isSlice := runtime.Unwrap(held).(*runtime.Slice); isSlice && runtime.ArrayTypedef(s.Typ) {
+			base = v.pinReceiver(x.Base)
+		}
+		if base != x.Base {
+			return &runtime.IndexRef{Base: base, Key: x.Key}
+		}
+	case *runtime.DerefRef:
+		if p, ok := runtime.Deref(x.Ptr); ok {
+			return p
+		}
 	}
 	return r
 }

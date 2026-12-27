@@ -42,6 +42,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"weak"
 
 	"github.com/podhmo/minigo/special"
 
@@ -1185,10 +1186,36 @@ func OpaqueKeyOrig(v Value) (Value, bool) {
 }
 
 // chanKey is the key of a channel. It holds all of the channel, so nothing
-// has to remember the original.
+// has to remember the original. typ is the one [chanKeyType] picks.
 type chanKey struct {
 	c   chan Value
 	typ *TypeDef
+}
+
+// chanKeyTypes maps the tag of a channel type to a weak.Pointer[TypeDef].
+var chanKeyTypes sync.Map
+
+// chanKeyType returns one typedef for all that describe the type of td, so
+// that keys made from two variables of one type are equal. A key keeps its
+// typedef alive, and with it the choice.
+func chanKeyType(td *TypeDef) *TypeDef {
+	if td == nil {
+		return nil
+	}
+	tag := typeTagOf(td)
+	own := weak.Make(td)
+	for {
+		held, loaded := chanKeyTypes.LoadOrStore(tag, own)
+		if !loaded {
+			return td
+		}
+		if first := held.(weak.Pointer[TypeDef]).Value(); first != nil {
+			return first
+		}
+		if chanKeyTypes.CompareAndSwap(tag, held, own) {
+			return td
+		}
+	}
 }
 
 // opaqueKeyOf folds v to its key form: a Named keeps its tag (interface
@@ -1206,7 +1233,7 @@ func opaqueKeyOf(v Value) Value {
 		v = mv
 	}
 	if c, ok := v.(*Chan); ok {
-		return chanKey{c: c.C, typ: c.Typ}
+		return chanKey{c: c.C, typ: chanKeyType(c.Typ)}
 	}
 	if n, ok := v.(*Named); ok {
 		nv := n.V

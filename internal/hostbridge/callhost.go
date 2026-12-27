@@ -286,6 +286,12 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 			}
 			resCh := make(chan callRes, 1)
 			p := h.ProcOf(vc)
+			started := func() {}
+			if p != nil {
+				// until the helper runs, nobody knows whether the call
+				// blocks: that is no deadlock yet
+				started = p.NoteExternalWait()
+			}
 			go func() {
 				// register before m.Call can invoke a script callback:
 				// a Call arriving from this goroutine re-enters the VM
@@ -301,6 +307,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 						resCh <- callRes{p: r}
 					}
 				}()
+				started()
 				if useSlice {
 					resCh <- callRes{out: m.CallSlice(in)}
 				} else {

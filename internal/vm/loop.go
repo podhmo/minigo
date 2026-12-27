@@ -126,6 +126,8 @@ func (v *VM) loop(f *frame) {
 					}
 					if _, isStruct := e.(*runtime.Struct); !isStruct {
 						base = gv
+					} else if ins.B == 0 {
+						base = v.pinReceiver(base)
 					}
 				}
 			}

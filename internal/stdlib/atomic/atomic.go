@@ -35,7 +35,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Pointer": &runtime.TypeDef{
 			Name: "sync/atomic.Pointer", Kind: runtime.KindStruct,
 			TParams: []string{"T"},
-			HostNew: func() any { return &AtomicBox{} },
+			HostNew: func() any { return &AtomicBox{pointer: true} },
 		},
 		"AddInt32":              atomicOp("atomic.AddInt32", atomicOpAdd),
 		"AddInt64":              atomicOp("atomic.AddInt64", atomicOpAdd),
@@ -87,6 +87,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 type AtomicBox struct {
 	mu sync.Mutex
 	v  any
+
+	// pointer is set for a Pointer[T]: a nil *T is its zero value, which a
+	// Value tells from no value.
+	pointer bool
 }
 
 // atomicCellEq compares a stored value against a CAS old operand: nils
@@ -288,6 +292,23 @@ func atomicWord(vc runtime.VMCaller, td *runtime.TypeDef, x runtime.Value) (runt
 	return cv, nil
 }
 
+// arg returns x as the box holds it. A nil of a Pointer[T] arrives with its
+// type, or as the key made of that.
+func (b *AtomicBox) arg(x any) any {
+	if !b.pointer {
+		return x
+	}
+	v := x
+	if orig, ok := runtime.OpaqueKeyOrig(x); ok {
+		v = orig
+	}
+	v = runtime.Unwrap(v)
+	if isNil(v) || runtime.BoxedNilTyp(v) != nil {
+		return nil
+	}
+	return x
+}
+
 func (b *AtomicBox) Load() (old any) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -296,13 +317,13 @@ func (b *AtomicBox) Load() (old any) {
 
 func (b *AtomicBox) Store(x any) {
 	b.mu.Lock()
-	b.v = x
+	b.v = b.arg(x)
 	b.mu.Unlock()
 }
 
 func (b *AtomicBox) Swap(x any) (old any) {
 	b.mu.Lock()
-	old, b.v = b.v, x
+	old, b.v = b.v, b.arg(x)
 	b.mu.Unlock()
 	return old
 }
@@ -310,9 +331,9 @@ func (b *AtomicBox) Swap(x any) (old any) {
 func (b *AtomicBox) CompareAndSwap(old, new any) (swapped bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if !atomicCellEq(b.v, old) {
+	if !atomicCellEq(b.v, b.arg(old)) {
 		return false
 	}
-	b.v = new
+	b.v = b.arg(new)
 	return true
 }
