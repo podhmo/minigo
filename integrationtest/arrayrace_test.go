@@ -50,3 +50,14 @@ func TestArrayTypedefSequential(t *testing.T) {
 		}
 	}
 }
+
+// TestArrayKindCompat pins the observable boundary between fixed arrays
+// and slices now that their typedef kinds differ.
+func TestArrayKindCompat(t *testing.T) {
+	e := newEngine(t)
+	want := "copy:true;slice:true/true/true;namedslice:true/true;assert:true/true/true/true/true;chain:true/true/true;shape:true/true/true;generic:true/true;host:true/true/true/true;ptr:true;convert:true;reflect:true/true/true/true;panic:true/true;local:true"
+	got := run(t, e, "../testdata/arraykind", "Compat")
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("Compat mismatch (-want +got):\n%s", diff)
+	}
+}
