@@ -164,18 +164,18 @@ func sourceReplacementInitWrapper(p *runtime.Package, name string, replacement r
 		Name:     p.Path + "." + name,
 		Forwards: true,
 		Fn: func(vm runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			scope := runtime.InitScopeOf(vm)
+			by := runtime.InitCallerOf(vm)
 			runInit := func(fn *runtime.Function) error {
 				_, err := vm.Call(fn, nil)
 				return err
 			}
 			if p.Index != nil && !p.LazyInit {
-				if err := runtime.EnsureReadyIn(p, scope, runInit); err != nil {
+				if err := runtime.EnsureReadyIn(p, by, runInit); err != nil {
 					return nil, err
 				}
 			}
 			if fn := replacementFunc(replacement); fn != nil && fn.Pkg != nil && fn.Pkg != p && fn.Pkg.Index != nil && !fn.Pkg.LazyInit {
-				if err := runtime.EnsureReadyIn(fn.Pkg, scope, runInit); err != nil {
+				if err := runtime.EnsureReadyIn(fn.Pkg, by, runInit); err != nil {
 					return nil, err
 				}
 			}

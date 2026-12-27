@@ -23,8 +23,12 @@ type processCaller struct {
 	scope *runtime.InitScope
 }
 
-// InitScope implements [runtime.InitScopeBearer].
-func (c processCaller) InitScope() *runtime.InitScope { return c.scope }
+// InitCaller answers [runtime.InitCallerOf].
+func (c processCaller) InitCaller() runtime.InitCaller {
+	return runtime.InitCaller{Scope: c.scope, Wait: func(p *runtime.Package, done <-chan struct{}) bool {
+		return waitInit(c.p, p, done, nil)
+	}}
+}
 
 // bindCaller leaves synchronous-only and foreign callers alone. A bare VM used
 // outside a process keeps its existing host-driven behavior; calls executing

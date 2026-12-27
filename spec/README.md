@@ -40,7 +40,7 @@ quint verify spec/lazypkg.qnt --init=verificationInit --step=verificationStep --
 
 ```sh
 # the implemented rule
-quint run spec/initwait.qnt --backend=typescript --main=order \
+quint run spec/initwait.qnt --backend=typescript --main=handed \
   --max-steps=25 --max-samples=5000 --invariant=allInvariants
 
 # the simpler rules: these MUST report violations
@@ -50,4 +50,6 @@ quint run spec/initwait.qnt --backend=typescript --main=scope \
   --max-steps=25 --invariant=noWaitCycle
 quint run spec/initwait.qnt --backend=typescript --main=cycle \
   --max-steps=25 --invariant=importerWaits
+quint run spec/initwait.qnt --backend=typescript --main=order \
+  --max-steps=25 --invariant=noDeadlock
 ```

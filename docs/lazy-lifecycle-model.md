@@ -154,13 +154,32 @@ they are outside the scope, because the wait might never end:
 - The wait would close a cycle of waiting initializers. This remains for
   import cycles and for imports that are not loaded yet.
 
+A's initializer can also hand work to a goroutine that was running before it,
+such as a worker started by an imported package, and wait for the result.
+That goroutine has to take part in the initializer:
+
+- It joins the scope at once when it calls a function value of A, or when
+  code of A calls a method of A. While A initializes, only A's initializer
+  can have given it that code.
+- A method of A called from other code, `job.Run()` in the worker's package,
+  could as well be a second goroutine touching A for the first time. It
+  waits, but the wait counts as parked. Once every goroutine of the process
+  is parked with nothing left to wake it, the deadlock detector lets such
+  waits end instead of failing the process. That takes 200 ms.
+
+Reading a member through an import never ends that way: Go runs a package
+only after its imports, so the value cannot have been handed over. If nothing
+can go on, that is a deadlock and is reported as one.
+
 [spec/initwait.qnt](../spec/initwait.qnt) models these rules with two
 goroutines and one that an initializer starts and joins, and shows why the
 simpler ones fail.
 
 One difference from Go remains: initializers run while other goroutines are
 already running. An initializer that needs a lock held by a goroutine which
-waits for that initializer deadlocks.
+waits for that initializer deadlocks. A worker that calls a method of A from
+other code also keeps waiting while something else in the process is still
+active, such as a ticker or a server.
 
 ## Invariants extracted for verification
 

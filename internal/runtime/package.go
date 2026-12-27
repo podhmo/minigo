@@ -105,6 +105,19 @@ func (e *Env) Set(name string, v Value) {
 	e.gen.Add(1)
 }
 
+// SetNew binds name to v unless it is bound already, and returns what name
+// is bound to: goroutines that bind the same name at once agree on one value.
+func (e *Env) SetNew(name string, v Value) Value {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if old, ok := e.m[name]; ok {
+		return old
+	}
+	e.m[name] = v
+	e.gen.Add(1)
+	return v
+}
+
 // Delete removes the binding for name, if present.
 func (e *Env) Delete(name string) {
 	e.mu.Lock()
@@ -329,10 +342,11 @@ type PackageInstance struct {
 	// — including panics, which re-panic after being recorded so the
 	// once does not leave the package stuck Initializing. initOwner is
 	// the goroutine running that once, for cycle re-entry detection, and
-	// initScope what its initializer passes to the goroutines it starts.
+	// initCaller the initializer itself, for the packages it needs in turn.
 	initOnce    execution.Init
-	initScope   *InitScope
+	initCaller  InitCaller
 	initOwner   atomic.Int64
+	initGid     atomic.Int64 // see SetInitGoroutine
 	initStarted atomic.Bool
 	// Bootstrap builds and runs the package initializer (var/const decls +
 	// init() funcs). Injected by the engine; called exactly once. The run
@@ -447,17 +461,17 @@ func Member(p *Package, name string, materialize func(*Package, IndexedDecl) (Va
 // [Package.EnsureReadyRun]). With a non-nil run, using a var or const
 // member initializes the package fully first, as Go guarantees.
 func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), run func(*Function) error) (Value, error) {
-	return MemberIn(p, name, materialize, nil, run)
+	return MemberIn(p, name, materialize, InitCaller{}, run)
 }
 
-// MemberIn is [MemberV] for code running in scope (see [EnsureReadyIn]).
-func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), scope *InitScope, run func(*Function) error) (Value, error) {
+// MemberIn is [MemberV] for the code by (see [EnsureReadyIn]).
+func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), by InitCaller, run func(*Function) error) (Value, error) {
 	WaitIndexed(p)
 	ix := ConcreteIndex(p.Index)
 	// A failed initialization must not go unnoticed: globals registered
 	// before the failure are partial state, so surface the error instead.
 	if p.State() == Failed {
-		if err := EnsureReadyIn(p, scope, run); err != nil {
+		if err := EnsureReadyIn(p, by, run); err != nil {
 			return nil, err
 		}
 		return nil, fmt.Errorf("package %s failed to load", p.Name)
@@ -467,7 +481,7 @@ func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (
 		// ([Deferred]): touching it initializes the package that declares
 		// it, as touching a member of that package does.
 		if fn, isFn := v.(*Function); isFn && ix == nil && fn.Pkg != nil && !fn.Pkg.LazyInit {
-			if err := EnsureReadyIn(fn.Pkg, scope, run); err != nil {
+			if err := EnsureReadyIn(fn.Pkg, by, run); err != nil {
 				return nil, err
 			}
 		}
@@ -484,7 +498,7 @@ func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (
 			d, ok := ix.Lookup(name)
 			value := ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl)
 			if value || ok && st == Initializing && d.Kind == index.FuncDecl {
-				if err := EnsureReadyIn(p, scope, run); err != nil {
+				if err := EnsureReadyIn(p, by, run); err != nil {
 					return nil, err
 				}
 				if fresh, ok := p.Globals.Get(name); ok {
@@ -535,10 +549,10 @@ func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (
 	unbound := func() error {
 		return fmt.Errorf("initialization cycle: %s.%s is not bound yet", p.Name, name)
 	}
-	if p.initializingHere(scope) {
+	if p.initializingHere(by.Scope) {
 		return nil, unbound()
 	}
-	if err := EnsureReadyIn(p, scope, run); err != nil {
+	if err := EnsureReadyIn(p, by, run); err != nil {
 		return nil, err
 	}
 	if v, ok := p.Globals.Get(name); ok {

@@ -36,22 +36,50 @@ func (s *InitScope) Active() *InitScope {
 	return s
 }
 
-// InitScopeBearer is a caller that knows the scope it runs in.
-type InitScopeBearer interface {
-	InitScope() *InitScope
-}
-
-// InitScopeOf is vc's scope, or nil when vc does not carry one.
-func InitScopeOf(vc any) *InitScope {
-	if b, ok := vc.(InitScopeBearer); ok {
-		return b.InitScope()
+// Join is s for code that takes part in p's initializer from now on.
+func (s *InitScope) Join(p *Package) *InitScope {
+	if s.Has(p) {
+		return s
 	}
-	return nil
+	return &InitScope{pkg: p, parent: s.Active()}
 }
 
-// InitScopeFor is the scope p's initializer runs in. Only code called by
-// that initializer may ask.
-func InitScopeFor(p *Package) *InitScope { return p.initScope }
+// InitCaller is the code asking for a package: the scope it runs in, and
+// how its goroutine waits for a package that another one initializes. Wait
+// returns true when done is closed, or false to go on with p as far as it is
+// initialized. A nil Wait blocks until done is closed, and the zero
+// InitCaller is code outside initialization.
+type InitCaller struct {
+	Scope *InitScope
+	Wait  func(p *Package, done <-chan struct{}) bool
+}
+
+func (c InitCaller) wait(p *Package, done <-chan struct{}) bool {
+	if c.Wait == nil {
+		<-done
+		return true
+	}
+	return c.Wait(p, done)
+}
+
+// InitCallerOf is what vc says about itself, or the zero InitCaller.
+func InitCallerOf(vc any) InitCaller {
+	if b, ok := vc.(interface{ InitCaller() InitCaller }); ok {
+		return b.InitCaller()
+	}
+	return InitCaller{}
+}
+
+// InitCallerFor is p's running initializer. Only code called by that
+// initializer may ask.
+func InitCallerFor(p *Package) InitCaller { return p.initCaller }
+
+// SetInitGoroutine records the goroutine that runs p's initializer, by the
+// id the interpreter uses for it.
+func SetInitGoroutine(p *Package, gid int64) { p.initGid.Store(gid) }
+
+// InitGoroutine is what [SetInitGoroutine] recorded, or 0 before that.
+func InitGoroutine(p *Package) int64 { return p.initGid.Load() }
 
 // initializingHere reports whether code in scope, or on the calling
 // goroutine, is part of p's running initializer.
@@ -66,28 +94,39 @@ func (p *Package) initializingHere(scope *InitScope) bool {
 // value p handed out, such as an entry in a registry, while p is still
 // being initialized. Waiting for p there could keep p waiting in turn.
 func (s *InitScope) importedBy(p *Package) bool {
+	for ; s != nil; s = s.parent {
+		if Imports(p, s.pkg) {
+			return true
+		}
+	}
+	return false
+}
+
+// Imports reports whether p imports target, directly or through other
+// packages, as far as those imports are loaded. It loads nothing.
+func Imports(p, target *Package) bool {
 	seen := map[*Package]bool{}
 	var imports func(p *Package) bool
 	imports = func(p *Package) bool {
-		if seen[p] {
+		// A ref can lead to a package that another goroutine is still
+		// indexing, which writes its Imports.
+		if seen[p] || !IndexReady(p) {
 			return false
 		}
 		seen[p] = true
 		for _, refs := range p.Imports {
 			for _, ref := range refs {
-				if q, ok := PeekImport(ref); ok && (s.Has(q) || imports(q)) {
+				if ref.Path == target.Path {
 					return true
 				}
-				for t := s; t != nil; t = t.parent {
-					if ref.Path == t.pkg.Path {
-						return true
-					}
+				if q, ok := PeekImport(ref); ok && (q == target || imports(q)) {
+					return true
 				}
 			}
 		}
 		return false
 	}
-	return s != nil && imports(p)
+	return imports(p)
 }
 
 // initWaits records which initializers wait for which packages. Waits

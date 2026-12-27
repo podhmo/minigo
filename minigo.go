@@ -718,7 +718,7 @@ func (e *Engine) linknameTarget(vc runtime.ScriptCaller, fn *runtime.Function) (
 		if err != nil {
 			lerr = err
 		} else {
-			v, lerr = runtime.MemberIn(p, spec[i+1:], e.materialize, runtime.InitScopeOf(vc), func(f *runtime.Function) error {
+			v, lerr = runtime.MemberIn(p, spec[i+1:], e.materialize, runtime.InitCallerOf(vc), func(f *runtime.Function) error {
 				_, rerr := vc.Call(f, nil)
 				return rerr
 			})
@@ -1697,7 +1697,7 @@ func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error
 			if err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
-			if err := runtime.EnsureReadyIn(imported, runtime.InitScopeFor(p), run); err != nil {
+			if err := runtime.EnsureReadyIn(imported, runtime.InitCallerFor(p), run); err != nil {
 				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
 			}
 		}

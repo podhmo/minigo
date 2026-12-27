@@ -3332,7 +3332,7 @@ func (v *VM) memberOf(p *runtime.Package, name string, constOnly ...bool) (runti
 		}
 		run = nil
 	}
-	return runtime.MemberIn(p, name, v.H.Materialize, v.initScope.Load(), run)
+	return runtime.MemberIn(p, name, v.H.Materialize, v.InitCaller(), run)
 }
 
 func constOnlyFrame(f *frame) bool {

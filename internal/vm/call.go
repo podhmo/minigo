@@ -670,17 +670,29 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 	// touched — embed.FS.Open reads dotFile, and an init() writing into
 	// an import expects the import live (go/parser→scannerhooks). A
 	// package another goroutine initializes is waited for; its own
-	// initializer keeps running, so an init cycle cannot deadlock. Plain Functions already initialized through
-	// the member touch that served them.
-	if _, isMethod := callee.(*runtime.BoundMethod); isMethod {
-		if p := fn.Pkg; v.needsReady(p) {
+	// initializer keeps running, so an init cycle cannot deadlock.
+	//
+	// Plain functions were initialized through the member touch that served
+	// them. When their package is still being initialized, and likewise when
+	// its own code calls a method, the initializer handed this goroutine the
+	// function that runs: the call is then part of the initializer.
+	if p := fn.Pkg; v.needsReady(p) {
+		_, isMethod := callee.(*runtime.BoundMethod)
+		isMethod = isMethod || fn.Recv != ""
+		own := cf != nil && cf.fn.Pkg == p
+		if cf != nil && (own || !isMethod) && p.State() == runtime.Initializing {
+			v.joinInit(p)
+		} else if isMethod {
 			if len(args) > 0 && len(v.recvBuf) > 0 && &args[0] == &v.recvBuf[0] {
 				// init runs on this VM and may issue its own bound-method
 				// spread calls — lift the pending args off the shared
 				// scratch before it can be overwritten.
 				args = append([]runtime.Value(nil), args...)
 			}
-			if err := v.ensureReady(p); err != nil {
+			// Go runs a package only after its imports are initialized: one
+			// that imports p cannot have got the value from p's initializer.
+			handed := cf == nil || cf.fn.Pkg == nil || !runtime.Imports(cf.fn.Pkg, p)
+			if err := v.ensureReadyFor(p, handed); err != nil {
 				return nil, err
 			}
 		}
