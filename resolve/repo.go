@@ -40,7 +40,16 @@ type RepoPackage struct {
 // or "_" are skipped too. Paths spell root with its symlinks resolved.
 // The result is sorted by Dir. A missing root or a go.mod that does not
 // parse is an error, not a partial result.
-func ScanRepo(root string) ([]*RepoPackage, error) {
+func ScanRepo(root string) ([]*RepoPackage, error) { return BuildConfig{}.ScanRepo(root) }
+
+// ScanRepo is the function [ScanRepo] within cfg.AllowedRoots. It fails
+// rather than open a go.mod outside them, whether that is one above root
+// or one a symlink leads to. The rest of cfg does not matter: files are
+// not filtered.
+func (cfg BuildConfig) ScanRepo(root string) ([]*RepoPackage, error) {
+	if err := cfg.CheckDir(root); err != nil {
+		return nil, err
+	}
 	abs, err := filepath.Abs(root)
 	if err != nil {
 		return nil, err
@@ -73,7 +82,7 @@ func ScanRepo(root string) ([]*RepoPackage, error) {
 		}
 		name := d.Name()
 		if name == "go.mod" {
-			m, err := repoModuleOf(path)
+			m, err := cfg.repoModuleOf(path)
 			if err != nil {
 				return err
 			}
@@ -117,7 +126,7 @@ func ScanRepo(root string) ([]*RepoPackage, error) {
 			// no module under the scan root claims it — the governing
 			// go.mod may sit above the root (scanning a subdirectory
 			// of a module); the nearest ancestor wins there too.
-			m, ok, err := ancestorModuleOf(p.Dir)
+			m, ok, err := cfg.ancestorModuleOf(p.Dir)
 			if err != nil {
 				return nil, err
 			}
@@ -157,11 +166,11 @@ type repoModule struct {
 // a subdirectory scan can still belong to a module rooted above it.
 // dir itself is never checked: a go.mod there would have registered
 // during the walk and claimed it already.
-func ancestorModuleOf(dir string) (repoModule, bool, error) {
+func (cfg BuildConfig) ancestorModuleOf(dir string) (repoModule, bool, error) {
 	for d := filepath.Dir(dir); ; d = filepath.Dir(d) {
 		name := filepath.Join(d, "go.mod")
 		if st, err := os.Stat(name); err == nil && !st.IsDir() {
-			m, err := repoModuleOf(name)
+			m, err := cfg.repoModuleOf(name)
 			if err != nil {
 				return repoModule{}, false, err
 			}
@@ -176,7 +185,10 @@ func ancestorModuleOf(dir string) (repoModule, bool, error) {
 // repoModuleOf parses a go.mod for its module directive. A file that
 // does not parse is an error — silently skipping it would mis-claim
 // the subtree under the parent module.
-func repoModuleOf(goModPath string) (repoModule, error) {
+func (cfg BuildConfig) repoModuleOf(goModPath string) (repoModule, error) {
+	if err := cfg.CheckPath(goModPath); err != nil {
+		return repoModule{}, fmt.Errorf("%s: %w", goModPath, err)
+	}
 	b, err := os.ReadFile(goModPath)
 	if err != nil {
 		return repoModule{}, err

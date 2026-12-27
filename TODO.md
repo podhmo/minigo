@@ -208,7 +208,9 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo inspect impl`, and references through an interface** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): list the module's types that implement an interface, and let `refs` on a method also list the calls through the interfaces its type implements, apart from the direct ones.
 
-- [ ] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl`, and ask for the type of an expression in a body.
+- [x] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl` through `inspect.SearchIn`.
+
+- [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.
 
 - [ ] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): return a declaration with the signatures it uses, its callers and its tests within a size limit. Compare it with the separate commands on real changes first, and drop it if it does not help.
 

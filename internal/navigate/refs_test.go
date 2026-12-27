@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/podhmo/minigo/internal/inputlog"
 	"github.com/podhmo/minigo/resolve"
 )
 
@@ -422,5 +423,80 @@ func TestRefsOfDependency(t *testing.T) {
 	}
 	if len(r.Refs) != 1 {
 		t.Errorf("got %d references to slices.Values, want 1", len(r.Refs))
+	}
+}
+
+// TestRefsAfterFailedScan: when the module cannot be read completely, every
+// search says so, not only the first.
+func TestRefsAfterFailedScan(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	if err := os.Symlink("nowhere", filepath.Join(n.cwd, "b", "gone.go")); err != nil {
+		t.Skip(err)
+	}
+	for range 2 {
+		if _, err := n.Refs("example.com/m/a.T.Get", 0); err == nil {
+			t.Fatal("no error for a file that cannot be read")
+		}
+	}
+}
+
+// TestAllowedRoots: nothing outside the allowed roots is opened, whether it
+// is the module's go.mod, a dependency or a file behind a link.
+func TestAllowedRoots(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	inner := filepath.Join(n.cwd, "a")
+	if err := os.WriteFile(filepath.Join(n.cwd, "go.mod"), []byte("module (broken"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := New(inner, resolve.BuildConfig{AllowedRoots: []string{inner}})
+	if err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Errorf("New below the module root: error %v", err)
+	}
+
+	n = writeModule(t, refsFiles)
+	secret := filepath.Join(t.TempDir(), "secret.go")
+	if err := os.WriteFile(secret, []byte("//go:build never\n\npackage b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(n.cwd, "b", "link.go")); err != nil {
+		t.Skip(err)
+	}
+	n, err = New(n.cwd, resolve.BuildConfig{AllowedRoots: []string{n.cwd}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.Refs("example.com/m/a.T.Get", 0); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
+		t.Errorf("a linked file outside: error %v", err)
+	}
+	if notes := n.Notes(); len(notes) > 0 {
+		t.Errorf("notes tell about a file that is not allowed: %q", notes)
+	}
+}
+
+type pathLog map[string]bool
+
+func (p pathLog) Path(path string)       { p[path] = true }
+func (p pathLog) Tree(string)            {}
+func (p pathLog) Embed(string, []string) {}
+func (p pathLog) Env(string)             {}
+func (p pathLog) Environ()               {}
+func (p pathLog) Unknown(string)         {}
+
+// TestInputLog: a file its build constraint excludes is an input too, for
+// the constraint may change.
+func TestInputLog(t *testing.T) {
+	n := writeModule(t, refsFiles)
+	name := filepath.Join(n.cwd, "b", "excluded.go")
+	if err := os.WriteFile(name, []byte("//go:build never\n\npackage b\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	log := pathLog{}
+	inputlog.Set(log)
+	defer inputlog.Set(nil)
+	if _, err := n.Refs("example.com/m/a.T.Get", 0); err != nil {
+		t.Fatal(err)
+	}
+	if !log[name] {
+		t.Errorf("%s is not logged", name)
 	}
 }

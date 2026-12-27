@@ -41,6 +41,7 @@ func (e *Engine) registerMinigoBindings(h *hostHelpers) {
 		LoadDirLenient:  e.loadDirLenient,
 		LoadFileLenient: e.loadFileLenient,
 		FSPath:          e.fsPath,
+		BuildConfig:     func() resolve.BuildConfig { return e.cfg },
 		Materialize:     e.materialize,
 		BoundOf:         e.BoundOf,
 		SourceOf:        e.SourceOf,

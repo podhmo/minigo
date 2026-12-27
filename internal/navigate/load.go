@@ -20,6 +20,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/podhmo/minigo/internal/inputlog"
 	"github.com/podhmo/minigo/pkg/locator"
 	"github.com/podhmo/minigo/resolve"
 	"github.com/podhmo/minigo/syntax"
@@ -34,6 +35,7 @@ type Navigator struct {
 	Bound func(path string) (names []string, ok bool)
 
 	cwd     string
+	cfg     resolve.BuildConfig
 	ctx     build.Context
 	loc     *locator.Locator
 	fset    *token.FileSet
@@ -80,12 +82,16 @@ func New(dir string, cfg resolve.BuildConfig) (*Navigator, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := checkGoMod(cwd, cfg); err != nil {
+		return nil, err
+	}
 	loc, err := locator.New(cwd, locator.WithGoModuleResolver())
 	if err != nil {
 		return nil, err
 	}
 	return &Navigator{
 		cwd:  cwd,
+		cfg:  cfg,
 		ctx:  cfg.Context(),
 		loc:  loc,
 		fset: token.NewFileSet(),
@@ -112,9 +118,27 @@ func (n *Navigator) notef(format string, args ...any) {
 	n.notes = append(n.notes, fmt.Sprintf(format, args...))
 }
 
+// checkGoMod reports an error when the go.mod that governs dir is outside
+// the allowed roots, which it may be even if dir is inside. It does not
+// open the file.
+func checkGoMod(dir string, cfg resolve.BuildConfig) error {
+	for ; ; dir = filepath.Dir(dir) {
+		name := filepath.Join(dir, "go.mod")
+		if _, err := os.Lstat(name); err == nil {
+			return cfg.CheckPath(name)
+		}
+		if dir == filepath.Dir(dir) {
+			return nil
+		}
+	}
+}
+
 // importPath names dir after the module that owns it, or "" outside any
 // module.
-func importPath(dir string) string {
+func importPath(dir string, cfg resolve.BuildConfig) string {
+	if checkGoMod(dir, cfg) != nil {
+		return ""
+	}
 	loc, err := locator.New(dir, locator.WithGoModuleResolver())
 	if err != nil {
 		return ""
@@ -135,12 +159,15 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	if ps, ok := n.dirs[dir]; ok && (noTests || !n.noTests[dir]) {
 		return ps, nil
 	}
+	if err := n.reads(dir); err != nil {
+		return nil, err
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
 	if path == "" {
-		if path = importPath(dir); path == "" {
+		if path = importPath(dir, n.cfg); path == "" {
 			path = filepath.ToSlash(dir)
 		}
 	}
@@ -153,6 +180,10 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 		}
 		if noTests && strings.HasSuffix(name, "_test.go") {
 			continue
+		}
+		// MatchFile reads the file, also one it then excludes.
+		if err := n.reads(filepath.Join(dir, name)); err != nil {
+			return nil, err
 		}
 		// A file MatchFile cannot judge is broken near its package clause:
 		// read it, and let parse report what is wrong.
@@ -190,6 +221,18 @@ func (n *Navigator) load(dir, path string) ([]*pkg, error) {
 	return ps, nil
 }
 
+// reads is called before path is read: it refuses what the configuration
+// does not allow, and logs what may change between two runs of a script.
+func (n *Navigator) reads(path string) error {
+	if err := n.cfg.CheckPath(path); err != nil {
+		return err
+	}
+	if rel, err := filepath.Rel(n.ctx.GOROOT, path); err != nil || !filepath.IsLocal(rel) {
+		inputlog.Path(path)
+	}
+	return nil
+}
+
 // parse reads one file, keeping the declarations the parser recovered
 // from a file with syntax errors. It returns nil when nothing is usable.
 func (n *Navigator) parse(name string) (*file, error) {
@@ -218,7 +261,8 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		return n.module, nil
 	}
 	root := n.loc.RootDir()
-	repo, err := resolve.ScanRepo(root)
+	inputlog.Tree(root)
+	repo, err := n.cfg.ScanRepo(root)
 	if err != nil {
 		return nil, err
 	}
@@ -226,6 +270,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	if err != nil {
 		return nil, err
 	}
+	var module []*pkg
 	nested := map[string]bool{}
 	for _, rp := range repo {
 		if rp.ModuleDir != "" && rp.ModuleDir != own {
@@ -242,11 +287,12 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 		if err != nil {
 			return nil, err
 		}
-		n.module = append(n.module, ps...)
+		module = append(module, ps...)
 	}
 	if len(nested) > 0 {
 		n.notef("%d nested module(s) not searched; run minigo inside one to search it", len(nested))
 	}
+	n.module = module // only once complete: an error must not hide later
 	return n.module, nil
 }
 

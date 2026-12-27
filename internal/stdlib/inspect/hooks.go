@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 )
 
 // Hooks carries the engine services the inspect views call back into:
@@ -16,6 +17,7 @@ type Hooks struct {
 	LoadDirLenient  func(ctx context.Context, dir string) (*runtime.Package, error)
 	LoadFileLenient func(ctx context.Context, filename string) (*runtime.Package, error)
 	FSPath          func(p string) (string, error)
+	BuildConfig     func() resolve.BuildConfig
 	Materialize     func(pkg *runtime.Package, d runtime.IndexedDecl) (runtime.Value, error)
 	BoundOf         func(path string) *runtime.Package
 	SourceOf        func(ctx context.Context, path string) (*runtime.Package, error)

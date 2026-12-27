@@ -92,6 +92,7 @@ func TestCacheInputs(t *testing.T) {
 		{"DirFS", `"os"
 			"io/fs"`, `fs.ReadFile(os.DirFS("testdata"), "in.txt")`, "p/testdata/in.txt", "in\n", "ni\n"},
 		{"inspect", `"github.com/podhmo/minigo/inspect"`, `inspect.Packages("..")`, "q/q.go", "", "package q\n"},
+		{"inspect search", `"github.com/podhmo/minigo/inspect"`, `inspect.SearchIn("..").Impl("io.Reader")`, "q/q.go", "", "package q\n"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			c := newCacheCase(t, tt.imports, tt.body)
@@ -106,7 +107,7 @@ func TestCacheInputs(t *testing.T) {
 				t.Fatal(err)
 			}
 			switch tt.name {
-			case "walk", "inspect", "glob":
+			case "walk", "inspect", "inspect search", "glob":
 				// what the last run read is still there, or read as absent
 			default:
 				c.expect("change undone", true)

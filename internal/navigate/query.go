@@ -30,7 +30,7 @@ func (n *Navigator) Outline(ref string) ([]*File, error) {
 		if f == nil {
 			return nil, fmt.Errorf("%s: no package clause", ref)
 		}
-		path := importPath(filepath.Dir(f.name))
+		path := importPath(filepath.Dir(f.name), n.cfg)
 		if path == "" {
 			path = f.ast.Name.Name
 		}

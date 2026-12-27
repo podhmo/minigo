@@ -174,6 +174,13 @@ func TestImpl(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	r.Types[0].File = "changed"
+	if r, err = n.Impl("api.Store", 1); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Types[0].File; got != "impl/impl.go" {
+		t.Errorf("a caller's change shows in the next answer: %s", got)
+	}
 	if len(r.Types) != 1 || r.Total != 6 {
 		t.Errorf("limit 1 gave %d of %d, want 1 of 6", len(r.Types), r.Total)
 	}
