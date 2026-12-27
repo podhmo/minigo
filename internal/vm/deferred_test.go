@@ -113,6 +113,24 @@ func TestDeferredTyp(t *testing.T) {
 		}
 	})
 
+	t.Run("unidentifiable binds disable the site's cache", func(t *testing.T) {
+		asks := 0
+		v := newVM(runtime.BasicTypedef("int"), nil, &asks)
+		// no TypeIDOf hook: the bind's identity cannot key the memo, so
+		// reusing one typedef must still resolve per call.
+		arg := &runtime.TypeDef{Kind: runtime.KindNamedBasic}
+		ch := chunk(siteFor(), siteFor())
+		fn := &runtime.Function{Chunk: ch, Pkg: &runtime.Package{}, Binds: map[string]runtime.Value{"T": arg}}
+		for i := 0; i < 2; i++ {
+			if _, err := v.Call(fn, nil); err != nil {
+				t.Fatalf("call %d: %v", i, err)
+			}
+		}
+		if asks != 2 {
+			t.Fatalf("unidentifiable binds cached: hook asked %d times, want 2", asks)
+		}
+	})
+
 	t.Run("pinned context caches across instantiations", func(t *testing.T) {
 		asks := 0
 		td := runtime.BasicTypedef("int")

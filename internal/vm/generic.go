@@ -300,25 +300,9 @@ func (v *VM) typeIDArg(td *runtime.TypeDef) (runtime.TypeID, bool) {
 // instBindsKey spells the binds a generic value already carries — one
 // "name=TypeID" segment per bound parameter, sorted by name.
 func (v *VM) instBindsKey(binds map[string]runtime.Value) (string, bool) {
-	if len(binds) == 0 {
-		return "", true
-	}
-	names := make([]string, 0, len(binds))
-	for n := range binds {
-		names = append(names, n)
-	}
-	slices.Sort(names)
 	var b strings.Builder
-	for _, n := range names {
-		td, ok := binds[n].(*runtime.TypeDef)
-		if !ok {
-			return "", false
-		}
-		tid, ok := v.typeIDArg(td)
-		if !ok {
-			return "", false
-		}
-		fmt.Fprintf(&b, "|%s=%s", n, tid)
+	if !runtime.AppendTypeIDBindsKey(&b, binds, v.typeIDArg) {
+		return "", false
 	}
 	return b.String(), true
 }
