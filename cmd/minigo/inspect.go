@@ -95,8 +95,8 @@ func inspect(_ context.Context, args []string) error {
 	switch {
 	case limitSet && cmd != "symbols" && cmd != "refs" && cmd != "impl":
 		return usageErrorf("--limit applies to symbols, refs and impl only")
-	case also != nil && cmd != "symbols" && cmd != "refs" && cmd != "impl":
-		return usageErrorf("--also-tags applies to symbols, refs and impl only: %s takes --tags", cmd)
+	case also != nil && (cmd == "outline" || cmd == "doc"):
+		return usageErrorf("--also-tags applies to def, symbols, refs and impl only: %s takes --tags", cmd)
 	case in != "" && cmd == "outline":
 		if len(rest) == 0 {
 			rest = []string{in}
@@ -161,7 +161,7 @@ func inspect(_ context.Context, args []string) error {
 		}
 	case "def":
 		for _, sym := range rest {
-			ds, err := nav.Def(sym)
+			ds, err := builds.Def(sym)
 			add(len(ds), func(i int) any { return ds[i] }, err)
 		}
 	case "doc":

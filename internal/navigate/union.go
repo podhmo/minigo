@@ -48,15 +48,14 @@ func cut[T any](all []T, limit int) []T {
 	return all
 }
 
-// declaring returns the Navigators that find symbol, and its full spelling.
-// The builds that lack it are left out. A symbol that means one thing here
+// declaring returns the Navigators whose find knows symbol, and the
+// declarations they give for it, which all have the same Symbol. The builds that lack it are left out. A symbol that means one thing here
 // and another there is ambiguous, as it is within one build.
-func (u Union) declaring(symbol string) (in Union, full string, err error) {
-	var found []*Decl
+func (u Union) declaring(symbol string, find func(*Navigator) ([]*Decl, error)) (in Union, found []*Decl, err error) {
 	var failed error
 	ambiguous := false
 	for _, n := range u {
-		d, err := n.searched(symbol)
+		ds, err := find(n)
 		if e, ok := err.(*AmbiguousError); ok {
 			ambiguous = true
 			found = append(found, e.Candidates...)
@@ -66,16 +65,39 @@ func (u Union) declaring(symbol string) (in Union, full string, err error) {
 			failed = cmp.Or(failed, err)
 			continue
 		}
-		in, found = append(in, n), append(found, d)
+		in, found = append(in, n), append(found, ds...)
 	}
 	if len(found) == 0 {
-		return nil, "", failed
+		return nil, nil, failed
 	}
-	full = found[0].Symbol
-	if ambiguous || slices.ContainsFunc(found, func(d *Decl) bool { return d.Symbol != full }) {
-		return nil, "", &AmbiguousError{Symbol: symbol, Candidates: merge(map[place]bool{}, found)}
+	found = merge(map[place]bool{}, found)
+	if ambiguous || slices.ContainsFunc(found, func(d *Decl) bool { return d.Symbol != found[0].Symbol }) {
+		return nil, nil, &AmbiguousError{Symbol: symbol, Candidates: found}
 	}
-	return in, full, nil
+	return in, found, nil
+}
+
+// searched is [Navigator.searched] over all builds: those that know symbol,
+// and its full spelling.
+func (u Union) searched(symbol string) (in Union, full string, err error) {
+	in, found, err := u.declaring(symbol, func(n *Navigator) ([]*Decl, error) {
+		d, err := n.searched(symbol)
+		return []*Decl{d}, err
+	})
+	if err != nil {
+		return nil, "", err
+	}
+	return in, found[0].Symbol, nil
+}
+
+// Def is [Navigator.Def] over all builds: a symbol that files for different
+// builds declare has a declaration for each.
+func (u Union) Def(symbol string) ([]*Decl, error) {
+	if len(u) == 1 {
+		return u[0].Def(symbol)
+	}
+	_, ds, err := u.declaring(symbol, func(n *Navigator) ([]*Decl, error) { return n.Def(symbol) })
+	return ds, err
 }
 
 // Refs is [Navigator.Refs] over all builds. A place that is a reference in
@@ -85,7 +107,7 @@ func (u Union) Refs(symbol string, limit int) (*Refs, error) {
 	if len(u) == 1 {
 		return u[0].Refs(symbol, limit)
 	}
-	in, full, err := u.declaring(symbol)
+	in, full, err := u.searched(symbol)
 	if err != nil {
 		return nil, err
 	}
@@ -117,7 +139,7 @@ func (u Union) Impl(symbol string, limit int) (*Impls, error) {
 	if len(u) == 1 {
 		return u[0].Impl(symbol, limit)
 	}
-	in, full, err := u.declaring(symbol)
+	in, full, err := u.searched(symbol)
 	if err != nil {
 		return nil, err
 	}

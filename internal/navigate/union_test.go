@@ -194,3 +194,32 @@ func TestUnionImplVariants(t *testing.T) {
 		t.Errorf("no build has the interface: %v", err)
 	}
 }
+
+func TestUnionDef(t *testing.T) {
+	u := union(t, unionFiles, "", "story")
+	for _, tc := range []struct {
+		symbol string
+		want   []string // the first line of each source
+	}{
+		{"T.Get", []string{"a/a.go: func (T) Get() int { return 0 }"}},
+		{"Story", []string{"a/story.go: type Story struct{}"}},
+		{"made", []string{"a/made.go: func made() T { return T{} }", "a/story.go: func made() Getter { return T{} }"}},
+	} {
+		ds, err := u.Def(tc.symbol)
+		if err != nil {
+			t.Errorf("Def(%s): %v", tc.symbol, err)
+			continue
+		}
+		var got []string
+		for _, d := range ds {
+			got = append(got, d.File+": "+d.Source)
+		}
+		if diff := cmp.Diff(tc.want, got); diff != "" {
+			t.Errorf("Def(%s) mismatch (-want +got):\n%s", tc.symbol, diff)
+		}
+	}
+	_, err := union(t, unionFiles, "", "e2e").Def("Dup")
+	if _, ok := errors.AsType[*AmbiguousError](err); !ok {
+		t.Errorf("Def(Dup): %v, want an AmbiguousError", err)
+	}
+}
