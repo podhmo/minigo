@@ -129,14 +129,30 @@ func deadlockTick() time.Duration {
 // it back to *T revives the recorded referent — a goroutine arg minted
 // on the parent lands in the same table as the child's lookup. An entry
 // may implement `Dead() bool` (the vm's box-gated mints): a dead entry
-// has no live unsafe.Pointer box carrying the address, so inserting
-// past the cap sweeps dead entries before any live one is evicted.
+// has no live unsafe.Pointer box carrying the address, so a full table
+// drops the dead entries before it evicts any live one.
 type uintMint struct {
-	q []uint64
-	m map[uint64]any
+	q   []mintKey // in the order they were made; some are gone from m
+	m   map[uint64]mintSlot
+	seq uint64
 }
 
-const uintMintCap = 4096
+// mintKey names one entry: an address can get a second one after the first
+// died.
+type mintKey struct{ addr, seq uint64 }
+
+type mintSlot struct {
+	seq uint64
+	ent any
+}
+
+// uintMintCap is how many entries a full table keeps. It is looked through
+// only after uintMintSlack more were made, so that a script with many live
+// pointers does not pay for all of them at each conversion.
+const (
+	uintMintCap   = 4096
+	uintMintSlack = 1024
+)
 
 // mintDead is the contract a vm mint entry satisfies for reaping.
 type mintDead interface {
@@ -151,41 +167,46 @@ func (p *Proc) UpsertUintptr(addr uint64, make_ func() any, merge func(entry any
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.mints == nil {
-		p.mints = &uintMint{m: map[uint64]any{}}
+		p.mints = &uintMint{m: map[uint64]mintSlot{}}
 	}
 	if old, dup := p.mints.m[addr]; dup {
-		if d, dead := old.(mintDead); dead && d.Dead() {
+		if d, dead := old.ent.(mintDead); dead && d.Dead() {
 			delete(p.mints.m, addr)
 		} else {
-			merge(old)
+			merge(old.ent)
 			return
 		}
 	}
-	p.mints.q = append(p.mints.q, addr)
-	p.mints.m[addr] = make_()
-	if len(p.mints.q) > uintMintCap {
-		// reap dead entries first: they can never revive, and a
-		// long-running mint loop (a temp buffer per iteration) mostly
-		// accumulates those. The compaction only keeps keys still in
-		// the map — the new address must already be recorded above or
-		// it would drop out of the queue and stay in the map forever.
-		for a, r := range p.mints.m {
-			if d, ok := r.(mintDead); ok && d.Dead() {
-				delete(p.mints.m, a)
-			}
-		}
-		q := p.mints.q[:0]
-		for _, a := range p.mints.q {
-			if _, ok := p.mints.m[a]; ok {
-				q = append(q, a)
-			}
-		}
-		p.mints.q = q
-		for len(p.mints.q) > uintMintCap {
-			delete(p.mints.m, p.mints.q[0])
-			p.mints.q = p.mints.q[1:]
-		}
+	p.mints.seq++
+	p.mints.q = append(p.mints.q, mintKey{addr, p.mints.seq})
+	p.mints.m[addr] = mintSlot{p.mints.seq, make_()}
+	if len(p.mints.q) > uintMintCap+uintMintSlack {
+		p.mints.trim()
 	}
+}
+
+// trim drops the dead entries, which can never revive, and then the oldest
+// ones above uintMintCap.
+func (t *uintMint) trim() {
+	q := t.q[:0]
+	for _, k := range t.q {
+		slot, ok := t.m[k.addr]
+		if !ok || slot.seq != k.seq {
+			continue
+		}
+		if d, ok := slot.ent.(mintDead); ok && d.Dead() {
+			delete(t.m, k.addr)
+			continue
+		}
+		q = append(q, k)
+	}
+	if n := len(q) - uintMintCap; n > 0 {
+		for _, k := range q[:n] {
+			delete(t.m, k.addr)
+		}
+		q = q[:copy(q, q[n:])]
+	}
+	t.q = q
 }
 
 // AttachUintptr runs fn on the live entry for addr under the table
@@ -197,15 +218,15 @@ func (p *Proc) AttachUintptr(addr uint64, fn func(entry any)) bool {
 	if p.mints == nil {
 		return false
 	}
-	ref, ok := p.mints.m[addr]
+	slot, ok := p.mints.m[addr]
 	if !ok {
 		return false
 	}
-	if d, isDead := ref.(mintDead); isDead && d.Dead() {
+	if d, isDead := slot.ent.(mintDead); isDead && d.Dead() {
 		delete(p.mints.m, addr)
 		return false
 	}
-	fn(ref)
+	fn(slot.ent)
 	return true
 }
 
@@ -219,15 +240,15 @@ func (p *Proc) ReviveUintptr(addr uint64, project func(entry any) (any, bool)) (
 	if p.mints == nil {
 		return nil, false
 	}
-	ref, ok := p.mints.m[addr]
+	slot, ok := p.mints.m[addr]
 	if !ok {
 		return nil, false
 	}
-	if d, isDead := ref.(mintDead); isDead && d.Dead() {
+	if d, isDead := slot.ent.(mintDead); isDead && d.Dead() {
 		delete(p.mints.m, addr)
 		return nil, false
 	}
-	return project(ref)
+	return project(slot.ent)
 }
 
 func New() *Proc { return &Proc{done: make(chan struct{}), gs: map[int64]*gwait{}} }
