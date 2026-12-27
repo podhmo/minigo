@@ -80,8 +80,8 @@ func LookupFileOf(file string) *File { panic("minigo intrinsic") }
 // uses the nearest go.mod, while loading uses the session's fixed module
 // context: [DirOf] rejects a directory owned by a nested module, so create
 // the session inside the owning module to load it. It traps if root does
-// not exist or a go.mod does not parse; a tree without Go files yields an
-// empty slice.
+// not exist, a go.mod does not parse, or a go.mod it needs lies outside the
+// allowed roots; a tree without Go files yields an empty slice.
 func Packages(root string) []*RepoPackage { panic("minigo intrinsic") }
 
 // SearchIn returns a [Search] over the module that owns dir, for questions

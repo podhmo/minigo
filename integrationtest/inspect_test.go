@@ -217,15 +217,30 @@ func TestInspectSearch(t *testing.T) {
 		t.Errorf("SearchMissing: %v", got)
 	}
 
-	script := "package main\n\nimport \"github.com/podhmo/minigo/inspect\"\n\nfunc Probe() { inspect.SearchIn(\".\") }\n"
+	const outside = "outside the allowed roots"
+	script := "package main\n\nimport \"github.com/podhmo/minigo/inspect\"\n\n" +
+		"func Search() { if _, err := inspect.SearchIn(\".\").Impl(\"io.Closer\"); err != nil { panic(err) } }\n\n" +
+		"func Packages() { inspect.Packages(\".\") }\n"
 	if err := os.WriteFile(filepath.Join(dir, "app", "app.go"), []byte(script), 0644); err != nil {
 		t.Fatal(err)
 	}
-	app := filepath.Join(dir, "app")
-	confined := minigo.NewEngine(app, testAssets, minigo.WithAllowedRoots(app))
-	if _, err := confined.Run(context.Background(), app, "Probe"); err == nil || !strings.Contains(err.Error(), "outside the allowed roots") {
-		t.Errorf("a search above the allowed root: err = %v", err)
+	confined := func(when, dir string) {
+		t.Helper()
+		e := minigo.NewEngine(dir, testAssets, minigo.WithAllowedRoots(dir))
+		for _, fn := range []string{"Search", "Packages"} {
+			if _, err := e.Run(context.Background(), dir, fn); err == nil || !strings.Contains(err.Error(), outside) {
+				t.Errorf("%s: %s: err = %v, want one that says %q", when, fn, err, outside)
+			}
+		}
 	}
+	app := filepath.Join(dir, "app")
+	confined("go.mod above the root", app)
+
+	writeModule(t, app, map[string]string{"go.mod": "module example.com/app\n\ngo 1.24\n", "nested/n.go": "package nested\n"})
+	if err := os.Symlink(filepath.Join(dir, "nested", "go.mod"), filepath.Join(app, "nested", "go.mod")); err != nil {
+		t.Skip(err)
+	}
+	confined("nested go.mod linked from outside", app)
 }
 
 // A resolved-but-broken module graph is "found but broken", not a miss:

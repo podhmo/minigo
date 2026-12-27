@@ -262,7 +262,7 @@ func (n *Navigator) modulePackages() ([]*pkg, error) {
 	}
 	root := n.loc.RootDir()
 	inputlog.Tree(root)
-	repo, err := resolve.ScanRepo(root)
+	repo, err := n.cfg.ScanRepo(root)
 	if err != nil {
 		return nil, err
 	}

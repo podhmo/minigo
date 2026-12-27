@@ -184,7 +184,7 @@ func Install(bind stdlib.Bind, h Hooks) {
 				return nil, err
 			}
 			inputlog.Tree(root)
-			pkgs, err := resolve.ScanRepo(root)
+			pkgs, err := h.BuildConfig().ScanRepo(root)
 			if err != nil {
 				return nil, err
 			}
