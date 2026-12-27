@@ -38,6 +38,27 @@ execution state. Sessions inherit construction options, including `WithArgs`;
 when independent executions need different argv, construct one engine per
 execution and share an `AssetCache` explicitly when cache reuse is wanted.
 
+Run overlapping calls, such as those of an HTTP server, on separate
+sessions. Concurrent `Engine.Call`s on one engine are not supported: a
+package-level `sync.Pool` can fail with `process exited`, and waiting for a
+mutex that another call holds can be reported as a deadlock. Create the
+session and load the package from it in each goroutine:
+
+```go host-fragment
+e := minigo.NewEngine(".", minigo.WithOutput(os.Stdout)) // once
+
+// in each goroutine
+s := e.NewSession()
+pkg, err := s.Package(ctx, "./script")
+if err != nil {
+	return
+}
+v, err := s.Call(ctx, pkg, "Handle", "input")
+```
+
+Calls that follow one another can share an engine. Goroutines started inside
+one call can share its package state.
+
 Do not treat a session as a process sandbox. Filesystem roots, package
 modes, host visibility, and other policy decisions still come from engine
 construction options and the host API you expose.

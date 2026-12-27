@@ -60,6 +60,10 @@ import (
 // Engine is a long-lived interpreter instance. It caches loaded packages,
 // so values and package state persist across calls on the same Engine;
 // use [Engine.NewSession] for isolated state. Create one with [NewEngine].
+//
+// Do not run calls on one Engine at the same time: they share package state
+// and can make each other fail. Give each goroutine its own session.
+//
 // Engine is split into two embedded groups (M1-1): sharedAssets holds
 // the source-derived values every session forked from an engine inherits
 // (resolver, file set, AST/index caches, and the construction-time
@@ -733,7 +737,8 @@ func (e *Engine) linknameTarget(vc runtime.ScriptCaller, fn *runtime.Function) (
 
 // NewSession returns an engine with the same configuration (resolver,
 // options, bindings and special forms) but an empty package cache, so
-// repeated runs get isolated package state. Bindings are copied: a later
+// repeated or concurrent runs get isolated package state. Load packages
+// through the session that calls them. Bindings are copied: a later
 // [Engine.Bind] on e does not reach the session. Special forms are
 // shared: a later [Engine.RegisterSpecial] on either engine affects both.
 // Parsed source files are shared too, keyed by content hash: a session
@@ -979,6 +984,9 @@ func isGoFile(ref string) bool {
 // Call calls the member name of pkg, initializing the package first if
 // needed. Goroutines started by package init or by the call are torn down
 // when Call returns.
+//
+// Calls that overlap need separate sessions (see [Engine.NewSession]): on
+// one Engine, a Call can fail because another one ends or holds a mutex.
 //
 // Arguments are copied into script values — an int becomes a script int,
 // a []string a *runtime.Slice, an unnamed map a *runtime.Map — so script
