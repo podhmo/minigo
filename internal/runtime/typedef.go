@@ -960,8 +960,9 @@ func (noResolver) Underlying(td *TypeDef) *TypeDef                  { return td 
 
 var errNoResolver = fmt.Errorf("no type resolver")
 
-// methodSetEpoch counts in-place edits of a built typedef's method set
-// (a REPL graft onto a live typedef). Caches of interface satisfaction
+// methodSetEpoch counts type-metadata edits visible to an already
+// walked method set: a REPL graft onto a live typedef, or a REPL type
+// patch that retargets an embedding, alias or underlying chain. Caches
 // keyed by typedef identity stay valid only within one epoch.
 var methodSetEpoch atomic.Uint64
 
@@ -970,9 +971,9 @@ var methodSetEpoch atomic.Uint64
 // unchanged.
 func MethodSetEpoch() uint64 { return methodSetEpoch.Load() }
 
-// MethodSetsChanged must be called after mutating [TypeDef.Methods] of a
-// typedef that may already have been checked against an interface; see
-// [MethodSetEpoch].
+// MethodSetsChanged must be called after mutating [TypeDef.Methods] or
+// retargeting a type reference a method-set walk may already have
+// resolved; see [MethodSetEpoch].
 func MethodSetsChanged() { methodSetEpoch.Add(1) }
 
 func orResolver(res TypeResolver) TypeResolver {
