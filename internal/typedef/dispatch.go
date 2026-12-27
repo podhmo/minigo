@@ -505,6 +505,18 @@ func declMethods(td *runtime.TypeDef, ptr bool, names map[string]bool, funcs map
 	}
 }
 
+// embedsItself reports whether the embedded field spec of td is a pointer
+// to td: `type T struct{ *T }`. The name of a function-local T does not
+// resolve from its own declaration.
+func embedsItself(td *runtime.TypeDef, spec ast.Expr) bool {
+	star, ok := ast.Unparen(spec).(*ast.StarExpr)
+	if !ok || td.Spec == nil {
+		return false
+	}
+	id, ok := ast.Unparen(star.X).(*ast.Ident)
+	return ok && id.Name == td.Spec.Name.Name
+}
+
 func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]bool) *runtime.MethodSet {
 	td = r.PeelAliasTd(td)
 	if td == nil {
@@ -744,6 +756,9 @@ func (r *Resolver) MethodWalkU(td *runtime.TypeDef, ptr bool, seen map[walkKey]b
 		}
 	}
 	for k, spec := range td.EmbedSpecs {
+		if embedsItself(td, spec) {
+			continue // promotes nothing that td doesn't have closer
+		}
 		emb, err := r.ResolveTypeRef(td, spec)
 		// the embed's package failed its init (a trap or a panic): the
 		// program is already broken there, and treating the set as

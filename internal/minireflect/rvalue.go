@@ -39,6 +39,11 @@ type RValue struct {
 	// EngineStdout.Write's output redirect — survives the reflect path
 	// instead of being unwrapped to the API type's real method.
 	mexpr string
+	// symbol is the name of the wrapper the compiler generates for a
+	// method that Method(i)/MethodByName found on another type than the
+	// one declaring it, and method is that method.
+	symbol string
+	method *runtime.Function
 	// rtSig overrides the host func's reported Type: a host method
 	// enumerated on a pointer type spells its receiver *T publicly
 	// (gc's Method.Type and Method.Func.Type agree), even though the
@@ -80,14 +85,16 @@ func (v *RValue) ContentKey() any {
 	// view by the location it reads through (gc's data ptr), and any
 	// other view by the root box copies link back to.
 	if v.ref != nil {
-		return rkey{1, v.ref}
+		return rkey{1, runtime.RefKey(v.ref)}
 	}
 	// a reference-like viewed value IS gc's data word — reflect.ValueOf
 	// on the same pointer/map/chan keys identically across calls,
 	// while scalar and slice operands box fresh each call and key on
 	// the copy-linked root box.
 	switch v.val.(type) {
-	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.Map, *runtime.Chan:
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return rkey{0, runtime.RefKey(v.val)}
+	case *runtime.Map, *runtime.Chan:
 		return rkey{0, v.val}
 	}
 	if v.keyID != nil {
@@ -842,6 +849,9 @@ func (v *RValue) IsZero() bool {
 	if v.host() {
 		return v.rv.IsZero()
 	}
+	if v.Kind() == reflect.Interface {
+		return v.IsNil() // whatever the value inside is
+	}
 	x := v.get()
 	switch t := x.(type) {
 	case nil, runtime.Nil:
@@ -919,6 +929,11 @@ func (v *RValue) Field(i int) *RValue {
 	}
 	s := structOf(v.get())
 	if s == nil {
+		if rv, ok := v.hostStruct(); ok {
+			f := v.e.wrapHost(v.vc, rv).Field(i)
+			f.ro = f.ro || v.ro
+			return f
+		}
 		trap("call of reflect.Value.Field on %s Value", v.kindStr())
 	}
 	if i < 0 || i >= len(s.Fields) {
@@ -967,6 +982,25 @@ func (v *RValue) Field(i int) *RValue {
 	}
 }
 
+// hostStruct views a host struct that a script variable holds, such as the
+// time.Time in a field of a script struct. Its fields are addressable when
+// v is and the variable owns the struct.
+func (v *RValue) hostStruct() (reflect.Value, bool) {
+	x := v.get()
+	if v.ref != nil && runtime.HostStructTagged(x) {
+		if gv, ok := x.(*runtime.Named).V.(*runtime.GoValue); ok {
+			if rv := reflect.ValueOf(gv.V); rv.Kind() == reflect.Pointer && rv.Elem().Kind() == reflect.Struct && !isFacade(rv.Type().Elem()) {
+				return rv.Elem(), true
+			}
+		}
+	}
+	hs, ok := runtime.HostStructValue(x)
+	if !ok || isFacade(reflect.TypeOf(hs)) {
+		return reflect.Value{}, false
+	}
+	return reflect.ValueOf(hs), true
+}
+
 func (v *RValue) NumField() int {
 	v.mustValid("NumField")
 	if v.host() {
@@ -981,6 +1015,9 @@ func (v *RValue) NumField() int {
 	}
 	if s := structOf(v.get()); s != nil {
 		return len(s.Fields)
+	}
+	if rv, ok := v.hostStruct(); ok {
+		return rv.NumField()
 	}
 	trap("call of reflect.Value.NumField on %s Value", v.kindStr())
 	return 0
@@ -3302,17 +3339,16 @@ func (v *RValue) Convert(t *RType) *RValue {
 			out = v.convInt()
 		}
 	case reflect.Float32, reflect.Float64:
-		switch x := v.get().(type) {
-		case int64:
-			out = float64(x)
-		case *runtime.Named:
-			if i, ok := x.V.(int64); ok {
-				out = float64(i)
-			} else {
-				out = v.Float()
-			}
+		switch sk := v.Kind(); {
+		case reflect.Uint <= sk && sk <= reflect.Uintptr:
+			out = float64(v.Uint())
+		case reflect.Int <= sk && sk <= reflect.Int64:
+			out = float64(v.Int())
 		default:
 			out = v.Float()
+		}
+		if k == reflect.Float32 {
+			out = float64(float32(out.(float64)))
 		}
 	case reflect.String:
 		// Convert produces a string, it does not format: a []byte/[]rune
@@ -3430,6 +3466,20 @@ func (v *RValue) Convert(t *RType) *RValue {
 	}
 	ntd := t.td
 	switch k {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		// the target's width truncates, as T(x) does
+		if v.vc != nil && ntd != nil {
+			src := out
+			if sk := v.Kind(); sk == reflect.Float32 || sk == reflect.Float64 {
+				src = v.Float()
+			}
+			cv, err := v.vc.Convert(ntd, src)
+			if err != nil {
+				trap("reflect.Value.Convert: %s", err)
+			}
+			return &RValue{e: v.e, vc: v.vc, val: cv, td: ntd, ro: v.ro}
+		}
 	case reflect.Func, reflect.Map, reflect.Chan, reflect.Struct, reflect.Slice,
 		reflect.Array, reflect.Pointer:
 		// a composite carries its type itself, so the target's has to be
@@ -3507,6 +3557,9 @@ func (v *RValue) Pointer() uintptr {
 		reflect.Slice, reflect.UnsafePointer:
 		if v.IsNil() {
 			return 0
+		}
+		if v.symbol != "" {
+			return runtime.WrapperAddr(v.method, v.symbol)
 		}
 		return addrOf(v.get())
 	}

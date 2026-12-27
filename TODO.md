@@ -155,17 +155,20 @@ migration; history above that point lives in the source repository.
   - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
-  - [ ] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
+  - [x] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
 
 - [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.5% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
 
-- [ ] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
+- [x] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
 
 - [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
-  - [ ] `Value.Field`, `NumField` and `Elem` see the wrong kind for a struct behind an interface (`call of reflect.Value.Field on interface Value`, 16 tests of kong; `NumField on struct Value`, kong and go-yaml).
-  - [ ] go-yaml's encoder panics with `cannot return value obtained from unexported field or method` for `struct { X *struct }` with `omitempty` or `inline`.
-  - [ ] a method on a func type is not found through an interface (`select Middleware on *runtime.Closure`, gorilla/mux).
   - [ ] the 14 tests of mapstructure that still differ, not isolated yet.
+
+- [ ] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters, all called before the template runs. `{{.UseLine}}` on a `*cobra.Command` therefore calls `Execute` too, and prints `<no value>` (cobra `TestSetHelpTemplate`, `TestSetUsageTemplate`). `--src text/template,html/template` avoids it. Call only the methods that the template names, or interpret the packages by default and measure the cost.
+
+- [ ] **a type argument is inferred from the value, not the static type** (found with kong `TestBindFor`): `f(context.WithValue(...))` for `func f[T any](v T)` infers the concrete type instead of `context.Context`, so `reflect.TypeFor[T]()` differs.
+
+- [ ] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
 
 - [ ] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Compare binding these packages to the host with modelling the operations.
 
@@ -194,7 +197,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
 
-- [ ] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
+- [x] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
 
 - [x] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
 

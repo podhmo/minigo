@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"io"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -47,10 +48,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 					{Type: ast.NewIdent("error")},
 				}},
 			}},
-		"ScanBytes": splitFuncBind("bufio.ScanBytes", bufio.ScanBytes),
-		"ScanRunes": splitFuncBind("bufio.ScanRunes", bufio.ScanRunes),
-		"ScanLines": splitFuncBind("bufio.ScanLines", bufio.ScanLines),
-		"ScanWords": splitFuncBind("bufio.ScanWords", bufio.ScanWords),
+		"MaxScanTokenSize": &runtime.UConst{V: constant.MakeInt64(bufio.MaxScanTokenSize)},
+		"ScanBytes":        splitFuncBind("bufio.ScanBytes", bufio.ScanBytes),
+		"ScanRunes":        splitFuncBind("bufio.ScanRunes", bufio.ScanRunes),
+		"ScanLines":        splitFuncBind("bufio.ScanLines", bufio.ScanLines),
+		"ScanWords":        splitFuncBind("bufio.ScanWords", bufio.ScanWords),
 		// type assertions like `w.(*bufio.Writer)` need the typedefs;
 		// methods run on the boxed host object through reflection.
 		"Reader":     stdlib.HostType("bufio.Reader", func() any { return bufio.NewReader(nil) }),

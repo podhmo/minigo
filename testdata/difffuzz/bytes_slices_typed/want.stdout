@@ -1,0 +1,9 @@
+[][]uint8 ["a" "b"] 2
+true
+[][]uint8 [a b]
+[][]uint8 ["a" "b" "c"]
+[][]uint8 ["x" "y"]
+[][]uint8 ["ab" "a" "b"]
+true
+[][][]uint8 [["ab" "a" "b"] ["ab" "a" "b"]] [][]uint8
+true

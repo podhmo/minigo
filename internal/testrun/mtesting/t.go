@@ -20,6 +20,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/stdlib"
 )
 
 // Verdict is a finished test's classification: PASS and SKIP are
@@ -141,6 +142,8 @@ type T struct {
 	skipped  bool
 	finished bool
 	parallel bool
+	// denyParallel is set once the test changed state of the process
+	denyParallel bool
 
 	ctx    context.Context
 	cancel context.CancelFunc
@@ -238,9 +241,31 @@ func (t *T) appendChild(sub *T) {
 	t.mu.Unlock()
 }
 
+// parallelConflict is testing's own panic text.
+const parallelConflict = `testing: test using t.Setenv, t.Chdir, or cryptotest.SetGlobalRandom can not use t.Parallel`
+
 func (t *T) setParallel() {
 	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.denyParallel {
+		panic(parallelConflict)
+	}
 	t.parallel = true
+}
+
+// checkParallel panics like testing.T.checkParallel if t or a parent
+// called Parallel, and makes a later Parallel call on t panic.
+func (t *T) checkParallel() {
+	for p := t; p != nil; p = p.parent {
+		p.mu.Lock()
+		parallel := p.parallel
+		p.mu.Unlock()
+		if parallel {
+			panic(parallelConflict)
+		}
+	}
+	t.mu.Lock()
+	t.denyParallel = true
 	t.mu.Unlock()
 }
 
@@ -398,9 +423,21 @@ func (t *T) Context() context.Context {
 // Parallel is a no-op: the runner is serial.
 func (t *T) Parallel() { t.setParallel() }
 
-// Setenv is not supported (host process state).
+// Setenv sets the environment variable, which the whole process shares,
+// and restores it in a cleanup.
 func (t *T) Setenv(key, value string) {
-	panic(&runtime.Trap{Reason: "minigo test: t.Setenv is not supported (mutating host process state)"})
+	t.checkParallel()
+	prev, had := stdlib.LookupEnv(key)
+	if err := os.Setenv(key, value); err != nil {
+		t.Fatalf("cannot set environment variable: %v", err)
+	}
+	t.addCleanup(func() {
+		if had {
+			_ = os.Setenv(key, prev)
+		} else {
+			_ = os.Unsetenv(key)
+		}
+	})
 }
 
 // Chdir is not supported (host process state).
@@ -744,8 +781,12 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 			return runtime.NIL, nil
 		}, true
 	case "Setenv":
-		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-			return nil, fmt.Errorf("minigo test: t.Setenv is not supported (mutating host process state)")
+		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if len(args) != 2 {
+				return nil, fmt.Errorf("t.Setenv: got %d argument(s), want 2", len(args))
+			}
+			t.Setenv(argString(args[0]), argString(args[1]))
+			return runtime.NIL, nil
 		}, true
 	case "Chdir":
 		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {

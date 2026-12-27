@@ -33,7 +33,7 @@ type labelInfo struct {
 	name   string
 	ip     int
 	blocks map[int]bool         // blocks open at the label
-	vars   map[string]token.Pos // variables in scope at the label
+	vars   map[token.Pos]string // variables in scope at the label
 }
 
 // pendingGoto is a goto emitted before its label was defined; resolved at
@@ -43,7 +43,7 @@ type pendingGoto struct {
 	name   string
 	pos    token.Pos
 	blocks map[int]bool         // blocks open at the goto
-	vars   map[string]token.Pos // variables in scope at the goto
+	vars   map[token.Pos]string // variables in scope at the goto
 }
 
 // takeLabels hands any pending labels to a newly created ctrlCtx and
@@ -82,19 +82,16 @@ func (c *compiler) resolveGotos() {
 // gotoViolation reports why `goto L` is illegal given the scope snapshots
 // taken at the goto and at the label. Go forbids jumping INTO a block
 // (a label's open blocks must all be open at the goto) and jumping OVER a
-// variable declaration (every var visible at the label must already be
-// visible at the goto). Returns "" when the jump is legal.
-func gotoViolation(li *labelInfo, gotoBlocks map[int]bool, gotoVars map[string]token.Pos) string {
+// variable declaration (every var in scope at the label must already be
+// in scope at the goto). Returns "" when the jump is legal.
+func gotoViolation(li *labelInfo, gotoBlocks map[int]bool, gotoVars map[token.Pos]string) string {
 	for id := range li.blocks {
 		if !gotoBlocks[id] {
 			return fmt.Sprintf("goto %s jumps into a block", li.name)
 		}
 	}
-	for n, lp := range li.vars {
-		// the declaration the name resolves to at the label must be the
-		// same one visible at the goto — a different decl (or none) means
-		// the jump skips that variable's declaration
-		if gp, ok := gotoVars[n]; !ok || gp != lp {
+	for pos, n := range li.vars {
+		if _, ok := gotoVars[pos]; !ok {
 			return fmt.Sprintf("goto %s jumps over declaration of %s", li.name, n)
 		}
 	}

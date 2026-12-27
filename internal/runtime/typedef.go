@@ -107,6 +107,10 @@ func TypIdentical(a, b *TypeDef) bool {
 		// spelling AST — *T is identical to *U exactly when T ≡ U.
 		return TypIdentical(a.Elem, b.Elem)
 	}
+	if a.Kind == KindPointer && (a.Anon != nil || a.Elem != nil) && (b.Anon != nil || b.Elem != nil) {
+		// one is spelled and the other was fabricated from a value
+		return typeTagOf(a) == typeTagOf(b)
+	}
 	return false
 }
 

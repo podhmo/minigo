@@ -99,6 +99,12 @@ ok  	github.com/podhmo/minigo/internal/testrun/testdata/pass	0.00s
 	}
 }
 
+func TestSetenv(t *testing.T) {
+	if got, err := run(t, "testdata/setenv", nil); err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+}
+
 func TestHelperCallPosition(t *testing.T) {
 	got, err := run(t, "testdata/helper", func(o *testrun.Options) { o.Verbose = true })
 	if err != nil {

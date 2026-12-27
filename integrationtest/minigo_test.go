@@ -3867,7 +3867,7 @@ func TestVetNames(t *testing.T) {
 		"43:38: undefined: strings.NoSuch",
 		"44:6: undefined: sub.Missing",
 		"45:6: cannot refer to unexported name sub.private",
-		"46:8: bytes.TrimLeftFunc exists in Go but is not bound to the host (see minigo help discovery)",
+		"46:8: bytes.FieldsFuncSeq exists in Go but is not bound to the host (see minigo help discovery)",
 		"47:2: undefined: nopkg",
 		"48:8: undefined: NoType",
 		"49:38: undefined: noKey",
@@ -3906,7 +3906,7 @@ func TestVetNamesModeSource(t *testing.T) {
 	dir := t.TempDir()
 	for name, src := range map[string]string{
 		"go.mod":  "module m\n\ngo 1.27\n",
-		"main.go": "package main\n\nimport \"bytes\"\n\nfunc main() { _ = bytes.TrimLeftFunc }\n",
+		"main.go": "package main\n\nimport \"bytes\"\n\nfunc main() { _ = bytes.FieldsFuncSeq }\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(src), 0o644); err != nil {
 			t.Fatal(err)

@@ -49,7 +49,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/base64":        {"internal/runtime", "internal/stdlib", "internal/stdlib/io"},
 	"internal/stdlib/bufio":         {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/stdlib/io"},
 	"internal/stdlib/bytealg":       {"internal/runtime", "internal/stdlib"},
-	"internal/stdlib/bytes":         {"internal/runtime", "internal/stdlib"},
+	"internal/stdlib/bytes":         {"internal/hostbridge", "internal/runtime", "internal/stdlib"},
 	"internal/stdlib/color":         {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/context":       {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/vm"},
 	"internal/stdlib/crand":         {"internal/hostbridge", "internal/runtime", "internal/stdlib", "internal/stdlib/io"},

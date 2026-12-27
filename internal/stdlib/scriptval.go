@@ -47,7 +47,14 @@ func ScriptVal(v any) runtime.Value {
 	case []rune:
 		return RuneSlice(x)
 	case [][]byte:
-		return ScriptVal(BytesSliceOf(x))
+		if x == nil {
+			return &runtime.TypedNil{Typ: hostbridge.HostSliceTypOf(reflect.TypeFor[[]byte]())}
+		}
+		el := make([]runtime.Value, len(x))
+		for i, b := range x {
+			el[i] = ScriptVal(b)
+		}
+		return runtime.NewSlice(el, hostbridge.HostSliceTypOf(reflect.TypeFor[[]byte]()))
 	case time.Duration:
 		// durations stay raw host values: methods (.Hours(), .String())
 		// dispatch through reflection and binaryOp unwraps for arithmetic.

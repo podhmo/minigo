@@ -1738,6 +1738,10 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			if !t.Comparable() {
 				panic(runtime.ComparingUncomparablePanic(t.String()))
 			}
+			if ak, ok := av.V.(runtime.ContentKeyer); ok && av.V != bg.V {
+				bk, ok := bg.V.(runtime.ContentKeyer)
+				return ok && ak.ContentKey() == bk.ContentKey()
+			}
 			return av.V == bg.V
 		}
 		return false

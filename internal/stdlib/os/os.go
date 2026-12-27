@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"syscall"
+	"time"
 
 	"github.com/podhmo/minigo/internal/inputlog"
 
@@ -40,6 +41,17 @@ func removeOp(env intbind.Env, a []any, op func(string) error) (any, error) {
 		return nil, err
 	}
 	return stdlib.ErrVal(stdlib.ScriptPathErr(op(p), sp, p)), nil
+}
+
+// chownOp backs os.Chown and os.Lchown, which differ in how the path
+// resolves.
+func chownOp(env intbind.Env, resolve func(intbind.Env, string) (string, error), a []any, op func(string, int, int) error) (any, error) {
+	sp := stdlib.Str(a[0])
+	p, err := resolve(env, sp)
+	if err != nil {
+		return nil, err
+	}
+	return stdlib.ErrVal(stdlib.ScriptPathErr(op(p, stdlib.IntOf(a[1]), stdlib.IntOf(a[2])), sp, p)), nil
 }
 
 func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
@@ -100,6 +112,30 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			}
 			return stdlib.ErrVal(stdlib.ScriptPathErr(os.Chmod(p, fs.FileMode(stdlib.IntOf(a[1]))), sp, p)), nil
 		}, os.Chmod),
+		"Chown":  h.Fn3("os.Chown", func(a []any) (any, error) { return chownOp(env, intbind.Env.FsPath, a, os.Chown) }, os.Chown),
+		"Lchown": h.Fn3("os.Lchown", func(a []any) (any, error) { return chownOp(env, entryPath, a, os.Lchown) }, os.Lchown),
+		"Chtimes": h.Fn3("os.Chtimes", func(a []any) (any, error) {
+			sp := stdlib.Str(a[0])
+			atime, ok1 := a[1].(time.Time)
+			mtime, ok2 := a[2].(time.Time)
+			if !ok1 || !ok2 {
+				return nil, fmt.Errorf("os.Chtimes needs time.Time arguments, got %T and %T", a[1], a[2])
+			}
+			p, err := env.FsPath(sp)
+			if err != nil {
+				return nil, err
+			}
+			return stdlib.ErrVal(stdlib.ScriptPathErr(os.Chtimes(p, atime, mtime), sp, p)), nil
+		}, os.Chtimes),
+		"SameFile": h.Fn2("os.SameFile", func(a []any) (any, error) {
+			fi1, ok1 := a[0].(fs.FileInfo)
+			fi2, ok2 := a[1].(fs.FileInfo)
+			if !ok1 || !ok2 {
+				// a FileInfo a script declares is not one of package os's
+				return false, nil
+			}
+			return os.SameFile(fi1, fi2), nil
+		}, os.SameFile),
 		"Truncate": h.Fn2("os.Truncate", func(a []any) (any, error) {
 			sp := stdlib.Str(a[0])
 			p, err := env.FsPath(sp)
@@ -231,6 +267,14 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			inputlog.Tree(p) // its reads do not come back through env
 			return &runtime.GoValue{V: os.DirFS(p)}, nil
 		}, os.DirFS),
+		"Expand": &runtime.BuiltinFunc{Name: "os.Expand", Target: os.Expand, SyncCallbacks: true, Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if len(args) != 2 {
+				return nil, fmt.Errorf("os.Expand needs 2 args, got %d", len(args))
+			}
+			return os.Expand(stdlib.Str(hostbridge.GoNative(args[0])), func(name string) string {
+				return stdlib.Str(hostbridge.GoNative(hostbridge.CallOrPanic(v, args[1], []runtime.Value{name})))
+			}), nil
+		}},
 		"IsPathSeparator": h.Fn1("os.IsPathSeparator", func(a []any) (any, error) {
 			return os.IsPathSeparator(uint8(stdlib.IntOf(a[0]))), nil
 		}, os.IsPathSeparator),
@@ -300,6 +344,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		"ModeSocket":        &runtime.GoValue{V: fs.ModeSocket},
 		"ModeSetuid":        &runtime.GoValue{V: fs.ModeSetuid},
 		"ModeSetgid":        &runtime.GoValue{V: fs.ModeSetgid},
+		"ModeDevice":        &runtime.GoValue{V: fs.ModeDevice},
+		"SEEK_SET":          &runtime.UConst{V: constant.MakeInt64(io.SeekStart)},
+		"SEEK_CUR":          &runtime.UConst{V: constant.MakeInt64(io.SeekCurrent)},
+		"SEEK_END":          &runtime.UConst{V: constant.MakeInt64(io.SeekEnd)},
 		"ModeCharDevice":    &runtime.GoValue{V: fs.ModeCharDevice},
 		"ModeSticky":        &runtime.GoValue{V: fs.ModeSticky},
 		"ModeIrregular":     &runtime.GoValue{V: fs.ModeIrregular},
@@ -338,6 +386,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			argv = args
 		}
 		ospkg["Args"] = stdlib.StrsSlice(argv)
+		ospkg["Getuid"] = h.Fn("os.Getuid", func(a []any) (any, error) { return int64(os.Getuid()), nil }, os.Getuid)
+		ospkg["Geteuid"] = h.Fn("os.Geteuid", func(a []any) (any, error) { return int64(os.Geteuid()), nil }, os.Geteuid)
+		ospkg["Getgid"] = h.Fn("os.Getgid", func(a []any) (any, error) { return int64(os.Getgid()), nil }, os.Getgid)
+		ospkg["Getegid"] = h.Fn("os.Getegid", func(a []any) (any, error) { return int64(os.Getegid()), nil }, os.Getegid)
+		ospkg["Getpagesize"] = h.Fn("os.Getpagesize", func(a []any) (any, error) { return int64(os.Getpagesize()), nil }, os.Getpagesize)
+		// a process id differs on every run, so a cached result can't depend on it
+		ospkg["Getpid"] = h.Fn("os.Getpid", func(a []any) (any, error) { inputlog.Unknown("os.Getpid"); return int64(os.Getpid()), nil }, os.Getpid)
+		ospkg["Getppid"] = h.Fn("os.Getppid", func(a []any) (any, error) { inputlog.Unknown("os.Getppid"); return int64(os.Getppid()), nil }, os.Getppid)
+		ospkg["ExpandEnv"] = h.Fn1("os.ExpandEnv", func(a []any) (any, error) { return os.Expand(stdlib.Str(a[0]), stdlib.Getenv), nil }, os.ExpandEnv)
 		ospkg["Hostname"] = h.Fn("os.Hostname", func(a []any) (any, error) { return stdlib.RetErr2(os.Hostname()) }, os.Hostname)
 		ospkg["Executable"] = h.Fn("os.Executable", func(a []any) (any, error) { return stdlib.RetErr2(os.Executable()) }, os.Executable)
 		// process stdio, boxed for cmd.Stdout / cmd.Stderr wiring.

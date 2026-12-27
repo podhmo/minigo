@@ -66,8 +66,8 @@
 
 1. §3 の 4 件を直し、`testdata/difffuzz` に固定する（済み）。mapstructure の一致は 129 件から 176 件、go-yaml は 93 件から 118 件に増えた。調べる途中で、`map[H]V`（`type H any`）が `H(1)` と `H(N(1))` を同じキーとして扱う誤りも見つかり、あわせて直した。
 2. §2 のライブラリを夜間計測に加える。
-3. 束縛の不足（`runtime.FuncForPC`、`t.Setenv`、`os.ModeDevice`、`net.IPv6len`、`bytes.TrimFunc` など）を埋める。
-4. 残りの `reflect` の差異を、止めているテストが多い順に直す。
+3. 束縛の不足（`runtime.FuncForPC`、`t.Setenv`、`os.ModeDevice`、`net.IPv6len`、`bytes.TrimFunc` など）を埋める（済み）。
+4. 残りの `reflect` の差異を、止めているテストが多い順に直す。3 とあわせて、14 ライブラリの一致は 1,553 / 1,826（85.0%）になった（夜間計測で飛ばす、時間のかかるテスト 10 件を除いた件数。gjson と logrus は最初の値のまま）。kong は 289 / 313、chi は 133 / 135、go-yaml は 122 / 122。調べる途中で、`m[&s.f]` のようにフィールドや要素へのポインタをキーにした map が値を見つけられない誤りも見つかり、直した。
 5. `minigo inspect` と合わせて v0.3.0 を出す。
 
 gjson、logrus、go-cmp は `unsafe` や `x/sys/unix` の扱いを決める必要がある。3 と 4 とは別に、選択肢を比べてから進める。

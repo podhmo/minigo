@@ -1083,10 +1083,15 @@ func CanonicalKey(v Value) Value {
 			}
 		}
 		return x
-	case *FieldRef, *IndexRef, *Chan:
-		// pointer-shaped keys hash by identity — the wrapper itself
-		// is comparable and stable.
-		return x
+	case *FieldRef, *IndexRef, *DerefRef:
+		if e, ok := Deref(x); ok && IsZeroSizeValue(e) {
+			if tag := zeroSizePointeeTag(&Cell{Elem: e}); tag != "" {
+				return mapKey{typ: tag, repr: "zerobase"}
+			}
+		}
+		return mapKey{typ: "ref", key: RefKey(x)}
+	case *Chan:
+		return x.C // headers of other directions share the channel
 	case float32:
 		// a float32 key hashes as float64: the declared float32 key type
 		// may unwrap to either width, and the host map compares them
@@ -1355,8 +1360,16 @@ func writeKeyElem(sb *strings.Builder, v Value) {
 			return
 		}
 		fmt.Fprintf(sb, "%v", x)
-	case *Cell, *FieldRef, *IndexRef, *Chan:
+	case *Cell:
 		fmt.Fprintf(sb, "%p", x)
+	case *Chan:
+		fmt.Fprintf(sb, "%p", x.C)
+	case *FieldRef, *IndexRef, *DerefRef:
+		if k := RefKey(x); k != any(x) {
+			fmt.Fprintf(sb, "%v", [1]any{k}) // the array prints pointers as addresses
+		} else {
+			fmt.Fprintf(sb, "%p", x)
+		}
 	case *GoValue:
 		// a host named basic in a slot of its own type renders like
 		// its source twin's payload: K{fi.Mode().Type()} finds
@@ -1557,9 +1570,13 @@ func typedScalarKeyOf(v Value) (typedKey, bool) {
 		// `make(C)` and `var c C` carry the declared type on the
 		// channel value itself — key it like the C(x) conversion's
 		// Named wrap so both forms of one channel key alike.
-		if x.Typ != nil && x.Typ.Name != "" && x.Typ.Kind != KindAlias {
-			return typedKey{typ: typeTagOf(x.Typ), v: x}, true
+		switch {
+		case x.Typ == nil || x.Typ.Kind == KindAlias:
+			return typedKey{}, false
+		case x.Typ.Name != "":
+			return typedKey{typ: typeTagOf(x.Typ), v: x.C}, true
 		}
+		return typedKey{typ: zbTagOf(x.Typ), v: x.C}, true // keeps the direction
 	case int64, float64, string, bool, complex128, *Struct, *Slice:
 		return typedKey{}, false
 	case float32:
