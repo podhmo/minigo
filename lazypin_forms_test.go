@@ -3,9 +3,9 @@ package minigo
 import (
 	"context"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/google/go-cmp/cmp"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -388,12 +388,12 @@ func TestLazyFailedInitializerRunsOnce(t *testing.T) {
 // run time because they would break the tools that read testdata.
 func TestLazyBrokenDependency(t *testing.T) {
 	dir := t.TempDir()
-	for name, src := range map[string]string{
-		"go.mod":      "module example.com/broken\n\ngo 1.24\n",
-		"syntax/a.go": "package syntax\n\nfunc Get( int { }\n",
-		"dup/a.go":    "package dup\n\ntype T struct{ X int }\n\nfunc Get() int { return 1 }\nfunc Get() int { return 2 }\n",
-		"body/a.go":   "package body\n\nfunc Good() int { return 1 }\nfunc Bad() int { return undefinedName }\n",
-		"main.go": `package main
+	files := fstest.MapFS{
+		"go.mod":      {Data: []byte("module example.com/broken\n\ngo 1.24\n")},
+		"syntax/a.go": {Data: []byte("package syntax\n\nfunc Get( int { }\n")},
+		"dup/a.go":    {Data: []byte("package dup\n\ntype T struct{ X int }\n\nfunc Get() int { return 1 }\nfunc Get() int { return 2 }\n")},
+		"body/a.go":   {Data: []byte("package body\n\nfunc Good() int { return 1 }\nfunc Bad() int { return undefinedName }\n")},
+		"main.go": {Data: []byte(`package main
 
 import (
 	"example.com/broken/body"
@@ -452,15 +452,10 @@ func Body(c bool) int {
 	}
 	return body.Good()
 }
-`,
-	} {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(path, []byte(src), 0o644); err != nil {
-			t.Fatal(err)
-		}
+`)},
+	}
+	if err := os.CopyFS(dir, files); err != nil {
+		t.Fatal(err)
 	}
 	for _, mode := range lazyModes() {
 		for _, tc := range []struct{ fn, wantErr string }{
