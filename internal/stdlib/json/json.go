@@ -1451,8 +1451,8 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 	}
 	if dec == nil {
 		switch td.Kind {
-		case runtime.KindPointer, runtime.KindSlice, runtime.KindMap:
-			if td.Kind == runtime.KindSlice && stdlib.IsArrayTyp(td) {
+		case runtime.KindPointer, runtime.KindSlice, runtime.KindArray, runtime.KindMap:
+			if stdlib.IsArrayTyp(td) {
 				// gc ignores null for fixed arrays: the value stays.
 				return priorOr(prior, c, td)
 			}
@@ -1558,7 +1558,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 			ectx.pop()
 		}
 		return z
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		// A string decodes as base64 only for a byte SLICE — a [N]byte
 		// array is a number list like any other array (gc has no
 		// base64 special case for arrays).
@@ -1849,7 +1849,7 @@ func (x *jsonErrCtx) failErr(err error) {
 func jsonStructChase(c runtime.ExprResolver, td *runtime.TypeDef) *runtime.TypeDef {
 	for i := 0; td != nil && i < 16; i++ {
 		switch td.Kind {
-		case runtime.KindStruct, runtime.KindSlice, runtime.KindMap, runtime.KindPointer, runtime.KindInterface:
+		case runtime.KindStruct, runtime.KindSlice, runtime.KindArray, runtime.KindMap, runtime.KindPointer, runtime.KindInterface:
 			return td
 		}
 		rt := jsonNextTyp(c, td)

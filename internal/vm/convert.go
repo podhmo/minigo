@@ -435,6 +435,11 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		}
 	}
 	switch td.Kind {
+	case runtime.KindArray:
+		if an, isArr := v.arrayLen(v.topFrame(), td); isArr {
+			return v.convertArray(td, x, an)
+		}
+		return nil, fmt.Errorf("cannot evaluate the array length of %s", tdName(td))
 	case runtime.KindSlice:
 		if an, isArr := v.arrayLen(v.topFrame(), td); isArr {
 			return v.convertArray(td, x, an)
@@ -1510,7 +1515,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		if _, ok := x.(*runtime.Struct); ok && tagIsNamed(td) {
 			x = runtime.Tag(td, x)
 		}
-	case runtime.KindMap, runtime.KindSlice, runtime.KindChan:
+	case runtime.KindMap, runtime.KindSlice, runtime.KindArray, runtime.KindChan:
 		if ct := containerTyp(x); ct == nil {
 			// a declared container type stamps the value so element
 			// reads/writes coerce and missing-key reads yield the

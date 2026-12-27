@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/constant"
+	"go/token"
 	"reflect"
 	"sort"
 	"strconv"
@@ -254,6 +255,19 @@ func (e *Env) internT(key string, t *RType) *RType {
 // package-qualified name for named types (matching the host side's
 // "pkgpath.Name"), a structural spelling for anonymous shapes, and a
 // pointer identity for synthesized shapes that carry no spelling.
+func arrayLenSpelling(td *runtime.TypeDef) string {
+	if td == nil {
+		return "?"
+	}
+	if at, ok := td.Anon.(*ast.ArrayType); ok && at.Len != nil {
+		return runtime.TypLenName(at.Len)
+	}
+	if td.HostIdent != nil && td.HostIdent.Kind() == reflect.Array {
+		return strconv.Itoa(td.HostIdent.Len())
+	}
+	return "?"
+}
+
 func (e *Env) keyOf(td *runtime.TypeDef) string {
 	if td == nil {
 		return "<nil type>"
@@ -312,6 +326,8 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 			return "anon:*" + runtime.TypeTag(td.Elem)
 		case runtime.KindSlice:
 			return "anon:[]" + runtime.TypeTag(td.Elem)
+		case runtime.KindArray:
+			return "anon:[" + arrayLenSpelling(td) + "]" + runtime.TypeTag(td.Elem)
 		case runtime.KindChan:
 			return "anon:chan " + runtime.TypeTag(td.Elem)
 		case runtime.KindMap:
@@ -387,7 +403,7 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 		switch td.Kind {
 		case runtime.KindPointer:
 			return "*" + inner
-		case runtime.KindSlice:
+		case runtime.KindSlice, runtime.KindArray:
 			if at, isArr := td.Anon.(*ast.ArrayType); isArr {
 				if runtime.AnonEltQualified(at.Elt) {
 					return ""
@@ -395,6 +411,9 @@ func (e *Env) hostElemKey(td *runtime.TypeDef) string {
 				if at.Len != nil {
 					return "[" + runtime.TypLenName(at.Len) + "]" + inner
 				}
+			}
+			if td.Kind == runtime.KindArray {
+				return "[" + arrayLenSpelling(td) + "]" + inner
 			}
 			return "[]" + inner
 		case runtime.KindMap:
@@ -485,6 +504,8 @@ func (e *Env) exprOf(td *runtime.TypeDef) ast.Expr {
 			return &ast.StarExpr{X: e.exprOf(td.Elem)}
 		case runtime.KindSlice:
 			return &ast.ArrayType{Elt: e.exprOf(td.Elem)}
+		case runtime.KindArray:
+			return &ast.ArrayType{Len: &ast.BasicLit{Kind: token.INT, Value: arrayLenSpelling(td)}, Elt: e.exprOf(td.Elem)}
 		case runtime.KindChan:
 			return &ast.ChanType{Dir: ast.RECV | ast.SEND, Value: e.exprOf(td.Elem)}
 		}
@@ -714,6 +735,8 @@ func (e *Env) kindOfTd(td *runtime.TypeDef) reflect.Kind {
 			return reflect.Array
 		}
 		return reflect.Slice
+	case runtime.KindArray:
+		return reflect.Array
 	case runtime.KindMap:
 		return reflect.Map
 	case runtime.KindFunc:

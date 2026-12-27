@@ -119,7 +119,7 @@ func (i *Inferer) UnifyDef(ctx *TypeDef, tset map[string]bool, binds map[string]
 	case *ast.ArrayType:
 		// []T unifies only against slice/array-shaped args — a pointer's
 		// pointee is not an element and must teach nothing.
-		if u := i.underlying(conc); u != nil && u.Kind == KindSlice {
+		if u := i.underlying(conc); u != nil && IsArrayOrSliceKind(u.Kind) {
 			et := i.elemOf(conc)
 			if et == nil {
 				// element named by a type the typedef cannot resolve —

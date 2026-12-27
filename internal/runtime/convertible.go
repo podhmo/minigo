@@ -106,15 +106,9 @@ func convBasicName(td *TypeDef) string {
 }
 
 // convIsSlice reports whether a peeled typedef is a slice ([]T, not
-// [n]T — both share KindSlice; the AST's Len distinguishes).
+// [n]T). Canonical typedefs separate the kinds.
 func convIsSlice(td *TypeDef) bool {
-	if td == nil || td.Kind != KindSlice {
-		return false
-	}
-	if at, ok := TypeExpr(td).(*ast.ArrayType); ok {
-		return at.Len == nil
-	}
-	return true
+	return td != nil && td.Kind == KindSlice
 }
 
 // convIsArray reports whether a peeled typedef is a fixed-length array.
@@ -244,11 +238,11 @@ func convTagBlind(a, b *TypeDef, r TypeResolver) bool {
 	case pa.Kind == KindStruct && pb.Kind == KindStruct &&
 		anonShapedTd(pa) && anonShapedTd(pb):
 		return convStructTagBlind(pa, pb, r)
-	case pa.Kind == KindSlice && pb.Kind == KindSlice &&
+	case IsArrayOrSliceKind(pa.Kind) && IsArrayOrSliceKind(pb.Kind) &&
 		convIsSlice(pa) == convIsSlice(pb) &&
 		anonShapedTd(pa) && anonShapedTd(pb):
-		// arrays share KindSlice with slices: []T only pairs with []U,
-		// [n]T with [n]U (the length compares below).
+		// []T only pairs with []U, [n]T with [n]U (the length compares
+		// below).
 		ea, eb := convElemOf(pa, r), convElemOf(pb, r)
 		if ea == nil || eb == nil {
 			return false

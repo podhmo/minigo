@@ -208,7 +208,7 @@ func (s *specialCtx) ResolveType(e ast.Expr) (*runtime.TypeDef, error) {
 		}
 		return td, nil
 	case *ast.ArrayType:
-		return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}, nil
+		return &runtime.TypeDef{Kind: runtime.ArrayShapeKind(t), Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}, nil
 	case *ast.MapType:
 		return &runtime.TypeDef{Kind: runtime.KindMap, Anon: t, Pkg: pkg, File: s.q.File, Binds: s.f.fn.Binds}, nil
 	case *ast.StarExpr:

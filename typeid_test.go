@@ -173,7 +173,7 @@ func TestTypeIDAnonCompositeKeepsLenAndKey(t *testing.T) {
 	elem := hostbridge.HostPkgElemTypedef(reflect.TypeOf(time.Duration(0)))
 	arr := func(n int) *runtime.TypeDef {
 		return &runtime.TypeDef{
-			Kind: runtime.KindSlice,
+			Kind: runtime.KindArray,
 			Elem: elem,
 			Anon: &ast.ArrayType{
 				Len: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(n)},

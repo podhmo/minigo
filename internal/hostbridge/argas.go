@@ -70,7 +70,7 @@ func Lift(x runtime.Value, td *runtime.TypeDef, h *ArgAsHooks, depth int) runtim
 		}
 	}
 	switch utd.Kind {
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		switch s := x.(type) {
 		case *runtime.TypedNil:
 			if HostGenericTyp(s.Typ) {

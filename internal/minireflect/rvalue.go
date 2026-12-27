@@ -645,6 +645,8 @@ func kindOfValue(x runtime.Value) reflect.Kind {
 				return reflect.Ptr
 			case runtime.KindSlice:
 				return reflect.Slice
+			case runtime.KindArray:
+				return reflect.Array
 			case runtime.KindMap:
 				return reflect.Map
 			case runtime.KindChan:

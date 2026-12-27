@@ -161,21 +161,23 @@ func AnonMapTypX(key, elem ast.Expr) *runtime.TypeDef {
 // AnonArrayTypX builds the anonymous [n]T typedef from a real element
 // expression — see AnonSliceTypX.
 func AnonArrayTypX(n int, elt ast.Expr) *runtime.TypeDef {
-	return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{
+	return &runtime.TypeDef{Kind: runtime.KindArray, Anon: &ast.ArrayType{
 		Len: &ast.BasicLit{Kind: token.INT, Value: strconv.Itoa(n)},
 		Elt: elt,
 	}}
 }
 
 // HostNamedKind classifies a named host type with the source
-// classifier's kind table (arrays lump with slices, `type P *T` is
+// classifier's kind table (`type P *T` is
 // KindPointer): named composites are not structs.
 func HostNamedKind(rt reflect.Type) runtime.TypeKind {
 	switch rt.Kind() {
 	case reflect.Interface:
 		return runtime.KindInterface
-	case reflect.Slice, reflect.Array:
+	case reflect.Slice:
 		return runtime.KindSlice
+	case reflect.Array:
+		return runtime.KindArray
 	case reflect.Map:
 		return runtime.KindMap
 	case reflect.Chan:

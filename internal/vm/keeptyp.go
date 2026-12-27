@@ -87,11 +87,11 @@ func (v *VM) namedContainerTyp(x runtime.Value) *runtime.TypeDef {
 	return v.containerTyp(td)
 }
 
-// hostContainerTyp is the typedef of host when that is a named slice or
-// map, and nil otherwise. A host func or struct keeps the loose store
-// rules: the type made up for it here is not the one its package binds.
+// hostContainerTyp is the typedef of host when that is a named array,
+// slice or map, and nil otherwise. A host func or struct keeps the loose
+// store rules: the type made up for it here is not the one its package binds.
 func (v *VM) hostContainerTyp(host hostbridge.Type) *runtime.TypeDef {
-	if k := host.Kind(); host.Name() == "" || k != hostbridge.KindSlice && k != hostbridge.KindMap {
+	if k := host.Kind(); host.Name() == "" || k != hostbridge.KindSlice && k != hostbridge.KindArray && k != hostbridge.KindMap {
 		return nil
 	}
 	return v.containerTyp(v.hostTypedefOf(host))
@@ -104,7 +104,7 @@ func (v *VM) containerTyp(td *runtime.TypeDef) *runtime.TypeDef {
 		return nil
 	}
 	switch runtime.NilKind(v.peelNamed(td)) {
-	case runtime.KindSlice, runtime.KindMap, runtime.KindChan, runtime.KindFunc, runtime.KindStruct:
+	case runtime.KindSlice, runtime.KindArray, runtime.KindMap, runtime.KindChan, runtime.KindFunc, runtime.KindStruct:
 		return td
 	}
 	return nil

@@ -1035,7 +1035,7 @@ func (c sigComparer) sigTypEq(a, b *TypeDef) bool {
 		}
 		return c.sigFieldListEq(fa.Params, a, fb.Params, b) &&
 			c.sigFieldListEq(fa.Results, a, fb.Results, b)
-	case KindSlice:
+	case KindSlice, KindArray:
 		at, oka := aa.(*ast.ArrayType)
 		bt, okb := bb.(*ast.ArrayType)
 		if !oka || !okb {
@@ -1622,7 +1622,7 @@ func DisplayName(td *TypeDef) string {
 			if !qualified {
 				return pre + DisplayName(td.Elem)
 			}
-		case KindSlice:
+		case KindSlice, KindArray:
 			at, isArr := td.Anon.(*ast.ArrayType)
 			if !isArr {
 				return "[]" + DisplayName(td.Elem)
@@ -1667,6 +1667,8 @@ func DisplayName(td *TypeDef) string {
 			return "*" + DisplayName(elem)
 		case KindSlice:
 			return "[]" + DisplayName(elem)
+		case KindArray:
+			return "[" + arrayShapeLenString(td) + "]" + DisplayName(elem)
 		case KindMap:
 			return "map[?]" + DisplayName(elem)
 		case KindChan:

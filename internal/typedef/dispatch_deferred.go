@@ -620,9 +620,8 @@ func (r *Resolver) valueTypDepth(ctx *runtime.TypeDef, x ast.Expr, depth int) (*
 			return nil, false, err
 		}
 		switch u.Kind {
-		case runtime.KindSlice, runtime.KindPointer:
-			// arrays share KindSlice; `*arr` ranges over the array —
-			// either way the key var is int.
+		case runtime.KindSlice, runtime.KindArray, runtime.KindPointer:
+			// `*arr` ranges over the array — either way the key var is int.
 			return runtime.BasicTypedef("int"), false, nil
 		case runtime.KindNamedBasic:
 			switch runtime.CanonicalBasicName(u.Name) {

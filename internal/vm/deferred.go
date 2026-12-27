@@ -280,7 +280,7 @@ func (v *VM) litKeyExprKey(f *frame, site *bytecode.CallSite) bool {
 	for td != nil {
 		td = v.peelNamed(td)
 		switch td.Kind {
-		case runtime.KindMap, runtime.KindSlice:
+		case runtime.KindMap, runtime.KindSlice, runtime.KindArray:
 			return true
 		case runtime.KindPointer:
 			// an elided `&T` literal reads keys by T's shape.

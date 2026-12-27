@@ -182,7 +182,7 @@ func (m *Marshal) hostShapeOf(vc runtime.VMCaller, td *runtime.TypeDef, depth in
 		return nil
 	}
 	switch td.Kind {
-	case runtime.KindSlice:
+	case runtime.KindSlice, runtime.KindArray:
 		at, ok := x.(*ast.ArrayType)
 		if !ok {
 			return nil

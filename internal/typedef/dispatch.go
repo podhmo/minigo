@@ -1152,7 +1152,7 @@ func (r *Resolver) resolveTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) 
 		return r.InstantiateRef(from, base, t.Indices), nil
 	case *ast.ArrayType:
 		r.foldArrayLens(from, t)
-		return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: t, Pkg: from.Pkg, File: from.File, Binds: from.Binds, LocalTypes: from.LocalTypes}, nil
+		return &runtime.TypeDef{Kind: runtime.ArrayShapeKind(t), Anon: t, Pkg: from.Pkg, File: from.File, Binds: from.Binds, LocalTypes: from.LocalTypes}, nil
 	case *ast.MapType:
 		return &runtime.TypeDef{Kind: runtime.KindMap, Anon: t, Pkg: from.Pkg, File: from.File, Binds: from.Binds, LocalTypes: from.LocalTypes}, nil
 	case *ast.ChanType:
@@ -1410,7 +1410,7 @@ func (r *Resolver) elemOfFuel(td *runtime.TypeDef, fuel int, p respath) (*runtim
 		etd, err := r.resolveTypeRef(td, x, p)
 		if err == nil && etd != nil && etd != td && fuel > 0 {
 			switch etd.Kind {
-			case runtime.KindSlice, runtime.KindMap, runtime.KindChan, runtime.KindPointer, runtime.KindAlias:
+			case runtime.KindSlice, runtime.KindArray, runtime.KindMap, runtime.KindChan, runtime.KindPointer, runtime.KindAlias:
 				return r.elemOfFuel(etd, fuel-1, p.push(etd))
 			}
 		}

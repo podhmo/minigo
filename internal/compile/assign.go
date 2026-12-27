@@ -320,7 +320,7 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 	case *ast.InterfaceType:
 		runtime.SetInterfaceShape(td, t)
 	case *ast.ArrayType:
-		td.Kind = runtime.KindSlice
+		td.Kind = runtime.ArrayShapeKind(t)
 	case *ast.MapType:
 		td.Kind = runtime.KindMap
 	case *ast.FuncType:

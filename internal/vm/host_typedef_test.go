@@ -24,7 +24,7 @@ func TestHostTypedefOfKind(t *testing.T) {
 	}{
 		{"struct", hostbridge.TypeOf(struct{}{}), runtime.KindStruct},
 		{"named pointer", hostbridge.TypeOf(testPtr(nil)), runtime.KindPointer},
-		{"named array", hostbridge.TypeOf(testArr{}), runtime.KindSlice},
+		{"named array", hostbridge.TypeOf(testArr{}), runtime.KindArray},
 		{"named slice", hostbridge.TypeOf(testSlice{}), runtime.KindSlice},
 		{"named unsafe.Pointer", hostbridge.TypeOf(unsafe.Pointer(nil)), runtime.KindNamedBasic},
 		{"named basic", hostbridge.TypeOf(int64(0)), runtime.KindNamedBasic},
@@ -57,6 +57,25 @@ func TestHostTypedefOfRecursive(t *testing.T) {
 	}
 	if len(v.hostTds) != 0 {
 		t.Errorf("walk left %d types pending", len(v.hostTds))
+	}
+}
+
+func TestHostTypedefArrayLen(t *testing.T) {
+	v := &VM{}
+	for _, c := range []struct {
+		name string
+		rt   hostbridge.Type
+		want int64
+	}{
+		{"named", hostbridge.TypeOf(testArr{}), 4},
+		{"unnamed", hostbridge.TypeOf([3]string{}), 3},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			td := v.hostTypedefOf(c.rt)
+			if got, ok := v.arrayLen(nil, td); !ok || got != c.want {
+				t.Fatalf("arrayLen = %d, %t; want %d, true", got, ok, c.want)
+			}
+		})
 	}
 }
 

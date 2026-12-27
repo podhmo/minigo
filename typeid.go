@@ -158,7 +158,7 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 			if mt, isMap := td.Anon.(*ast.MapType); isMap {
 				return runtime.TypeID(fmt.Sprintf("anon:%d:map[%s]%s%s", td.Kind, runtime.TypGoSpelling(mt.Key, td), e.typeIDOf(td.Elem), args))
 			}
-		case runtime.KindSlice:
+		case runtime.KindSlice, runtime.KindArray:
 			if at, isArr := td.Anon.(*ast.ArrayType); isArr && at.Len != nil {
 				return runtime.TypeID(fmt.Sprintf("anon:%d:[%s]%s%s", td.Kind, runtime.TypLenName(at.Len), e.typeIDOf(td.Elem), args))
 			}
@@ -358,13 +358,15 @@ func hostTypeID(rt reflect.Type, args string) runtime.TypeID {
 	}
 	switch rt.Kind() {
 	case reflect.Pointer:
-		return runtime.TypeID(fmt.Sprintf("anon:8:%s%s", hostTypeID(rt.Elem(), ""), args))
-	case reflect.Slice, reflect.Array:
-		return runtime.TypeID(fmt.Sprintf("anon:2:%s%s", hostTypeID(rt.Elem(), ""), args))
+		return runtime.TypeID(fmt.Sprintf("anon:%d:%s%s", runtime.KindPointer, hostTypeID(rt.Elem(), ""), args))
+	case reflect.Slice:
+		return runtime.TypeID(fmt.Sprintf("anon:%d:%s%s", runtime.KindSlice, hostTypeID(rt.Elem(), ""), args))
+	case reflect.Array:
+		return runtime.TypeID(fmt.Sprintf("anon:%d:[%d]%s%s", runtime.KindArray, rt.Len(), hostTypeID(rt.Elem(), ""), args))
 	case reflect.Map:
-		return runtime.TypeID(fmt.Sprintf("anon:3:%s,%s%s", hostTypeID(rt.Key(), ""), hostTypeID(rt.Elem(), ""), args))
+		return runtime.TypeID(fmt.Sprintf("anon:%d:%s,%s%s", runtime.KindMap, hostTypeID(rt.Key(), ""), hostTypeID(rt.Elem(), ""), args))
 	case reflect.Chan:
-		return runtime.TypeID(fmt.Sprintf("anon:7:%s%s", hostTypeID(rt.Elem(), ""), args))
+		return runtime.TypeID(fmt.Sprintf("anon:%d:%s%s", runtime.KindChan, hostTypeID(rt.Elem(), ""), args))
 	}
 	return runtime.TypeID(fmt.Sprintf("anon:-1:%s%s", rt.String(), args))
 }

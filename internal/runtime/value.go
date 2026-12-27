@@ -1737,9 +1737,20 @@ func ArrayASTInfoOf(td *TypeDef) *ArrayTypeInfo {
 	return arrayASTInfoOf(td, 32)
 }
 
-// arrayTypedef reports whether a typedef is a fixed-size array — its
-// underlying AST is an ArrayType carrying a length (slices have none).
+// arrayTypedef reports whether a typedef is a fixed-size array.
+// Canonical typedefs carry the answer in Kind. Alias and named-basic
+// chains minted before the shape was resolved still fall back to the
+// syntax walk.
 func arrayTypedef(td *TypeDef) bool {
+	if td == nil {
+		return false
+	}
+	switch td.Kind {
+	case KindArray:
+		return true
+	case KindSlice:
+		return false
+	}
 	info := ArrayASTInfoOf(td)
 	return info != nil && info.Type.Len != nil
 }
@@ -1870,9 +1881,7 @@ func IsZeroSizeValue(v Value) bool {
 		if td == nil {
 			return false
 		}
-		a := TypeExpr(td)
-		at, ok := a.(*ast.ArrayType)
-		return ok && at.Len != nil
+		return arrayTypedef(td)
 	}
 	return false
 }
@@ -2647,6 +2656,8 @@ func NilKind(td *TypeDef) TypeKind {
 			switch rt.Kind() {
 			case reflect.Slice:
 				return KindSlice
+			case reflect.Array:
+				return KindArray
 			case reflect.Map:
 				return KindMap
 			}
@@ -2792,8 +2803,9 @@ func ResetCaches(td *TypeDef) {
 }
 
 // TypeKind classifies a [TypeDef] by its underlying type. Predeclared
-// basic types and types defined over them are [KindNamedBasic]; arrays
-// are [KindSlice] (see [ArrayTypedef]).
+// basic types and types defined over them are [KindNamedBasic]. Arrays
+// and slices have distinct kinds even though both use [Slice] as their
+// runtime value representation.
 type TypeKind uint8
 
 const (
@@ -2806,7 +2818,41 @@ const (
 	KindAlias
 	KindChan
 	KindPointer // *T — a named or anonymous pointer type
+	// KindArray is appended so the pre-existing kind numbers used in
+	// type identity keys do not shift.
+	KindArray
 )
+
+// IsArrayOrSliceKind reports whether k is either fixed-length-array or
+// slice kind. Many container operations share one implementation while
+// copying, nilability, and append remain distinct.
+func IsArrayOrSliceKind(k TypeKind) bool { return k == KindArray || k == KindSlice }
+
+// ArrayShapeKind is the kind of an array-type expression: [N]T is an
+// array, []T a slice.
+func ArrayShapeKind(at *ast.ArrayType) TypeKind {
+	if at != nil && at.Len != nil {
+		return KindArray
+	}
+	return KindSlice
+}
+
+// arrayShapeLenString is the best static length spelling available for
+// an array typedef that carries only its element typedef. Host array
+// identity knows the exact length; otherwise identity callers keep the
+// shape distinct with a placeholder rather than spelling it as a slice.
+func arrayShapeLenString(td *TypeDef) string {
+	if td == nil {
+		return "?"
+	}
+	if at, ok := TypeExpr(td).(*ast.ArrayType); ok && at.Len != nil {
+		return TypLenName(at.Len)
+	}
+	if td.HostIdent != nil && td.HostIdent.Kind() == reflect.Array {
+		return strconv.Itoa(td.HostIdent.Len())
+	}
+	return "?"
+}
 
 // Struct is a struct value; Fields holds one value per name in
 // Def.Fields, in the same order. Fields of a [Zero] struct are [NIL].
