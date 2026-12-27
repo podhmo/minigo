@@ -730,7 +730,7 @@ unwrapped:
 			}
 		}
 	}
-	if x == c.viewRead {
+	if x == c.viewRead || c.keptView(x) {
 		// unsafe.View·As(*T, p) for (*T)(p)
 		c.viewRead = nil
 		c.calleeExpr(&ast.SelectorExpr{
@@ -1209,6 +1209,31 @@ func (c *compiler) noteViewRead(e ast.Expr) {
 	if c.unsafeName() != "" {
 		c.viewRead = call
 	}
+}
+
+// keptView reports whether x converts to a pointer of the wrong type that
+// code keeps. One is a *reflect.StringHeader or a *reflect.SliceHeader, to
+// store a string or a slice field by field. The other is crypto's table of
+// multiples of the P-256 generator, which is embedded as bytes and only read.
+func (c *compiler) keptView(x *ast.CallExpr) bool {
+	star, ok := ast.Unparen(x.Fun).(*ast.StarExpr)
+	if !ok || len(x.Args) != 1 {
+		return false
+	}
+	if c.pkg != nil && c.pkg.Path == "crypto/internal/fips140/nistec" {
+		_, isArray := star.X.(*ast.ArrayType)
+		return isArray && c.unsafeName() != ""
+	}
+	sel, ok := ast.Unparen(star.X).(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != "StringHeader" && sel.Sel.Name != "SliceHeader" {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok || c.unsafeName() == "" {
+		return false
+	}
+	ref, ok := c.importRef(id.Name)
+	return ok && ref.Path == "reflect"
 }
 
 // wordStore compiles *(*T)(p) = v and *(*T)(p) op= v for a number type T,

@@ -1060,6 +1060,7 @@ type fmtValue struct {
 	// nilSyntax spells a nil slice or map in %#v's T(nil) form under %v
 	// too, so REPL output tells it apart from an empty one ([] / map[]).
 	nilSyntax bool
+	hide      hiding
 }
 
 // zeroState is a flag-less fmt.State for rendering values outside a
@@ -1391,11 +1392,11 @@ func ptrSpelling(c runtime.MemberCaller, x runtime.Value) string {
 		if len(t.Elems()) == 0 {
 			return "0x0"
 		}
-		return fmt.Sprintf("%p", t)
+		return addrString(t)
 	case *runtime.Map, *runtime.Chan,
 		*runtime.Cell, *runtime.FieldRef, *runtime.IndexRef,
 		*runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
-		return fmt.Sprintf("%p", t)
+		return addrString(t)
 	case *runtime.Struct:
 		fv := &fmtValue{c: c, x: t}
 		return badVerb('p', stdlib.TypedefSpelling(t.Def), fv.render('v', zs))
@@ -2166,8 +2167,23 @@ func fmtRValue(c runtime.MemberCaller, rv *minireflect.RValue) any {
 }
 
 func (s *fmtValue) Format(f fmt.State, verb rune) {
+	defer func() {
+		if r := recover(); r != nil {
+			if t, ok := r.(*runtime.Trap); ok {
+				r = passTrap{t}
+			}
+			panic(r)
+		}
+	}()
 	io.WriteString(f, s.render(verb, f))
 }
+
+// passTrap carries a trap through the host's fmt. It would print any other
+// panic of a Format method and go on, but while it prints one it lets a
+// further panic pass.
+type passTrap struct{ trap *runtime.Trap }
+
+func (p passTrap) Format(fmt.State, rune) { panic(p.trap) }
 
 func (zeroState) Write(b []byte) (int, error) { return len(b), nil }
 
@@ -2193,7 +2209,7 @@ func (s *fmtValue) render(verb rune, f fmt.State) string {
 	// gc's badVerb sets p.erroring, so handleMethods declines every
 	// Formatter AND every Stringer-family method there — a Stringer
 	// argument renders its fields, never its String() output.
-	nested := suppressMethods(f)
+	nested := suppressMethods(f) || s.hide != visible
 	// a ref operand is a *T where T is the pointee's declared type:
 	// `&p` on a *bytes.Buffer is a **bytes.Buffer and `&i` on an
 	// interface var is a *interface{} — unnamed pointer-to-pointer
@@ -2277,6 +2293,11 @@ func (s *fmtValue) render(verb rune, f fmt.State) string {
 			} else if ok {
 				return fmt.Sprintf("%"+string(verb), str)
 			}
+		}
+	}
+	if s.hide != visible && !suppressMethods(f) {
+		if str, ok := hiddenHost(s.x, verb, f); ok {
+			return str
 		}
 	}
 	return s.renderValue(s.x, verb, f)
@@ -2369,7 +2390,7 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 				}
 			}
 		}
-		return (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: s.depth + 1}).render(verb, f)
+		return (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: s.depth + 1, hide: s.hide}).render(verb, f)
 	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
 		dv, ok := runtime.Deref(v)
 		if !ok {
@@ -2409,7 +2430,7 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 			return false
 		}
 		if s.depth == 0 && composite(dv) {
-			return "&" + (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: dv, depth: s.depth + 1}).render(verb, nested(f))
+			return "&" + s.child(dv, nil).render(verb, nested(f))
 		}
 		if s.depth == 0 {
 			if n, isNamed := dv.(*runtime.Named); isNamed && (composite(n.V) || declaredHostComposite(n)) {
@@ -2420,19 +2441,19 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 					// a host struct so its box adds no second `&`.
 					px = dv
 				}
-				return "&" + (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: px, depth: s.depth + 1}).render(verb, nested(f))
+				return "&" + s.child(px, nil).render(verb, nested(f))
 			}
 		}
 		// scalar pointer: Go prints the address — a host pointer repr
 		// is the closest readable stand-in; %#v wraps it as (*T)(0xADDR).
 		if verb == 'v' && f.Flag('#') {
-			return fmt.Sprintf("(*%s)(%p)", ScriptTypeString(dv), v)
+			return fmt.Sprintf("(*%s)(%s)", ScriptTypeString(dv), addrString(v))
 		}
 		if verb == 'x' || verb == 'X' {
 			// %x of a pointer prints the bare hex address; # restores
 			// the 0x/0X prefix (%p's shape) and width/precision pad
 			// the spelled address.
-			sp := strings.TrimPrefix(fmt.Sprintf("%p", v), "0x")
+			sp := strings.TrimPrefix(addrString(v), "0x")
 			if f.Flag('#') {
 				if verb == 'X' {
 					sp = "0X" + strings.ToUpper(sp)
@@ -2444,13 +2465,11 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 			}
 			return fmt.Sprintf(formatOfNoHash(f, 's'), sp)
 		}
-		return fmt.Sprintf("%p", v)
+		return addrString(v)
 	case *runtime.Struct:
 		switch verb {
 		case 'T':
 			return stdlib.TypedefSpelling(v.Def)
-		case 'q':
-			return strconv.Quote(s.renderValue(x, 'v', f))
 		}
 		// +/# field naming and the T{...} go-syntax are live-%v forms;
 		// inside a bad-verb marker gc passes the flags down to the leaf
@@ -2460,8 +2479,8 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 		nameFields := !suppressMethods(f)
 		vFlags := nameFields && verb == 'v'
 		parts := make([]string, len(v.Fields))
-		for i, e := range v.Fields {
-			fv := (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: e, et: stdlib.FieldTypOf(v.Def, i), depth: s.depth + 1}).render(elemVerb(verb), nested(f))
+		for i := range v.Fields {
+			fv := s.field(v, i).render(elemVerb(verb), nested(f))
 			if vFlags && (f.Flag('+') || f.Flag('#')) && i < len(v.Def.Fields) {
 				fv = v.Def.Fields[i] + ":" + fv
 			}
@@ -2484,7 +2503,7 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 			if stdlib.IsArrayTyp(v.Typ) {
 				return badVerb(verb, stdlib.TypedefSpelling(v.Typ), s.renderList(v, 'v', f))
 			}
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		case 's', 'q', 'x', 'X':
 			// a byte-wise slice formats as text like Go's fmt does
 			if bs, ok := sliceBytes(v); ok {
@@ -2521,7 +2540,7 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 		case 'T':
 			return stdlib.TypedefSpelling(v.Typ)
 		case 'p':
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		}
 		// Go's fmt prints maps in sorted-key order (fmtsort), not
 		// insertion order — sort a copy of Order the same way.
@@ -2563,8 +2582,8 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 			}
 			// unordered kinds (mixed, unrenderable): order by the
 			// rendered key like fmtsort's fallback.
-			ka := (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: a, depth: s.depth + 1}).render('v', nested(f))
-			kb := (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: b, depth: s.depth + 1}).render('v', nested(f))
+			ka := s.child(a, nil).render('v', nested(f))
+			kb := s.child(b, nil).render('v', nested(f))
 			return strings.Compare(ka, kb)
 		}
 		// sort an index permutation: the canonical key stays paired
@@ -2583,8 +2602,8 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 		for _, i := range sortedIdx {
 			k := order[i]
 			e, _ := v.LookupCanonical(canon[i])
-			kr := (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: k, et: kt, depth: s.depth + 1}).render(ev, nested(f))
-			vr := (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: e, et: vt, depth: s.depth + 1}).render(ev, nested(f))
+			kr := s.child(k, kt).render(ev, nested(f))
+			vr := s.child(e, vt).render(ev, nested(f))
 			parts = append(parts, kr+":"+vr)
 		}
 		if f.Flag('#') && !suppressMethods(f) {
@@ -2594,7 +2613,7 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 	case *runtime.Tuple:
 		parts := make([]string, len(v.Elems))
 		for i, e := range v.Elems {
-			parts[i] = (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: e, depth: s.depth + 1}).render(verb, nested(f))
+			parts[i] = s.child(e, nil).render(verb, nested(f))
 		}
 		return strings.Join(parts, " ")
 	case *runtime.TypedNil:
@@ -2647,26 +2666,26 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 		case 'v':
 			// %#v spells pointer-shaped values as (T)(0xADDR).
 			if f.Flag('#') {
-				return fmt.Sprintf("(%s)(%p)", chanTypSpelling(v.Typ), v)
+				return fmt.Sprintf("(%s)(%s)", chanTypSpelling(v.Typ), addrString(v))
 			}
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		case 'p':
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		}
-		return badVerb(verb, stdlib.TypedefSpelling(v.Typ), fmt.Sprintf("%p", v))
+		return badVerb(verb, stdlib.TypedefSpelling(v.Typ), addrString(v))
 	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
 		switch verb {
 		case 'T':
 			return funcSigSpelling(v)
 		case 'v':
 			if f.Flag('#') {
-				return fmt.Sprintf("(%s)(%p)", funcSigSpelling(v), v)
+				return fmt.Sprintf("(%s)(%s)", funcSigSpelling(v), addrString(v))
 			}
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		case 'p':
-			return fmt.Sprintf("%p", v)
+			return addrString(v)
 		}
-		return badVerb(verb, funcSigSpelling(v), fmt.Sprintf("%p", v))
+		return badVerb(verb, funcSigSpelling(v), addrString(v))
 	case *runtime.GoValue:
 		if verb == 'T' {
 			// a proxy box spells its API type, not the box's name.
@@ -2798,6 +2817,9 @@ func hostFieldsAt(rv reflect.Value, verb rune, f fmt.State, typ string, top bool
 	switch rv.Kind() {
 	case reflect.Pointer:
 		if rv.IsNil() {
+			if f.Flag('#') && verb == 'v' {
+				return fmt.Sprintf("(%s)(nil)", rv.Type())
+			}
 			return "<nil>"
 		}
 		if top {
@@ -2924,7 +2946,7 @@ func (s *fmtValue) renderList(v *runtime.Slice, verb rune, f fmt.State) string {
 	ev := elemVerb(verb)
 	parts := make([]string, len(v.Elems()))
 	for i, e := range v.Elems() {
-		parts[i] = (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: e, et: et, depth: s.depth + 1}).render(ev, nested(f))
+		parts[i] = s.child(e, et).render(ev, nested(f))
 	}
 	if f.Flag('#') && verb == 'v' && !suppressMethods(f) {
 		return stdlib.TypedefSpelling(v.Typ) + "{" + strings.Join(parts, ", ") + "}"
@@ -2961,7 +2983,7 @@ func (s *fmtValue) leaf(x runtime.Value, verb rune, f fmt.State) string {
 		if name == "" {
 			name = scriptScalarName(x)
 		}
-		return badVerb(verb, name, (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: x, depth: s.depth + 1}).render('v', nested(f)))
+		return badVerb(verb, name, s.child(x, nil).render('v', nested(f)))
 	}
 	if i, ok := x.(int64); ok {
 		// script ints store int64 but spell int — including inside

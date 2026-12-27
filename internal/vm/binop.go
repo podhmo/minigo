@@ -186,7 +186,7 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 	// for `type E error` and `A(n)` for `type A any` hold the
 	// payload's concrete type, so the declared name unwraps before
 	// the (type, value) pair comparison — `E(e) == e` is true.
-	a, b = unwrapIfaceTag(a), unwrapIfaceTag(b)
+	a, b = runtime.PlainComplex(unwrapIfaceTag(a)), runtime.PlainComplex(unwrapIfaceTag(b))
 	// a nil interface equals nil: `var a any; a == nil` is true — the
 	// pair rule below only applies when a dynamic type exists. A typed
 	// nil still carries its type, so `any((*int)(nil)) == nil` is false.
@@ -1477,6 +1477,25 @@ func (v *VM) twinSlot(td *runtime.TypeDef, x runtime.Value) runtime.Value {
 	return x
 }
 
+// hostStructOperand returns the struct a variable of a bound struct type
+// holds when it is compared with other, a struct of that type outside of a
+// variable, else a.
+func hostStructOperand(a, other runtime.Value) runtime.Value {
+	n, ok := a.(*runtime.Named)
+	if !ok {
+		return a
+	}
+	gv, ok := other.(*runtime.GoValue)
+	if !ok || gv.V == nil {
+		return a
+	}
+	if t := hostbridge.HostStructType(n); t == nil || t != hostbridge.TypeOf(gv.V) {
+		return a
+	}
+	v, _ := hostbridge.HostStructValue(n)
+	return &runtime.GoValue{V: v}
+}
+
 func (v *VM) eqlValue(a, b runtime.Value) bool {
 	// a boxed host named basic compares as a (type, value) pair before
 	// the tags peel: rec{fi.Mode().Type()} == rec{fs.ModeDir} meets the
@@ -1495,6 +1514,9 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			return eq
 		}
 	}
+	// what a host call returned holds the struct itself, where a variable
+	// holds a pointer to its storage
+	a, b = hostStructOperand(a, b), hostStructOperand(b, a)
 	if n, ok := a.(*runtime.Named); ok {
 		a = n.V
 	}
@@ -1758,10 +1780,17 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			if av == cb {
 				return true
 			}
-			return zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value())
+			return zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value()) ||
+				runtime.RefKey(av) == runtime.RefKey(cb)
+		}
+		if br, ok := b.(*runtime.IndexRef); ok {
+			return runtime.RefKey(av) == runtime.RefKey(br)
 		}
 		return false
 	case *runtime.IndexRef:
+		if cb, ok := b.(*runtime.Cell); ok {
+			return runtime.RefKey(av) == runtime.RefKey(cb)
+		}
 		if br, ok := b.(*runtime.IndexRef); ok {
 			// &s[i] compares by the backing element slot, not the ref
 			// node — (*[N]T)(s) re-views s's backing array, so

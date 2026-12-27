@@ -1,0 +1,13 @@
+main.L slice
+main.A array
+main.M map
+main.F func
+main.P ptr
+interface {} interface
+struct { N int } struct
+main.L main.A main.M main.F main.P []string struct { N int }
+true true true true true
+true
+main.L
+main.L true
+[shared]

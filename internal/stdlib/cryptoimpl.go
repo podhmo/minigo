@@ -237,32 +237,66 @@ func addMulVVW(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 	return int64(carry), nil
 }
 
-// p384Limbs is a field element of P-384, least significant limb first. The
-// functions below take and return the reduced form that nistec/fiat keeps
-// its elements in.
-type p384Limbs [6]uint64
+// addMulVVWn makes bigmod's addMulVVW1024 and the like, which take pointers
+// to the first of n words: f(z, x *uint, y uint) (carry uint).
+func addMulVVWn(n int64) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+	return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		if len(args) != 3 {
+			return nil, fmt.Errorf("bigmod.addMulVVW: want 3 arguments, got %d", len(args))
+		}
+		z, err := UnsafeSlice(args[0], n, nil)
+		if err != nil {
+			return nil, err
+		}
+		x, err := UnsafeSlice(args[1], n, nil)
+		if err != nil {
+			return nil, err
+		}
+		return addMulVVW(vc, []runtime.Value{z, x, args[2]})
+	}
+}
 
-// p384Prime is 2^384 - 2^128 - 2^96 + 2^32 - 1.
-var p384Prime = p384Limbs{1<<32 - 1, 0xffffffff << 32, 1<<64 - 2, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1}
+// residues is the ring of integers modulo an odd number. Its functions take
+// and return numbers in the form that nistec/fiat and bigmod keep them in:
+// reduced, in the Montgomery domain, least significant limb first.
+type residues struct {
+	mod []uint64
+	inv uint64 // -1/mod modulo 2^64
+}
 
-// p384Op makes fiat's function f(out, args... *[6]uint64) from op. A
+// fiatFields are the prime fields of the NIST curves.
+var fiatFields = map[string]residues{
+	// 2^224 - 2^96 + 1
+	"p224": {[]uint64{1, 0xffffffff << 32, 1<<64 - 1, 1<<32 - 1}, 1<<64 - 1},
+	// 2^256 - 2^224 + 2^192 + 2^96 - 1
+	"p256": {[]uint64{1<<64 - 1, 1<<32 - 1, 0, 0xffffffff<<32 | 1}, 1},
+	// 2^384 - 2^128 - 2^96 + 2^32 - 1
+	"p384": {[]uint64{1<<32 - 1, 0xffffffff << 32, 1<<64 - 2, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1}, 1<<32 + 1},
+	// 2^521 - 1
+	"p521": {[]uint64{
+		1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<64 - 1, 1<<9 - 1,
+	}, 1},
+}
+
+// intrinsic makes fiat's function name(out, args... *[n]uint64) from op. A
 // function of one argument passes it twice.
-func p384Op(name string, op func(a, b p384Limbs) p384Limbs) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+func (r residues) intrinsic(name string, op func(a, b []uint64) []uint64) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 	return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		var views [3][]runtime.Value
 		if len(args) != 2 && len(args) != 3 {
 			return nil, fmt.Errorf("fiat.%s: want 2 or 3 arguments, got %d", name, len(args))
 		}
+		n := len(r.mod)
 		for i := range views {
 			v, ok := runtime.DerefValue(args[min(i, len(args)-1)])
 			if ok {
 				views[i] = wordElems(v)
 			}
-			if len(views[i]) != len(p384Limbs{}) {
-				return nil, fmt.Errorf("fiat.%s: want a *[6]uint64, got %T", name, args[min(i, len(args)-1)])
+			if len(views[i]) != n {
+				return nil, fmt.Errorf("fiat.%s: want a *[%d]uint64, got %T", name, n, args[min(i, len(args)-1)])
 			}
 		}
-		var a, b p384Limbs
+		a, b := make([]uint64, n), make([]uint64, n)
 		for i := range a {
 			a[i], b[i] = wordOf(views[1][i]), wordOf(views[2][i])
 		}
@@ -273,10 +307,34 @@ func p384Op(name string, op func(a, b p384Limbs) p384Limbs) func(runtime.VMCalle
 	}
 }
 
-// p384Mul is the Montgomery product a * b / 2^384 modulo the prime.
-func p384Mul(a, b p384Limbs) p384Limbs {
-	var t [8]uint64
-	addMul := func(x p384Limbs, y uint64) {
+// selectznz makes fiat's selectznz(out, cond, a, b): out = a if cond is 0, and
+// b otherwise.
+func (r residues) selectznz(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 4 {
+		return nil, fmt.Errorf("fiat: selectznz wants 4 arguments, got %d", len(args))
+	}
+	from := args[2]
+	if wordOf(args[1]) != 0 {
+		from = args[3]
+	}
+	var views [2][]runtime.Value
+	for i, p := range []runtime.Value{args[0], from} {
+		if v, ok := runtime.DerefValue(p); ok {
+			views[i] = wordElems(v)
+		}
+		if len(views[i]) != len(r.mod) {
+			return nil, fmt.Errorf("fiat: selectznz wants a *[%d]uint64, got %T", len(r.mod), p)
+		}
+	}
+	copy(views[0], views[1])
+	return runtime.NIL, nil
+}
+
+// mul is the Montgomery product a * b / 2^(64n).
+func (r residues) mul(a, b []uint64) []uint64 {
+	n := len(r.mod)
+	t := make([]uint64, n+2)
+	addMul := func(x []uint64, y uint64) {
 		var carry uint64
 		for j, w := range x {
 			hi, lo := bits.Mul64(w, y)
@@ -287,50 +345,206 @@ func p384Mul(a, b p384Limbs) p384Limbs {
 			carry = hi + c
 		}
 		var c uint64
-		t[6], c = bits.Add64(t[6], carry, 0)
-		t[7] += c
+		t[n], c = bits.Add64(t[n], carry, 0)
+		t[n+1] += c
 	}
 	for _, y := range b {
 		addMul(a, y)
-		addMul(p384Prime, t[0]*(1<<32+1)) // makes t[0] zero
-		copy(t[:], t[1:])
-		t[7] = 0
+		addMul(r.mod, t[0]*r.inv) // makes t[0] zero
+		copy(t, t[1:])
+		t[n+1] = 0
 	}
-	return p384Reduce(p384Limbs(t[:6]), t[6])
+	return r.reduce(t[:n], t[n])
 }
 
-func p384Add(a, b p384Limbs) p384Limbs {
+func (r residues) add(a, b []uint64) []uint64 {
+	sum := make([]uint64, len(a))
 	var c uint64
 	for i := range a {
-		a[i], c = bits.Add64(a[i], b[i], c)
+		sum[i], c = bits.Add64(a[i], b[i], c)
 	}
-	return p384Reduce(a, c)
+	return r.reduce(sum, c)
 }
 
-func p384Sub(a, b p384Limbs) p384Limbs {
-	d, borrow := p384SubLimbs(a, b)
+func (r residues) sub(a, b []uint64) []uint64 {
+	d, borrow := subLimbs(a, b)
 	if borrow == 0 {
 		return d
 	}
 	var c uint64
 	for i := range d {
-		d[i], c = bits.Add64(d[i], p384Prime[i], c)
+		d[i], c = bits.Add64(d[i], r.mod[i], c)
 	}
 	return d
 }
 
-// p384Reduce subtracts the prime from a + high*2^384 once if it is not
+// reduce subtracts the modulus from a + high*2^(64n) once if it is not
 // smaller.
-func p384Reduce(a p384Limbs, high uint64) p384Limbs {
-	if d, borrow := p384SubLimbs(a, p384Prime); high >= borrow {
+func (r residues) reduce(a []uint64, high uint64) []uint64 {
+	if d, borrow := subLimbs(a, r.mod); high >= borrow {
 		return d
 	}
 	return a
 }
 
-func p384SubLimbs(a, b p384Limbs) (d p384Limbs, borrow uint64) {
+func subLimbs(a, b []uint64) (d []uint64, borrow uint64) {
+	d = make([]uint64, len(a))
 	for i := range a {
 		d[i], borrow = bits.Sub64(a[i], b[i], borrow)
 	}
 	return d, borrow
+}
+
+// bigmodNat is a view of the limbs of a bigmod.Nat.
+type bigmodNat struct {
+	st    *runtime.Struct
+	limbs []runtime.Value
+}
+
+func natOf(v runtime.Value) (bigmodNat, error) {
+	st := runtime.StructOf(v)
+	if st == nil || len(st.Fields) != 1 {
+		return bigmodNat{}, fmt.Errorf("bigmod: want a *Nat, got %T", v)
+	}
+	return bigmodNat{st, wordElems(st.Fields[0])}, nil
+}
+
+func (n bigmodNat) words() []uint64 {
+	w := make([]uint64, len(n.limbs))
+	for i, l := range n.limbs {
+		w[i] = wordOf(l)
+	}
+	return w
+}
+
+func (n bigmodNat) store(w []uint64) {
+	for i, x := range w {
+		n.limbs[i] = int64(x)
+	}
+}
+
+// resize is Nat.reset, except that it leaves the limbs as they are.
+func (n *bigmodNat) resize(size int) error {
+	s, ok := runtime.Unwrap(n.st.Fields[0]).(*runtime.Slice)
+	if !ok || s.Cap() < int64(size) {
+		var typ *runtime.TypeDef
+		if ok {
+			typ = s.Typ
+		}
+		s = runtime.NewSlice(make([]runtime.Value, size), typ)
+	} else {
+		s = s.Reslice(0, int64(size), s.Cap(), s.Typ, true)
+	}
+	n.st.Fields[0], n.limbs = s, s.Elems()
+	if len(n.limbs) != size {
+		return fmt.Errorf("bigmod: resized to %d limbs, want %d", len(n.limbs), size)
+	}
+	return nil
+}
+
+func modulusOf(v runtime.Value) (r residues, err error) {
+	st := runtime.StructOf(v)
+	if st == nil || len(st.Fields) != 4 {
+		return r, fmt.Errorf("bigmod: want a *Modulus, got %T", v)
+	}
+	nat, err := natOf(st.Fields[0])
+	if err != nil {
+		return r, err
+	}
+	return residues{nat.words(), wordOf(st.Fields[2])}, nil
+}
+
+// natMontgomeryMul is bigmod's x.montgomeryMul(a, b, m).
+func natMontgomeryMul(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	var nats [3]bigmodNat
+	for i := range nats {
+		var err error
+		if nats[i], err = natOf(args[i]); err != nil {
+			return nil, err
+		}
+	}
+	m, err := modulusOf(args[3])
+	if err != nil {
+		return nil, err
+	}
+	x, a, b := nats[0], nats[1].words(), nats[2].words()
+	if len(a) < len(m.mod) || len(b) < len(m.mod) {
+		return nil, fmt.Errorf("bigmod: montgomeryMul of %d and %d limbs modulo %d", len(a), len(b), len(m.mod))
+	}
+	if err := x.resize(len(m.mod)); err != nil {
+		return nil, err
+	}
+	x.store(m.mul(a[:len(m.mod)], b[:len(m.mod)]))
+	return args[0], nil
+}
+
+// natShiftIn is bigmod's x.shiftIn(y, m): x = x * 2^64 + y mod m.
+func natShiftIn(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	x, err := natOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	m, err := modulusOf(args[2])
+	if err != nil {
+		return nil, err
+	}
+	w, y := x.words(), wordOf(args[1])
+	if len(w) != len(m.mod) {
+		return nil, fmt.Errorf("bigmod: shiftIn of %d limbs modulo %d", len(w), len(m.mod))
+	}
+	for i := 63; i >= 0; i-- {
+		carry := y >> i & 1
+		for j := range w {
+			w[j], carry = bits.Add64(w[j], w[j], carry)
+		}
+		w = m.reduce(w, carry)
+	}
+	x.store(w)
+	return args[0], nil
+}
+
+// natAssign is bigmod's x.assign(on, y): x = y if on is 1.
+func natAssign(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	x, y, err := natPair(args[0], args[2])
+	if err == nil && wordOf(args[1]) == 1 {
+		copy(x.limbs, y.limbs)
+	}
+	return args[0], err
+}
+
+// natAdd is bigmod's x.add(y), x += y, and natSub is x.sub(y). They return
+// the carry.
+func natAdd(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	return natCarry(args, bits.Add64)
+}
+
+func natSub(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	return natCarry(args, bits.Sub64)
+}
+
+func natCarry(args []runtime.Value, op func(x, y, c uint64) (uint64, uint64)) (runtime.Value, error) {
+	x, y, err := natPair(args[0], args[1])
+	if err != nil {
+		return nil, err
+	}
+	var w, c uint64
+	for i := range x.limbs {
+		w, c = op(wordOf(x.limbs[i]), wordOf(y.limbs[i]), c)
+		x.limbs[i] = int64(w)
+	}
+	return int64(c), nil
+}
+
+// natPair returns two Nats of the same length.
+func natPair(a, b runtime.Value) (x, y bigmodNat, err error) {
+	if x, err = natOf(a); err != nil {
+		return x, y, err
+	}
+	if y, err = natOf(b); err != nil {
+		return x, y, err
+	}
+	if len(y.limbs) < len(x.limbs) {
+		return x, y, fmt.Errorf("bigmod: %d limbs with %d", len(x.limbs), len(y.limbs))
+	}
+	return x, y, nil
 }

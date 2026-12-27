@@ -201,15 +201,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 	})
 }
 
-// AsWriter pulls an io.Writer out of a bound stdio handle (os.Stdout,
-// os.Stderr, an *os.File) for the fmt.Fprint* family.
-func (ad *Adapters) AsWriter(v any) (io.Writer, error) {
-	return ad.AsWriterVM(nil, v)
-}
-
-// AsWriterVM is AsWriter plus script-defined writers: when the VM is
-// available and the value carries a Write method, it adapts into an
-// io.Writer that calls back into the script.
+// AsWriterVM pulls an io.Writer out of a bound handle (os.Stdout, an
+// *os.File). When the VM is available and the value carries a Write method,
+// it adapts into an io.Writer that calls back into the script.
 func (ad *Adapters) AsWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error) {
 	// args arrive fmtArg'd: a *runtime.Cell (a `&b` address-of) surfaces
 	// as the fmt box — unwrap back through the reference to the box.
@@ -246,7 +240,7 @@ func (ad *Adapters) AsWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error
 	return nil, fmt.Errorf("not an io.Writer: %T", v)
 }
 
-// AsReaderVM is AsReader plus script-defined readers: when the VM is
+// AsReaderVM pulls an io.Reader out of a bound handle. When the VM is
 // available, a script value advertising a Read method adapts to io.Reader
 // through a callback proxy, like asWriterVM does for writers. When the
 // value also advertises WriteTo the proxy implements it too — Go's
@@ -346,26 +340,6 @@ func readResult64(c runtime.MemberCaller, r runtime.Value) (int64, error) {
 		return i, nil
 	}
 	return 0, nil
-}
-
-// AsReader mirrors AsWriter for io.Reader args: `strings.NewReader`'s
-// GoValue unwraps to the real reader, `&r` cells deref through. A nil
-// argument is a valid (nil) io.Reader — `io.NopCloser(nil)` is legal Go.
-func (ad *Adapters) AsReader(v any) (io.Reader, error) {
-	v = ad.UnwrapArg(v)
-	if v == nil {
-		return nil, nil
-	}
-	if dv, ok := runtime.Deref(v); ok {
-		v = dv
-	}
-	if g, ok := v.(*runtime.GoValue); ok {
-		v = g.V
-	}
-	if r, ok := v.(io.Reader); ok {
-		return r, nil
-	}
-	return nil, fmt.Errorf("not an io.Reader: %T", v)
 }
 
 func (s *scriptReader) Read(p []byte) (int, error) {

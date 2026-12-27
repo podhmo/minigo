@@ -87,15 +87,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 			if err != nil {
 				return nil, err
 			}
-			// the input is buffered eagerly: jsonInject's error-position
-			// collation walks the byte stream, and every consumer of the
-			// bound decoder works on bounded files/buffers. A streaming
-			// reader (a socket mid-response) blocks here — unlike gc.
-			buf, err := io.ReadAll(r)
-			if err != nil {
-				return nil, err
-			}
-			return &runtime.GoValue{V: &jsonDecoder{dec: json.NewDecoder(bytes.NewReader(buf)), number: number}}, nil
+			return &runtime.GoValue{V: &jsonDecoder{dec: json.NewDecoder(r), number: number}}, nil
 		}},
 		// *json.InvalidUnmarshalError: a nil or non-pointer target.
 		"InvalidUnmarshalError": stdlib.HostType("encoding/json.InvalidUnmarshalError", func() any { return &json.InvalidUnmarshalError{} }),

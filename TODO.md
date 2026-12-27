@@ -166,7 +166,7 @@ migration; history above that point lives in the source repository.
 - [x] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
 
 - [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
-  - [ ] the 14 tests of mapstructure that still differ, not isolated yet.
+  - [ ] mapstructure `TestWeakDecodeNamedBytesToString/named_elements_slice`: a `[]octet` (`type octet byte`) does not pass as `[]uint8` where `reflect.Value.Bytes` allows it.
 
 - [-] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters.
   - fixed: only methods whose names occur in the template are called, and values print through the script's own `String`, `Error` and `MarshalJSON`.
@@ -181,17 +181,24 @@ migration; history above that point lives in the source repository.
 
 - [x] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Only the common forms are modelled, and no system call reaches the host except the terminal check.
 
-- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit of 10,000, which go-cmp reaches before it detects a transformer that never ends.
+- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit (50,000), which go-cmp reaches before it detects a transformer that never ends.
 
 - [ ] **what ten more libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §7), one line for each cause.
   - [ ] `testing/synctest` traps: it needs a scheduler that knows when every goroutine of a bubble waits, and a fake clock (urfave/cli, 2 tests).
-  - [ ] a type declared over a host struct, `type T time.Time`, has no fields in `reflect` (validator `TestNeFieldNamedTimeValidation`).
+  - [x] a type declared over a host struct, `type T time.Time`, has no fields in `reflect` (validator `TestNeFieldNamedTimeValidation`).
   - [ ] `json.RawMessage` is called `jsontext.Value` by `reflect` (validator `TestJSONValidation`).
   - [ ] `golang.org/x/sys/cpu.cpuid` has no body, so `golang.org/x/crypto/sha3` cannot initialize (validator `TestEthereumAddressChecksumValidation`).
   - [ ] validator `TestIsEqFieldValidationWithAliasTime`, `TestPrivateFieldsStruct` and `TestValuerInterface`, go-multierror `TestErrorUnwrap/with_errors`: not isolated yet.
   - [ ] the `go` line of `go.mod` sets no `GODEBUG` default: below 1.24, `rand.Seed` seeds the global source of `math/rand`, and here it never does (gorilla/websocket `TestPreparedMessage`).
   - [ ] `net.ListenUnixgram` is not bound (zerolog `TestMultiWrite`).
-  - [ ] go-spew, which testify uses to print a difference, reads the flags of a `reflect.Value` through `unsafe` and traps, so a failing assertion ends the test with that trap instead of its message.
+  - [x] go-spew, which testify uses to print a difference, reads the flags of a `reflect.Value` through `unsafe` and traps, so a failing assertion ends the test with that trap instead of its message.
+- [ ] **what the next ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §8), one line for each cause.
+  - [ ] calls nest at most 50,000 deep, where go stops at 1 GB of stack: three tests of expr nest deeper. More frames overflow the stack of the host when `fmt` or `sort` calls back into the script.
+  - [ ] a script struct that embeds `reflect.StructField` cannot be read through `reflect` (participle `TestStructLexer`).
+  - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
+  - [ ] `reflect` traps on `VisibleFields`, `Swapper`, `Select`, `MakeChan` and `StructOf`. The first two are small.
+  - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9): v0.3.0 waits for 90% on the first run. The last two rounds gave 33% and 71%.
 - [ ] **generic pointers are instantiated again on every assignment** (measured with golang-lru): storing a `*entry[K, V]` spends a third of the time in `Resolver.InstantiateBinds`, which rebuilds the methods of the type before it looks for the one it made earlier. Look first.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 

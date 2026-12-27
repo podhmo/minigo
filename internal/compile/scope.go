@@ -205,6 +205,20 @@ func (s *fscope) lookupBinding(name string) *binding {
 	return nil
 }
 
+// hiddenType returns the typedef of the innermost local `type` decl of
+// name, looking past the variables that hide it: `doc := doc{}` types the
+// new variable after it was declared.
+func (s *fscope) hiddenType(name string) *runtime.TypeDef {
+	for cur := s; cur != nil; cur = cur.parent {
+		for i := len(cur.blocks) - 1; i >= 0; i-- {
+			if b := cur.blocks[i][name]; b != nil && b.typeDecl {
+				return b.tdef
+			}
+		}
+	}
+	return nil
+}
+
 // isIfaceVar reports whether the innermost declaration of name was
 // interface-typed; an unmarked shadow decl clears an outer mark.
 func (s *fscope) isIfaceVar(name string) bool {
@@ -222,8 +236,8 @@ func (s *fscope) localTypeDefs() map[string]*runtime.TypeDef {
 	for cur := s; cur != nil; cur = cur.parent {
 		for i := len(cur.blocks) - 1; i >= 0; i-- {
 			for name, b := range cur.blocks[i] {
-				if seen[name] {
-					continue
+				if seen[name] || !b.typeDecl {
+					continue // a variable does not hide the type: see hiddenType
 				}
 				seen[name] = true
 				if b.tdef != nil {
@@ -494,6 +508,10 @@ func (c *compiler) typeIdent(e ast.Expr, name string) {
 			return
 		}
 		// a var/const shadows the name here — resolve the type it hides.
+		if td := c.fs.hiddenType(name); td != nil {
+			c.emit(bytecode.OpConst, c.constIdx(td), 0, e.Pos())
+			return
+		}
 		if bv, bound := c.binds[name]; bound {
 			if td, ok := bv.(*runtime.TypeDef); ok {
 				c.emit(bytecode.OpConst, c.constIdx(td), 0, e.Pos())

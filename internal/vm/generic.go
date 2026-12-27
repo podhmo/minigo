@@ -23,6 +23,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"maps"
 
 	"slices"
 	"strconv"
@@ -519,6 +520,8 @@ func (v *VM) outerTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 		bindArgs(binds, names, outer)
 		clone.OuterArgs = outer
 		clone.Binds = binds
+		clone.LocalTypes = maps.Clone(td.LocalTypes)
+		clone.LocalTypes[td.Name] = clone
 	}
 	return clone
 }

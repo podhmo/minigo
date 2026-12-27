@@ -368,6 +368,7 @@ func (c *compiler) rangeStmt(st *ast.RangeStmt) {
 	// range expression eagerly: `range *p` dereferences p (nil panics,
 	// the array is copied) instead of iterating the pointer. With at
 	// most one operand the pointer form stays lazy.
+	c.noteViewRead(rx)
 	c.expr(rx)
 	iterB := 0
 	if star {

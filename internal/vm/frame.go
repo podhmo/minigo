@@ -29,8 +29,9 @@ import (
 
 // maxFrames bounds the call stack; exceeding it traps instead of letting
 // unbounded script recursion blow the host goroutine stack (a fatal,
-// untraceable crash in Go) — VM frames do consume host stack.
-const maxFrames = 10000
+// untraceable crash in Go) — VM frames do consume host stack. Each takes up to
+// about 10 KB of the 1 GB Go allows.
+const maxFrames = 50000
 
 type deferredCall struct {
 	fn   runtime.Value

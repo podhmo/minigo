@@ -149,45 +149,22 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 	}
 	// 3. dot imports: index without initializing, then initialize the package
 	// only when the requested name exists there.
-	if file != nil {
-		var imported *runtime.Package
-		for _, ref := range pkg.Imports[file] {
-			if ref.Alias != "." {
-				continue
-			}
-			if !token.IsExported(name) && !ref.AllNames {
-				continue
-			}
-			p, err := runtime.MaterializeImport(ref)
-			if err != nil {
-				return nil, nil, false, fmt.Errorf("dot import %s: %s", ref.Path, err)
-			}
-			_, inGlobals := p.Globals.Get(name)
-			inIndex := false
-			if p.Index != nil {
-				_, inIndex = runtime.ConcreteIndex(p.Index).Lookup(name)
-			}
-			if !inGlobals && !inIndex {
-				continue
-			}
-			if imported != nil {
-				return nil, nil, false, fmt.Errorf("ambiguous dot-imported name: %s", name)
-			}
-			imported = p
+	imported, err := v.dotImported(f, name)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if imported != nil {
+		mv, err := v.memberOf(imported, name, constOnlyFrame(f))
+		if err != nil {
+			return nil, nil, false, fmt.Errorf("dot import %s: %w", imported.Path, err)
 		}
-		if imported != nil {
-			mv, err := v.memberOf(imported, name, constOnlyFrame(f))
-			if err != nil {
-				return nil, nil, false, fmt.Errorf("dot import %s: %w", imported.Path, err)
-			}
-			if c, isCell := mv.(*runtime.Cell); isCell {
-				return c.Value(), nil, false, nil
-			}
-			if _, cached := imported.Globals.Get(name); !cached {
-				imported.Globals.Set(name, mv) // see selectMember's ImportRef case
-			}
-			return mv, nil, false, nil
+		if c, isCell := mv.(*runtime.Cell); isCell {
+			return c.Value(), nil, false, nil
 		}
+		if _, cached := imported.Globals.Get(name); !cached {
+			imported.Globals.Set(name, mv) // see selectMember's ImportRef case
+		}
+		return mv, nil, false, nil
 	}
 	// 4. builtins
 	if bv, ok := v.H.Builtin(name); ok {
@@ -210,6 +187,38 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 	}
 }
 
+// dotImported returns the package that f's file imports with a dot and that
+// declares name, or nil.
+func (v *VM) dotImported(f *frame, name string) (*runtime.Package, error) {
+	pkg := f.fn.Pkg
+	file := fileOf(f, pkg)
+	if file == nil {
+		return nil, nil
+	}
+	var imported *runtime.Package
+	for _, ref := range pkg.Imports[file] {
+		if ref.Alias != "." || !token.IsExported(name) && !ref.AllNames {
+			continue
+		}
+		p, err := runtime.MaterializeImport(ref)
+		if err != nil {
+			return nil, fmt.Errorf("dot import %s: %s", ref.Path, err)
+		}
+		_, found := p.Globals.Get(name)
+		if !found && p.Index != nil {
+			_, found = runtime.ConcreteIndex(p.Index).Lookup(name)
+		}
+		if !found {
+			continue
+		}
+		if imported != nil {
+			return nil, fmt.Errorf("ambiguous dot-imported name: %s", name)
+		}
+		imported = p
+	}
+	return imported, nil
+}
+
 // importGlobalCell resolves &pkg.name to the package global's storage
 // cell. A host binding's variable (os.Stderr) sits in its package without
 // one; it moves into a cell the first time a script takes its address, so
@@ -223,18 +232,28 @@ func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runt
 	if err != nil {
 		f.trap("import %s: %s", b.Path, err)
 	}
-	mv, err := v.memberOf(p, name)
+	c, err := v.packageCell(p, name)
 	if err != nil {
 		f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
+	}
+	return c
+}
+
+// packageCell returns the cell of the variable name of p, or nil when name is
+// no variable.
+func (v *VM) packageCell(p *runtime.Package, name string) (*runtime.Cell, error) {
+	mv, err := v.memberOf(p, name)
+	if err != nil {
+		return nil, err
 	}
 	switch mv.(type) {
 	case *runtime.Cell:
 	case nil, *runtime.BuiltinFunc, *runtime.Function, *runtime.TypeDef, *runtime.UConst:
-		return nil
+		return nil, nil
 	default:
-		return p.Globals.CellOf(name)
+		return p.Globals.CellOf(name), nil
 	}
-	return mv.(*runtime.Cell)
+	return mv.(*runtime.Cell), nil
 }
 
 func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
@@ -290,6 +309,24 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 					return c, true
 				}
 			}
+		}
+	}
+	if pkg := f.fn.Pkg; pkg != nil {
+		if pkg.Index != nil {
+			if _, own := runtime.ConcreteIndex(pkg.Index).Lookup(name); own {
+				return nil, false
+			}
+		}
+		p, err := v.dotImported(f, name)
+		if err != nil {
+			f.trapErr(err)
+		}
+		if p != nil {
+			c, err := v.packageCell(p, name)
+			if err != nil {
+				f.trapErr(err)
+			}
+			return c, c != nil
 		}
 	}
 	return nil, false

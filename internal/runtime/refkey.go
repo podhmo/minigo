@@ -18,6 +18,10 @@ func RefKey(ref Value) any {
 		return RefKey(n.V)
 	}
 	switch r := ref.(type) {
+	case *Cell:
+		if first := arrayStart(r); first != nil {
+			return first
+		}
 	case *FieldRef:
 		st, idx, ok := r.Find()
 		if !ok {
@@ -44,6 +48,21 @@ func RefKey(ref Value) any {
 		}
 	}
 	return ref
+}
+
+// arrayStart returns the address of the first element of the array in c,
+// which is the one of the array: (*[2]byte)(s) points to it for as many
+// cells as conversions, and a store to the array keeps it. It is nil when
+// c holds something else.
+func arrayStart(c *Cell) any {
+	if c.Typ != nil && c.Typ.Kind == KindInterface {
+		return nil
+	}
+	s, ok := Unwrap(c.Elem).(*Slice)
+	if !ok || !arrayTypedef(s.Typ) || s.Len() == 0 {
+		return nil
+	}
+	return s.elemPtr(0)
 }
 
 // fieldKey follows the path from r.Base to field idx of st, the slot r

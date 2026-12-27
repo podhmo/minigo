@@ -1,0 +1,8 @@
+main.MyT 3 int64 false false true true true
+5
+true
+main.MyT *main.MyT main.MyT 3
+true false true
+true true
+true *main.MyT
+3 buf

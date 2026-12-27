@@ -16,23 +16,23 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 
 	// the constructors adapt script io.Writer/io.Reader values — the
 	// Encoding argument is a GoValue holding the real *Encoding.
-	tbl["NewEncoder"] = h.FnvcRaw("base64.NewEncoder", 2, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+	tbl["NewEncoder"] = h.FnvcRaw("base64.NewEncoder", 2, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
 		enc, ok := a[0].(*base64.Encoding)
 		if !ok {
 			return nil, fmt.Errorf("base64.NewEncoder: arg 1 must be an *Encoding, got %T", a[0])
 		}
-		w, err := ad.AsWriterVM(vc, a[1])
+		w, err := ad.AsWriterVM(vc, raw[1])
 		if err != nil {
 			return nil, fmt.Errorf("base64.NewEncoder: %w", err)
 		}
 		return &runtime.GoValue{V: base64.NewEncoder(enc, w)}, nil
 	}, base64.NewEncoder)
-	tbl["NewDecoder"] = h.FnvcRaw("base64.NewDecoder", 2, func(_ runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+	tbl["NewDecoder"] = h.FnvcRaw("base64.NewDecoder", 2, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
 		enc, ok := a[0].(*base64.Encoding)
 		if !ok {
 			return nil, fmt.Errorf("base64.NewDecoder: arg 1 must be an *Encoding, got %T", a[0])
 		}
-		r, err := ad.AsReader(a[1])
+		r, err := ad.AsReaderVM(vc, raw[1])
 		if err != nil {
 			return nil, fmt.Errorf("base64.NewDecoder: %w", err)
 		}

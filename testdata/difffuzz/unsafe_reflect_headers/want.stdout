@@ -1,0 +1,13 @@
+ 0  0   
+h 1 h 1 h h h
+hello, world 12 hello, world 12 hello, world hello, world hello, world
+el 2 el 2 el el el
+3 true true
+bcd cdef
+[1 2] 2 4 2 4
+[1 2 3 9]
+2 2
+te 2
+[7] [7 3] true
+reflect.SliceHeader {Data:0 Len:3 Cap:0} *reflect.SliceHeader
+24 16

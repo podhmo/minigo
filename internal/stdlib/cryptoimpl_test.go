@@ -5,6 +5,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"math/big"
+	"slices"
 	"testing"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -24,48 +25,57 @@ func TestSysrandIgnoresReplacedReader(t *testing.T) {
 	}
 }
 
-// The P-384 field functions agree with math/big, at the edges of the range
-// and on random elements.
-func TestP384Field(t *testing.T) {
-	toInt := func(a p384Limbs) *big.Int {
+// The field functions agree with math/big, at the edges of the range and on
+// random elements.
+func TestFiatFields(t *testing.T) {
+	for name, curve := range map[string]elliptic.Curve{
+		"p224": elliptic.P224(), "p256": elliptic.P256(), "p384": elliptic.P384(), "p521": elliptic.P521(),
+	} {
+		t.Run(name, func(t *testing.T) { testFiatField(t, fiatFields[name], curve.Params().P) })
+	}
+}
+
+func testFiatField(t *testing.T, f residues, p *big.Int) {
+	n := len(f.mod)
+	toInt := func(a []uint64) *big.Int {
 		n := new(big.Int)
-		for i := len(a) - 1; i >= 0; i-- {
-			n.Lsh(n, 64).Or(n, new(big.Int).SetUint64(a[i]))
+		for _, w := range slices.Backward(a) {
+			n.Lsh(n, 64).Or(n, new(big.Int).SetUint64(w))
 		}
 		return n
 	}
-	toLimbs := func(n *big.Int) (a p384Limbs) {
-		n = new(big.Int).Set(n)
+	toLimbs := func(x *big.Int) []uint64 {
+		x = new(big.Int).Set(x)
+		a := make([]uint64, n)
 		for i := range a {
-			a[i] = n.Uint64()
-			n.Rsh(n, 64)
+			a[i] = x.Uint64()
+			x.Rsh(x, 64)
 		}
 		return a
 	}
-	p := toInt(p384Prime)
-	if want := elliptic.P384().Params().P; p.Cmp(want) != 0 {
-		t.Fatalf("prime = %x, want %x", p, want)
+	if got := toInt(f.mod); got.Cmp(p) != 0 {
+		t.Fatalf("prime = %x, want %x", got, p)
 	}
-	rInv := new(big.Int).ModInverse(new(big.Int).Lsh(big.NewInt(1), 384), p)
+	rInv := new(big.Int).ModInverse(new(big.Int).Lsh(big.NewInt(1), uint(64*n)), p)
 	elems := []*big.Int{big.NewInt(0), big.NewInt(1), new(big.Int).Sub(p, big.NewInt(1))}
 	for range 40 {
-		n, err := rand.Int(rand.Reader, p)
+		x, err := rand.Int(rand.Reader, p)
 		if err != nil {
 			t.Fatal(err)
 		}
-		elems = append(elems, n)
+		elems = append(elems, x)
 	}
 	for _, x := range elems {
 		for _, y := range elems {
 			mul := new(big.Int).Mul(x, y)
 			for _, tt := range []struct {
 				name string
-				got  p384Limbs
+				got  []uint64
 				want *big.Int
 			}{
-				{"mul", p384Mul(toLimbs(x), toLimbs(y)), mul.Mul(mul, rInv)},
-				{"add", p384Add(toLimbs(x), toLimbs(y)), new(big.Int).Add(x, y)},
-				{"sub", p384Sub(toLimbs(x), toLimbs(y)), new(big.Int).Sub(x, y)},
+				{"mul", f.mul(toLimbs(x), toLimbs(y)), mul.Mul(mul, rInv)},
+				{"add", f.add(toLimbs(x), toLimbs(y)), new(big.Int).Add(x, y)},
+				{"sub", f.sub(toLimbs(x), toLimbs(y)), new(big.Int).Sub(x, y)},
 			} {
 				if want := tt.want.Mod(tt.want, p); toInt(tt.got).Cmp(want) != 0 {
 					t.Fatalf("%s(%x, %x) = %x, want %x", tt.name, x, y, toInt(tt.got), want)

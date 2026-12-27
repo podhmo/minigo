@@ -495,7 +495,9 @@ func (e *Engine) compileFunc(fn *runtime.Function) error {
 		}
 	}
 	var err error
-	if e.strictLazy {
+	if impl := stdlib.MethodImpl(fn); impl != nil {
+		err = compile.HostFunc(fn, impl)
+	} else if e.strictLazy {
 		err = compile.FuncStrict(fn)
 	} else {
 		err = compile.Func(fn)

@@ -61,11 +61,17 @@ func compactBytesEqual(a, b *runtime.Slice) (equal, compact bool) {
 }
 
 func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runtime.TypeDef) bool) bool {
+	a, b = runtime.PlainComplex(a), runtime.PlainComplex(b)
 	for {
 		// a boxed host named basic (a FileMode from os.Stat) meets
 		// its source twin's value (io/fs's ModeDir) as that Named;
 		// a plain uint32 stays a different type.
 		a, b = runtime.TwinOperands(a, b)
+		if am, at := mapOf(a); am != nil {
+			if bm, bt := mapOf(b); bm != nil {
+				return runtime.TypIdenticalStrict(at, bt) && sameEntries(am, bm, seen, twin)
+			}
+		}
 		an, aNamed := a.(*runtime.Named)
 		bn, bNamed := b.(*runtime.Named)
 		if aNamed != bNamed {
@@ -208,32 +214,7 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		}
 		return true
 	case *runtime.Map:
-		bm, ok := b.(*runtime.Map)
-		if !ok || len(av.Pairs) != len(bm.Pairs) || !runtime.TypIdenticalStrict(av.Typ, bm.Typ) {
-			return false
-		}
-		if av == bm {
-			return true
-		}
-		v := devisit{av, bm}
-		if seen[v] {
-			return true
-		}
-		seen[v] = true
-		// keys match by the map's own equality — the canonical key in
-		// Pairs — not by deep equality: two distinct pointer keys with
-		// equal pointees are different keys in Go. Only the values
-		// compare recursively.
-		for ak, aval := range av.Pairs {
-			bval, found := bm.LookupCanonical(ak)
-			if !found {
-				return false
-			}
-			if !deepEqlSeen(aval, bval, seen, twin) {
-				return false
-			}
-		}
-		return true
+		return false // two maps were compared above
 	}
 	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
 		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {
@@ -243,6 +224,52 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		}
 	}
 	return reflect.DeepEqual(hostbridge.GoNative(a), hostbridge.GoNative(b))
+}
+
+// sameEntries compares the contents of two maps of one type.
+func sameEntries(av, bm *runtime.Map, seen map[devisit]bool, twin func(a, b *runtime.TypeDef) bool) bool {
+	if len(av.Pairs) != len(bm.Pairs) {
+		return false
+	}
+	if av == bm {
+		return true
+	}
+	v := devisit{av, bm}
+	if seen[v] {
+		return true
+	}
+	seen[v] = true
+	// keys match by the map's own equality — the canonical key in
+	// Pairs — not by deep equality: two distinct pointer keys with
+	// equal pointees are different keys in Go. Only the values
+	// compare recursively.
+	for ak, aval := range av.Pairs {
+		bval, found := bm.LookupCanonical(ak)
+		if !found {
+			return false
+		}
+		if !deepEqlSeen(aval, bval, seen, twin) {
+			return false
+		}
+	}
+	return true
+}
+
+// mapOf returns the map that x holds and its type, which is that of the
+// conversion for M(m) and that of the map itself for M{}.
+func mapOf(x runtime.Value) (*runtime.Map, *runtime.TypeDef) {
+	var td *runtime.TypeDef
+	if n, ok := x.(*runtime.Named); ok {
+		x, td = n.V, n.Typ
+	}
+	m, ok := x.(*runtime.Map)
+	if !ok {
+		return nil, nil
+	}
+	if td == nil {
+		td = m.Typ
+	}
+	return m, td
 }
 
 // pointeeTyp is the declared type of the variable p points to, or nil when

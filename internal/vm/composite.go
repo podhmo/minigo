@@ -495,6 +495,9 @@ func hostNil(hv any) bool {
 // path, a miss slot on no-member, nil for the value-dependent paths
 // (a field hit or a ScriptMethoder answer) no cache can replay.
 func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRes) {
+	if fs, ok := hv.(runtime.FieldSyncer); ok {
+		fs.LoadFields()
+	}
 	fv, fdepth, fieldOK := hostField(hv, name, framePkgPath(f))
 	m := hostbridge.RVOf(hv).MethodByName(name)
 	if fieldOK && fdepth == 0 {
@@ -1367,6 +1370,10 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 	case *runtime.GoValue:
 		// host struct behind a pointer: `cmd.Dir = "sub"` writes through
 		// reflection so intrinsics like os/exec stay wired to scripts.
+		fs, synced := b.V.(runtime.FieldSyncer)
+		if synced {
+			fs.LoadFields()
+		}
 		rv := hostbridge.RVOf(b.V)
 		for rv.Kind() == hostbridge.KindPointer || rv.Kind() == hostbridge.KindInterface {
 			if rv.IsNil() {
@@ -1421,6 +1428,11 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		}
 		if copied {
 			b.V = rv.Interface()
+		}
+		if synced {
+			if err := fs.StoreField(name); err != nil {
+				f.trapErr(fmt.Errorf("set field %s: %w", name, err))
+			}
 		}
 		return
 	case *runtime.TypedNil:
@@ -3155,6 +3167,10 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			if p := v.peelNamed(td); p != nil && p != td {
 				etd = p
 			}
+		}
+		if etd.HostNew != nil {
+			// type T time.Time
+			return &runtime.Named{Typ: td, V: runtime.Unwrap(v.compositeOf(f, etd, n, kv, raw))}
 		}
 		switch etd.Kind {
 		case runtime.KindSlice, runtime.KindMap:

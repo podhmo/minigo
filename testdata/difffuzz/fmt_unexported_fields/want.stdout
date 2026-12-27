@@ -1,0 +1,8 @@
+{{0 0 <nil>} 0001-01-01 00:00:00 +0000 UTC 1 1ns {{0 0} {<nil>}} 1.2.3.4 2 <nil> map[a:1] <nil> [1] {  <nil>       false false}}
+{at:{wall:0 ext:0 loc:<nil>} At:0001-01-01 00:00:00 +0000 UTC d:1 D:1ns p:{addr:{hi:0 lo:0} z:{value:<nil>}} P:1.2.3.4 w:2 b:<nil> m:map[a:1] e:<nil> s:[1] u:{Scheme: Opaque: User:<nil> Host: Path: Fragment: RawQuery: RawPath: RawFragment: ForceQuery:false OmitHost:false}}
+struct { at time.Time }{at:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}
+struct { At time.Time }{At:time.Date(1, time.January, 1, 0, 0, 0, 0, time.UTC)}
+struct { at []time.Time }{at:[]time.Time{time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}}
+struct { d time.Duration; w time.Weekday }{d:1, w:2}
+struct { at struct { T time.Time } }{at:struct { T time.Time }{T:time.Time{wall:0x0, ext:0, loc:(*time.Location)(nil)}}}
+{{0 62135596800 <nil>}} {at:{wall:0 ext:62135596800 loc:<nil>}}

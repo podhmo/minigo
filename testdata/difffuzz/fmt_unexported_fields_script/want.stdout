@@ -1,0 +1,10 @@
+{1 S! y {1} {2} [1] [S!] map[1:2] {3} <nil> 4}
+{a:1 A:S! Err:y g:{X:1} Gg:{X:2} l:[1] L:[S!] m:map[1:2] in:{B:3} p:<nil> i:4}
+G!
+{%!s(main.S=1) S! y {%!s(int=1)} {%!s(int=2)} [%!s(main.S=1)] [S!] map[%!s(main.S=1):%!s(main.S=2)] {%!s(main.S=3)} %!s(*main.S=<nil>) %!s(main.S=4)}
+{3}
+struct { g main.G; G main.G }{g:main.G{X:1}, G:G!}
+{3} {March <nil>}
+[{3}] map[a:{5}] &{7}
+{%!s(time.Duration=7)} {7} {11} {"ab"}
+{    7}|{7       }|{0001.500}

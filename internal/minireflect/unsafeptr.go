@@ -39,6 +39,9 @@ func PointerAdd(h Hooks, vc runtime.VMCaller, p runtime.Value, off int64) (ref r
 	if !ok || off == 0 {
 		return ref, ok
 	}
+	if w, ok := flagWordAt(ref, off); ok {
+		return w, true
+	}
 	if ir, isIndex := ref.(*runtime.IndexRef); isIndex && ir.Slice() != nil {
 		et := e.pointeeTd(vc, ref)
 		if et == nil {
@@ -121,6 +124,11 @@ func (e *Env) partAt(vc runtime.VMCaller, ref runtime.Value, off int64) (part ru
 // value or the integer a uintptr conversion gave one.
 func scriptPointer(vc runtime.VMCaller, p runtime.Value) (runtime.Value, bool) {
 	p = runtime.Unwrap(p)
+	if gv, ok := p.(*runtime.GoValue); ok {
+		if h, ok := gv.V.(*headerVar); ok {
+			return h.ref, true
+		}
+	}
 	var addr uint64
 	switch x := p.(type) {
 	case int64:
@@ -259,7 +267,8 @@ func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
 //   - a string or a slice as a struct of its pointer, length and
 //     capacity, and such a struct as a string or a slice
 //   - a number as a number of another type and at most its size
-//   - several bytes of a []byte or a byte array as a number
+//   - several bytes of a []byte or a byte array as a number, or as an array
+//     or a struct of numbers
 //   - a struct as one with the same field types under other names
 //   - a struct or an array as its first field or element
 //
@@ -273,6 +282,16 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 	t := e.rtypeOf(td)
 	cell := func(v runtime.Value) (runtime.Value, bool, error) {
 		return &runtime.Cell{Elem: v, Typ: td}, true, nil
+	}
+	if ht := headerTypeOf(td); ht != nil {
+		return e.headerVarAt(vc, ptd, ht, p)
+	}
+	if h, ok := reflectHeaderAt(p); ok && isHeaderKind(t.Kind()) {
+		v, err := fromReflectHeader(vc, td, t.Kind(), h)
+		if err != nil {
+			return nil, false, fmt.Errorf("unsafe: cannot read a %s as a %s: %w", h.Type().String(), t.String(), err)
+		}
+		return cell(v)
 	}
 	if sp := stringPtr(p); sp != nil {
 		if t.Kind() != reflect.Uint8 || sp.S == "" {
@@ -303,6 +322,18 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 		}
 		x = runtime.Unwrap(x)
 		sk, tk := s.Kind(), t.Kind()
+		if tk == reflect.Array || tk == reflect.Struct {
+			if s, i, ok := e.bytesFrom(ref, x, src); ok && e.isNumbers(td) {
+				if uint64(i)+uint64(t.sizeOf()) > uint64(s.Len()) {
+					return nil, false, fmt.Errorf("unsafe: reading %d bytes as a %s goes past their end", s.Len()-i, t.String())
+				}
+				v, err := e.decode(vc, td, vc.Zero(td), s, i)
+				if err != nil {
+					return nil, false, err
+				}
+				return cell(v)
+			}
+		}
 		switch {
 		case isHeaderKind(sk) && tk == reflect.Struct:
 			return e.headerOf(vc, td, x)
@@ -357,6 +388,82 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			return nil, false, nil
 		}
 	}
+}
+
+// bytesFrom finds the bytes that start at ref, a pointer to x of type td: x
+// is a byte array, or an element of a slice or array of bytes.
+func (e *Env) bytesFrom(ref, x runtime.Value, td *runtime.TypeDef) (s *runtime.Slice, i int64, ok bool) {
+	switch e.rtypeOf(td).Kind() {
+	case reflect.Array:
+		s, ok = x.(*runtime.Slice)
+		et := e.elemOf(td)
+		return s, 0, ok && et != nil && e.rtypeOf(et).Kind() == reflect.Uint8
+	case reflect.Uint8:
+		r, isElem := ref.(*runtime.IndexRef)
+		if !isElem || r.Slice() == nil {
+			return nil, 0, false
+		}
+		i, ok = runtime.Unwrap(r.Key).(int64)
+		return r.Slice(), i, ok
+	}
+	return nil, 0, false
+}
+
+// isNumbers reports whether td, an array or a struct, is made of numbers
+// only.
+func (e *Env) isNumbers(td *runtime.TypeDef) bool {
+	switch k := e.rtypeOf(td).Kind(); k {
+	case reflect.Array:
+		et := e.elemOf(td)
+		return et != nil && e.isNumbers(et)
+	case reflect.Struct:
+		std := e.structTd(td)
+		if std == nil {
+			return false
+		}
+		for _, ft := range e.fieldTypes(std) {
+			if ft == nil || !e.isNumbers(ft) {
+				return false
+			}
+		}
+		return true
+	default:
+		return isNumKind(k)
+	}
+}
+
+// decode returns v, the zero value of the type td that isNumbers accepts,
+// with its numbers read from the bytes of s from i on.
+func (e *Env) decode(vc runtime.VMCaller, td *runtime.TypeDef, v runtime.Value, s *runtime.Slice, i int64) (runtime.Value, error) {
+	t := e.rtypeOf(td)
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.Slice:
+		et := e.elemOf(td)
+		size := int64(e.rtypeOf(et).sizeOf())
+		for j := range x.Len() {
+			el, err := e.decode(vc, et, x.Elem(j), s, i+j*size)
+			if err != nil {
+				return nil, err
+			}
+			x.SetElem(j, el)
+		}
+		return v, nil
+	case *runtime.Struct:
+		fts := e.fieldTypes(e.structTd(td))
+		for j := range x.Fields {
+			f, err := e.decode(vc, fts[j], x.Fields[j], s, i+int64(fieldOffset(t, fts, j)))
+			if err != nil {
+				return nil, err
+			}
+			x.Fields[j] = f
+		}
+		return v, nil
+	}
+	var b [8]byte
+	for j := range int64(t.sizeOf()) {
+		b[j] = byte(intOf(runtime.Unwrap(s.Elem(i + j))))
+	}
+	return vc.Convert(td, numOf(t.Kind(), binary.LittleEndian.Uint64(b[:])))
 }
 
 // bytesAt finds the size bytes from ref on when ref points at an element,
@@ -473,6 +580,11 @@ func (e *Env) sameFields(a, b *runtime.TypeDef) bool {
 // pointer, length and capacity its header holds. data is nil for a nil
 // pointer.
 func headerParts(x runtime.Value) (data runtime.Value, n, c int64, ok bool) {
+	if gv, isHost := x.(*runtime.GoValue); isHost {
+		if rv := reflect.ValueOf(gv.V); rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+			x = runtime.NewByteSlice(rv.Bytes(), nil) // a json.RawMessage
+		}
+	}
 	switch x := x.(type) {
 	case string:
 		if x == "" {
@@ -531,11 +643,14 @@ func fromHeader(vc runtime.VMCaller, td *runtime.TypeDef, k reflect.Kind, data r
 			return vc.Convert(td, sp.S[:n])
 		}
 		// gc's slice shares the string's memory, where a store faults
-		b := make([]byte, n)
-		copy(b, sp.S)
+		b := make([]byte, n, c)
+		copy(b[:c], sp.S)
 		return vc.Convert(td, runtime.NewByteSlice(b, runtime.BytesOf("").Typ))
 	}
-	ref := data.(*runtime.IndexRef)
+	ref, isElem := data.(*runtime.IndexRef)
+	if !isElem || ref.Slice() == nil {
+		return nil, fmt.Errorf("the pointer is not one to an element of a slice")
+	}
 	sl := ref.Slice()
 	i, ok := runtime.Unwrap(ref.Key).(int64)
 	if !ok || n < 0 || n > c || i+c > sl.Cap() {
