@@ -151,13 +151,13 @@ migration; history above that point lives in the source repository.
 
 - [x] **run the test suites of real libraries under `minigo test`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §5): compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
 
-- [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 554 still differ from `go test`. Remove each line below when its test agrees.
+- [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 522 still differ from `go test`. Remove each line below when its test agrees.
   - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
   - [ ] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
 
-- [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.6% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
+- [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.5% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
 
 - [ ] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
 

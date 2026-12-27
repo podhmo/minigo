@@ -1000,7 +1000,14 @@ type CopyKeyLinker interface{ LinkCopiedKey(orig any) }
 // different results. Unhashable keys (slices, maps, funcs) panic with a
 // [*Panic] like Go's runtime.
 func CanonicalKey(v Value) Value {
-	switch x := Unwrap(v).(type) {
+	if HostStructTagged(v) {
+		// a struct variable keys by its contents, like the same struct
+		// returned by a host call
+		if hs, ok := HostStructValue(v); ok {
+			v = &GoValue{V: hs}
+		}
+	}
+	switch x := FoldUint(Unwrap(v)).(type) {
 	case *Struct:
 		// an unhashable field panics naming the outer struct type —
 		// Go's "hash of unhashable type main.T", nil or not.
@@ -1499,6 +1506,9 @@ func typedScalarKeyOf(v Value) (typedKey, bool) {
 		// and `type A any` stay KindNamedBasic and answer through
 		// their declaration's resolved flag (a shadowed `type error =
 		// int` decl does not set it).
+		if x.Typ.HostNew != nil && HostStructTagged(x) {
+			return typedKey{}, false // the host type is in the contents
+		}
 		if x.Typ.Kind == KindInterface || x.Typ.IfaceBase ||
 			(x.Typ.Spec == nil && ifaceUnderlyingSpell(TypUnderlyingSpelling(x.Typ))) {
 			return typedKey{}, false
@@ -1539,6 +1549,9 @@ func typedScalarKeyOf(v Value) (typedKey, bool) {
 	case *GoValue:
 		if p, rt, ok := HostNamedScalar(x); ok {
 			return typedKey{typ: hostTypeTag(rt), v: p}, true
+		}
+		if p := FoldUint(x); p != Value(x) {
+			return typedKey{typ: reflect.TypeOf(x.V).Name(), v: p}, true
 		}
 	case *Chan:
 		// `make(C)` and `var c C` carry the declared type on the
