@@ -219,23 +219,25 @@ internals (e.g. `reflect`'s `internal/abi` init).
 - **most `unsafe.Pointer` reinterpretation** — a pointer that stays a view
   of memory as another type traps (e.g. `reflect`'s `internal/abi`
   internals). What works: `reflect.NewAt` on a script variable's address,
-  pointer arithmetic that reaches a field or an element, and a view read at
+  pointer arithmetic that reaches a field or an element, a view read at
   once, `*(*T)(unsafe.Pointer(&x))`, between strings, byte slices, their
-  headers and numbers
+  headers and numbers, and a number written at once through such a view,
+  `*(*uint64)(unsafe.Pointer(&b[0])) ^= k`
 - **system calls through `golang.org/x/sys/unix`** — every call traps, except
   the one that asks whether a file descriptor is a terminal
 - **source-interpreted `net/netip`** — the bound `netip` package works,
   but `--src net/netip` is unsupported: its `unique.Make`-based
   initialization depends on compiler intrinsics and unsafe reinterpretation
 - **script-declared types inside host code** — a host function that takes
-  `any` (text/template's `Execute` data, say) cannot see a type the
+  `any` cannot see a type the
   script declares, because reflect cannot mint one: a `type N int` value
   arrives as its basic type (`int`), a slice of script structs as
   `[]interface {}`, and a script struct as a field/method map, so
   host-side `%T`, `{{.}}` and the script type's own methods (`String`)
   do not apply. Basics, bound host types and slices/arrays/maps of them
   keep their Go type. minigo's own intrinsics (`fmt`, `reflect`,
-  `encoding/json`, ...) see the script type as usual. A script func
+  `encoding/json`, ...) see the script type as usual, and so do the values
+  that `text/template` and `html/template` print. A script func
   registered through `template.FuncMap` gets its arguments converted
   back to its declared parameter types before it runs, but the
   template engine itself still cannot check them (the mismatch error

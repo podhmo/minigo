@@ -391,23 +391,19 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	}
 	disc := &discovery{}
 	for i, pkg := range pkgs {
-		discoverTests(disc, pkg, i, testSet, abs)
+		if err := discoverTests(disc, pkg, i, testSet, abs); err != nil {
+			rep.note("%v", err)
+			rep.buildFailed(importPath, time.Since(start), "setup failed")
+			return ErrFailed
+		}
 	}
 
 	for _, m := range disc.Malformed {
 		rep.note("%s: %s has a signature minigo test does not run (%s)", m.Pos, m.Name, m.Why)
 	}
-	fatal := false
 	for _, u := range disc.Unsupported {
 		rep.note("%s: %s: %s is not supported", u.Pos, u.What, u.Name)
 		failed = true
-		if u.Fatal {
-			fatal = true
-		}
-	}
-	if fatal {
-		rep.finish(importPath, true, time.Since(start))
-		return ErrFailed
 	}
 
 	testingPkg, err := e.Package(ctx, "testing")
@@ -421,10 +417,27 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 		suite.Sprintln, _ = e.Member(ctx, "fmt", "Sprintln")
 	}
 
-	proc := &testProcess{engine: e, testingPkg: testingPkg}
+	// newProcess prepares a process of eng, with TestMain in charge if there
+	// is one.
+	newProcess := func(ctx context.Context, eng *minigo.Engine, testing *runtime.Package, pkgs []*runtime.Package) (*testProcess, error) {
+		p := &testProcess{engine: eng, testingPkg: testing}
+		if m := disc.Main; m != nil {
+			fn, err := eng.Member(ctx, refs[m.Pkg], m.Name)
+			if err != nil {
+				return nil, err
+			}
+			p.main = &mtesting.Main{Pkg: pkgs[m.Pkg], Fn: fn}
+		}
+		return p, nil
+	}
+	proc, err := newProcess(ctx, e, testingPkg, pkgs)
+	if err != nil {
+		return err
+	}
 	defer func() { _ = proc.stop() }() // for the early returns
 	failfast := false
 	ran := 0
+	skippedByMain := false
 	count := o.Count
 	if count <= 0 {
 		count = 1
@@ -444,8 +457,10 @@ loop:
 			}
 			ran++
 			t := mtesting.NewT(suite, ti.Name, ti.Pos)
-			if suite.Verbose {
-				rep.emitLine("=== RUN   " + ti.Name)
+			announce := func() {
+				if suite.Verbose {
+					rep.emitLine("=== RUN   " + ti.Name)
+				}
 			}
 			testCtx := ctx
 			var cancelTest context.CancelFunc
@@ -457,14 +472,27 @@ loop:
 			if o.Isolate {
 				se, sePkgs, seTestingPkg, err := isolatedSession(testCtx, e, suite, refs)
 				if err != nil {
+					announce()
 					t.SetVerdict(mtesting.Trap, err.Error())
 					rep.testDone(t)
 					failed = true
 					continue
 				}
 				runPkgs = sePkgs
-				proc = &testProcess{engine: se, testingPkg: seTestingPkg}
+				if proc, err = newProcess(testCtx, se, seTestingPkg, sePkgs); err != nil {
+					return err
+				}
 			}
+			if err := proc.await(testCtx); err != nil {
+				// TestMain chose not to run the tests, or could not
+				if ctx.Err() == nil && err.err != nil {
+					rep.note("%v", err)
+					failed = true
+				}
+				skippedByMain = true
+				break loop
+			}
+			announce()
 			runPkg := runPkgs[ti.Pkg]
 			tt := &mtesting.TopTest{T: t, Pkg: runPkg}
 			var cerr error
@@ -517,15 +545,24 @@ loop:
 			}
 		}
 	}
+	if ran == 0 && ctx.Err() == nil {
+		proc.start(ctx) // go test runs TestMain even with no test to run
+	}
 	if err := proc.stop(); err != nil && ctx.Err() == nil {
-		rep.note(endedBetweenTests, err)
-		failed = true
+		var ended *mainEnded
+		if !errors.As(err, &ended) {
+			rep.note(endedBetweenTests, err)
+			failed = true
+		} else if ended.err != nil {
+			rep.note("%v", ended)
+			failed = true
+		}
 	}
 	if ctx.Err() == context.DeadlineExceeded {
 		rep.timedOut(o.Timeout)
 		failed = true
 	}
-	if ran == 0 && !failed {
+	if ran == 0 && !failed && !skippedByMain {
 		rep.noTests()
 	}
 	if cached != nil && !failed && ctx.Err() == nil {
@@ -550,22 +587,58 @@ const endedBetweenTests = "a goroutine that a finished test left running ended t
 type testProcess struct {
 	engine     *minigo.Engine
 	testingPkg *runtime.Package
+	main       *mtesting.Main // nil without a TestMain
 
 	queue *mtesting.Queue // nil when no process is running
 	exit  chan error      // receives how the process ended
 }
 
+// mainEnded is how a process ends when TestMain ended it, not a test.
+type mainEnded struct {
+	err error // nil for a return or os.Exit(0)
+}
+
+func (e *mainEnded) Error() string {
+	if e.err == nil {
+		return "TestMain ended"
+	}
+	return "TestMain: " + e.err.Error()
+}
+
+// start starts the process unless it is running.
+func (p *testProcess) start(ctx context.Context) {
+	if p.queue != nil {
+		return
+	}
+	p.queue = mtesting.NewQueue()
+	p.queue.Main = p.main
+	p.exit = make(chan error, 1)
+	go func(q *mtesting.Queue, exit chan<- error) {
+		_, err := p.engine.Call(ctx, p.testingPkg, "__run", &runtime.GoValue{V: q})
+		exit <- err
+	}(p.queue, p.exit)
+}
+
+// await returns once the process takes tests, or tells how TestMain ended
+// without a call of m.Run.
+func (p *testProcess) await(ctx context.Context) *mainEnded {
+	if p.main == nil {
+		return nil
+	}
+	p.start(ctx)
+	select {
+	case <-p.queue.Ready:
+		return nil
+	case err := <-p.exit:
+		p.queue = nil
+		return &mainEnded{err}
+	}
+}
+
 // run runs tt to its verdict. An error means the process ended instead,
 // before tt began unless tt.Started.
 func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
-	if p.queue == nil {
-		p.queue = mtesting.NewQueue()
-		p.exit = make(chan error, 1)
-		go func(q *mtesting.Queue, exit chan<- error) {
-			_, err := p.engine.Call(ctx, p.testingPkg, "__run", &runtime.GoValue{V: q})
-			exit <- err
-		}(p.queue, p.exit)
-	}
+	p.start(ctx)
 	var err error
 	select {
 	case p.queue.Tests <- tt:
@@ -600,6 +673,13 @@ func (p *testProcess) stop() error {
 	err := <-p.exit
 	if err == nil && q.Ended {
 		err = mtesting.ErrExitZero
+	}
+	if q.Main != nil && !q.Ended && err != nil {
+		var exit *runtime.ExitRequest
+		if q.Code != 0 && errors.As(err, &exit) && exit.Code == q.Code {
+			return nil // os.Exit(m.Run()) after a test failed
+		}
+		return &mainEnded{err}
 	}
 	return err
 }

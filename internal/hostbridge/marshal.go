@@ -66,7 +66,7 @@ type Marshal struct {
 
 // NewWalk starts one marshal's walk/budget state.
 func (m *Marshal) NewWalk() *HostMarshal {
-	return &HostMarshal{M: m, Walk: runtime.NewWalk(), Budget: HostEvalBudget}
+	return m.newMarshal(runtime.NewWalk(), nil)
 }
 
 // maxHostConvertDepth caps the container/struct recursion a script
@@ -82,6 +82,15 @@ const maxHostConvertDepth = 128
 // method-per-object chain never terminates — the earlier unbudgeted
 // attempt hung on interpreted net/http structs.
 const HostEvalBudget = 64
+
+// A template run evaluates only the methods its templates name, so it may
+// call many more of them: a program's help text reads a few members of
+// every command and flag. The depth, methods on the results of methods, is
+// what ends a chain of fresh objects.
+const (
+	templateEvalBudget = 10000
+	templateEvalDepth  = 32
+)
 
 var ErrorType = reflect.TypeFor[error]()
 
@@ -134,6 +143,20 @@ type HostMarshal struct {
 	// filling marks struct projections currently being built, so a cyclic
 	// reference does not look like a completed projection to refresh.
 	filling map[runtime.Value]bool
+	// names limits the methods evaluated during a template run.
+	names *memberNames
+	// depth counts the enclosing method results being converted.
+	depth int
+}
+
+// newMarshal is the state of one conversion for a call whose
+// templates spell names, nil for a call that runs no template.
+func (m *Marshal) newMarshal(w *runtime.Walk, names *memberNames) *HostMarshal {
+	h := &HostMarshal{M: m, Walk: w, Budget: HostEvalBudget, names: names}
+	if names != nil {
+		h.Budget = templateEvalBudget
+	}
+	return h
 }
 
 // ConversionError marks a script/host marshalling failure. The VM maps

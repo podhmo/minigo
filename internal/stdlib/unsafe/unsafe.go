@@ -90,6 +90,28 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			}
 			return vc.Convert(ptd, args[1])
 		}},
+		// the store that the compiler makes of *(*T)(p) = v for a number type T
+		"Store·As": &runtime.BuiltinFunc{Name: "unsafe.Store·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			ptd, ok := args[0].(*runtime.TypeDef)
+			if !ok {
+				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			if ok, err := minireflect.StoreAs(hooks, vc, ptd, args[1], args[2]); ok || err != nil {
+				return runtime.NIL, err
+			}
+			ref, err := vc.Convert(ptd, args[1]) // an ordinary (*T)(p)
+			if err != nil {
+				return nil, err
+			}
+			switch runtime.Unwrap(ref).(type) {
+			case runtime.Nil, *runtime.TypedNil:
+				panic(runtime.NilDerefPanic())
+			}
+			if !runtime.SetRef(runtime.Unwrap(ref), args[2]) {
+				return nil, errors.New("unsafe: cannot store through the pointer")
+			}
+			return runtime.NIL, nil
+		}},
 		// Element pointers are &s[i] refs over a script slice, so the
 		// StringData/String and SliceData/Slice round trips used for
 		// zero-copy string packing (x/tools' event labels) hold.

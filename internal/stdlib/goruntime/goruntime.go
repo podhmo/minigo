@@ -53,15 +53,13 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		// memhash is a deterministic byte-span hash keyed by seed —
 		// gc's aeshash is process-random anyway, so parity lives in the
 		// contract (same input, same hash), not the value.
-		"rand": &runtime.BuiltinFunc{Name: "runtime.rand", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		"rand": h.Fn("runtime.rand", func([]any) (any, error) {
 			var b [8]byte
 			if _, err := crand.Read(b[:]); err != nil {
 				return nil, err
 			}
-			// the decl is `func rand() uint64`; returning int64 would
-			// leak a different dynamic type to the script side.
-			return uint64(binary.LittleEndian.Uint64(b[:])), nil
-		}},
+			return binary.LittleEndian.Uint64(b[:]), nil
+		}, (func() uint64)(nil)),
 		// the coroutine leaves iter.Pull/Pull2 linkname to: a coro is a
 		// rendezvous holding exactly one parked goroutine — coroswitch
 		// releases the one parked inside and parks the caller, so the
@@ -265,13 +263,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			if !ok {
 				return nil, fmt.Errorf("runtime.CallersFrames: pcs is %T", args[0])
 			}
-			sites := []runtime.CallSite{}
+			cf := &callerFrames{}
 			for _, e := range sl.Elems() {
-				if s, ok := vc.CallerFrame(uintptr(stdlib.Int64Of(hostbridge.GoNative(e)))); ok {
-					sites = append(sites, s)
+				pc := uintptr(stdlib.Int64Of(hostbridge.GoNative(e)))
+				if s, ok := vc.CallerFrame(pc); ok {
+					cf.sites = append(cf.sites, s)
+					cf.pcs = append(cf.pcs, pc)
 				}
 			}
-			return &runtime.GoValue{V: &callerFrames{sites: sites}}, nil
+			return &runtime.GoValue{V: cf}, nil
 		}},
 	})
 }
@@ -280,6 +280,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 // call sites a runtime.Callers snapshot captured.
 type callerFrames struct {
 	sites []runtime.CallSite
+	pcs   []uintptr // of each site
 	i     int
 }
 
@@ -340,10 +341,10 @@ func (cf *callerFrames) Next() (callerFrame, bool) {
 	if cf.i >= len(cf.sites) {
 		return callerFrame{}, false
 	}
-	s := cf.sites[cf.i]
+	s, pc := cf.sites[cf.i], cf.pcs[cf.i]
 	cf.i++
 	return callerFrame{
-		PC:       uintptr(cf.i),
+		PC:       pc - 1, // go's too: in the call, not after it
 		Func:     &callerFunc{name: s.Name},
 		Function: s.Name,
 		File:     s.File,

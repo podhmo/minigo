@@ -1864,6 +1864,9 @@ func predeclaredTypeName(name string) bool {
 // (gopkg.in/yaml.v3 declares yaml) is found by materializing it, like
 // the VM's global resolution does.
 func typImportPath(pkg *Package, file *syntax.File, alias string) string {
+	if ref := SynthImportRef(alias); ref != nil {
+		return ref.Path
+	}
 	if file == nil {
 		return ""
 	}

@@ -63,7 +63,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("bufio.NewScanner needs 1 arg")
 			}
-			r, err := ad.AsReaderVM(vc, args[0])
+			r, err := readerArg(ad, vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -73,7 +73,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("bufio.NewReader needs 1 arg")
 			}
-			r, err := ad.AsReaderVM(vc, args[0])
+			r, err := readerArg(ad, vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -83,7 +83,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("bufio.NewReaderSize needs 2 args")
 			}
-			r, err := ad.AsReaderVM(vc, args[0])
+			r, err := readerArg(ad, vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -93,7 +93,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 			if len(args) != 1 {
 				return nil, fmt.Errorf("bufio.NewWriter needs 1 arg")
 			}
-			w, err := ad.AsWriterVM(vc, args[0])
+			w, err := writerArg(ad, vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -103,7 +103,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("bufio.NewWriterSize needs 2 args")
 			}
-			w, err := ad.AsWriterVM(vc, args[0])
+			w, err := writerArg(ad, vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -147,3 +147,20 @@ var newReadWriterBind = &runtime.BuiltinFunc{Name: "bufio.NewReadWriter", Fn: fu
 	}
 	return &runtime.GoValue{V: bufio.NewReadWriter(br, bw)}, nil
 }}
+
+// readerArg and writerArg read the argument of a constructor. A nil one is
+// valid: `bufio.NewWriterSize(nil, n)` fills a pool, and Reset names the
+// writer later.
+func readerArg(ad *stdio.Adapters, vc runtime.VMCaller, v runtime.Value) (io.Reader, error) {
+	if v == runtime.NIL || runtime.IsNilIface(v) {
+		return nil, nil
+	}
+	return ad.AsReaderVM(vc, v)
+}
+
+func writerArg(ad *stdio.Adapters, vc runtime.VMCaller, v runtime.Value) (io.Writer, error) {
+	if v == runtime.NIL || runtime.IsNilIface(v) {
+		return nil, nil
+	}
+	return ad.AsWriterVM(vc, v)
+}

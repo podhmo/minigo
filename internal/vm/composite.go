@@ -532,9 +532,7 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 		return hostMethodBox(hv, name, m, nil), nil
 	}
 	slot := &hostSelSlot{midx: tm.Index, tm: tm}
-	if rt := hostbridge.TypeOf(hv).String(); hostbridge.OpaqueContainers[rt] {
-		slot.opaque = rt
-	}
+	slot.opaque = hostbridge.OpaqueReceiver(hv, name)
 	return hostMethodBox(hv, name, m, slot), &selRes{kind: selHostMember, hm: slot}
 }
 
@@ -587,6 +585,12 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 		call = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			vc = bindCaller(vc)
 			return callReflectFunc(name, hostbridge.MethodFor(hv, name, vc), vc, args)
+		}
+	}
+	if hostbridge.IsTemplateRun(hv, name) {
+		call = func(vc runtime.VMCaller, args []runtime.Value) (r runtime.Value, err error) {
+			marshalHost.RunTemplate(hv, templatePrint(vc), func() { r, err = callReflectFunc(name, m, vc, args) })
+			return r, err
 		}
 	}
 	if slot != nil && slot.opaque != "" {

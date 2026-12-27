@@ -1,23 +1,46 @@
 package mtesting
 
 import (
+	"errors"
 	"fmt"
+	"reflect"
+	"testing"
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
-// B, F, M are placeholder host types: `*testing.B` / `*testing.F` /
-// `*testing.M` parameters resolve so the signature scan can report
-// benchmarks, fuzz targets and TestMain as "not supported" instead of
-// failing the build. Nothing ever constructs them.
+// B and F are placeholder host types: `*testing.B` / `*testing.F`
+// parameters resolve so the signature scan can report benchmarks and fuzz
+// targets as "not supported" instead of failing the build. Nothing ever
+// constructs them.
 type B struct{}
 
 // F is the fuzz placeholder (see B).
 type F struct{}
 
-// M is the TestMain placeholder (see B).
-type M struct{}
+// M is the argument of TestMain.
+type M struct{ queue *Queue }
+
+// ScriptMethod implements [runtime.ScriptMethoder].
+func (m *M) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (runtime.Value, error), bool) {
+	if name != "Run" {
+		return nil, false
+	}
+	return func(vc runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
+		select {
+		case <-m.queue.Ready:
+			return nil, errors.New("m.Run: running the tests a second time is not supported")
+		default:
+		}
+		close(m.queue.Ready)
+		m.queue.Code = m.queue.runTests(vc)
+		return int64(m.queue.Code), nil
+	}, true
+}
+
+// APIType spells the facade as testing.M.
+func (m *M) APIType() reflect.Type { return reflect.TypeFor[*testing.M]() }
 
 // testingTB is the bound `testing.TB`: an interface typedef listing
 // the methods *T exposes. Go's TB also requires an unexported method
@@ -36,7 +59,7 @@ var testingTB = &runtime.TypeDef{
 
 // Symbols returns the bind map the runner installs as "testing" on its
 // dedicated engine: the *testing.T typedef for test signatures,
-// placeholder B/F/M/TB typedefs for detection, testing.Short/Verbose,
+// testing.M, placeholder B/F/TB typedefs for detection, testing.Short/Verbose,
 // and the __run entry the runner calls to run top-level tests.
 func Symbols(s *Suite) map[string]runtime.Value {
 	return map[string]runtime.Value{
@@ -65,22 +88,10 @@ func Symbols(s *Suite) map[string]runtime.Value {
 			if !ok {
 				return nil, fmt.Errorf("__run: %T is not a *Queue", gv.V)
 			}
-			ended := func() bool {
-				pc, ok := vc.(runtime.ProcessCaller)
-				return ok && pc.ProcessEnded()
+			if q.Main != nil {
+				return runtime.NIL, q.runMain(vc)
 			}
-			for tt := range q.Tests {
-				if ended() {
-					break
-				}
-				tt.Started = true
-				tt.run(vc)
-				if ended() {
-					break // the runner learns why from the Engine.Call
-				}
-				q.Done <- struct{}{}
-			}
-			q.Ended = ended()
+			q.runTests(vc)
 			return runtime.NIL, nil
 		}},
 	}

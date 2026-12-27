@@ -1,0 +1,7 @@
+MD5 false 16
+SHA-1 false 20
+SHA-224 false 28
+SHA-256 false 32
+SHA-384 false 48
+SHA-512 false 64
+SHA-512/256 false 32

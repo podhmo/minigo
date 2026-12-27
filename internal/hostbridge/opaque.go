@@ -6,6 +6,7 @@
 package hostbridge
 
 import (
+	"context"
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -17,6 +18,20 @@ import (
 type Materialize func(u *runtime.UConst) (runtime.Value, error)
 
 var anyType = reflect.TypeFor[any]()
+
+// OpaqueReceiver is the OpaqueContainers name under which hv's method name
+// takes its `any` arguments, or "" for any other method. A context made by
+// WithCancel or WithTimeout passes the key of Value on to the WithValue
+// contexts above it, so every context takes the key as those do.
+func OpaqueReceiver(hv any, name string) string {
+	if _, isCtx := hv.(context.Context); isCtx && name == "Value" {
+		return "*context.valueCtx"
+	}
+	if rt := reflect.TypeOf(hv).String(); OpaqueContainers[rt] {
+		return rt
+	}
+	return ""
+}
 
 // OpaqueKeyPosition reports whether `any` parameter i of opaque
 // container method recv.Name hashes or ==-compares its argument — a

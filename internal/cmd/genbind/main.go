@@ -216,6 +216,8 @@ func constExpr(q string, d *index.Decl) string {
 		return fmt.Sprintf("&runtime.UConst{V: constant.MakeInt64(int64(%s.%s)), Rune: true}", q, d.Name)
 	case token.FLOAT:
 		return fmt.Sprintf("&runtime.UConst{V: constant.MakeFromLiteral(%q, token.FLOAT, 0)}", lit.Value)
+	case token.STRING:
+		return q + "." + d.Name // a bare string, as the VM represents one
 	default:
 		return fmt.Sprintf("&runtime.GoValue{V: %s.%s}", q, d.Name)
 	}

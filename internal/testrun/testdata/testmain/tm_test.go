@@ -1,14 +1,27 @@
 package testmain
 
 import (
+	"fmt"
 	"os"
 	"testing"
 )
 
-// TestMain gates the whole suite under go test; minigo test v1 does not
-// run it, so it reports the suite failed instead of diverging.
+var ready bool
+
 func TestMain(m *testing.M) {
-	os.Exit(m.Run())
+	fmt.Println("setup")
+	ready = true
+	code := m.Run()
+	fmt.Println("teardown", code)
+	os.Exit(code)
 }
 
-func TestV(t *testing.T) {}
+func TestReady(t *testing.T) {
+	if !ready || V() != 1 {
+		t.Fatal("TestMain did not run first")
+	}
+}
+
+func TestSkipped(t *testing.T) {
+	t.Skip("not here")
+}

@@ -556,6 +556,9 @@ func arrayLenTag(e ast.Expr) string {
 
 // importRefOf finds the import that binds name in file, or nil.
 func importRefOf(p *Package, file *syntax.File, name string) *ImportRef {
+	if ref := SynthImportRef(name); ref != nil {
+		return ref
+	}
 	if p == nil || file == nil {
 		return nil
 	}

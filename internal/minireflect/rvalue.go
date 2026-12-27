@@ -81,6 +81,9 @@ func (v *RValue) ContentKey() any {
 	if v.host() {
 		return v.rv
 	}
+	if !v.IsValid() {
+		return rkey{0, nil} // the zero Value equals itself
+	}
 	// a script-domain view keys like the Value it models: a settable
 	// view by the location it reads through (gc's data ptr), and any
 	// other view by the root box copies link back to.
@@ -91,11 +94,11 @@ func (v *RValue) ContentKey() any {
 	// on the same pointer/map/chan keys identically across calls,
 	// while scalar and slice operands box fresh each call and key on
 	// the copy-linked root box.
-	switch v.val.(type) {
+	switch x := runtime.Unwrap(v.val).(type) {
 	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
-		return rkey{0, runtime.RefKey(v.val)}
+		return rkey{0, runtime.RefKey(x)}
 	case *runtime.Map, *runtime.Chan:
-		return rkey{0, v.val}
+		return rkey{0, x}
 	}
 	if v.keyID != nil {
 		return v.keyID
@@ -131,10 +134,13 @@ func (v *RValue) ifaceVal() any {
 		// facade; its payload is the facade value itself, so a callee
 		// taking reflect.Value (text/template's builtins) sees the
 		// original view, not a pointer to the facade struct.
-		if hv, ok := x.(reflect.Value); ok && hv.IsValid() && hv.CanInterface() {
-			if rv, ok := hv.Interface().(*RValue); ok {
-				return rv
+		if hv, ok := x.(reflect.Value); ok {
+			if hv.IsValid() && hv.CanInterface() {
+				if rv, ok := hv.Interface().(*RValue); ok {
+					return rv
+				}
 			}
+			return v.e.wrapHost(v.vc, hv)
 		}
 		return x
 	}
@@ -2331,7 +2337,7 @@ func (v *RValue) Uint() uint64 {
 	case int64:
 		return uint64(x)
 	case *runtime.Named:
-		return uint64(intOf(x.V))
+		return uint64(intOf(runtime.FoldUint(x.V)))
 	case *runtime.GoValue:
 		if rv := reflect.ValueOf(x.V); rv.IsValid() && rv.Kind() >= reflect.Uint && rv.Kind() <= reflect.Uintptr {
 			return rv.Uint()
@@ -2625,70 +2631,24 @@ func (v *RValue) SetBool(b bool) {
 	v.set(b)
 }
 
-// intWidths maps declared integer type names to their storage width —
-// the width SetInt/SetUint truncate to, like Go's reflect setters.
-var intWidths = map[string]struct {
-	bits   int
-	signed bool
-}{
-	"int": {64, true}, "int8": {8, true}, "int16": {16, true},
-	"int32": {32, true}, "int64": {64, true}, "rune": {32, true},
-	"uint": {64, false}, "uint8": {8, false}, "uint16": {16, false},
-	"uint32": {32, false}, "uint64": {64, false}, "uintptr": {64, false},
-	"byte": {8, false},
-}
-
-// declTd resolves the type the location was declared as — the slot's
-// own typedef, a field's declared type through the owning struct, or a
-// slice/array element typedef — used to answer "what width does this
-// store truncate to".
-func (v *RValue) declTd() *runtime.TypeDef {
-	if v.ref == nil {
-		return v.td
+// truncInt cuts x to the width of the integer kind k, as storing into a
+// variable of that kind does: SetInt(257) on an int8 stores 1.
+func truncInt(k reflect.Kind, x int64) int64 {
+	switch k {
+	case reflect.Int8:
+		return int64(int8(x))
+	case reflect.Int16:
+		return int64(int16(x))
+	case reflect.Int32:
+		return int64(int32(x))
+	case reflect.Uint8:
+		return int64(uint8(x))
+	case reflect.Uint16:
+		return int64(uint16(x))
+	case reflect.Uint32:
+		return int64(uint32(x))
 	}
-	switch x := v.ref.(type) {
-	case *runtime.Cell:
-		if td := x.DeclaredTyp(); td != nil {
-			return td
-		}
-	case *runtime.FieldRef:
-		if s := structOf(x.Base); s != nil && s.Def != nil {
-			if fts := v.e.fieldTypes(s.Def); fts != nil {
-				for i, fn := range s.Def.Fields {
-					if fn == x.Name && i < len(fts) {
-						return fts[i]
-					}
-				}
-			}
-		}
-	case *runtime.IndexRef:
-		if s := x.Slice(); s != nil && s.Typ != nil {
-			return v.e.elemOf(s.Typ)
-		}
-	}
-	if v.td != nil {
-		return v.td
-	}
-	if dv, ok := runtime.Deref(v.ref); ok {
-		return typeOfValue(v.e, dv)
-	}
-	return nil
-}
-
-// truncInt masks/sign-extends x to the declared width — SetInt on an
-// int8 cell stores int8(257) == 1, never a panic and never 257.
-func truncInt(td *runtime.TypeDef, x int64) int64 {
-	if td == nil || td.Name == "" {
-		return x
-	}
-	w, ok := intWidths[td.Name]
-	if !ok || w.bits >= 64 {
-		return x
-	}
-	if w.signed {
-		return x << (64 - w.bits) >> (64 - w.bits)
-	}
-	return x & ((1 << w.bits) - 1)
+	return x
 }
 
 func (v *RValue) SetInt(x int64) {
@@ -2701,7 +2661,7 @@ func (v *RValue) SetInt(x int64) {
 	v.mustBeSettable("SetInt")
 	v.expectKind("SetInt", reflect.Int, reflect.Int8, reflect.Int16,
 		reflect.Int32, reflect.Int64)
-	v.set(truncInt(v.declTd(), x))
+	v.set(truncInt(v.Kind(), x))
 }
 
 // sliceView resolves the *runtime.Slice a slice accessor reads — Named
@@ -2728,8 +2688,8 @@ func (v *RValue) SetUint(x uint64) {
 	v.mustBeSettable("SetUint")
 	v.expectKind("SetUint", reflect.Uint, reflect.Uint8, reflect.Uint16,
 		reflect.Uint32, reflect.Uint64, reflect.Uintptr)
-	if x <= 0x7fffffffffffffff {
-		v.set(truncInt(v.declTd(), int64(x)))
+	if n := truncInt(v.Kind(), int64(x)); n >= 0 {
+		v.set(n)
 		return
 	}
 	v.set(&runtime.GoValue{V: x})
@@ -2743,6 +2703,9 @@ func (v *RValue) SetFloat(x float64) {
 	}
 	v.mustBeSettable("SetFloat")
 	v.expectKind("SetFloat", reflect.Float32, reflect.Float64)
+	if v.Kind() == reflect.Float32 {
+		x = float64(float32(x))
+	}
 	v.set(x)
 }
 

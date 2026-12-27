@@ -157,7 +157,7 @@ minigo 上で走らせる generated driver と最小 `testing` shim を既に持
 - `_test.go` を含めてパッケージを読み、`TestXxx(t *testing.T)` を列挙して順に実行。
 - `testing.T` は host 側の最小実装を `Bind`（`Errorf/Fatalf/Run/Helper/Cleanup/TempDir/Skip`）。
 - 出力は `go test -v` 互換（`--- FAIL: TestX (0.00s)`）にして既存ツール（gotestsum 等）に流せるようにする。
-- benchmark / fuzz / `TestMain` は非対応で明示。
+- benchmark / fuzz は非対応で明示（`TestMain` は後に対応）。
 - 用途: minigo スクリプト自身の単体テスト、`examples/*` のスクリプト群。
 
 ### F3. `minigo run --watch`【小〜中】

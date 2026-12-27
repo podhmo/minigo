@@ -1,0 +1,43 @@
+main.init.func1.func1 36
+main.init.func1 36
+main.init 36
+--
+main.init.0 38
+--
+main.init.1.func1 39
+main.init.1 39
+--
+main.T.A 13
+main.main 43
+--
+main.T.B 15
+main.main 44
+--
+main.main 46
+--
+main.T.B 15
+main.main 45
+--
+main.main.func1.1 50
+main.main.func1 51
+main.main 55
+--
+main.main.func1.2 53
+main.main.func1 55
+main.main 55
+--
+main.main 57
+--
+main.main.func2 59
+main.main 60
+--
+1 1
+main.main.func3 63
+main.main 65
+--
+main.main.func4 68
+--
+main.main 73
+--
+main.main 74
+--

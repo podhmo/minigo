@@ -18,6 +18,8 @@ import (
 type Inferer struct {
 	// Underlying follows declared chains to the shape-giving typedef.
 	Underlying func(td *TypeDef) *TypeDef
+	// PeelAlias follows an alias to the type it names.
+	PeelAlias func(td *TypeDef) *TypeDef
 	// expanding marks UnifyIndices's one-shot underlying-expression
 	// expansion: gc expands a pattern's named type once, so a named
 	// instantiation nested inside that expansion (a recursive typedef's
@@ -84,6 +86,12 @@ func (i *Inferer) resolveType(from *TypeDef, x ast.Expr) (*TypeDef, error) {
 
 // UnifyDef walks the declared pattern expr against the concrete typedef.
 func (i *Inferer) UnifyDef(ctx *TypeDef, tset map[string]bool, binds map[string]Value, pat ast.Expr, conc *TypeDef) {
+	if conc != nil && conc.Kind == KindAlias && i.PeelAlias != nil {
+		// `type IntFlag = Flag[int]` is that instance of Flag
+		if t := i.PeelAlias(conc); t != nil {
+			conc = t
+		}
+	}
 	switch p := pat.(type) {
 	case *ast.Ident:
 		if tset[p.Name] && conc != nil {

@@ -1,0 +1,235 @@
+package hostbridge
+
+import (
+	"html/template"
+	"reflect"
+	goruntime "runtime"
+	"sort"
+	"strings"
+	"sync"
+	texttemplate "text/template"
+	"text/template/parse"
+	"weak"
+
+	"github.com/podhmo/minigo/internal/runtime"
+)
+
+// memberNames is the set of field and method names that a running template
+// spells. A script value crosses to a template as a struct whose fields
+// hold the results of its methods (see [structDataHost]); a method that no
+// template names must not run at all, since it may do anything — render the
+// template again, or start the program. A nil set is a host call that is no
+// template's, whose needs are unknown.
+type memberNames struct {
+	set map[string]bool
+	key string // the names, sorted and joined: equal sets have equal keys
+}
+
+func (n *memberNames) wants(name string) bool { return n == nil || n.set[name] }
+
+func (n *memberNames) id() string {
+	if n == nil {
+		return ""
+	}
+	return n.key
+}
+
+// IsTemplateRun reports whether method name of the host value hv executes a
+// template; [Marshal.RunTemplate] calls it.
+func IsTemplateRun(hv any, name string) bool {
+	if name != "Execute" && name != "ExecuteTemplate" {
+		return false
+	}
+	switch hv.(type) {
+	case *texttemplate.Template, *template.Template:
+		return true
+	}
+	return false
+}
+
+// TemplatePrint is the name of the function [Marshal.RunTemplate] puts at
+// the end of every printing pipeline.
+const TemplatePrint = "minigo_print"
+
+// RunTemplate runs call, a call of a method [IsTemplateRun] accepts, so that
+// the script values it converts evaluate the methods hv's templates name and
+// no others. print turns a value about to be printed into what Go prints:
+// the template holds a stand-in for a script struct, which has neither its
+// String method nor its unexported fields.
+func (m *Marshal) RunTemplate(hv any, print func(reflect.Value) reflect.Value, call func()) {
+	funcs := texttemplate.FuncMap{TemplatePrint: print}
+	switch t := hv.(type) {
+	case *texttemplate.Template:
+		if t != nil {
+			t.Funcs(funcs)
+		}
+	case *template.Template:
+		if t != nil {
+			t.Funcs(funcs)
+		}
+	}
+	st, _ := callScopes.LoadOrStore(m.callGid(), &callScopeStack{})
+	s := st.(*callScopeStack)
+	names := templateNames(hv)
+	s.mu.Lock()
+	s.next = names
+	s.mu.Unlock()
+	call()
+}
+
+// ScriptOrig returns the script value that x, a value a host call of this
+// goroutine was given, stands for.
+func (m *Marshal) ScriptOrig(x reflect.Value) (runtime.Value, bool) {
+	for x.IsValid() && x.Kind() == reflect.Interface {
+		x = x.Elem()
+	}
+	if !x.IsValid() || !x.CanInterface() {
+		return nil, false
+	}
+	if v, ok := StructOrig(x.Interface()); ok {
+		return v, true
+	}
+	if e := m.projectedVal(x); e != nil {
+		return e.sv, true
+	}
+	return nil, false
+}
+
+// templateNames collects the names from hv and its associated templates.
+func templateNames(hv any) *memberNames {
+	n := &memberNames{set: map[string]bool{}}
+	var trees []*parse.Tree
+	switch t := hv.(type) {
+	case *texttemplate.Template:
+		if t != nil {
+			trees = append(trees, t.Tree)
+			for _, a := range t.Templates() {
+				trees = append(trees, a.Tree)
+			}
+		}
+	case *template.Template:
+		if t != nil {
+			trees = append(trees, t.Tree)
+			for _, a := range t.Templates() {
+				trees = append(trees, a.Tree)
+			}
+		}
+	}
+	for _, t := range trees {
+		if t != nil {
+			n.add(readTree(t))
+		}
+	}
+	names := make([]string, 0, len(n.set))
+	for name := range n.set {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	n.key = "." + strings.Join(names, ".")
+	return n
+}
+
+// readTrees holds the names of each parse tree that a run has prepared.
+// Every run prepares all its trees before it starts, so no tree is written,
+// or read, here while a goroutine executes it; html/template rewrites the
+// trees itself during their first execution.
+var (
+	treeMu    sync.Mutex
+	readTrees = map[weak.Pointer[parse.Tree]][]string{}
+)
+
+// readTree returns the names t spells and, the first time, makes its
+// pipelines print through [TemplatePrint].
+func readTree(t *parse.Tree) []string {
+	treeMu.Lock()
+	defer treeMu.Unlock()
+	w := weak.Make(t)
+	if names, ok := readTrees[w]; ok {
+		return names
+	}
+	r := treeReader{tree: t}
+	r.node(t.Root)
+	readTrees[w] = r.names
+	goruntime.AddCleanup(t, forgetTree, w)
+	return r.names
+}
+
+func forgetTree(w weak.Pointer[parse.Tree]) {
+	treeMu.Lock()
+	defer treeMu.Unlock()
+	delete(readTrees, w)
+}
+
+func (n *memberNames) add(names []string) {
+	for _, name := range names {
+		n.set[name] = true
+	}
+}
+
+// treeReader walks one parse tree.
+type treeReader struct {
+	tree  *parse.Tree
+	names []string
+}
+
+func (n *treeReader) add(names []string) { n.names = append(n.names, names...) }
+
+func (n *treeReader) node(x parse.Node) {
+	if x == nil || reflect.ValueOf(x).IsNil() {
+		return
+	}
+	switch x := x.(type) {
+	case *parse.ListNode:
+		for _, c := range x.Nodes {
+			n.node(c)
+		}
+	case *parse.ActionNode:
+		n.node(x.Pipe)
+		if len(x.Pipe.Decl) == 0 {
+			n.printThrough(x.Pipe)
+		}
+	case *parse.TemplateNode:
+		n.node(x.Pipe)
+	case *parse.IfNode:
+		n.branch(&x.BranchNode)
+	case *parse.RangeNode:
+		n.branch(&x.BranchNode)
+	case *parse.WithNode:
+		n.branch(&x.BranchNode)
+	case *parse.PipeNode:
+		for _, c := range x.Cmds {
+			n.node(c)
+		}
+	case *parse.CommandNode:
+		for _, a := range x.Args {
+			n.node(a)
+		}
+	case *parse.FieldNode:
+		n.add(x.Ident)
+	case *parse.VariableNode:
+		n.add(x.Ident[1:])
+	case *parse.ChainNode:
+		n.node(x.Node)
+		n.add(x.Field)
+	}
+}
+
+func (n *treeReader) branch(b *parse.BranchNode) {
+	n.node(b.Pipe)
+	n.node(b.List)
+	n.node(b.ElseList)
+}
+
+// printThrough appends the print function to p. The functions that escape
+// text must stay last in html/template, and return text anyway.
+func (n *treeReader) printThrough(p *parse.PipeNode) {
+	last := p.Cmds[len(p.Cmds)-1]
+	if id, ok := last.Args[0].(*parse.IdentifierNode); ok {
+		switch id.Ident {
+		case "html", "js", "urlquery", TemplatePrint:
+			return
+		}
+	}
+	id := parse.NewIdentifier(TemplatePrint).SetPos(last.Pos).SetTree(n.tree)
+	p.Cmds = append(p.Cmds, &parse.CommandNode{NodeType: parse.NodeCommand, Pos: last.Pos, Args: []parse.Node{id}})
+}

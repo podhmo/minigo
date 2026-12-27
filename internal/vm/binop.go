@@ -1388,6 +1388,9 @@ func (v *VM) unaryOp(f *frame, op bytecode.UnOp, a runtime.Value) runtime.Value 
 				return &runtime.GoValue{V: -c}
 			}
 		}
+		if r, ok := hostbridge.IntUnary(a, func(u uint64) uint64 { return -u }); ok {
+			return retag(r)
+		}
 		f.trap("unary - on %T", a)
 	case bytecode.UnXor:
 		if x, ok := a.(int64); ok {
@@ -1402,6 +1405,9 @@ func (v *VM) unaryOp(f *frame, op bytecode.UnOp, a runtime.Value) runtime.Value 
 		// int64 domain and retag to the operand's declared type.
 		if iv, ok := runtime.SmallIntOf(a); ok {
 			return retag(^iv)
+		}
+		if r, ok := hostbridge.IntUnary(a, func(u uint64) uint64 { return ^u }); ok {
+			return retag(r)
 		}
 		f.trap("unary ^ on %T", a)
 	}

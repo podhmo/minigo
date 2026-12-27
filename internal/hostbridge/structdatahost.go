@@ -14,6 +14,7 @@ import (
 type structProjectionKey struct {
 	s         *runtime.Struct
 	valueRecv bool
+	names     string // memberNames.id of the template run it serves
 }
 
 // structProjectionPlan is the reflect shape and member mapping of one
@@ -39,7 +40,8 @@ type structProjectionPlan struct {
 // template-callable shape (niladic; 1 result, or 2 with error last) is
 // invoked at marshal time and its result stands in — text/template's
 // evalField does not call what it finds, so Go's field-access call is
-// replayed here. The marshal's budget caps these calls; on exhaustion,
+// replayed here. While a template runs only the methods its templates name
+// are invoked. The marshal's budget caps these calls; on exhaustion,
 // a pointer-receiver method on a value receiver, and any non-matching
 // shape, the bound function value stays verbatim. A call that fails —
 // panic, or a non-nil error result — leaves the field nil, printing
@@ -50,7 +52,7 @@ type structProjectionPlan struct {
 // unexported-field errors as a missing field.
 func structDataHost(recv runtime.Value, s *runtime.Struct, vc runtime.VMCaller, h *HostMarshal) any {
 	_, valueRecv := recv.(*runtime.Struct)
-	key := structProjectionKey{s: s, valueRecv: valueRecv}
+	key := structProjectionKey{s: s, valueRecv: valueRecv, names: h.names.id()}
 	if old, ok := h.Walk.Seen(key); ok {
 		// Conversion identity shares the projection until a script callback
 		// creates a mutation barrier. After one, refresh the object in place
@@ -109,7 +111,7 @@ func (h *HostMarshal) refreshStructProjection(old any, recv runtime.Value, s *ru
 		h.filling = map[runtime.Value]bool{}
 	}
 	_, valueRecv := recv.(*runtime.Struct)
-	key := structProjectionKey{s: s, valueRecv: valueRecv}
+	key := structProjectionKey{s: s, valueRecv: valueRecv, names: h.names.id()}
 	h.filling[key] = true
 	defer delete(h.filling, key)
 	fillStructProjection(ev, plan, recv, s, vc, h, false)
@@ -225,7 +227,7 @@ func fillStructProjection(ev reflect.Value, plan structProjectionPlan, recv runt
 	for k, name := range plan.mnames {
 		m := td.Methods[name]
 		fillMethodSlot(ev.Field(len(plan.fidx)+k), methods, m, func(fv reflect.Value) {
-			h.projMethod(fv, m, recv, m.PtrRecv && plan.valueRecv, vc)
+			h.projMethod(fv, m, recv, m.PtrRecv && plan.valueRecv || !h.names.wants(name), vc)
 		})
 	}
 	for j, name := range plan.pnames {
@@ -234,13 +236,13 @@ func fillStructProjection(ev reflect.Value, plan structProjectionPlan, recv runt
 		switch {
 		case it.hm:
 			if methods {
-				h.projHostMethod(fv, it.hv)
+				h.projHostMethod(fv, it.hv, !h.names.wants(name))
 			}
 		case it.hv.IsValid():
 			fv.Set(it.hv)
 		case it.m != nil:
 			fillMethodSlot(fv, methods, it.m, func(fv reflect.Value) {
-				h.projMethod(fv, it.m, it.recv, false, vc)
+				h.projMethod(fv, it.m, it.recv, !h.names.wants(name), vc)
 			})
 		default:
 			if hv := h.M.DeepHost(it.fv, vc, h); hv != nil {

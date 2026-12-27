@@ -1,0 +1,16 @@
+<nil> [mb0 mb128 mb255] 3
+main.MB mb128
+<nil> [mb0 mb128 mb255]
+<nil> [mb0 mb128 mb255]
+[]main.MB
+"AID/"
+{"X":"AID/"}
+<nil> {[mb0 mb128 mb255]}
+<nil> [0 128 255]
+<nil> [0 128 255]
+[]uint8
+"AID/"
+{"X":"AID/"}
+<nil> {[0 128 255]}
+<nil> [0 128 255]
+<nil> [0 128 255]

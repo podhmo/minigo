@@ -1,0 +1,12 @@
+write abc
+3 <nil>
+rf true
+abc
+4 <nil>
+ws q
+1 <nil>
+rf true
+def
+4 <nil>
+true true
+true

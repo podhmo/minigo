@@ -58,6 +58,12 @@ var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) 
 	"crypto/internal/fips140/edwards25519/field.feSquare":  feSquareN,
 	"crypto/internal/fips140/edwards25519/field.feSquareN": feSquareN,
 
+	"crypto/internal/fips140/bigmod.addMulVVW":       addMulVVW,
+	"crypto/internal/fips140/nistec/fiat.p384Mul":    p384Op("p384Mul", p384Mul),
+	"crypto/internal/fips140/nistec/fiat.p384Square": p384Op("p384Square", p384Mul),
+	"crypto/internal/fips140/nistec/fiat.p384Add":    p384Op("p384Add", p384Add),
+	"crypto/internal/fips140/nistec/fiat.p384Sub":    p384Op("p384Sub", p384Sub),
+
 	"crypto/internal/sysrand.Read": sysrandRead,
 	"crypto/md5.block":             md5Block,
 
@@ -232,6 +238,10 @@ func wordElems(v runtime.Value) []runtime.Value {
 	return nil
 }
 
+// wordOf reads one integer argument or element of an assembly primitive. An
+// argument may be an untyped constant (`lshVU(z, x, 1)`) or a boxed host
+// integer; anything that is no integer at all traps, because a zero in its
+// place would only make the result wrong.
 func wordOf(v runtime.Value) uint64 {
 	switch n := runtime.Unwrap(v).(type) {
 	case int64:
@@ -240,12 +250,11 @@ func wordOf(v runtime.Value) uint64 {
 		return n
 	case float64:
 		return uint64(n)
-	case *runtime.GoValue:
-		// a boxed host Word (e.g. a nat built through reflect or a
-		// bound constructor) keeps its uint64 payload in .V.
-		return wordOf(n.V)
+	case *runtime.UConst, *runtime.GoValue:
+		return uint64(Int64Of(n))
+	default:
+		panic(&runtime.Trap{Reason: fmt.Sprintf("assembly primitive: %T is not an integer", n)})
 	}
-	return 0
 }
 
 // addVV/subVV stay unmerged on purpose: a shared helper taking the
@@ -276,24 +285,31 @@ func bigSubVV(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 func bigLshVU(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	z, x := wordElems(args[0]), wordElems(args[1])
 	s := uint(wordOf(args[2]))
-	var c uint64
-	for i := range x {
-		xi := wordOf(x[i])
-		z[i] = int64(xi<<s | c)
-		c = xi >> (64 - s)
+	if len(x) == 0 {
+		return int64(0), nil
 	}
+	// From the high end down, as the assembly does: nat.lsh shifts in place
+	// with z ahead of x in one array.
+	c := wordOf(x[len(x)-1]) >> (64 - s)
+	for i := len(x) - 1; i > 0; i-- {
+		z[i] = int64(wordOf(x[i])<<s | wordOf(x[i-1])>>(64-s))
+	}
+	z[0] = int64(wordOf(x[0]) << s)
 	return int64(c), nil
 }
 
 func bigRshVU(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	z, x := wordElems(args[0]), wordElems(args[1])
 	s := uint(wordOf(args[2]))
-	var c uint64
-	for i := len(x) - 1; i >= 0; i-- {
-		xi := wordOf(x[i])
-		z[i] = int64(xi>>s | c)
-		c = xi << (64 - s)
+	if len(x) == 0 {
+		return int64(0), nil
 	}
+	// From the low end up: nat.rsh shifts in place with z behind x.
+	c := wordOf(x[0]) << (64 - s)
+	for i := range len(x) - 1 {
+		z[i] = int64(wordOf(x[i])>>s | wordOf(x[i+1])<<(64-s))
+	}
+	z[len(x)-1] = int64(wordOf(x[len(x)-1]) >> s)
 	return int64(c), nil
 }
 

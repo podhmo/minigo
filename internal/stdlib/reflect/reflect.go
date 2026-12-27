@@ -79,6 +79,12 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 				hv, ok := runtime.HostScalarOf(hn.Typ, hn.V)
 				return ok && reflect.TypeOf(raw) == reflect.TypeOf(hv) && any(raw) == hv
 			}
+			// a host struct made by the host (reflect.Zero) carries no
+			// tag, one that a script declared does.
+			if g, ok := raw.(*runtime.GoValue); ok && hn.Typ != nil && hn.Typ.HostNew != nil {
+				hg, ok := hn.V.(*runtime.GoValue)
+				return ok && reflect.TypeOf(g.V) == reflect.TypeOf(hg.V) && deepEqlSeen(hg, g, seen, twin)
+			}
 			// reflect's setters store a string tagged as string, where
 			// other code stores it bare; both have the same type.
 			if bt := bareTypedef(raw); bt != nil && hn.Typ != nil && runtime.TypIdenticalStrict(hn.Typ, bt) {
@@ -100,7 +106,7 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 					return ha == hb
 				}
 			}
-			a, b = an.V, bn.V
+			a, b = runtime.FoldUint(an.V), runtime.FoldUint(bn.V)
 			continue
 		}
 		if _, isGV := a.(*runtime.GoValue); isGV {

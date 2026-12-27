@@ -16,14 +16,17 @@ func (c *compiler) funcLit(x *ast.FuncLit) {
 	// funclit argument against `func(E) R`-shaped parameters.
 	c.litCount++
 	litName := c.symName + ".func" + strconv.Itoa(c.litCount)
-	if c.symName == "" {
+	switch {
+	case c.symName == "":
 		litName = "<funclit>"
+	case c.inLit:
+		litName = c.symName + "." + strconv.Itoa(c.litCount)
 	}
 	inner := &runtime.Function{Pkg: c.pkg, File: c.file, Name: litName, Decl: &ast.FuncDecl{Type: x.Type, Body: x.Body}}
 	if c.fs != nil {
 		inner.LocalTypes = c.fs.localTypeDefs()
 	}
-	ic := &compiler{pkg: c.pkg, file: c.file, fs: newFScope(c.fs), ch: &bytecode.Chunk{Name: litName}, labels: map[string]*labelInfo{}, binds: c.binds, symName: litName, iotaVal: -1}
+	ic := &compiler{pkg: c.pkg, file: c.file, fs: newFScope(c.fs), ch: &bytecode.Chunk{Name: litName}, labels: map[string]*labelInfo{}, binds: c.binds, symName: litName, inLit: c.inLit || c.calledLit != x || !inlinable(x), iotaVal: -1}
 	ic.fs.pushBlock()
 	nparams := 0
 	var coerces []paramCoerce
@@ -79,4 +82,29 @@ func (c *compiler) funcLit(x *ast.FuncLit) {
 		c.emit(bytecode.OpPop, 0, 0, x.Pos())
 	}
 	c.emit(bytecode.OpMakeClosure, c.constIdx(inner), 0, x.Pos())
+}
+
+// inlinable guesses whether gc inlines lit into the function that calls it
+// on the spot, which gives the literals inside lit names of the form
+// "main.main.func1.func2".
+func inlinable(lit *ast.FuncLit) bool {
+	cost, ok := 0, true
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		if n == nil {
+			return ok
+		}
+		cost++
+		switch n := n.(type) {
+		case *ast.GoStmt, *ast.DeferStmt, *ast.SelectStmt:
+			ok = false
+		case *ast.FuncLit:
+			return false
+		case *ast.CallExpr:
+			if _, direct := ast.Unparen(n.Fun).(*ast.FuncLit); !direct {
+				cost += 57 // what gc counts for a call; 80 is its limit
+			}
+		}
+		return ok
+	})
+	return ok && cost <= 80
 }

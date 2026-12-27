@@ -843,9 +843,7 @@ func (t *RType) declPkgPath() string {
 				return "main"
 			}
 		}
-		// a test's external package is loaded as "p_test [p.test]"
-		path, _, _ := strings.Cut(t.td.Pkg.Path, " [")
-		return path
+		return runtime.PublicPath(t.td.Pkg)
 	}
 	return ""
 }
@@ -1377,7 +1375,7 @@ func (t *RType) methodValue(fn *runtime.Function, name string, mt *RType) *RValu
 		if ptr {
 			sym = "(*" + sym + ")"
 		}
-		f.symbol = pkg.Name + "." + sym + "." + name
+		f.symbol = runtime.SymbolPath(pkg) + "." + sym + "." + name
 	}
 	return f
 }

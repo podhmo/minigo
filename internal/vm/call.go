@@ -626,8 +626,9 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 		// (registration hooks and memory primitives an interpreter
 		// needn't run). A decl with results would silently answer
 		// wrong — runtime_rand replying 0 looped maphash.MakeSeed —
-		// so trap instead of running the shim.
-		if fn.Decl.Type != nil && fn.Decl.Type.Results != nil && len(fn.Decl.Type.Results.List) > 0 {
+		// so trap instead of running the shim. So would dropping a
+		// function it takes: synctest.Run(f) has to run f.
+		if !skippableShim(fn) {
 			where := ""
 			if fn.Pkg != nil && fn.Pkg.Fset != nil {
 				where = fmt.Sprintf(" declared at %s", fn.Pkg.Fset.Position(fn.Decl.Pos()))

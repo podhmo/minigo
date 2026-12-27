@@ -3,6 +3,7 @@
 package texttemplate
 
 import (
+	"fmt"
 	ht "html/template"
 	"reflect"
 	stdtemplate "text/template"
@@ -18,8 +19,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 	// rule and the data map marshals through hostbridge.GoNative.
 	bind("text/template", map[string]runtime.Value{
 		"Template": stdlib.HostType("text/template.Template", func() any { return stdtemplate.New("") }),
-		"New": h.Fn1("template.New", func(a []any) (any, error) {
-			return &runtime.GoValue{V: stdtemplate.New(stdlib.Str(a[0]))}, nil
+		"New": h.Fnvc("template.New", func(vc runtime.VMCaller, a []any) (any, error) {
+			if len(a) != 1 {
+				return nil, fmt.Errorf("template.New needs 1 args, got %d", len(a))
+			}
+			return &runtime.GoValue{V: stdtemplate.New(stdlib.Str(a[0])).Funcs(PrintFuncs(vc))}, nil
 		}, stdtemplate.New),
 		"Must":    stdlib.TemplateMust("template.Must", stdtemplate.Must),
 		"FuncMap": funcMap,

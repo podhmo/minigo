@@ -3,6 +3,7 @@ package compile
 import (
 	"go/ast"
 	"go/token"
+	"strconv"
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/index"
@@ -22,7 +23,7 @@ func InitFunc(pkg *runtime.Package) (*bytecode.Chunk, error) {
 func InitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, error) {
 	spike.EnterCompile()
 	defer spike.LeaveCompile()
-	c := &compiler{pkg: pkg, fs: newFScope(nil), ch: &bytecode.Chunk{Name: pkg.Name + ".__init__"}, iotaVal: -1, strictLazy: strict}
+	c := &compiler{pkg: pkg, fs: newFScope(nil), ch: &bytecode.Chunk{Name: pkg.Name + ".__init__"}, symName: pkg.Name + ".init", iotaVal: -1, strictLazy: strict}
 	c.fs.pushBlock()
 
 	// iota is a real identifier in const specs; bind it as a hidden local
@@ -43,9 +44,9 @@ func InitFuncStrict(pkg *runtime.Package, strict bool) (*bytecode.Chunk, error) 
 		c.valueSpec(d.Spec.(*ast.ValueSpec), d)
 		c.iotaVal = -1
 	}
-	for _, d := range runtime.ConcreteIndex(pkg.Index).Inits {
+	for i, d := range runtime.ConcreteIndex(pkg.Index).Inits {
 		c.file = d.File
-		fv := &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: "init"}
+		fv := &runtime.Function{Pkg: pkg, File: d.File, Decl: d.Func, Name: "init." + strconv.Itoa(i)}
 		c.emit(bytecode.OpConst, c.constIdx(fv), 0, d.Pos)
 		c.emit3(bytecode.OpCall, 0, 0, c.callSiteArgs(nil, d.Pos), d.Pos)
 		c.emit(bytecode.OpPop, 0, 0, d.Pos)

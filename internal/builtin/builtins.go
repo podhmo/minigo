@@ -308,6 +308,17 @@ func Env(ee hostEnv) *runtime.Env {
 		if !ok {
 			return nil, fmt.Errorf("make of non-type %T", args[0])
 		}
+		// `type Header = textproto.MIMEHeader`
+		for range 8 {
+			if td.Kind != runtime.KindAlias {
+				break
+			}
+			t, err := v.ResolveType(td, runtime.TypeExpr(td))
+			if err != nil {
+				return nil, err
+			}
+			td = t
+		}
 		if r, ok := hostbridge.MakeHostType(td, args); ok {
 			return r, nil // a bound host slice or map type (net.IP)
 		}

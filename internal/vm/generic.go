@@ -868,6 +868,7 @@ func (v *VM) unifyTypeDef(ctx *runtime.TypeDef, tset map[string]bool, binds map[
 func (v *VM) inferer() *runtime.Inferer {
 	return &runtime.Inferer{
 		Underlying: v.peelNamed,
+		PeelAlias:  v.peelAlias,
 		ElemOf: func(td *runtime.TypeDef) *runtime.TypeDef {
 			et := v.elemTypedef(v.topFrame(), td)
 			if et == nil {
@@ -1251,7 +1252,14 @@ func (v *VM) typeOfValueDepth(x runtime.Value, depth int) *runtime.TypeDef {
 		// a pointer argument: T binds to a pointer-ish typedef — the
 		// element has no AST on this path, so Anon stays nil and
 		// elem-typed operations on it degrade to traps.
-		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: v.typeOfValueDepth(dv, depth+1)}
+		et := v.typeOfValueDepth(dv, depth+1)
+		if gv, ok := dv.(*runtime.GoValue); ok && et == nil {
+			// a struct as a host call returned it (time.Now())
+			if et = refDeclTyp(x); et == nil {
+				et = v.hostTypedefOf(hostbridge.TypeOf(gv.V))
+			}
+		}
+		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: et}
 	}
 	switch xv := x.(type) {
 	case int64:
@@ -1504,6 +1512,16 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			}
 		}
 		// bare type element: exact type-name match
+		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
+	case *ast.StarExpr, *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType:
+		// the element is spelled in the constraint's file, whose package
+		// names the argument's may not have
+		if ctx != nil && !mentionsUnbound(e, ctx) {
+			el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
+			if x := runtime.TypeExpr(td); x != nil && td.Name == "" && runtime.TypSpelling(e, el) == runtime.TypSpelling(x, td) {
+				return true
+			}
+		}
 		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	default:
 		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)

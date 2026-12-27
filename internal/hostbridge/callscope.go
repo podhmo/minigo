@@ -64,7 +64,11 @@ type callScopeStack struct {
 	// walks mirrors scopes: one conversion-identity walk per host call, so
 	// two args in the same call share a projection without leaking that
 	// copy into a nested or later host call.
-	walks  []*runtime.Walk
+	walks []*runtime.Walk
+	// names mirrors scopes: the members a template run's templates spell,
+	// nil for any other call. next is the set the coming scope takes.
+	names  []*memberNames
+	next   *memberNames
 	slices []sliceReg
 	used   map[uintptr]bool
 	active map[structProjectionKey]activeProjection
@@ -118,8 +122,17 @@ func (m *Marshal) scopedWalk() *HostMarshal {
 	}
 	s := st
 	s.mu.Lock()
+	var names *memberNames
+	if n := len(s.names); n > 0 {
+		names = s.names[n-1]
+	}
 	var w *runtime.Walk
-	if s.merging > 0 {
+	if names != nil {
+		// A template run converts every object once: what a method returned
+		// stands until the template ends, and a merge after a callback
+		// refreshes the fields of the objects it meets.
+		w = s.walks[len(s.walks)-1]
+	} else if s.merging > 0 {
 		if s.walk == nil {
 			s.walk = runtime.NewWalk()
 		}
@@ -128,6 +141,11 @@ func (m *Marshal) scopedWalk() *HostMarshal {
 		w = s.walks[n-1]
 	}
 	for key, ap := range s.active {
+		if key.names != names.id() {
+			// a method that renders another template with its own receiver
+			// needs the members that template names
+			continue
+		}
 		w.Register(key, ap.out)
 		w.Register(ap.recv, ap.out)
 	}
@@ -135,7 +153,7 @@ func (m *Marshal) scopedWalk() *HostMarshal {
 	if w == nil {
 		return m.NewWalk()
 	}
-	return &HostMarshal{M: m, Walk: w, Budget: HostEvalBudget}
+	return m.newMarshal(w, names)
 }
 
 // pushCallScope opens a projection scope for the duration of a host
@@ -152,6 +170,8 @@ func (m *Marshal) pushCallScope() func() {
 	s.scopes = append(s.scopes, map[uintptr]*projEntry{})
 	s.scriptScopes = append(s.scriptScopes, map[runtime.Value]*projEntry{})
 	s.walks = append(s.walks, runtime.NewWalk())
+	s.names = append(s.names, s.next)
+	s.next = nil
 	if s.used == nil {
 		s.used = map[uintptr]bool{}
 	}
@@ -161,6 +181,7 @@ func (m *Marshal) pushCallScope() func() {
 		s.scopes = s.scopes[:len(s.scopes)-1]
 		s.scriptScopes = s.scriptScopes[:len(s.scriptScopes)-1]
 		s.walks = s.walks[:len(s.walks)-1]
+		s.names = s.names[:len(s.names)-1]
 		n := len(s.scopes)
 		s.mu.Unlock()
 		if n == 0 {

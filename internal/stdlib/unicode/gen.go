@@ -316,7 +316,7 @@ func unicodeGenEntries() map[string]runtime.Value {
 		"MaxRune":                            &runtime.UConst{V: constant.MakeInt64(int64(unicode.MaxRune)), Rune: true},
 		"ReplacementChar":                    &runtime.UConst{V: constant.MakeInt64(int64(unicode.ReplacementChar)), Rune: true},
 		"UpperLower":                         &runtime.UConst{V: constant.MakeInt64(int64(unicode.UpperLower))},
-		"Version":                            &runtime.GoValue{V: unicode.Version},
+		"Version":                            unicode.Version,
 		"CaseRange":                          stdlib.HostType("unicode.CaseRange", func() any { return &unicode.CaseRange{} }),
 		"Range16":                            stdlib.HostType("unicode.Range16", func() any { return &unicode.Range16{} }),
 		"Range32":                            stdlib.HostType("unicode.Range32", func() any { return &unicode.Range32{} }),

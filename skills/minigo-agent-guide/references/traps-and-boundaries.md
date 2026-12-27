@@ -67,7 +67,7 @@ Classify the failure before editing:
 
 | Situation | Next action |
 | --- | --- |
-| CLI test surface differs from `go test` | read `minigo help test`; fuzzing, examples, `TestMain`, and parts of `testing.T` are intentionally limited |
+| CLI test surface differs from `go test` | read `minigo help test`; fuzzing, examples, `testing/synctest`, and parts of `testing.T` are intentionally limited |
 | a dependency only imported for registration (a database driver) traps in package init | pass `--empty <import path>` when the tests never use it |
 | tests need application bindings or replacements | use `x/testkit` from the embedding application rather than the plain CLI |
 | a test shows `(cached)` but should run again | pass `-count 1`; `minigo help test` lists what is not tracked |
