@@ -38,3 +38,23 @@ func TestHostCallbackRacesProcRelease(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+// TestReflectValueOutlivesCall calls script functions through reflect
+// values that an earlier Call stored in package variables. That Call's
+// process has ended, so they have to run in the process of the caller.
+func TestReflectValueOutlivesCall(t *testing.T) {
+	e := newEngine(t)
+	pkg, err := e.Package(context.Background(), "../testdata/concurrencystress")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 3 {
+		got, err := e.Call(context.Background(), pkg, "Reflect")
+		if err != nil {
+			t.Fatalf("call %d: %v", i, err)
+		}
+		if diff := cmp.Diff("level,func,level,level", got); diff != "" {
+			t.Errorf("call %d mismatch (-want +got):\n%s", i, diff)
+		}
+	}
+}

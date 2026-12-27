@@ -24,6 +24,7 @@ import (
 	"slices"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/process"
@@ -137,7 +138,10 @@ type VM struct {
 	// spawns nothing, so a timer or host callback bound to a finished
 	// run never starts on a detached process.
 	procDead bool
-	task     *runtime.Task // this VM's own spawn handle; nil on the root
+	// initScope is the package initializers this VM's code is part of. The
+	// owner sets it around an initializer; a foreign callback reads it.
+	initScope atomic.Pointer[runtime.InitScope]
+	task      *runtime.Task // this VM's own spawn handle; nil on the root
 	// syncCall marks a VM spawned for a synchronous re-entry — a
 	// callback the host invokes inside a blocking host call
 	// (sync.Once.Do's f) reaching Call from the helper goroutine. Its
@@ -711,8 +715,106 @@ func (v *VM) Copy(x runtime.Value) runtime.Value {
 
 // runInit executes a package __init__ function as a nested call on this VM.
 func (v *VM) runInit(fn *runtime.Function) error {
+	defer v.enterInit(fn)()
 	_, err := v.call(fn, nil, nil, nil)
 	return err
+}
+
+// enterInit makes a package's __init__ run in the package's scope until the
+// returned func runs; any other function keeps the current scope.
+func (v *VM) enterInit(fn *runtime.Function) func() {
+	if !fn.PkgInit {
+		return func() {}
+	}
+	runtime.SetInitGoroutine(fn.Pkg, goroutineID())
+	outer := v.initScope.Load()
+	v.initScope.Store(runtime.InitCallerFor(fn.Pkg).Scope)
+	return func() { v.initScope.Store(outer) }
+}
+
+// InitCaller answers [runtime.InitCallerOf].
+func (v *VM) InitCaller() runtime.InitCaller {
+	return runtime.InitCaller{Scope: v.initScope.Load(), Wait: v.waitInit}
+}
+
+// ensureReady initializes p, or waits for the goroutine doing so, before
+// code of p runs or its storage is used. Code that is part of p's own
+// initializer goes on with p as it is.
+func (v *VM) ensureReady(p *runtime.Package) error {
+	return v.ensureReadyFor(p, false)
+}
+
+// ensureReadyFor is [VM.ensureReady] for code that uses p without having
+// touched a member of it. handed reports whether p's running initializer may
+// have handed that code a value, by a channel to a goroutine it did not
+// start, say. If so, and the initializer in turn waits for the outcome, the
+// wait ends and this goroutine takes part in the initializer.
+func (v *VM) ensureReadyFor(p *runtime.Package, handed bool) error {
+	by := v.InitCaller()
+	if handed {
+		by.Wait = func(p *runtime.Package, done <-chan struct{}) bool {
+			stuck := make(chan struct{})
+			if waitInit(v.proc.Load(), p, done, stuck) {
+				return true
+			}
+			v.joinInit(p)
+			return false
+		}
+	}
+	return runtime.EnsureReadyIn(p, by, v.runInit)
+}
+
+// joinInit makes the running goroutine part of p's initializer.
+func (v *VM) joinInit(p *runtime.Package) { v.initScope.Store(v.initScope.Load().Join(p)) }
+
+// waitInit is the [runtime.InitCaller] wait of code running on v.
+func (v *VM) waitInit(p *runtime.Package, done <-chan struct{}) bool {
+	return waitInit(v.proc.Load(), p, done, nil)
+}
+
+// waitInit waits until p's initializer closes done. The goroutine counts as
+// parked, so an initializer that cannot go on is reported as a deadlock,
+// unless stuck is given: then that is closed instead, and waitInit returns
+// false.
+func waitInit(proc *process.Proc, p *runtime.Package, done <-chan struct{}, stuck chan struct{}) bool {
+	if proc == nil {
+		<-done
+		return true
+	}
+	gid := goroutineID()
+	defer proc.Unpark(gid)
+	for {
+		// proc cannot tell whether an initializer is stuck that runs in
+		// another process or has not started yet: look again later.
+		known := proc.Has(runtime.InitGoroutine(p))
+		var again <-chan time.Time
+		if !known {
+			again = time.After(initWaitPoll)
+		}
+		proc.Park(gid, process.Wake{Misc: !known, Stuck: stuck})
+		select {
+		case <-done:
+			return true
+		case <-stuck:
+			return false
+		case <-proc.Done():
+			panic(procExit{})
+		case <-again:
+			proc.Unpark(gid)
+		}
+	}
+}
+
+// initWaitPoll is how often [waitInit] looks for the initializer.
+const initWaitPoll = 50 * time.Millisecond
+
+// needsReady reports whether [VM.ensureReady] has anything to do for p.
+func (v *VM) needsReady(p *runtime.Package) bool {
+	if p == nil || p.Index == nil || p.LazyInit {
+		return false
+	}
+	st := p.State()
+	return st < runtime.Initializing || st == runtime.Initializing && !v.initScope.Load().Has(p)
 }
 
 // zeroValue returns the Go zero value of a typedef: runtime.Zero plus a

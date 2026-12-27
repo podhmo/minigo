@@ -18,6 +18,16 @@ func (c processCaller) bindProc() runtime.VMCaller { return c }
 type processCaller struct {
 	*VM
 	p *process.Proc
+	// scope is the initializers the host call was part of. A callback that
+	// they wait for has to get past them on another goroutine as well.
+	scope *runtime.InitScope
+}
+
+// InitCaller answers [runtime.InitCallerOf].
+func (c processCaller) InitCaller() runtime.InitCaller {
+	return runtime.InitCaller{Scope: c.scope, Wait: func(p *runtime.Package, done <-chan struct{}) bool {
+		return waitInit(c.p, p, done, nil)
+	}}
 }
 
 // bindCaller leaves synchronous-only and foreign callers alone. A bare VM used
@@ -36,6 +46,7 @@ func bindCaller(vc runtime.VMCaller) runtime.VMCaller {
 func (c processCaller) anchor() *VM {
 	v := &VM{H: c.H, task: c.task, tracebackMode: c.tracebackMode}
 	v.proc.Store(c.p)
+	v.initScope.Store(c.scope.Active())
 	return v
 }
 
@@ -135,7 +146,7 @@ func callbackMemberContext(vc runtime.MemberCaller) runtime.MemberCaller {
 
 func (c processCaller) callbackAnchor() runtime.VMCaller {
 	if v := c.callbackVM(); v != c.VM {
-		return processCaller{VM: v, p: c.p}
+		return processCaller{VM: v, p: c.p, scope: c.scope}
 	}
 	return c
 }
@@ -174,7 +185,7 @@ type procBinder interface {
 
 func (v *VM) bindProc() runtime.VMCaller {
 	if p := v.proc.Load(); p != nil {
-		return processCaller{VM: v, p: p}
+		return processCaller{VM: v, p: p, scope: v.initScope.Load().Active()}
 	}
 	return v
 }

@@ -40,6 +40,9 @@ to the test's exit status. Race reports are never treated as expected success.
 | `SyncReentry` | Invocation-local `sync.Once` and sort callbacks | 2 |
 | `FuncMap` | Template callbacks with invocation-local template/output | `"6"` |
 | `CallbackRelease` | #1061's `testdata/procrace.CancelThenReturn`: `context.AfterFunc` cancellation immediately before root process release | `"ok"`, plus no race report |
+| `Reflect` | `reflect.Value.Call` on values of this Call and on values an earlier Call left in package variables | `"level,func,level,level"` |
+| `StringData` | `unsafe.StringData` from several goroutines of one Call | 400 |
+| `ColdInit` | A method of interpreted `math/big` while another Call initializes that package | `"18446744073709551615"` |
 
 Each round loads a package once, then releases host workers together through a
 start barrier. Loading is not warmed with a sequential Call first: the first
@@ -76,7 +79,7 @@ against both implementations to check its negative and positive controls; the
 PR records the actual revisions tested. A race on the fixed implementation
 requires investigation, rather than an expected-failure exemption.
 
-`TestConcurrencyStressSmoke` runs 2 engines x 2 workers x 2 calls for all four
+`TestConcurrencyStressSmoke` runs 2 engines x 2 workers x 2 calls for all
 cases in ordinary `make test` and `make test-race`. The larger
 `TestConcurrencyStress` is skipped unless `-concurrency-stress` is supplied.
 The smoke suite checks the runner across the allowlisted paths; #1061's

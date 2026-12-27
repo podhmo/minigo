@@ -2840,6 +2840,21 @@ func isVariadicMakeFunc(fn runtime.Value) bool {
 	return ok && bf.Forwards && bf.Name == makeFuncName
 }
 
+// ForCall returns v as the receiver of a script's method call name made by
+// vc. A reflect.Value can outlive the Call that built it — in a package
+// variable, or as the Func of a Method — and its recorded caller then
+// belongs to a process that has ended, so the methods that run script code
+// use the process of the code calling them. Every other method keeps v
+// itself, whose identity and state it may depend on.
+func ForCall(v *RValue, name string, vc runtime.VMCaller) *RValue {
+	if v == nil || vc == nil || (name != "Call" && name != "CallSlice") {
+		return v
+	}
+	c := *v
+	c.vc = vc
+	return &c
+}
+
 // invoke calls the func Value's callee with the marshalled args and
 // converts the result to Go's result arity.
 func (v *RValue) invoke(args []runtime.Value) []*RValue {

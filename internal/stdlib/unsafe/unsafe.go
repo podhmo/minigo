@@ -9,6 +9,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"reflect"
+	"sync"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/minireflect"
@@ -25,6 +26,8 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	// string value resolves to the same element pointer — pointer
 	// identity for a shared backing is the only guarantee unsafe offers
 	// here, and it is what callers like x/tools' stringptr rely on.
+	// Every goroutine and Call of the engine shares the table.
+	var strDataMu sync.Mutex
 	strDataBacks := map[string]*runtime.Slice{}
 
 	uintptrTyp := &runtime.TypeDef{Name: "uintptr", Kind: runtime.KindNamedBasic}
@@ -78,10 +81,14 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 				// pointer type over unsafe.Pointer (label's stringptr).
 				str = "\x00"
 			}
-			if strDataBacks[str] == nil {
-				strDataBacks[str] = unsafeBytes(str)
+			strDataMu.Lock()
+			back := strDataBacks[str]
+			if back == nil {
+				back = unsafeBytes(str)
+				strDataBacks[str] = back
 			}
-			return &runtime.IndexRef{Base: strDataBacks[str], Key: int64(0)}, nil
+			strDataMu.Unlock()
+			return &runtime.IndexRef{Base: back, Key: int64(0)}, nil
 		}},
 		"SliceData": &runtime.BuiltinFunc{Name: "unsafe.SliceData", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			sl, ok := runtime.Unwrap(args[0]).(*runtime.Slice)

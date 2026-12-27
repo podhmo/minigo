@@ -583,6 +583,12 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 		}
 		return callReflectFunc(name, m, vc, args)
 	}
+	if hostbridge.CallsScript(hv, name) {
+		call = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			vc = bindCaller(vc)
+			return callReflectFunc(name, hostbridge.MethodFor(hv, name, vc), vc, args)
+		}
+	}
 	if slot != nil && slot.opaque != "" {
 		rt := slot.opaque
 		call = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -1431,12 +1437,12 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		if err != nil {
 			f.trap("import %s: %s", b.Path, err)
 		}
-		if p.Index != nil && !p.LazyInit && p.State() < runtime.Initializing {
+		if v.needsReady(p) {
 			// Go initializes an import before the importer's code runs:
 			// initialize p now, or its own initializer would later reset
 			// what this write stored — go/scanner's init sets
 			// scannerhooks.StringEnd, which go/parser (Go 1.26) reads.
-			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
+			if err := v.ensureReady(p); err != nil {
 				f.trapErr(err)
 			}
 		}
@@ -3326,7 +3332,7 @@ func (v *VM) memberOf(p *runtime.Package, name string, constOnly ...bool) (runti
 		}
 		run = nil
 	}
-	return runtime.MemberV(p, name, v.H.Materialize, run)
+	return runtime.MemberIn(p, name, v.H.Materialize, v.InitCaller(), run)
 }
 
 func constOnlyFrame(f *frame) bool {

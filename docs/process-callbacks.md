@@ -22,6 +22,10 @@ death checks also apply when termination overlaps entry. This does not add a
 new lifecycle state machine, join all host work on shutdown, or remove
 goroutine-identity routing.
 
+A `reflect.Value` is not such a handle. Go code may keep one in a package
+variable and use it in any later call, so `Call` and `CallSlice` run in the
+process of the code calling them, not in the one that built the value.
+
 Reflected host-call arguments bind before conversion; function, interface/error,
 and iterator adapters preserve an already-bound caller. FuncMap registration is
 also an explicit retention boundary and binds its registered script functions.
