@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"go/ast"
 	"maps"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -521,6 +522,22 @@ func SetElemTag(td, key *TypeDef) {
 		return
 	}
 	td.typeTag.Store(elem)
+}
+
+// SetFuncTag records the tag of a func type that reflect built from its
+// parameter and result types, given as their tags, for the reason
+// [SetElemTag] has.
+func SetFuncTag(td *TypeDef, in, out []string, variadic bool) {
+	in = slices.Clone(in)
+	if variadic {
+		last := &in[len(in)-1]
+		*last = "..." + strings.TrimPrefix(*last, "[]")
+	}
+	s := "func(" + strings.Join(in, ",") + ")"
+	if len(out) > 0 {
+		s += "(" + strings.Join(out, ",") + ")"
+	}
+	td.typeTag.Store(s)
 }
 
 func chanTag(dir ast.ChanDir, elem string) string {

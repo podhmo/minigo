@@ -643,8 +643,8 @@ func fromHeader(vc runtime.VMCaller, td *runtime.TypeDef, k reflect.Kind, data r
 			return vc.Convert(td, sp.S[:n])
 		}
 		// gc's slice shares the string's memory, where a store faults
-		b := make([]byte, n)
-		copy(b, sp.S)
+		b := make([]byte, n, c)
+		copy(b[:c], sp.S)
 		return vc.Convert(td, runtime.NewByteSlice(b, runtime.BytesOf("").Typ))
 	}
 	ref, isElem := data.(*runtime.IndexRef)

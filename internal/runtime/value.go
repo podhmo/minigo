@@ -1082,6 +1082,9 @@ func CanonicalKey(v Value) Value {
 				return mapKey{typ: tag, repr: "zerobase"}
 			}
 		}
+		if first := arrayStart(x); first != nil {
+			return mapKey{typ: "ref", key: first}
+		}
 		return x
 	case *FieldRef, *IndexRef, *DerefRef:
 		if e, ok := Deref(x); ok && IsZeroSizeValue(e) {
@@ -1361,7 +1364,7 @@ func writeKeyElem(sb *strings.Builder, v Value) {
 		}
 		fmt.Fprintf(sb, "%v", x)
 	case *Cell:
-		fmt.Fprintf(sb, "%p", x)
+		fmt.Fprintf(sb, "%p", RefKey(x))
 	case *Chan:
 		fmt.Fprintf(sb, "%p", x.C)
 	case *FieldRef, *IndexRef, *DerefRef:
@@ -1532,6 +1535,12 @@ func IfaceKeyOf(v Value) Value {
 		// `E(err)` keys like err — the same peel typedScalarKeyOf
 		// declines to tag on.
 		return IfaceKeyOf(n.V)
+	}
+	if c, ok := v.(*Cell); ok {
+		if first := arrayStart(c); first != nil {
+			// &a, &a[0] and (*[2]int)(a[:2]) are one address of three types
+			return mapKey{typ: "*" + typeTagOf(Unwrap(c.Elem).(*Slice).Typ), key: first}
+		}
 	}
 	return CanonicalKey(v)
 }

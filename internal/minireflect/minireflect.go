@@ -795,6 +795,7 @@ func (e *Env) funcOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 		}
 	}
 	td := &runtime.TypeDef{Kind: runtime.KindFunc, Anon: ft}
+	runtime.SetFuncTag(td, rtypeTags(in), rtypeTags(out), variadic)
 	return &runtime.GoValue{V: e.internT(e.keyOf(td), &RType{td: td, in: in, out: out})}, nil
 }
 
@@ -825,6 +826,19 @@ func hostTypes(ts []*RType) []reflect.Type {
 		}
 	}
 	return rts
+}
+
+// rtypeTags returns the tags that identify ts.
+func rtypeTags(ts []*RType) []string {
+	tags := make([]string, len(ts))
+	for i, t := range ts {
+		if t.td == nil {
+			tags[i] = hostTypeSpelling(t.rt)
+		} else {
+			tags[i] = runtime.TypeTag(t.td)
+		}
+	}
+	return tags
 }
 
 // rtypeExpr spells t as a type expression to print and compare, a host type

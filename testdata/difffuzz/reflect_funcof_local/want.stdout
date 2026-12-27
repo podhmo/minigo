@@ -1,0 +1,7 @@
+false func(int, ...main.T) main.T true true
+true
+false true true S
+true true
+false N S
+true func(main.T)
+false true false

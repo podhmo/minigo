@@ -1780,10 +1780,17 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			if av == cb {
 				return true
 			}
-			return zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value())
+			return zeroSizeValue(av.Value()) && zeroSizeValue(cb.Value()) ||
+				runtime.RefKey(av) == runtime.RefKey(cb)
+		}
+		if br, ok := b.(*runtime.IndexRef); ok {
+			return runtime.RefKey(av) == runtime.RefKey(br)
 		}
 		return false
 	case *runtime.IndexRef:
+		if cb, ok := b.(*runtime.Cell); ok {
+			return runtime.RefKey(av) == runtime.RefKey(cb)
+		}
 		if br, ok := b.(*runtime.IndexRef); ok {
 			// &s[i] compares by the backing element slot, not the ref
 			// node — (*[N]T)(s) re-views s's backing array, so

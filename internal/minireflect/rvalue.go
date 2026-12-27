@@ -2922,7 +2922,7 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 		} else {
 			pt = mt.In(j)
 		}
-		rv, err := toHost(a.ifaceVal(), pt, v.e)
+		rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
 		if err != nil {
 			trap("reflect.Value.Call: %s", err)
 		}
@@ -2964,7 +2964,7 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 			} else {
 				pt = mt.In(i)
 			}
-			rv, err := toHost(a.ifaceVal(), pt, v.e)
+			rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
 			if err != nil {
 				trap("reflect.Value.Call: %s", err)
 			}
@@ -3259,7 +3259,7 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 		args := make([]reflect.Value, len(in))
 		for i, a := range in {
 			pt := mt.In(min(i, mt.NumIn()-1))
-			rv, err := toHost(a.ifaceVal(), pt, v.e)
+			rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
 			if err != nil {
 				trap("reflect.Value.CallSlice: %s", err)
 			}
@@ -4031,6 +4031,26 @@ func strToRunes(s string) *runtime.Slice {
 	}
 	return runtime.NewSlice(elems, &runtime.TypeDef{
 		Kind: runtime.KindSlice, Elem: &runtime.TypeDef{Name: "rune"}})
+}
+
+// hostArg returns the pointer host code takes for v, a script pointer to a
+// variable of a host struct type: the one to the struct the variable holds,
+// so that both sides see each other's writes. Other values stay as they are.
+func hostArg(v runtime.Value) runtime.Value {
+	switch v.(type) {
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+	default:
+		return v
+	}
+	x, ok := runtime.Deref(v)
+	if !ok || !runtime.HostStructTagged(x) {
+		return v
+	}
+	gv, ok := runtime.Unwrap(x).(*runtime.GoValue)
+	if !ok || reflect.ValueOf(gv.V).Kind() != reflect.Pointer {
+		return v
+	}
+	return gv
 }
 
 // toHost marshals a script-side value into a host reflect.Value for
