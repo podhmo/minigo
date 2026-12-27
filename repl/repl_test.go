@@ -763,6 +763,47 @@ func TestREPLPinWrite(t *testing.T) {
 	}
 }
 
+// TestREPLPinTypeReplacementInvalidatesMethodSets replaces the type an
+// embedded field resolves to after the outer type's method set was already
+// walked. The replacement is type metadata too: the cached outer set must
+// not keep the pre-patch answer.
+func TestREPLPinTypeReplacementInvalidatesMethodSets(t *testing.T) {
+	ctx := context.Background()
+	e := minigo.NewEngine(".")
+	r := New(e)
+	eval := func(line string) (any, error) {
+		v, err := r.EvalLine(ctx, line)
+		if err != nil {
+			return nil, err
+		}
+		return r.Display(v), nil
+	}
+	mustEval := func(line string) any {
+		t.Helper()
+		v, err := eval(line)
+		if err != nil {
+			t.Fatalf("EvalLine(%q): %v", line, err)
+		}
+		return v
+	}
+	if _, err := r.Enter(ctx, "github.com/podhmo/minigo/testdata/inspectpkg"); err != nil {
+		t.Fatalf("Enter: %v", err)
+	}
+	if err := r.Pin(); err != nil {
+		t.Fatalf("Pin: %v", err)
+	}
+	mustEval(`type Base2 struct{}`)
+	mustEval(`func (b Base2) PinPromoted() int { return 1 }`)
+	// Force User's pre-patch method set through interface satisfaction.
+	if _, err := eval(`any(User{}).(interface{ Bye() string })`); err != nil {
+		t.Fatalf("pre-patch assertion: %v", err)
+	}
+	mustEval(`type Base = Base2`)
+	if _, err := eval(`any(User{}).(interface{ PinPromoted() int })`); err != nil {
+		t.Fatalf("promoted method after type replacement: %v", err)
+	}
+}
+
 func TestREPLImportNameRefs(t *testing.T) {
 	ctx := context.Background()
 	e := minigo.NewEngine(".")
