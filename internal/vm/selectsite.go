@@ -322,24 +322,23 @@ func instSiteCacheable(targs []runtime.Value) bool {
 // genCallSlot memoizes one OpCall site's inferred instance: on a hit
 // — same callee, same spread, and every argument pinned on what
 // inferKey would read — the inferKey spelling and the package-cache
-// probe are skipped. Pinning is identity, not spelling: a const arg
-// pins its value pointer (one site re-pushes the same UConst/Named
-// object, which carries both payload and tag), a static-covered arg
-// the resolved typedef, any other arg the value's own typedef.
+// probe are skipped. Pinning is identity, not spelling: an untyped const
+// arg pins its value pointer (one site re-pushes the same UConst), a static-covered arg
+// the resolved typedef, any other arg the value's own typedef (argPin).
 type genCallSlot struct {
 	fn     *runtime.Function
 	spread *runtime.TypeDef
-	tds    []*runtime.TypeDef
+	pins   []argPin
 	consts []runtime.Value // per-arg pinned const values; nil elsewhere
 	inst   *runtime.Function
 }
 
 func (g *genCallSlot) match(v *VM, fn *runtime.Function, args []runtime.Value, statics []*runtime.TypeDef, spreadTd *runtime.TypeDef) bool {
-	if g.fn != fn || g.spread != spreadTd || len(g.tds) != len(args) {
+	if g.fn != fn || g.spread != spreadTd || len(g.pins) != len(args) {
 		return false
 	}
 	for i, a := range args {
-		if _, isC := constPayload(a); isC {
+		if v.untypedConstArg(a) {
 			if g.consts[i] != a {
 				return false
 			}
@@ -348,12 +347,12 @@ func (g *genCallSlot) match(v *VM, fn *runtime.Function, args []runtime.Value, s
 		if st := staticAt(statics, i); st != nil {
 			// statics resolve fresh each call — a REPL redeclared
 			// global or upval typedef shows up here.
-			if st != g.tds[i] {
+			if (argPin{td: st}) != g.pins[i] {
 				return false
 			}
 			continue
 		}
-		if v.argTypedef(a) != g.tds[i] {
+		if v.argPinOf(a) != g.pins[i] {
 			return false
 		}
 	}
@@ -366,24 +365,46 @@ func (g *genCallSlot) match(v *VM, fn *runtime.Function, args []runtime.Value, s
 // calls always spell a key.
 func newGenCallSlot(v *VM, fn, inst *runtime.Function, args []runtime.Value, statics []*runtime.TypeDef, spreadTd *runtime.TypeDef) *genCallSlot {
 	g := &genCallSlot{fn: fn, spread: spreadTd, inst: inst,
-		tds: make([]*runtime.TypeDef, len(args)), consts: make([]runtime.Value, len(args))}
+		pins: make([]argPin, len(args)), consts: make([]runtime.Value, len(args))}
 	for i, a := range args {
 		if uninstantiated(a) != nil {
 			return nil
 		}
-		if _, isC := constPayload(a); isC {
+		if v.untypedConstArg(a) {
 			g.consts[i] = a
 			continue
 		}
 		if st := staticAt(statics, i); st != nil {
-			g.tds[i] = st
+			g.pins[i] = argPin{td: st}
 			continue
 		}
-		td := v.argTypedef(a)
-		if td == nil {
+		pin := v.argPinOf(a)
+		if pin.td == nil {
 			return nil
 		}
-		g.tds[i] = td
+		if s, ok := a.(*runtime.Slice); ok && v.elemTypedef(nil, s.Typ) == nil {
+			return nil // its first element decides
+		}
+		g.pins[i] = pin
 	}
 	return g
+}
+
+// argPin identifies the type that inference takes from an argument: td, or
+// a pointer to td.
+type argPin struct {
+	td  *runtime.TypeDef
+	ptr bool
+}
+
+// argPinOf returns the pin of x. argTypedef builds a new typedef around the
+// one that a slice or a pointer to a variable has, so the pin is that one.
+func (v *VM) argPinOf(x runtime.Value) argPin {
+	switch x := x.(type) {
+	case *runtime.Slice:
+		return argPin{td: x.Typ}
+	case *runtime.Cell:
+		return argPin{td: x.DeclaredTyp(), ptr: true}
+	}
+	return argPin{td: v.argTypedef(x)}
 }

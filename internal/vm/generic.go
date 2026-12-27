@@ -500,6 +500,15 @@ func (v *VM) outerTypeArgs(f *frame) (names []string, args []runtime.Value) {
 // Binds, so folding them onto a package-level typedef would invent a
 // different type.
 func (v *VM) outerTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
+	if f == nil || f.fn == nil || len(f.fn.Binds) == 0 {
+		return td
+	}
+	// a local declaration is a new typedef each time it runs
+	if !td.Local {
+		if inst := f.fn.OuterTyp(td); inst != nil {
+			return inst
+		}
+	}
 	names, outer := v.outerTypeArgs(f)
 	if len(outer) == 0 {
 		return td
@@ -522,8 +531,9 @@ func (v *VM) outerTypedef(f *frame, td *runtime.TypeDef) *runtime.TypeDef {
 		clone.Binds = binds
 		clone.LocalTypes = maps.Clone(td.LocalTypes)
 		clone.LocalTypes[td.Name] = clone
+		return clone
 	}
-	return clone
+	return f.fn.SetOuterTyp(td, clone)
 }
 
 // bindArgs folds a parallel name/argument list into binds in
@@ -1015,8 +1025,8 @@ func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
 		// the first element's own typedef is kept as Elem evidence —
 		// elements of a function-local named type resolve nowhere else.
 		var ev *runtime.TypeDef
-		if len(xv.Elems()) > 0 {
-			ev = v.argTypedef(xv.Elems()[0])
+		if xv.Len() > 0 && !xv.Virtual() {
+			ev = v.argTypedef(xv.Elem(0))
 		}
 		if xv.Typ != nil {
 			// a resolvable static element type wins over the first

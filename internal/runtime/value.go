@@ -2459,6 +2459,44 @@ type TypeDef struct {
 	// typeTag caches typeTagOf's spelling (a string): map keys ask for
 	// it on every access, and it depends only on td's declaration.
 	typeTag atomic.Value
+	// underlying caches the underlying typedef, see [CachedUnderlying].
+	underlying atomic.Value // *underlyingOf
+}
+
+type underlyingOf struct {
+	resolver uint64
+	td       *TypeDef // nil when it is the typedef itself
+}
+
+// CachedUnderlying returns the underlying typedef of td that the resolver
+// with the given number stored by [SetUnderlying], or nil. It lives as long
+// as td: many typedefs are made for one call only.
+func CachedUnderlying(td *TypeDef, resolver uint64) *TypeDef {
+	if td == nil {
+		return nil
+	}
+	u, _ := td.underlying.Load().(*underlyingOf)
+	if u == nil || u.resolver != resolver {
+		return nil
+	}
+	if u.td == nil {
+		return td
+	}
+	return u.td
+}
+
+// SetUnderlying caches the underlying typedef u of td for the resolver with
+// the given number. It reports false when another resolver, that of a second
+// engine, has the place.
+func SetUnderlying(td *TypeDef, resolver uint64, u *TypeDef) bool {
+	memo := &underlyingOf{resolver: resolver, td: u}
+	if u == td {
+		memo.td = nil
+	}
+	if td.underlying.CompareAndSwap(nil, memo) {
+		return true
+	}
+	return td.underlying.Load().(*underlyingOf).resolver == resolver
 }
 
 // CloneUncached copies td's descriptive fields and drops the cached
@@ -3157,6 +3195,56 @@ type Function struct {
 	once    sync.Once
 	cerr    error
 	Chunk   CompiledChunk
+
+	outerTyps atomic.Pointer[outerTyps]
+}
+
+// outerTyps holds what [Function.SetOuterTyp] stored. It is not changed
+// once it is visible.
+type outerTyps struct {
+	n     int // number of all stores
+	pairs [][2]*TypeDef
+}
+
+const maxOuterTyps = 32
+
+// OuterTyp returns what SetOuterTyp stored for td, or nil.
+func (f *Function) OuterTyp(td *TypeDef) *TypeDef {
+	if m := f.outerTyps.Load(); m != nil {
+		for i := range m.pairs {
+			if m.pairs[i][0] == td {
+				return m.pairs[i][1]
+			}
+		}
+	}
+	return nil
+}
+
+// SetOuterTyp remembers inst as the type that the type expression td of the
+// body is in this instance of a generic function. The body evaluates the
+// expression on every call. A new pair takes the place of the oldest when
+// there are many. It returns the type to use, which is that of another
+// goroutine if it was first.
+func (f *Function) SetOuterTyp(td, inst *TypeDef) *TypeDef {
+	for {
+		old := f.outerTyps.Load()
+		if other := f.OuterTyp(td); other != nil {
+			return other
+		}
+		m := &outerTyps{n: 1}
+		if old != nil {
+			m.n = old.n + 1
+			m.pairs = slices.Clone(old.pairs)
+		}
+		if pair := [2]*TypeDef{td, inst}; len(m.pairs) < maxOuterTyps {
+			m.pairs = append(m.pairs, pair)
+		} else {
+			m.pairs[m.n%maxOuterTyps] = pair
+		}
+		if f.outerTyps.CompareAndSwap(old, m) {
+			return inst
+		}
+	}
 }
 
 // EnsureCompiled compiles the function once, through Compile, and

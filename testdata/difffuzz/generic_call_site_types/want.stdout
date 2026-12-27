@@ -1,0 +1,17 @@
+*int *main.myInt *string int main.myInt string []int []main.node []main.node []*main.leaf <nil> 
+*int []int []int 0 *main.myInt []main.myInt []main.myInt 2 *string []string []string 1 *[]uint8 [][]uint8 [][]uint8 0
+[]int int map[string]int []*int main.bytes uint8 map[string]uint8 []*uint8 []main.node <nil> map[string]main.node []*main.node [][]string []string map[string][]string []*[]string
+int32 main.myInt int int32 float64 uint8
+true {0} [{0}] true {0} [{0}] true {0} [{0}] true {0} [{0}]
+*int []int []int 0 *main.myInt []main.myInt []main.myInt 2 *string []string []string 1 *[]uint8 [][]uint8 [][]uint8 0
+[]int int map[string]int []*int main.bytes uint8 map[string]uint8 []*uint8 []main.node <nil> map[string]main.node []*main.node [][]string []string map[string][]string []*[]string
+int32 main.myInt int int32 float64 uint8
+true {1} [{1}] true {1} [{1}] true {1} [{1}] true {1} [{1}]
+*int []int []int 0 *main.myInt []main.myInt []main.myInt 2 *string []string []string 1 *[]uint8 [][]uint8 [][]uint8 0
+[]int int map[string]int []*int main.bytes uint8 map[string]uint8 []*uint8 []main.node <nil> map[string]main.node []*main.node [][]string []string map[string][]string []*[]string
+int32 main.myInt int int32 float64 uint8
+true {2} [{2}] true {2} [{2}] true {2} [{2}] true {2} [{2}]
+1204
+true false [1] [x]
+int[]int*int int[]int*int  *main.leaf[]main.node*main.node  main.myInt[]main.myInt*main.myInt  main.bytes[]main.bytes*main.bytes 
+[[]int int map[string]int []*inttrue {0} [{0}] []string string map[string]string []*stringtrue {g} [{g}] []int int map[string]int []*inttrue {2} [{2}] []string string map[string]string []*stringtrue {g} [{g}] []int int map[string]int []*inttrue {4} [{4}] []string string map[string]string []*stringtrue {g} [{g}] []int int map[string]int []*inttrue {6} [{6}] []string string map[string]string []*stringtrue {g} [{g}]]
