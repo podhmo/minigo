@@ -44,6 +44,23 @@ func TestBodies(t *testing.T) {
 	}
 }
 
+// TestSkeletonResultType: a comment hides from bodies that the first braces
+// belong to the result type. The file is then parsed in full.
+func TestSkeletonResultType(t *testing.T) {
+	n := writeModule(t, map[string]string{
+		"go.mod": "module example.com/m\n\ngo 1.27\n",
+		"a.go":   "package m\n\ntype T struct{}\n\nfunc (T) M() {}\n\nfunc get() struct /* wrapper */ { T } { panic(1) }\n",
+		"b.go":   "package m\n\nfunc use() { get().M() }\n",
+	})
+	r, err := n.Refs("T.M", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Refs) != 1 || len(r.Undecided) > 0 {
+		t.Errorf("refs %v, undecided %v; want one reference", r.Refs, r.Undecided)
+	}
+}
+
 // TestSkeleton: bodies are only parsed for the name they spell, a second
 // search included, and a syntax error in one is reported then.
 func TestSkeleton(t *testing.T) {

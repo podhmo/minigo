@@ -44,6 +44,22 @@ func bodies(src []byte) (out [][2]int, ok bool) {
 	return out, depth == 0
 }
 
+// areBodies reports whether the ranges that bodies found are bodies to the
+// parser too, and not, say, the fields of a result type.
+func areBodies(f *ast.File, ranges [][2]int) bool {
+	for _, decl := range f.Decls {
+		fd, ok := decl.(*ast.FuncDecl)
+		if !ok || fd.Body == nil || len(ranges) == 0 {
+			continue
+		}
+		from, to := int(fd.Body.Lbrace-f.FileStart)+1, int(fd.Body.Rbrace-f.FileStart)
+		if ranges[0] == [2]int{from, to} {
+			ranges = ranges[1:]
+		}
+	}
+	return len(ranges) == 0
+}
+
 // blank returns src with spaces in the ranges, except for line ends.
 func blank(src []byte, ranges [][2]int) []byte {
 	out := bytes.Clone(src)

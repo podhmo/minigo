@@ -361,7 +361,7 @@ func (n *Navigator) parseFile(name string) parsedFile {
 		return parsedFile{err: err}
 	}
 	if funcs, ok := bodies(src); ok && len(funcs) > 0 {
-		if out := n.parseSource(name, blank(src, funcs)); out.syntaxErr == "" && out.file != nil {
+		if out := n.parseSource(name, blank(src, funcs)); out.syntaxErr == "" && out.file != nil && areBodies(out.file.ast, funcs) {
 			out.file.src, out.file.blanked = src, funcs
 			return out
 		}
