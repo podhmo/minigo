@@ -74,3 +74,35 @@ func TestInitTrySwallowsPanic(t *testing.T) {
 		t.Fatalf("try re-ran (-got +want):\n%s", diff)
 	}
 }
+
+// TestInitRunWait covers the callers that find a run in progress: one gives
+// up and gets no error, the other waits and gets the error of the run.
+func TestInitRunWait(t *testing.T) {
+	var i Init
+	errBoom := errors.New("boom")
+	started, release := make(chan struct{}), make(chan struct{})
+	ended := make(chan error, 1)
+	go func() {
+		ended <- i.Run(func() error {
+			close(started)
+			<-release
+			return errBoom
+		}, nil)
+	}()
+	<-started
+	again := func() error { t.Error("ran twice"); return nil }
+	if err := i.RunWait(again, nil, func(<-chan struct{}) bool { return false }); err != nil {
+		t.Errorf("giving up: got %v, want no error", err)
+	}
+	err := i.RunWait(again, nil, func(done <-chan struct{}) bool {
+		close(release)
+		<-done
+		return true
+	})
+	if diff := cmp.Diff(err, errBoom, cmpopts.EquateErrors()); diff != "" {
+		t.Errorf("waiting: err mismatch (-got +want):\n%s", diff)
+	}
+	if diff := cmp.Diff(<-ended, errBoom, cmpopts.EquateErrors()); diff != "" {
+		t.Errorf("run: err mismatch (-got +want):\n%s", diff)
+	}
+}

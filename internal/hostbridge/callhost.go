@@ -9,6 +9,7 @@ import (
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/inputlog"
+	"github.com/podhmo/minigo/internal/minireflect"
 
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -210,6 +211,19 @@ func refArg(a runtime.Value) (ref runtime.Value, leaf runtime.Value) {
 		break
 	}
 	return ref, u
+}
+
+// CallsScript reports whether method name of the host value hv runs script
+// code through a caller hv recorded earlier; [MethodFor] rebinds it.
+func CallsScript(hv any, name string) bool {
+	_, ok := hv.(*minireflect.RValue)
+	return ok && (name == "Call" || name == "CallSlice")
+}
+
+// MethodFor is method name of hv, a value [CallsScript] accepts, bound to
+// run script code as part of vc's process.
+func MethodFor(hv any, name string, vc runtime.VMCaller) reflect.Value {
+	return reflect.ValueOf(minireflect.ForCall(hv.(*minireflect.RValue), name, vc)).MethodByName(name)
 }
 
 // callReflectFunc invokes a host func reflect.Value with script args:

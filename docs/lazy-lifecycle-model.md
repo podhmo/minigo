@@ -138,8 +138,48 @@ a partial value. `MemberV` detects that the package's `initOnce` is
 already running on the calling goroutine and returns
 `initialization cycle: a.Y is not bound yet`; the active initializer
 fails and the error propagates through the cascade as an ordinary
-dependency failure. A different goroutine still blocks on the once and
-then reads the completed state as before.
+dependency failure.
+
+**Other goroutines wait.** A goroutine that is not part of A's initializer
+blocks until A is `Ready`, whether it reads a member, calls a method, or
+writes a variable of A. "Part of" is an explicit `runtime.InitScope`, not a
+goroutine id: a goroutine started by the initializer inherits the scope, as
+does a callback the initializer handed to the host, so an initializer may
+join a goroutine that uses its own package. Two cases do not wait although
+they are outside the scope, because the wait might never end:
+
+- A imports the package whose initializer is asking. Go would have run that
+  initializer before A's, so it can only have reached A through a value A
+  registered while still initializing, and must take A as it is.
+- The wait would close a cycle of waiting initializers. This remains for
+  import cycles and for imports that are not loaded yet.
+
+A's initializer can also hand work to a goroutine that was running before it,
+such as a worker started by an imported package, and wait for the result.
+That goroutine has to take part in the initializer:
+
+- It joins the scope at once when it calls a function value of A, or when
+  code of A calls a method of A. While A initializes, only A's initializer
+  can have given it that code.
+- A method of A called from other code, `job.Run()` in the worker's package,
+  could as well be a second goroutine touching A for the first time. It
+  waits, but the wait counts as parked. Once every goroutine of the process
+  is parked with nothing left to wake it, the deadlock detector lets such
+  waits end instead of failing the process. That takes 200 ms.
+
+Reading a member through an import never ends that way: Go runs a package
+only after its imports, so the value cannot have been handed over. If nothing
+can go on, that is a deadlock and is reported as one.
+
+[spec/initwait.qnt](../spec/initwait.qnt) models these rules with two
+goroutines and one that an initializer starts and joins, and shows why the
+simpler ones fail.
+
+One difference from Go remains: initializers run while other goroutines are
+already running. An initializer that needs a lock held by a goroutine which
+waits for that initializer deadlocks. A worker that calls a method of A from
+other code also keeps waiting while something else in the process is still
+active, such as a ticker or a server.
 
 ## Invariants extracted for verification
 

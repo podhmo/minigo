@@ -102,6 +102,27 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 					return c.Value(), c, true, nil
 				}
 			}
+			if d.Kind == index.ConstDecl && !constOnlyFrame(f) && v.needsReady(pkg) {
+				// a function value can run while another goroutine
+				// initializes its package, before the constant is bound.
+				if err := v.ensureReadyFor(pkg, true); err != nil {
+					return nil, nil, false, err
+				}
+				if pkg.State() == runtime.Initializing {
+					// This initializer cannot wait for that one. Constants
+					// do not depend on it.
+					_ = runtime.EnsureConstsRun(pkg, v.runInit)
+				}
+				if gv, ok := pkg.Globals.Get(name); ok {
+					if c, isCell := gv.(*runtime.Cell); isCell {
+						return c.Value(), c, true, nil
+					}
+					return gv, nil, true, nil
+				}
+				if pkg.State() == runtime.Initializing {
+					return nil, nil, false, fmt.Errorf("initialization cycle: %s.%s is not bound yet", pkg.Name, name)
+				}
+			}
 			mv, err := v.H.Materialize(pkg, d)
 			if err != nil {
 				return nil, nil, false, fmt.Errorf("materialize %s: %s", name, err)
@@ -210,7 +231,10 @@ func (v *VM) importGlobalCell(f *frame, b *runtime.ImportRef, name string) *runt
 
 func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
 	readonly := flags&bytecode.NewGlobalReadOnly != 0
-	if old, ok := f.fn.Pkg.Globals.Get(name); ok {
+	fresh := &runtime.Cell{Elem: valueCopy(x), ReadOnly: readonly}
+	// a goroutine the initializer started may register the storage
+	// meanwhile (see preinitGlobal)
+	if old := f.fn.Pkg.Globals.SetNew(name, fresh); old != runtime.Value(fresh) {
 		if c, isCell := old.(*runtime.Cell); isCell && c.Preinit {
 			if flags&bytecode.NewGlobalNoInit == 0 {
 				// The explicit initializer is the variable's one initialization:
@@ -226,8 +250,8 @@ func (v *VM) bindGlobal(f *frame, name string, x runtime.Value, flags int32) {
 			c.Preinit = false
 			return
 		}
+		f.fn.Pkg.Globals.Set(name, fresh)
 	}
-	f.fn.Pkg.Globals.Set(name, &runtime.Cell{Elem: valueCopy(x), ReadOnly: readonly})
 }
 
 func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
@@ -240,12 +264,12 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 	// ordinary member touch that would have initialized it. Reading or
 	// taking a package var's address is itself a value touch, so complete
 	// initialization here instead of treating the missing cell as absent.
-	// EnsureReadyRun waits for another goroutine's in-progress
-	// initialization; on the initializer's own goroutine it returns
+	// ensureReady waits for another goroutine's in-progress
+	// initialization; code of the initializer itself returns
 	// without re-entering, and the storage is preinitialized below.
 	if p := f.fn.Pkg; p != nil && p.Index != nil && !p.LazyInit {
 		if d, ok := runtime.ConcreteIndex(p.Index).Lookup(name); ok && d.Kind == index.VarDecl {
-			if err := runtime.EnsureReadyRun(p, v.runInit); err != nil {
+			if err := v.ensureReadyFor(p, true); err != nil {
 				f.trapErr(err)
 			}
 			if old, ok := p.Globals.Get(name); ok {
@@ -254,7 +278,9 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 				}
 			}
 			if p.State() == runtime.Initializing {
-				return v.preinitGlobal(p, d), true
+				if c := v.preinitGlobal(p, d); c != nil {
+					return c, true
+				}
 			}
 		}
 	}
@@ -266,7 +292,8 @@ func (v *VM) globalRef(f *frame, name string) (*runtime.Cell, bool) {
 // package-variable storage before initialization order runs; minigo keeps
 // initialization lazy, so the cell appears here at the first operation that
 // can observe the storage or its identity. The variable's initializer reuses
-// the cell (see OpNewGlobal), preserving any published address.
+// the cell (see OpNewGlobal), preserving any published address. The result
+// is nil when the name got bound to something else than a cell meanwhile.
 func (v *VM) preinitGlobal(p *runtime.Package, d *index.Decl) *runtime.Cell {
 	cell := &runtime.Cell{Elem: runtime.NIL, Preinit: true}
 	state := &runtime.CellLazyState{CurrentGoroutine: goroutineID}
@@ -288,8 +315,10 @@ func (v *VM) preinitGlobal(p *runtime.Package, d *index.Decl) *runtime.Cell {
 		}
 	}
 	cell.Lazy = state
-	p.Globals.Set(d.Name, cell)
-	return cell
+	// Several goroutines of the initializer can get here for one variable:
+	// all of them must see the same storage.
+	c, _ := p.Globals.SetNew(d.Name, cell).(*runtime.Cell)
+	return c
 }
 
 // inferredPackageCallType names the result type of a direct same-package

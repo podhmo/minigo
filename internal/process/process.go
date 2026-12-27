@@ -73,7 +73,8 @@ type gwait struct {
 	wakeable   bool // the current park can end without a script goroutine (computed from wakeMisc + wakeChans)
 	wakeMisc   bool // wake sources other than managed channels (host joins, unmanaged host channels)
 	wakeChans  map[uintptr]struct{}
-	parkedOnly bool // registered by a bare park outside any Call — no LeaveG will come, so the entry dies with its unpark
+	stuck      chan struct{} // see Wake.Stuck
+	parkedOnly bool          // registered by a bare park outside any Call — no LeaveG will come, so the entry dies with its unpark
 }
 
 // deadlockError is the process fatal raised when every live goroutine is
@@ -213,7 +214,7 @@ func (p *Proc) ReviveUintptr(addr uint64, project func(entry any) (any, bool)) (
 	return project(ref)
 }
 
-func New() *Proc { return &Proc{done: make(chan struct{})} }
+func New() *Proc { return &Proc{done: make(chan struct{}), gs: map[int64]*gwait{}} }
 
 // kill ends the process: parked channel operations abort with procExit.
 
@@ -339,6 +340,9 @@ func (p *Proc) LeaveG(gid int64) {
 type Wake struct {
 	Misc  bool
 	Chans []uintptr
+	// Stuck, when not nil, is closed instead of failing the process with a
+	// deadlock: the goroutine then goes on without what it waits for.
+	Stuck chan struct{}
 }
 
 // chanPtr is the single managed-channel id a channel op resolved to —
@@ -398,6 +402,7 @@ func (p *Proc) Park(gid int64, w Wake) {
 	if !g.parked {
 		g.parked = true
 		g.wakeMisc = w.Misc
+		g.stuck = w.Stuck
 		if len(w.Chans) > 0 {
 			g.wakeChans = make(map[uintptr]struct{}, len(w.Chans))
 			for _, ptr := range w.Chans {
@@ -427,6 +432,7 @@ func (p *Proc) Unpark(gid int64) {
 		g.parked = false
 		g.wakeable = false
 		g.wakeMisc = false
+		g.stuck = nil
 		g.wakeChans = nil
 		p.parked--
 		if wakeable {
@@ -493,11 +499,38 @@ func (p *Proc) checkDeadLocked() {
 		}
 		p.mu.Lock()
 		still := p.armed && p.epoch == epoch && p.live > 0 && p.parked == p.live && p.wakeable == 0 && p.extWait == 0
+		if still && p.releaseStuck() {
+			still = false
+		}
 		p.mu.Unlock()
 		if still {
 			p.Fail(deadlockError{})
 		}
 	}()
+}
+
+// releaseStuck wakes the goroutines that can go on without what they wait
+// for (see [Wake]) and reports whether there were any. Callers hold p.mu.
+func (p *Proc) releaseStuck() bool {
+	released := false
+	for _, g := range p.gs {
+		if g.stuck != nil {
+			close(g.stuck)
+			g.stuck = nil
+			released = true
+		}
+	}
+	if released {
+		p.touch()
+	}
+	return released
+}
+
+// Has reports whether the goroutine gid runs script for this process.
+func (p *Proc) Has(gid int64) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.gs[gid] != nil
 }
 
 // NoteExternalWait records a pending external callback on this process —

@@ -108,20 +108,34 @@ func EnsureReady(p *Package) error {
 // interpreter initializes the package on that same interpreter. A nil run
 // falls back to RunInit.
 func EnsureReadyRun(p *Package, run func(*Function) error) error {
+	return EnsureReadyIn(p, InitCaller{}, run)
+}
+
+// EnsureReadyIn is [EnsureReadyRun] for the code by. It returns nil without
+// waiting, leaving p in [Initializing], when that code is part of p's
+// initializer, or when p's initializer needs one in its scope first. The
+// same holds when by gives up waiting.
+func EnsureReadyIn(p *Package, by InitCaller, run func(*Function) error) error {
 	WaitIndexed(p)
-	// Re-entering from the initializer's own goroutine is not a fresh
-	// initialization request: package-init code must be able to call back
-	// into itself without deadlocking initOnce. Other goroutines still
-	// block in initOnce until the single initialization attempt completes.
-	if p.State() == Initializing && p.initOwner.Load() == execution.GoroutineID() {
+	// Re-entering from the initializer is not a fresh initialization
+	// request: package-init code, and the goroutines it starts, must be
+	// able to call back into the package without deadlocking initOnce.
+	// Everyone else blocks in initOnce until the single attempt completes.
+	if p.State() == Ready || p.initializingHere(by.Scope) {
 		return nil
 	}
-	return p.initOnce.Run(func() error {
+	end, ok := beginInitWait(by.Scope, p)
+	if !ok {
+		return nil
+	}
+	defer end()
+	return p.initOnce.RunWait(func() error {
 		if p.State() == Ready {
 			return nil
 		}
-		p.advanceState(Initializing)
+		p.initCaller = InitCaller{Scope: &InitScope{pkg: p, parent: by.Scope}, Wait: by.Wait}
 		p.initOwner.Store(execution.GoroutineID())
+		p.advanceState(Initializing)
 		p.initStarted.Store(true)
 		spike.NoteInitDuringCompile()
 		if err := p.runBootstrap(run); err != nil {
@@ -129,7 +143,7 @@ func EnsureReadyRun(p *Package, run func(*Function) error) error {
 		}
 		p.advanceState(Ready)
 		return nil
-	}, func(error) { p.advanceState(Failed) })
+	}, func(error) { p.advanceState(Failed) }, func(done <-chan struct{}) bool { return by.wait(p, done) })
 }
 
 // runBootstrap invokes p.Bootstrap with the init runner; [execution.Init.Run]

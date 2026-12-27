@@ -106,10 +106,11 @@ type Env struct {
 	facadeRT  map[*runtime.TypeDef]reflect.Type // public typedef -> real gc type
 }
 
-// note records the engine's caller context on every builtin entry. One
-// Env serves one engine, so the first non-nil caller is the right VM
-// for facade callbacks created on secondary paths (Type.Method Func,
-// host method thunks) that hold no caller of their own.
+// note records the engine's caller context on every builtin entry, for
+// values built on secondary paths (Type.Method Func, host method thunks)
+// that hold no caller of their own. Concurrent Calls overwrite each
+// other's, so it may belong to another, even an ended, process: use it to
+// look up members, and run script code only through [ForCall].
 func (e *Env) note(vc runtime.VMCaller) {
 	if vc != nil {
 		e.vc.Store(vc)

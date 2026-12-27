@@ -91,3 +91,28 @@ func TestDeadlockIsReported(t *testing.T) {
 		t.Errorf("got %v, want a deadlock", p.FatalErr())
 	}
 }
+
+// TestStuckIsReleasedBeforeDeadlock: a goroutine that can do without its
+// wait is woken first; the process fails only when nobody can go on.
+func TestStuckIsReleasedBeforeDeadlock(t *testing.T) {
+	p := New()
+	p.EnterG(1)
+	p.EnterG(2)
+	stuck := make(chan struct{})
+	p.Park(1, Wake{})
+	p.Park(2, Wake{Stuck: stuck})
+	select {
+	case <-stuck:
+	case <-p.Done():
+		t.Fatal("reported a deadlock instead of releasing the goroutine")
+	case <-time.After(30 * time.Second):
+		t.Fatal("the goroutine was not released")
+	}
+	p.Unpark(2)
+	p.Park(2, Wake{})
+	select {
+	case <-p.Done():
+	case <-time.After(30 * time.Second):
+		t.Fatal("no deadlock was reported")
+	}
+}

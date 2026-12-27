@@ -37,13 +37,15 @@ migration; history above that point lives in the source repository.
 
 - [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
 
-- [ ] **a method call can run while another goroutine initializes its package** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.1): four goroutines that first touch `math/big` through `new(big.Int).SetUint64(1).String()` trap with `unsupported types: int64 > runtime.Nil` under plain `minigo run`. Waiting for `Ready` alone hangs an initializer that joins a goroutine using its own package, so the initializing context has to pass to the goroutines it starts.
+- [x] **a method call can run while another goroutine initializes its package** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.1): four goroutines that first touch `math/big` through `new(big.Int).SetUint64(1).String()` trap with `unsupported types: int64 > runtime.Nil` under plain `minigo run`. Waiting for `Ready` alone hangs an initializer that joins a goroutine using its own package, so the initializing context has to pass to the goroutines it starts.
 
 ### Host boundary
 
-- [ ] **`unsafe.StringData` from several goroutines crashes the host** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.2): the engine-wide `strDataBacks` map has no lock, so Go ends the program with `fatal error: concurrent map writes`. The map also never drops an entry.
+- [x] **`unsafe.StringData` from several goroutines crashes the host** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.2): the engine-wide `strDataBacks` map has no lock, so Go ends the program with `fatal error: concurrent map writes`.
 
-- [ ] **a Call fails with `process exited` when a concurrent Call on the same engine ends** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.3): `reflect`'s `Method.Func` uses the caller the engine recorded last, and the `New` of a package-level `sync.Pool` can run under the process of another Call.
+- [ ] **`unsafe.StringData` keeps every string it is given** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.2): the engine-wide `strDataBacks` table never drops an entry. Dropping one must keep `&view[0] == unsafe.StringData(s)` for a view that is still in use.
+
+- [ ] **a Call fails with `process exited` when a concurrent Call on the same engine ends** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.3): the `New` of a package-level `sync.Pool` can run under the process of another Call. The same failure through `reflect` is fixed.
 
 - [ ] **a mutex held by another Call is reported as a deadlock** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.4): the detector counts one process only. After the false report, later Calls that lock the same mutex fail too, probably because the abandoned `Lock` still acquires it.
 
