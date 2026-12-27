@@ -664,6 +664,18 @@ func (OtherSignature) Set(id string) error { return nil }
 
 type FuncField struct{ Set func(id int) error }
 
+type Hash struct{}
+
+func (Hash) Sum(b [16]byte) {}
+
+type SameLength struct{}
+
+func (SameLength) Sum(b [0x10]byte) {}
+
+type OtherLength struct{}
+
+func (OtherLength) Sum(b [0x16]byte) {}
+
 func Set(id int) error { return nil }
 
 func use(s Setter, w Whole) {
@@ -678,6 +690,7 @@ func use(s Setter, w Whole) {
 		"Store.Set":  {"Scoped.Set", "More.Set", "Part.Set", "Generic.Set"},
 		"Setter.Set": {"Store.Set", "Scoped.Set", "More.Set", "Part.Set", "Generic.Set"},
 		"Store.List": nil,
+		"Hash.Sum":   {"SameLength.Sum"},
 		"Set":        nil,
 	} {
 		r, err := n.Refs(symbol, 0)

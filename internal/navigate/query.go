@@ -263,8 +263,9 @@ func (e *AmbiguousError) Error() string {
 }
 
 // methodExpr matches a method spelled with its receiver in parentheses:
-// (*T).M, pkg.(*T).M, or (*import/path.T).M as go/types prints it.
-var methodExpr = regexp.MustCompile(`^(.*\.)?\(\*?([^()]+)\)\.([^.()/]+)$`)
+// (*T).M, pkg.(*T).M, or (*import/path.T).M as go/types prints it. Type
+// arguments, as in (*T[K, V]).M, are not part of the name.
+var methodExpr = regexp.MustCompile(`^(.*\.)?\(\*?([^()\[\]]+)(?:\[.*\])?\)\.([^.()/]+)$`)
 
 // plain spells such a method the way find reads it, as T.M.
 func plain(symbol string) string { return methodExpr.ReplaceAllString(symbol, "$1$2.$3") }

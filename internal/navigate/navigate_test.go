@@ -177,6 +177,8 @@ func TestFind(t *testing.T) {
 		{"strings.Builder.Grow", "strings.Builder.Grow"},
 		{"(*Store).Save", "example.com/app/store.Store.Save"},
 		{"./store.(*Store).Save", "example.com/app/store.Store.Save"},
+		{"(*Pair[K, V]).Get", "example.com/app/store.Pair.Get"},
+		{"./store.(Pair[string, []int]).Get", "example.com/app/store.Pair.Get"},
 		{"store.(Saver).Save", "example.com/app/store.Saver.Save"},
 		{"(*example.com/app/store.Store).Save", "example.com/app/store.Store.Save"},
 	} {

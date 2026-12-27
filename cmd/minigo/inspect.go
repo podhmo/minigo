@@ -92,6 +92,12 @@ func inspect(_ context.Context, args []string) error {
 		if len(rest) == 0 {
 			rest = []string{in}
 		}
+		if len(tags) > 0 {
+			rest = append(rest, "--tags", strings.Join(tags, ","))
+		}
+		if asJSON {
+			rest = append(rest, "--json")
+		}
 		return usageErrorf("--in does not apply to outline, which takes the package itself: minigo inspect outline %s", strings.Join(rest, " "))
 	case cmd == "symbols" && (len(rest) != 1 || rest[0] == ""):
 		return usageErrorf("symbols takes exactly one text to search for")

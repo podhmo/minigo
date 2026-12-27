@@ -3,6 +3,8 @@ package navigate
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
+	"go/token"
 	"strings"
 
 	"github.com/podhmo/minigo/syntax"
@@ -436,17 +438,21 @@ func predeclared(name string) string {
 	return name
 }
 
-// length compares array lengths by how they are written.
+// length compares array lengths: literals by value, the rest by how they
+// are written.
 func length(x, y ast.Expr) verdict {
 	if x == nil || oneLine(x) == oneLine(y) {
 		return yes
 	}
-	_, litX := x.(*ast.BasicLit)
-	_, litY := y.(*ast.BasicLit)
-	if litX && litY {
-		return no
+	litX, okX := x.(*ast.BasicLit)
+	litY, okY := y.(*ast.BasicLit)
+	if !okX || !okY {
+		return unknown
 	}
-	return unknown
+	if constant.Compare(constant.MakeFromLiteral(litX.Value, litX.Kind, 0), token.EQL, constant.MakeFromLiteral(litY.Value, litY.Kind, 0)) {
+		return yes
+	}
+	return no
 }
 
 // fieldNames spells the names and tags of a struct's fields.
