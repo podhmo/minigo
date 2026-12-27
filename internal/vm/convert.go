@@ -160,9 +160,8 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 	// an interface conversion keeps the dynamic pair: the value
 	// satisfies the interface's methods AS its dynamic type —
 	// `interface{}(F(3))` stays a main.F, never the unwrapped float64.
-	// A defined-over-interface target (`type A any`, `type E error`)
-	// tags the pair without unwrapping it — A(N(1))'s dynamic type
-	// stays N, like gc.
+	// So does a defined-over-interface target (`type A any`, `type E
+	// error`): A(N(1))'s dynamic type is N, and nothing records A.
 	if td.Kind == runtime.KindInterface || td.IfaceBase {
 		ok, err := v.ifaceSatisfied(td, x)
 		if err != nil {
@@ -172,12 +171,6 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 		}
 		x = ifaceArrayValue(x, true)
-		if td.IfaceBase {
-			// Named never nests under Tag (it unwraps its payload),
-			// so build the pair directly — A(N(1)) keeps the
-			// payload's N tag beneath A's declared one.
-			return &runtime.Named{Typ: td, V: x}, nil
-		}
 		return x, nil
 	}
 	// a Named value converts through its underlying value — `string(x)` on
@@ -995,22 +988,12 @@ func (v *VM) coerce(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Valu
 		if isIfaceNilValue(x) {
 			// a nil interface value binds any interface slot — its
 			// (empty) method set never gates the assignment.
-			if td.IfaceBase {
-				return &runtime.Named{Typ: td, V: x}
-			}
 			return x
 		}
 		if !v.satisfiesIface(f, td, x) {
 			f.trap("cannot use %s as %s", typeNameOf(x), tdName(td))
 		}
 		x = ifaceArrayValue(x, false)
-		if td.IfaceBase {
-			// a defined-over-interface slot stamps its declared tag on
-			// the payload's pair: `var a A = N(1)` holds an N dynamic
-			// type under A, so `a == N(1)` is true like gc. Built
-			// directly, not via Tag, so the payload's own tag stays.
-			return &runtime.Named{Typ: td, V: x}
-		}
 		return x
 	}
 	// generalized inference (Go 1.27): a generic function bound to a

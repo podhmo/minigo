@@ -1599,6 +1599,9 @@ func (t *RType) ConvertibleTo(u *RType) bool {
 	if t.rt != nil && u.rt != nil {
 		return t.rt.ConvertibleTo(u.rt)
 	}
+	if u.Kind() == reflect.Interface {
+		return t.Implements(u)
+	}
 	if t.td != nil && u.td != nil && runtime.ConvertibleTo(t.td, u.td, reflectResolver{t.e}) {
 		return true
 	}

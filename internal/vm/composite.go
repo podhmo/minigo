@@ -2411,7 +2411,7 @@ func (v *VM) ifaceKeyed(f *frame, td *runtime.TypeDef) bool {
 		return false
 	}
 	kt = v.peelAlias(kt)
-	return kt != nil && kt.Kind == runtime.KindInterface
+	return kt != nil && (kt.Kind == runtime.KindInterface || kt.IfaceBase)
 }
 
 // NewMap implements [runtime.VMCaller].

@@ -2290,9 +2290,9 @@ type TypeDef struct {
 
 	// IfaceBase marks a declared type whose underlying type is an
 	// interface — `type E error`, `type A any`, and interface-decl
-	// chains resolve this at declaration time: a Named value tagged
-	// with it carries no static map-key tag — the payload's dynamic
-	// type decides. (KindInterface covers literal interface decls;
+	// chains resolve this at declaration time. A value stored in such a
+	// type keeps its own dynamic type; a Named tagged with it is peeled
+	// wherever the dynamic type matters. (KindInterface covers literal interface decls;
 	// this covers the ident-spelled ones KindNamedBasic keeps.)
 	IfaceBase bool
 

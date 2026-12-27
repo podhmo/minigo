@@ -1,0 +1,11 @@
+int true true false false
+string true true false false
+[]interface {} true true false false
+map[string]interface {} true true false false
+main.E true true false false
+*main.E true true true false
+*errors.errorString true true true false
+uint64 true true false false
+true false false
+interface error *main.E E
+interface interface {} int 3

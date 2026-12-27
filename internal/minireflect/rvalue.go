@@ -1613,8 +1613,17 @@ func nextSliceCap(need, oldCap int) int {
 // whose uintptr can't spell the 64-bit bound.
 const maxAlloc = uintptr(1) << (5*unsafe.Sizeof(uintptr(0)) + 8)
 
+// addrOf is [runtime.AddrOf] with fakeAddr for a value that has no address
+// of its own, such as an empty non-nil slice.
+func addrOf(v runtime.Value) uintptr {
+	if a, ok := runtime.AddrOf(v); ok {
+		return a
+	}
+	return fakeAddr
+}
+
 // fakeAddr is the nonzero "address" Pointer-family calls report for a
-// live script value — never a real address. The literal keeps the
+// live script value without one. The literal keeps the
 // "minigo" bit pattern on 64-bit and truncates to its high word on a
 // 32-bit uintptr.
 const fakeAddr = uintptr(0x6d696e69676f >> ((8 - unsafe.Sizeof(uintptr(0))) * 8))
@@ -3420,8 +3429,23 @@ func (v *RValue) Convert(t *RType) *RValue {
 		out = v.get()
 	}
 	ntd := t.td
-	if ntd != nil && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic {
-		out = &runtime.Named{Typ: ntd, V: out}
+	switch k {
+	case reflect.Func, reflect.Map, reflect.Chan, reflect.Struct, reflect.Slice,
+		reflect.Array, reflect.Pointer:
+		// a composite carries its type itself, so the target's has to be
+		// put on it, as T(x) does
+		if v.vc != nil && ntd != nil {
+			cv, err := v.vc.Convert(ntd, out)
+			if err != nil {
+				trap("reflect.Value.Convert: %s", err)
+			}
+			out = cv
+		}
+	}
+	if ntd != nil && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic && k != reflect.Interface {
+		if n, ok := out.(*runtime.Named); !ok || n.Typ != ntd {
+			out = &runtime.Named{Typ: ntd, V: out}
+		}
 	}
 	// the read-only flag is sticky through Convert like Go's flagRO —
 	// an unexported-field value converts to an unexportable value.
@@ -3484,7 +3508,7 @@ func (v *RValue) Pointer() uintptr {
 		if v.IsNil() {
 			return 0
 		}
-		return fakeAddr
+		return addrOf(v.get())
 	}
 	trap("call of reflect.Value.Pointer on %s Value", v.kindStr())
 	return 0
@@ -3514,8 +3538,8 @@ func (v *RValue) UnsafePointer() any {
 	return nil
 }
 
-// UnsafeAddr reports, for a script value, the same fixed nonzero value as
-// [RValue.Pointer] instead of a real address.
+// UnsafeAddr reports, for a script value, the address of its location as
+// [runtime.AddrOf] sees it.
 func (v *RValue) UnsafeAddr() uintptr {
 	v.mustValid("UnsafeAddr")
 	if v.host() {
@@ -3524,7 +3548,7 @@ func (v *RValue) UnsafeAddr() uintptr {
 	if v.ref == nil {
 		plain("reflect.Value.UnsafeAddr of unaddressable value")
 	}
-	return fakeAddr
+	return addrOf(v.ref)
 }
 
 // CanComplex / Overflow* follow.
@@ -3537,6 +3561,8 @@ func (v *RValue) OverflowInt(x int64) bool {
 	switch v.Kind() {
 	case reflect.Int:
 		return x != int64(int(x))
+	case reflect.Int64:
+		return false
 	case reflect.Int8:
 		return x < -128 || x > 127
 	case reflect.Int16:

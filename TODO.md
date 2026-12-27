@@ -157,6 +157,18 @@ migration; history above that point lives in the source repository.
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
   - [ ] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
 
+- [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.6% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
+
+- [ ] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
+
+- [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
+  - [ ] `Value.Field`, `NumField` and `Elem` see the wrong kind for a struct behind an interface (`call of reflect.Value.Field on interface Value`, 16 tests of kong; `NumField on struct Value`, kong and go-yaml).
+  - [ ] go-yaml's encoder panics with `cannot return value obtained from unexported field or method` for `struct { X *struct }` with `omitempty` or `inline`.
+  - [ ] a method on a func type is not found through an interface (`select Middleware on *runtime.Closure`, gorilla/mux).
+  - [ ] the 14 tests of mapstructure that still differ, not isolated yet.
+
+- [ ] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Compare binding these packages to the host with modelling the operations.
+
 - [ ] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
 
 - [ ] **`--src fmt` cannot print a nil pointer field**: `fmt.Sprintf("%v", struct{ P *T }{})` traps with `cannot convert nil to uintptr`, because a nil `unsafe.Pointer` does not convert.

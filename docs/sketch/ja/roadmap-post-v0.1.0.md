@@ -1,6 +1,7 @@
 # ロードマップ: v0.1.0 の次に何をするか
 
 - status: `accepted` — 柱と置き場所は podhmo が同意（2026-12-26）。SQL の実行は必須から外した（§4）
+- 次のロードマップ: [roadmap-library-compat.md](./roadmap-library-compat.md)（2026-12-27）。残っている項目より、そちらを先に進める
 - 日付: 2026-12-26（main 2601e2e で計測）
 - 作業項目の正本は [TODO.md](../../../TODO.md)。ここには順序と、その理由だけを書く
 
