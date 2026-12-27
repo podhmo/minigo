@@ -114,6 +114,7 @@ var Rules = map[string][]string{
 	"syntax":                        {},
 	"tools/difffuzz":                {},
 	"tools/gomsandbox":              {},
+	"tools/methodwalkprobe":         {"."},
 	"tools/oapibench":               {},
 	"tools/tmpltests":               {".", "internal/testrun"},
 	"x/storybook":                   {".", "resolve", "x/storybook/fixture"},
