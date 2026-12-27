@@ -21,7 +21,7 @@
 // Types are interned: two RTypes for the same type are the same pointer,
 // so `v.Type() == t` works across both domains.
 //
-// A few reflect functions, such as FuncOf and StructOf, are bound but
+// A few reflect functions, such as StructOf, are bound but
 // report an error when called.
 package minireflect
 
@@ -160,7 +160,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		"MapOf":           e.fn("reflect.MapOf", e.mapOf),
 		"ChanOf":          e.fn("reflect.ChanOf", e.chanOf),
 		"ArrayOf":         e.fn("reflect.ArrayOf", e.arrayOf),
-		"FuncOf":          e.fn("reflect.FuncOf", e.unsupported("reflect.FuncOf")),
+		"FuncOf":          e.fn("reflect.FuncOf", e.funcOf),
 		"StructOf":        e.fn("reflect.StructOf", e.unsupported("reflect.StructOf")),
 		"MakeSlice":       e.fn("reflect.MakeSlice", e.makeSlice),
 		"MakeMap":         e.fn("reflect.MakeMap", e.makeMap),
@@ -220,6 +220,16 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 			Name:    "reflect.MapIter",
 			Kind:    runtime.KindStruct,
 			HostNew: func() any { return &MapIter{} },
+		},
+		"StringHeader": &runtime.TypeDef{
+			Name:    "reflect.StringHeader",
+			Kind:    runtime.KindStruct,
+			HostNew: func() any { return reflect.New(stringHeaderType).Interface() },
+		},
+		"SliceHeader": &runtime.TypeDef{
+			Name:    "reflect.SliceHeader",
+			Kind:    runtime.KindStruct,
+			HostNew: func() any { return reflect.New(sliceHeaderType).Interface() },
 		},
 	}
 	// Host types that stand in for the facade's public types map back
@@ -535,7 +545,7 @@ func (e *Env) valueOfValue(vc runtime.VMCaller, v runtime.Value) *RValue {
 		}
 		return &RValue{e: e, vc: vc}
 	case *runtime.Named:
-		if gv, ok := x.V.(*runtime.GoValue); ok {
+		if gv, ok := x.V.(*runtime.GoValue); ok && !scriptDeclared(e.peelAlias(x.Typ)) {
 			if rv, ok := gv.V.(*RValue); ok {
 				// a tagged facade box (reflect.Value{}) reflects to a real
 				// reflect.Value struct, like the GoValue arm below
@@ -591,6 +601,14 @@ func (e *Env) valueOfValue(vc runtime.VMCaller, v runtime.Value) *RValue {
 	return &RValue{e: e, vc: vc, val: runtime.Copy(v), td: typeOfValue(e, v)}
 }
 
+// scriptDeclared reports whether td is a type of its own that a script
+// declares, as `type T time.Time` does. It has the fields of the type it is
+// made from and none of its methods.
+func scriptDeclared(td *runtime.TypeDef) bool {
+	return td != nil && td.File != nil && td.HostNew == nil && !td.IfaceBase &&
+		td.Kind != runtime.KindInterface && td.Kind != runtime.KindPointer && td.Kind != runtime.KindAlias
+}
+
 func (e *Env) typeOf(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("reflect.TypeOf needs 1 arg, got %d", len(args))
@@ -629,8 +647,14 @@ func (e *Env) new_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	if t == nil {
 		return nil, fmt.Errorf("reflect.New: arg is %T, not a reflect.Type", args[0])
 	}
-	if t.rt != nil {
-		return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.New(t.rt)}), nil
+	if t.rt != nil && hostSliceType(t.td) == nil {
+		// a struct type that scripts can name gets the variable new(T)
+		// gives, whose values compare like those of any other variable
+		twin := e.structTwin(t.rt)
+		if twin == nil {
+			return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.New(t.rt)}), nil
+		}
+		t = &RType{e: e, td: twin}
 	}
 	// a pointer is a cell; New(t) is the cell holding t's zero, typed
 	// like new(T) so a store through it (`*p = []string{...}` in a
@@ -641,6 +665,22 @@ func (e *Env) new_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.Cell{Elem: e.zeroOf(vc, t.td), Typ: t.td}, td: ptd}), nil
 }
 
+// structTwin returns the typedef that scripts use for the host struct type
+// rt, or nil when they have none.
+func (e *Env) structTwin(rt reflect.Type) *runtime.TypeDef {
+	if e.h.HostTwin == nil || rt.Kind() != reflect.Struct || rt.Name() == "" {
+		return nil
+	}
+	td := e.h.HostTwin(rt)
+	if td == nil || td.HostNew == nil {
+		return nil
+	}
+	if t := reflect.TypeOf(td.HostNew()); t != rt && t != reflect.PointerTo(rt) {
+		return nil
+	}
+	return td
+}
+
 func (e *Env) zero(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if len(args) != 1 {
 		return nil, fmt.Errorf("reflect.Zero needs 1 arg, got %d", len(args))
@@ -649,7 +689,7 @@ func (e *Env) zero(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	if t == nil {
 		return nil, fmt.Errorf("reflect.Zero: arg is %T, not a reflect.Type", args[0])
 	}
-	if t.rt != nil {
+	if t.rt != nil && hostSliceType(t.td) == nil {
 		return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.Zero(t.rt)}), nil
 	}
 	return e.boxValue(&RValue{e: e, vc: vc, val: e.zeroOf(vc, t.td), td: t.td}), nil
@@ -717,6 +757,83 @@ func (e *Env) mapOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 		Anon: &ast.MapType{Key: e.exprOf(k.td), Value: e.exprOf(v.td)}}
 	runtime.SetElemTag(mtd, k.td)
 	return &runtime.GoValue{V: e.internT(e.keyOf(mtd), &RType{td: mtd, keyTd: k.td})}, nil
+}
+
+// funcOf implements reflect.FuncOf. The host builds a func type whose
+// parameters and results are all host types.
+func (e *Env) funcOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 3 {
+		return nil, fmt.Errorf("reflect.FuncOf needs 3 args, got %d", len(args))
+	}
+	in, err := rtypesOf(args[0])
+	if err != nil {
+		return nil, err
+	}
+	out, err := rtypesOf(args[1])
+	if err != nil {
+		return nil, err
+	}
+	variadic, _ := runtime.Unwrap(args[2]).(bool)
+	if variadic && (len(in) == 0 || in[len(in)-1].Kind() != reflect.Slice) {
+		panic(&runtime.Panic{Value: "reflect.FuncOf: last arg of variadic func must be slice"})
+	}
+	if ins, outs := hostTypes(in), hostTypes(out); len(ins) == len(in) && len(outs) == len(out) {
+		return &runtime.GoValue{V: e.hostTypeOf(reflect.FuncOf(ins, outs, variadic))}, nil
+	}
+	ft := &ast.FuncType{Params: &ast.FieldList{}}
+	for i, t := range in {
+		x := e.rtypeExpr(t)
+		if variadic && i == len(in)-1 {
+			x = &ast.Ellipsis{Elt: e.rtypeExpr(t.Elem())}
+		}
+		ft.Params.List = append(ft.Params.List, &ast.Field{Type: x})
+	}
+	if len(out) > 0 {
+		ft.Results = &ast.FieldList{}
+		for _, t := range out {
+			ft.Results.List = append(ft.Results.List, &ast.Field{Type: e.rtypeExpr(t)})
+		}
+	}
+	td := &runtime.TypeDef{Kind: runtime.KindFunc, Anon: ft}
+	return &runtime.GoValue{V: e.internT(e.keyOf(td), &RType{td: td, in: in, out: out})}, nil
+}
+
+// rtypesOf returns the elements of x, a []reflect.Type.
+func rtypesOf(x runtime.Value) ([]*RType, error) {
+	switch x := runtime.Unwrap(x).(type) {
+	case *runtime.Slice:
+		ts := make([]*RType, x.Len())
+		for i := range ts {
+			if ts[i] = asRType(x.Elem(int64(i))); ts[i] == nil {
+				return nil, fmt.Errorf("reflect.FuncOf: element %d is %T, not a reflect.Type", i, x.Elem(int64(i)))
+			}
+		}
+		return ts, nil
+	case runtime.Nil, *runtime.TypedNil:
+		return nil, nil
+	default:
+		return nil, fmt.Errorf("reflect.FuncOf: arg is %T, not a []reflect.Type", x)
+	}
+}
+
+// hostTypes returns the host types among ts.
+func hostTypes(ts []*RType) []reflect.Type {
+	var rts []reflect.Type
+	for _, t := range ts {
+		if t.rt != nil {
+			rts = append(rts, t.rt)
+		}
+	}
+	return rts
+}
+
+// rtypeExpr spells t as a type expression to print and compare, a host type
+// as a mere name.
+func (e *Env) rtypeExpr(t *RType) ast.Expr {
+	if t.td == nil && t.rt != nil {
+		return ast.NewIdent(hostTypeSpelling(t.rt))
+	}
+	return e.exprOf(t.td)
 }
 
 func (e *Env) chanOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -915,7 +1032,7 @@ func (e *Env) makeFunc(vc runtime.VMCaller, args []runtime.Value) (runtime.Value
 			vals := make([]runtime.Value, len(outElems))
 			for i, el := range outElems {
 				if rv := asRValue(el); rv != nil {
-					vals[i] = normVal(rv.ifaceVal())
+					vals[i] = rv.slotVal(t.Out(i))
 				} else {
 					vals[i] = el
 				}
@@ -1001,7 +1118,7 @@ func (e *Env) packVariadic(vc runtime.VMCaller, sliceT *RType, tail []*RValue, s
 	default:
 		elems := make([]runtime.Value, len(tail))
 		for i, rv := range tail {
-			elems[i] = normVal(rv.ifaceVal())
+			elems[i] = rv.slotVal(e.elemRType(sliceT.td))
 		}
 		val = runtime.NewSlice(elems, sliceT.td)
 	}
@@ -1017,7 +1134,11 @@ func (e *Env) makeSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Valu
 		return nil, fmt.Errorf("reflect.MakeSlice: arg 0 is %T, not a reflect.Type", args[0])
 	}
 	if t.rt != nil {
-		return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.MakeSlice(t.rt, l, c)}), nil
+		made := reflect.MakeSlice(t.rt, l, c)
+		if hostSliceType(t.td) != nil {
+			return e.boxValue(e.wrap(vc, runtime.Tag(t.td, &runtime.GoValue{V: made.Interface()}), nil, t.td)), nil
+		}
+		return e.boxValue(&RValue{e: e, vc: vc, rv: made}), nil
 	}
 	if t.Kind() != reflect.Slice {
 		panic(&runtime.Panic{Value: fmt.Sprintf("reflect.MakeSlice of non-slice type %s", t.String())})
@@ -1112,9 +1233,9 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 			return nil, fmt.Errorf("reflect.Append: arg is %T, not a reflect.Value", a)
 		}
 		xvs = append(xvs, rv)
-		elems = append(elems, rv.ifaceVal())
+		elems = append(elems, rv.slotVal(e.elemRType(s.td)))
 	}
-	if s.rv.IsValid() {
+	if s.host() {
 		if s.rv.Kind() != reflect.Slice {
 			// Go checks the kind before touching the elements — let
 			// reflect.Append raise its own 'unknown method' panic.
@@ -1179,7 +1300,7 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 	if s == nil || t == nil {
 		return nil, fmt.Errorf("reflect.AppendSlice: args must be reflect.Value")
 	}
-	if s.rv.IsValid() && t.rv.IsValid() {
+	if s.host() && t.host() {
 		if s.rv.Kind() != reflect.Slice || t.rv.Kind() != reflect.Slice {
 			// Go checks both kinds before copying — let AppendSlice
 			// raise its own 'unknown method' panic.
@@ -1241,7 +1362,7 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	if d == nil || s == nil {
 		return nil, fmt.Errorf("reflect.Copy: args must be reflect.Value")
 	}
-	if d.rv.IsValid() && s.rv.IsValid() {
+	if d.host() && s.host() {
 		return int64(reflect.Copy(d.rv, s.rv)), nil
 	}
 	// Go's checks, in order: the destination must be a slice or an

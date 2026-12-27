@@ -296,6 +296,9 @@ func (v *VM) loop(f *frame) {
 					v.assignCell(f, c, val)
 					break
 				}
+			} else if c, ok := v.globalRef(f, name); ok {
+				v.assignCell(f, c, val) // a dot-imported variable
+				break
 			}
 			f.fn.Pkg.Globals.Set(name, valueCopy(val))
 		case bytecode.OpGlobalRef:

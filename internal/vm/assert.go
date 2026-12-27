@@ -544,7 +544,11 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 				if at, ok := gv.V.(interface{ APIType() hostbridge.Type }); ok {
 					return at.APIType() == runtime.HostType(et)
 				}
-				return hostbridge.TypeOf(gv.V) == runtime.HostType(et)
+				rt, ht := hostbridge.TypeOf(gv.V), runtime.HostType(et)
+				if ht.Kind() != hostbridge.KindPointer {
+					ht = hostbridge.PointerTo(ht) // time.Time's zero is no pointer
+				}
+				return rt == ht
 			}
 			if rt := hostbridge.TypeOf(gv.V); rt.Kind() == hostbridge.KindPointer && v.hostTypedefIs(rt.Elem(), et) {
 				return true
@@ -1992,6 +1996,11 @@ func mintWeakRefOf(x runtime.Value) (func() runtime.Value, func() bool, runtime.
 			return nil
 		}, func() bool { return w.Value() != nil }, r
 	case *runtime.GoValue:
+		if _, ok := r.V.(*runtime.StringPtr); ok {
+			// the box is made per read of the string's data word; the
+			// bytes live as long as the string, which it does not know.
+			break
+		}
 		w := weak.Make(r)
 		return func() runtime.Value {
 			if g := w.Value(); g != nil {

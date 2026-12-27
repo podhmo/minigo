@@ -336,6 +336,10 @@ func (c *compiler) localTypeDecl(ts *ast.TypeSpec) {
 		td.Kind = runtime.KindAlias
 	}
 	td.LocalTypes = c.fs.localTypeDefs()
+	if td.LocalTypes == nil {
+		td.LocalTypes = map[string]*runtime.TypeDef{}
+	}
+	td.LocalTypes[td.Name] = td // it may refer to itself
 	slot := c.fs.declare(ts.Name.Name, ts.Pos())
 	c.fs.recordType(ts.Name.Name, ts, td, isIface)
 	c.emit(bytecode.OpConst, c.constIdx(td), 0, ts.Pos())

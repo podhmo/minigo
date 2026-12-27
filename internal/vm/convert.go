@@ -590,10 +590,73 @@ func (v *VM) otherLayout(ref runtime.Value, et *runtime.TypeDef) bool {
 	case ut != nil && ut.Kind == runtime.KindStruct && ut.HostNew == nil:
 		dst = aggregate
 	}
+	if ut != nil && runtime.ArrayTypedef(ut) {
+		// an array of numbers, over one of numbers stored in another way
+		if from, to := v.numberFormat(valueTypedef(x)), v.numberFormat(et); from != 0 && to != 0 && from != to {
+			return true
+		}
+	}
 	if src == unknown || dst == unknown || dst == aggregate && src > slice {
 		return false
 	}
 	return src != dst
+}
+
+// numberFormat identifies how the numbers are stored that td, a number type
+// or possibly nested arrays of one, is made of. It is 0 for other types.
+func (v *VM) numberFormat(td *runtime.TypeDef) int {
+	for td != nil && runtime.ArrayTypedef(v.peelNamed(td)) {
+		et, err := v.H.ElemOf(v.peelNamed(td))
+		if err != nil {
+			return 0
+		}
+		td = et
+	}
+	if td == nil {
+		return 0
+	}
+	switch v.underlyingShape(td) {
+	case "uint8", "byte":
+		return 1
+	case "int8":
+		return 2
+	case "uint16":
+		return 3
+	case "int16":
+		return 4
+	case "uint32":
+		return 5
+	case "int32", "rune":
+		return 6
+	case "int", "int64", "uint", "uint64", "uintptr":
+		return 7
+	case "float32":
+		return 8
+	case "float64":
+		return 9
+	}
+	return 0
+}
+
+// arrayAt returns the pointer to the array of type at that starts at the
+// element ref points to: (*[N]T)(unsafe.Pointer(&s[i])). It is nil when ref
+// or at is something else.
+func (v *VM) arrayAt(ref runtime.Value, at *runtime.TypeDef) (runtime.Value, error) {
+	n, isArray := v.arrayLen(v.topFrame(), at)
+	r, isElem := runtime.Unwrap(ref).(*runtime.IndexRef)
+	if !isArray || !isElem || r.Slice() == nil {
+		return nil, nil
+	}
+	i, isInt := runtime.Unwrap(r.Key).(int64)
+	et := v.elemTypedef(v.topFrame(), at)
+	el, _ := runtime.Deref(ref)
+	if _, nested := runtime.Unwrap(el).(*runtime.Slice); nested || !isInt || et == nil {
+		return nil, nil
+	}
+	if s := r.Slice(); i+n <= s.Cap() {
+		return &runtime.Cell{Elem: s.Reslice(i, i+n, i+n, at, true)}, nil
+	}
+	return nil, fmt.Errorf("cannot convert to *%s: the array goes past the end of what the pointer points into", tdName(at))
 }
 
 // pointeeShapeEq reports whether the value under an untagged pointer
@@ -945,6 +1008,10 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 		if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && et != nil && v.otherLayout(x, et) {
 			dv, _ := runtime.Deref(x)
 			return nil, fmt.Errorf("cannot keep a pointer to %s as %s: only a direct read like *(%s)(p) can look at it as another type", typeNameOf(dv), tdName(td), tdName(td))
+		} else if err == nil && et != nil {
+			if arr, err := v.arrayAt(x, et); arr != nil || err != nil {
+				return arr, err
+			}
 		}
 	}
 	var ptag *runtime.TypeDef

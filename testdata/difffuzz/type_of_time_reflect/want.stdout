@@ -1,0 +1,6 @@
+true true
+true true true
+main.TS main.TS {0 0 <nil>} {0 0 <nil>}
+main.TS{wall:0x0, ext:0, loc:(*time.Location)(nil)} main.TS{wall:0x0, ext:0, loc:(*time.Location)(nil)}
+true true
+true true

@@ -95,7 +95,7 @@ func TypIdentical(a, b *TypeDef) bool {
 			// from reflect.TypeOf (engine-internal handles, generic
 			// inference on unregistered host values) does not — they
 			// name the same Go type when their boxes' natives match.
-			return a.HostNew != nil && b.HostNew != nil && HostType(a) == HostType(b)
+			return a.HostNew != nil && b.HostNew != nil && hostNamed(a) == hostNamed(b)
 		}
 		return a.Name != "" && canonBasicName(a.Name) == canonBasicName(b.Name) && pkgPathEq(a.Pkg, b.Pkg) && bindsEq(a.Binds, b.Binds)
 	}

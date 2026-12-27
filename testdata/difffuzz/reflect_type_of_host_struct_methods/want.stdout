@@ -1,0 +1,20 @@
+main.MyT struct 1 1
+false false false
+main.MyT struct 1 1
+false false false
+main.MyT struct 1 1
+false false false
+*main.MyT ptr 1 1
+false false false
+*main.MyT ptr 1 1
+false false false
+*main.MyT ptr 1 1
+false false false
+main.MB struct 0 0
+false false false
+*main.MB ptr 0 0
+false false false
+main.MD int64 0 0
+false false false
+{0 0 <nil>} {wall:0 ext:0 loc:<nil>} main.MyT{wall:0x0, ext:0, loc:(*time.Location)(nil)}
+3

@@ -1,0 +1,7 @@
+func(interface {}) interface {} true true true
+func(main.S, *main.S, *bytes.Buffer, ...main.S) (main.S, error) 4 *main.S *bytes.Buffer []main.S true error true func true
+true
+true
+func()
+{8}
+reflect.FuncOf: last arg of variadic func must be slice

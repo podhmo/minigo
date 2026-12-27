@@ -49,10 +49,65 @@ type RValue struct {
 	// (gc's Method.Type and Method.Func.Type agree), even though the
 	// underlying real method takes the value form.
 	rtSig reflect.Type
+	// slot marks a script value of a bound host slice type (net.IP): host
+	// loads it into rv, and wrote stores rv back.
+	slot bool
 }
 
 // host reports whether this value delegates to a real reflect.Value.
-func (v *RValue) host() bool { return v != nil && v.rv.IsValid() }
+func (v *RValue) host() bool {
+	if v != nil && v.td != nil && v.td.HostNew != nil && (v.slot || !v.rv.IsValid()) {
+		if rt := hostSliceType(v.td); rt != nil {
+			v.load(rt)
+		}
+	}
+	return v != nil && v.rv.IsValid()
+}
+
+// hostSliceType returns the host type that td binds when it is a slice,
+// else nil.
+func hostSliceType(td *runtime.TypeDef) reflect.Type {
+	if td == nil || td.HostNew == nil {
+		return nil
+	}
+	if rt := reflect.TypeOf(td.HostNew()); rt != nil && rt.Kind() == reflect.Slice {
+		return rt
+	}
+	return nil
+}
+
+// load sets rv to the script value v views, of the host slice type rt. It
+// is settable when v is.
+func (v *RValue) load(rt reflect.Type) {
+	x := v.get()
+	cur := reflect.Zero(rt)
+	switch p := runtime.Unwrap(x).(type) {
+	case nil, runtime.Nil, *runtime.TypedNil:
+	case *runtime.GoValue:
+		if hv := reflect.ValueOf(p.V); hv.IsValid() && hv.CanConvert(rt) {
+			cur = hv.Convert(rt)
+		}
+	default:
+		hv, err := toHost(x, rt, v.e)
+		if err != nil {
+			trap("cannot view the value as a %s: %s", rt.String(), err)
+		}
+		cur = hv
+	}
+	if v.ref != nil {
+		addressable := reflect.New(rt).Elem()
+		addressable.Set(cur)
+		cur = addressable
+	}
+	v.rv, v.slot = cur, true
+}
+
+// wrote stores rv back after a method changed it.
+func (v *RValue) wrote() {
+	if v.slot {
+		v.set(runtime.Tag(v.td, &runtime.GoValue{V: v.rv.Interface()}))
+	}
+}
 
 // LinkCopiedKey implements runtime.CopyKeyLinker: an assignment copy
 // keys like its root box — gc's copied Value keeps the same data
@@ -128,7 +183,7 @@ func (v *RValue) APIType() reflect.Type { return reflect.TypeOf(reflect.Value{})
 // payload handed to Interface/Append/SetMapIndex/Send cannot alias
 // the location it was read from.
 func (v *RValue) ifaceVal() any {
-	if v.host() {
+	if v.host() && !v.slot {
 		x := v.rv.Interface()
 		// ValueOf(a reflect.Value) holds a host reflect.Value over the
 		// facade; its payload is the facade value itself, so a callee
@@ -612,7 +667,7 @@ func kindOfValue(x runtime.Value) reflect.Kind {
 
 func (v *RValue) Type() *RType {
 	v.mustValid("Type")
-	if v.host() {
+	if v.host() && !v.slot {
 		rt := v.rv.Type()
 		if v.rtSig != nil {
 			rt = v.rtSig
@@ -766,7 +821,7 @@ func (v *RValue) Elem() *RValue {
 
 func (v *RValue) Addr() *RValue {
 	v.mustValid("Addr")
-	if v.host() {
+	if v.host() && !v.slot {
 		if !v.rv.CanAddr() {
 			plain("reflect.Value.Addr of unaddressable value")
 		}
@@ -803,7 +858,7 @@ func (v *RValue) CanSet() bool {
 		return false
 	}
 	if v.host() {
-		return v.rv.CanSet()
+		return v.rv.CanSet() && !v.ro
 	}
 	return v.ref != nil && !v.ro
 }
@@ -1064,6 +1119,12 @@ func (v *RValue) hostStruct() (reflect.Value, bool) {
 		}
 	}
 	hs, ok := runtime.HostStructValue(x)
+	if n, named := x.(*runtime.Named); named && !ok {
+		// a conversion to a type that the script declares: T(t)
+		if gv, isHost := n.V.(*runtime.GoValue); isHost && reflect.ValueOf(gv.V).Kind() == reflect.Struct {
+			hs, ok = gv.V, true
+		}
+	}
 	if !ok || isFacade(reflect.TypeOf(hs)) {
 		return reflect.Value{}, false
 	}
@@ -1375,6 +1436,7 @@ func (v *RValue) SetLen(n int) {
 	// slices carry cap in their Go backing.
 	if v.host() {
 		v.rv.SetLen(n)
+		v.wrote()
 		return
 	}
 	v.mustValid("SetLen")
@@ -1400,6 +1462,7 @@ func (v *RValue) SetCap(n int) {
 	// must lie in [len, cap].
 	if v.host() {
 		v.rv.SetCap(n)
+		v.wrote()
 		return
 	}
 	v.mustValid("SetCap")
@@ -1638,6 +1701,7 @@ func (v *RValue) Grow(n int) {
 	v.mustValid("Grow")
 	if v.host() {
 		v.rv.Grow(n)
+		v.wrote()
 		return
 	}
 	v.mustBeSettable("Grow")
@@ -1926,7 +1990,11 @@ func (v *RValue) SetMapIndex(k, x *RValue) {
 	if nilMap {
 		plain("assignment to entry in nil map")
 	}
-	m.Insert(normVal(k.ifaceVal()), normVal(x.ifaceVal()))
+	var kt *RType
+	if ktd := v.e.keyTdOf(v.td); ktd != nil {
+		kt = v.e.rtypeOf(ktd)
+	}
+	m.Insert(k.slotVal(kt), x.slotVal(v.e.elemRType(v.td)))
 }
 
 func (v *RValue) MapRange() *MapIter {
@@ -2045,6 +2113,10 @@ func (v *RValue) setIter(it *MapIter, at func(*MapIter) *RValue, name, mapName s
 	}
 	x := at(it)
 	v.mustValid(name)
+	if v.host() {
+		v.Set(x)
+		return
+	}
 	v.mustBeSettable(name)
 	if vt, xt := v.Type(), x.Type(); vt != nil && xt != nil && !xt.AssignableTo(vt) {
 		plain("%s: value of type %s is not assignable to type %s", mapName, xt.String(), vt.String())
@@ -2503,11 +2575,19 @@ func (v *RValue) set(val runtime.Value) {
 	v.val = val
 }
 
-// tagged restores a declared named-basic tag on stored scalars.
+// tagged restores a declared named-basic tag on stored scalars. The types
+// whose values the engine keeps without a tag get none, or the stored value
+// would not compare equal to one of the script's own.
 func (v *RValue) tagged(val runtime.Value) runtime.Value {
 	td := v.td
 	if td == nil || td.Name == "" || td.Name == "error" {
 		return val
+	}
+	if td.Pkg == nil && td.Spec == nil {
+		switch td.Name {
+		case "string", "int", "bool", "float64", "complex64", "complex128":
+			return val
+		}
 	}
 	switch td.Kind {
 	case runtime.KindNamedBasic:
@@ -2545,6 +2625,7 @@ func (v *RValue) Set(x *RValue) {
 			trap("reflect.Value.Set: %s", err)
 		}
 		v.rv.Set(rv)
+		v.wrote()
 		return
 	}
 	// Go's order: the target must be settable, then the source must be
@@ -2595,7 +2676,32 @@ func (v *RValue) Set(x *RValue) {
 	if x.host() {
 		val = &runtime.GoValue{V: x.rv.Interface()}
 	}
-	v.set(val)
+	v.set(x.typedAs(v.Type(), val))
+}
+
+// typedAs gives val, the value of v, the type t of the variable it is
+// stored in: a []string stored in one of type L []string becomes an L.
+func (v *RValue) typedAs(t *RType, val runtime.Value) runtime.Value {
+	if t == nil || t.td == nil || v.vc == nil {
+		return val
+	}
+	switch t.Kind() {
+	case reflect.Func, reflect.Map, reflect.Chan, reflect.Struct, reflect.Slice, reflect.Array, reflect.Pointer:
+	default:
+		return val
+	}
+	if from := v.Type(); from == nil || from == t || from.key == t.key {
+		return val
+	}
+	switch runtime.Unwrap(val).(type) {
+	case runtime.Nil, *runtime.IfaceNil:
+		return val
+	}
+	cv, err := v.vc.Convert(t.td, val)
+	if err != nil {
+		trap("cannot store a value of type %s as a %s: %s", v.Type().String(), t.String(), err)
+	}
+	return cv
 }
 
 func (v *RValue) SetZero() {
@@ -2604,6 +2710,7 @@ func (v *RValue) SetZero() {
 	v.mustValid("SetZero")
 	if v.host() {
 		v.rv.SetZero()
+		v.wrote()
 		return
 	}
 	v.mustBeSettable("SetZero")
@@ -2717,6 +2824,10 @@ func (v *RValue) SetComplex(x complex128) {
 	}
 	v.mustBeSettable("SetComplex")
 	v.expectKind("SetComplex", reflect.Complex64, reflect.Complex128)
+	if v.Kind() == reflect.Complex64 {
+		v.set(&runtime.GoValue{V: complex64(x)})
+		return
+	}
 	v.set(&runtime.GoValue{V: x})
 }
 
@@ -2735,6 +2846,7 @@ func (v *RValue) SetBytes(x []byte) {
 	v.mustValid("SetBytes")
 	if v.host() {
 		v.rv.SetBytes(x)
+		v.wrote()
 		return
 	}
 	// Go's order: settable first, then the slice kind, then the
@@ -2877,7 +2989,7 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 			args[i] = runtime.NIL
 			continue
 		}
-		args[i] = normVal(a.ifaceVal())
+		args[i] = a.slotVal(a.Type())
 	}
 	if isVariadicMakeFunc(v.get()) {
 		// Call folds the extras into a fresh non-nil slice, like
@@ -3199,7 +3311,7 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 		// no marker rides along).
 		args := make([]runtime.Value, len(in)-1, len(in))
 		for i, a := range in[:len(in)-1] {
-			args[i] = normVal(a.ifaceVal())
+			args[i] = a.slotVal(a.Type())
 		}
 		if !nilSlice {
 			args = append(args, &runtime.Spread{S: s})
@@ -3358,6 +3470,11 @@ func (v *RValue) Convert(t *RType) *RValue {
 			trap("reflect.Value.Convert: %s", err)
 		}
 		cv := rv.Convert(t.rt)
+		if hostSliceType(t.td) != nil {
+			out := v.e.wrap(v.vc, runtime.Tag(t.td, &runtime.GoValue{V: cv.Interface()}), nil, t.td)
+			out.ro = v.ro
+			return out
+		}
 		return &RValue{e: v.e, vc: v.vc, rv: cv, ro: v.ro || !cv.CanInterface()}
 	}
 	if st := v.Type(); st != nil && !st.ConvertibleTo(t) {
@@ -3445,6 +3562,10 @@ func (v *RValue) Convert(t *RType) *RValue {
 		}
 	case reflect.Bool:
 		out = v.Bool()
+	case reflect.Complex64:
+		out = &runtime.GoValue{V: complex64(v.Complex())}
+	case reflect.Complex128:
+		out = &runtime.GoValue{V: v.Complex()}
 	case reflect.Slice:
 		if v.Kind() == reflect.String {
 			var s *runtime.Slice
@@ -3508,6 +3629,11 @@ func (v *RValue) Convert(t *RType) *RValue {
 		} else {
 			out = v.get()
 		}
+	case reflect.Struct:
+		out = v.get()
+		if v.host() && v.rv.CanInterface() {
+			out = &runtime.GoValue{V: v.rv.Interface()}
+		}
 	default:
 		out = v.get()
 	}
@@ -3542,10 +3668,11 @@ func (v *RValue) Convert(t *RType) *RValue {
 			out = cv
 		}
 	}
-	if ntd != nil && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic && k != reflect.Interface {
-		if n, ok := out.(*runtime.Named); !ok || n.Typ != ntd {
-			out = &runtime.Named{Typ: ntd, V: out}
+	if ntd != nil && k != reflect.Interface {
+		if n, ok := out.(*runtime.Named); ok && n.Typ != ntd && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic {
+			out = n.V
 		}
+		out = (&RValue{td: ntd}).tagged(out)
 	}
 	// the read-only flag is sticky through Convert like Go's flagRO —
 	// an unexported-field value converts to an unexportable value.
@@ -3769,7 +3896,7 @@ func (v *RValue) Send(x *RValue) {
 		return
 	}
 	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
-		c.C <- x.ifaceVal()
+		c.C <- x.slotVal(v.e.elemRType(v.td))
 		return
 	}
 	trap("call of reflect.Value.Send on %s Value", v.kindStr())
@@ -3809,7 +3936,7 @@ func (v *RValue) TrySend(x *RValue) bool {
 	}
 	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		select {
-		case c.C <- x.ifaceVal():
+		case c.C <- x.slotVal(v.e.elemRType(v.td)):
 			return true
 		default:
 			return false
@@ -3849,6 +3976,25 @@ func arrayTypeOf(td *runtime.TypeDef) *ast.ArrayType {
 		return nil
 	}
 	return at
+}
+
+// slotVal returns v's value as a variable of type t holds it: a nil pointer,
+// slice, map, chan or func is nil there, but not when t, or a nil t of
+// unknown type, is an interface.
+func (v *RValue) slotVal(t *RType) runtime.Value {
+	x := normVal(v.ifaceVal())
+	if td := runtime.BoxedNilTyp(x); td != nil && t != nil && t.Kind() != reflect.Interface {
+		return &runtime.TypedNil{Typ: td}
+	}
+	return v.typedAs(t, x)
+}
+
+// elemRType returns the type of td's elements, or nil.
+func (e *Env) elemRType(td *runtime.TypeDef) *RType {
+	if et := e.elemOf(td); et != nil {
+		return e.rtypeOf(et)
+	}
+	return nil
 }
 
 // normVal normalizes an ifaceVal payload back into a script value:
@@ -3894,6 +4040,21 @@ func toHost(v any, t reflect.Type, e *Env) (reflect.Value, error) {
 	switch x := v.(type) {
 	case nil, runtime.Nil:
 		return reflect.Zero(t), nil
+	case *runtime.IfaceNil:
+		if td := runtime.BoxedNilTyp(x); td != nil && t.Kind() != reflect.Interface {
+			return toHost(&runtime.TypedNil{Typ: td}, t, e)
+		}
+	case *runtime.TypedNil:
+		switch t.Kind() {
+		case reflect.Pointer, reflect.Slice, reflect.Map, reflect.Chan, reflect.Func:
+			return reflect.Zero(t), nil
+		}
+	case *runtime.Slice:
+		if t.Kind() == reflect.Slice && t.Elem().Kind() == reflect.Uint8 {
+			if b, ok := x.Bytes(); ok {
+				return reflect.ValueOf(b).Convert(t), nil
+			}
+		}
 	case *runtime.GoValue:
 		rv := reflect.ValueOf(x.V)
 		if rv.IsValid() && rv.Type().AssignableTo(t) {

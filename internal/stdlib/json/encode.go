@@ -118,6 +118,12 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 				}
 			}
 		}
+		if x.Typ != nil && x.Typ.File != nil && x.Typ.Kind != runtime.KindPointer && !jsonTypIsIface(x.Typ) {
+			// type T time.Time: encoded by its fields, not its methods
+			if v, ok := withoutMethods(x.V); ok {
+				return v
+			}
+		}
 		// the contents of an interface-typed tag are a copy —
 		// gc never treats them as addressable
 		return goJSONSeen(c, x.V, seen, addr && !jsonTypIsIface(x.Typ))
@@ -517,6 +523,35 @@ func jsonIsPtrValue(v runtime.Value) bool {
 			return false
 		}
 	}
+}
+
+// withoutMethods returns the struct that v, a value of a host type, holds
+// as one of a type with the same exported fields and no methods.
+func withoutMethods(v runtime.Value) (any, bool) {
+	gv, ok := v.(*runtime.GoValue)
+	if !ok {
+		return nil, false
+	}
+	rv := reflect.ValueOf(gv.V)
+	if rv.Kind() == reflect.Pointer {
+		rv = rv.Elem()
+	}
+	if rv.Kind() != reflect.Struct || rv.NumMethod() == 0 && reflect.PointerTo(rv.Type()).NumMethod() == 0 {
+		return nil, false
+	}
+	var fields []reflect.StructField
+	var values []reflect.Value
+	for f, x := range rv.Fields() {
+		if f.IsExported() {
+			fields = append(fields, reflect.StructField{Name: f.Name, Type: f.Type, Tag: f.Tag, Anonymous: f.Anonymous})
+			values = append(values, x)
+		}
+	}
+	out := reflect.New(reflect.StructOf(fields)).Elem()
+	for i, x := range values {
+		out.Field(i).Set(x)
+	}
+	return out.Interface(), true
 }
 
 // jsonUnsupported stands in for a script value of a type JSON cannot

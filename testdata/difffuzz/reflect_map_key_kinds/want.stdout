@@ -1,0 +1,8 @@
+true 4 int64
+true 4 int
+true 4 uint64
+true a main.K
+true a interface {}
+true 2 float64
+true [1 2] [2]int
+true {1} struct { A int }

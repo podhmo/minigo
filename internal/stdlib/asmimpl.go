@@ -2,7 +2,9 @@ package stdlib
 
 import (
 	"fmt"
+	"go/constant"
 	"math/bits"
+	"strings"
 	"sync/atomic"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -58,17 +60,52 @@ var intrinsicImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) 
 	"crypto/internal/fips140/edwards25519/field.feSquare":  feSquareN,
 	"crypto/internal/fips140/edwards25519/field.feSquareN": feSquareN,
 
-	"crypto/internal/fips140/bigmod.addMulVVW":       addMulVVW,
-	"crypto/internal/fips140/nistec/fiat.p384Mul":    p384Op("p384Mul", p384Mul),
-	"crypto/internal/fips140/nistec/fiat.p384Square": p384Op("p384Square", p384Mul),
-	"crypto/internal/fips140/nistec/fiat.p384Add":    p384Op("p384Add", p384Add),
-	"crypto/internal/fips140/nistec/fiat.p384Sub":    p384Op("p384Sub", p384Sub),
+	"crypto/internal/fips140/bigmod.addMulVVW":     addMulVVW,
+	"crypto/internal/fips140/bigmod.addMulVVW1024": addMulVVWn(1024 / 64),
+	"crypto/internal/fips140/bigmod.addMulVVW1536": addMulVVWn(1536 / 64),
+	"crypto/internal/fips140/bigmod.addMulVVW2048": addMulVVWn(2048 / 64),
 
 	"crypto/internal/sysrand.Read": sysrandRead,
 	"crypto/md5.block":             md5Block,
 
 	"encoding/json/internal/jsonwire.ConsumeWhitespace":   jsonConsumeWhitespace,
 	"encoding/json/internal/jsonwire.ConsumeSimpleString": jsonConsumeSimpleString,
+}
+
+// intrinsicMethods are the methods, by package path, receiver type and name,
+// whose body is not run either. The implementation gets the receiver as the
+// first argument.
+var intrinsicMethods = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error){
+	"crypto/internal/fips140/bigmod.Nat.montgomeryMul": natMontgomeryMul,
+	"crypto/internal/fips140/bigmod.Nat.shiftIn":       natShiftIn,
+	"crypto/internal/fips140/bigmod.Nat.assign":        natAssign,
+	"crypto/internal/fips140/bigmod.Nat.add":           natAdd,
+	"crypto/internal/fips140/bigmod.Nat.sub":           natSub,
+}
+
+// MethodImpl returns the host implementation of the method fn, or nil when
+// its body runs.
+func MethodImpl(fn *runtime.Function) *runtime.BuiltinFunc {
+	if fn.Pkg == nil || fn.Recv == "" {
+		return nil
+	}
+	name := fn.Pkg.Path + "." + fn.Recv + "." + strings.TrimPrefix(fn.Name, fn.Recv+".")
+	impl, ok := intrinsicMethods[name]
+	if !ok {
+		return nil
+	}
+	return &runtime.BuiltinFunc{Name: name, Fn: impl}
+}
+
+func init() {
+	for name, f := range fiatFields {
+		intrinsicImpls["crypto/internal/fips140/nistec/fiat."+name+"Selectznz"] = f.selectznz
+		for op, impl := range map[string]func(a, b []uint64) []uint64{
+			"Mul": f.mul, "Square": f.mul, "Add": f.add, "Sub": f.sub,
+		} {
+			intrinsicImpls["crypto/internal/fips140/nistec/fiat."+name+op] = f.intrinsic(name+op, impl)
+		}
+	}
 }
 
 // boolToUint8 is not constant-time: neither is the interpreter around it.
@@ -149,7 +186,11 @@ func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, b
 	if !ok {
 		return nil, false
 	}
-	return &runtime.BuiltinFunc{Name: pkg.Path + "." + name, Fn: impl}, true
+	bf := &runtime.BuiltinFunc{Name: pkg.Path + "." + name, Fn: impl}
+	if f, ok := bitsFuncs[name]; ok && pkg.Path == "math/bits" {
+		bf.Target = f.target
+	}
+	return bf, true
 }
 
 // md5Block is crypto/md5's block(dig, p): MD5 compression of each
@@ -250,7 +291,12 @@ func wordOf(v runtime.Value) uint64 {
 		return n
 	case float64:
 		return uint64(n)
-	case *runtime.UConst, *runtime.GoValue:
+	case *runtime.UConst:
+		if u, ok := constant.Uint64Val(n.V); ok && !n.Wrap && n.V.Kind() == constant.Int {
+			return u
+		}
+		return uint64(Int64Of(n))
+	case *runtime.GoValue:
 		return uint64(Int64Of(n))
 	default:
 		panic(&runtime.Trap{Reason: fmt.Sprintf("assembly primitive: %T is not an integer", n)})

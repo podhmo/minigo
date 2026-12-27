@@ -62,22 +62,22 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 		}
 		return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(n), stdlib.ErrVal(err)}}, nil
 	}, hex.Decode)
-	tbl["NewEncoder"] = h.FnvcRaw("hex.NewEncoder", 1, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
-		w, err := ad.AsWriterVM(vc, a[0])
+	tbl["NewEncoder"] = h.FnvcRaw("hex.NewEncoder", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+		w, err := ad.AsWriterVM(vc, raw[0])
 		if err != nil {
 			return nil, fmt.Errorf("hex.NewEncoder: %w", err)
 		}
 		return &runtime.GoValue{V: hex.NewEncoder(w)}, nil
 	}, hex.NewEncoder)
-	tbl["NewDecoder"] = h.FnvcRaw("hex.NewDecoder", 1, func(_ runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
-		r, err := ad.AsReader(a[0])
+	tbl["NewDecoder"] = h.FnvcRaw("hex.NewDecoder", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+		r, err := ad.AsReaderVM(vc, raw[0])
 		if err != nil {
 			return nil, fmt.Errorf("hex.NewDecoder: %w", err)
 		}
 		return &runtime.GoValue{V: hex.NewDecoder(r)}, nil
 	}, hex.NewDecoder)
-	tbl["Dumper"] = h.FnvcRaw("hex.Dumper", 1, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
-		w, err := ad.AsWriterVM(vc, a[0])
+	tbl["Dumper"] = h.FnvcRaw("hex.Dumper", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+		w, err := ad.AsWriterVM(vc, raw[0])
 		if err != nil {
 			return nil, fmt.Errorf("hex.Dumper: %w", err)
 		}

@@ -11,6 +11,8 @@ import (
 	"context"
 	"fmt"
 	"go/ast"
+	"io"
+	"os"
 	"reflect"
 	"sync"
 
@@ -71,7 +73,7 @@ import (
 // them: bound packages build on first use through the install entry.
 func (e *Engine) registerStdlib() {
 	h := &hostHelpers{env: bindEnv{e}}
-	e.pending.Register("fmt", func() { stdfmt.Install(e.bindBound, h, h.ioAdapters(), h.out) })
+	e.pending.Register("fmt", func() { stdfmt.Install(e.bindBound, h, h.ioAdapters(), func() io.Writer { return e.printOut(h) }) })
 	e.pending.Register("errors", func() { stdliberrors.Install(e.bindBound, h) })
 	e.pending.Register("strings", func() { stdlibstrings.Install(e.bindBound, h, e.td.TypedSeq) })
 	e.pending.Register("strconv", func() { stdlibstrconv.Install(e.bindBound) })
@@ -227,6 +229,37 @@ func (e *Engine) hostPackageOf(path string) *runtime.Package {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	return e.pkgs[path]
+}
+
+// printOut is where fmt.Print writes: the output of the engine, or the file
+// that the script assigned to os.Stdout.
+func (e *Engine) printOut(h *hostHelpers) io.Writer {
+	engineOut := h.out()
+	e.mu.Lock()
+	p := e.pkgs["os"]
+	e.mu.Unlock()
+	if p == nil {
+		return engineOut
+	}
+	v, ok := p.Globals.Get("Stdout")
+	if !ok {
+		return engineOut
+	}
+	if c, ok := v.(*runtime.Cell); ok {
+		v = c.Elem
+	}
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.GoValue:
+		if _, initial := x.V.(*stdlibos.EngineStdout); initial {
+			return engineOut
+		}
+		if w, ok := x.V.(io.Writer); ok {
+			return w
+		}
+	case nil, runtime.Nil, *runtime.TypedNil:
+		return (*os.File)(nil) // whose Write returns os.ErrInvalid
+	}
+	return engineOut
 }
 
 // installBound installs a registered path's bound package on first use.

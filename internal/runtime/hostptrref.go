@@ -15,6 +15,13 @@ type HostPtrRef struct {
 	V *GoValue // boxes a non-nil reflect.Ptr
 }
 
+// Location is implemented by a host value, boxed in a [GoValue], that is a
+// pointer to a variable with no storage of its own in Go or in the script.
+type Location interface {
+	Load() (Value, bool)
+	Store(Value) bool
+}
+
 // hostPtrLoc resolves v to the [HostPtrRef] a boxed host pointer names:
 // the pointer itself when v is one, or the value one dereference in
 // when v is the storage ref holding it (the DerefRef operand is the
@@ -117,6 +124,9 @@ func hostBasicKind(k reflect.Kind) bool {
 // dispatch; an unnamed scalar returns its value outright — no methods
 // exist to dispatch and a *T box would misread as a pointer.
 func (r *HostPtrRef) Get() (Value, bool) {
+	if l, ok := r.V.V.(Location); ok {
+		return l.Load()
+	}
 	el, ok := r.elem()
 	if !ok {
 		return nil, false
@@ -134,6 +144,9 @@ func (r *HostPtrRef) Get() (Value, bool) {
 // an assignable type; a script value reports unset — converting it is
 // the marshaller's job, which a bare location cannot reach.
 func (r *HostPtrRef) Set(v Value) bool {
+	if l, ok := r.V.V.(Location); ok {
+		return l.Store(v)
+	}
 	el, ok := r.elem()
 	if !ok || !el.CanSet() {
 		return false

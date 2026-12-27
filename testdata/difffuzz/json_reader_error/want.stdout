@@ -1,0 +1,12 @@
+boom true
+parse error on line 1, column 2: bare " in non-quoted-field false
+boom true
+boom true
+E true
+parse error on line 1, column 2: bare " in non-quoted-field false
+E true
+E true
+unexpected EOF true
+parse error on line 1, column 2: bare " in non-quoted-field false
+unexpected EOF true
+unexpected EOF true

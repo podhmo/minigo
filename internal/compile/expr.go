@@ -510,6 +510,30 @@ func (c *compiler) typeExprAt(e ast.Expr, teFile *syntax.File) {
 	c.typeExpr(e)
 }
 
+// hiddenQualifier reports whether a local variable hides the package that
+// qualifies the type sel.
+func (c *compiler) hiddenQualifier(sel *ast.SelectorExpr) bool {
+	id, ok := sel.X.(*ast.Ident)
+	return ok && c.fs.lookupBinding(id.Name) != nil
+}
+
+// genericExpr emits the generic type e of an instantiation.
+func (c *compiler) genericExpr(e ast.Expr) {
+	switch t := e.(type) {
+	case *ast.Ident:
+		if b := c.fs.lookupBinding(t.Name); b != nil && !b.typeDecl {
+			c.typeIdent(e, t.Name)
+			return
+		}
+	case *ast.SelectorExpr:
+		if c.hiddenQualifier(t) {
+			c.typeExpr(e)
+			return
+		}
+	}
+	c.expr(e)
+}
+
 // typeExpr emits a push of *runtime.TypeDef for a type expression.
 func (c *compiler) typeExpr(e ast.Expr) {
 	// under pkgScopeTyp the spelling belongs to a package decl: its
@@ -532,9 +556,10 @@ func (c *compiler) typeExpr(e ast.Expr) {
 			// the VM to find its file's imports by, and the type it
 			// names may be unexported.
 			c.emit(bytecode.OpDeferredTyp, c.exprSite(t, e.Pos()), 0, e.Pos())
-		} else if c.pkgScopeTyp != nil {
+		} else if c.pkgScopeTyp != nil || c.hiddenQualifier(t) {
 			// pkg.Type spelled in the decl's file — the use site
-			// may not import pkg at all.
+			// may not import pkg at all — or `lib := lib.T{}`, which
+			// types the new variable after it was declared.
 			c.emit(bytecode.OpEvalFragment, c.constIdx(&bytecode.ASTFragment{Expr: t, File: file}), 0, e.Pos())
 		} else {
 			c.trapMissingHostTypeMember(t)
@@ -572,11 +597,11 @@ func (c *compiler) typeExpr(e ast.Expr) {
 		c.typeExpr(t.X)
 	case *ast.IndexExpr:
 		// generic instantiation T[Args]: args in type position
-		c.expr(t.X)
+		c.genericExpr(t.X)
 		c.typeExpr(t.Index)
 		c.emit(bytecode.OpInstantiate, 1, 0, t.Lbrack)
 	case *ast.IndexListExpr:
-		c.expr(t.X)
+		c.genericExpr(t.X)
 		for _, i := range t.Indices {
 			c.typeExpr(i)
 		}

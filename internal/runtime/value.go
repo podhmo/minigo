@@ -1469,6 +1469,45 @@ type typedKey struct {
 	v   Value
 }
 
+// PlainComplex returns a complex64 or complex128 value without the tag that
+// a constant or a store through reflect puts on it: the host value says its
+// type already, as that of a computed one does. Other values, and those of
+// declared types, come back as they are.
+func PlainComplex(v Value) Value {
+	n, ok := v.(*Named)
+	if !ok || n.Typ == nil || n.Typ.Spec != nil || n.Typ.Name != "complex64" && n.Typ.Name != "complex128" {
+		return v
+	}
+	x := n.V
+	if u, ok := x.(*UConst); ok {
+		mv, err := UConstNative(u)
+		if err != nil {
+			return v
+		}
+		x = Unwrap(mv)
+	}
+	if gv, ok := x.(*GoValue); ok {
+		x = gv.V
+	}
+	var c complex128
+	switch x := x.(type) {
+	case complex128:
+		c = x
+	case complex64:
+		c = complex128(x)
+	case float64:
+		c = complex(x, 0)
+	case int64:
+		c = complex(float64(x), 0)
+	default:
+		return v
+	}
+	if n.Typ.Name == "complex64" {
+		return &GoValue{V: complex64(c)}
+	}
+	return &GoValue{V: c}
+}
+
 // IfaceKeyOf is [CanonicalKey] for a key of an interface-typed map
 // ([Map.IfaceKey]): Go keys an interface by (dynamic type, value), so a
 // scalar's type tag joins the key — map[any]int{int8(1): 1}[1] misses,
@@ -1479,6 +1518,7 @@ type typedKey struct {
 // default types (int, float64, string, bool, complex128) key like
 // CanonicalKey; composites already key by type.
 func IfaceKeyOf(v Value) Value {
+	v = PlainComplex(v)
 	if tk, ok := typedScalarKeyOf(v); ok {
 		// keep tk whole: a NaN payload's nonce lives inside its
 		// mapKey repr, so the outer tag must not be peeled off —
@@ -2528,6 +2568,17 @@ func HostType(td *TypeDef) reflect.Type {
 	return rt
 }
 
+// hostNamed returns the named type behind HostType(td): the zero of most
+// structs is a pointer, that of time.Time is not, and a typedef made from the
+// host type cannot tell.
+func hostNamed(td *TypeDef) reflect.Type {
+	rt := HostType(td)
+	if rt != nil && rt.Kind() == reflect.Pointer && rt.Name() == "" {
+		rt = rt.Elem()
+	}
+	return rt
+}
+
 // HostNilable reports whether td is a bound host type whose values can be
 // nil. A host type is classed a struct whatever its shape; the kind of the
 // host type itself tells a named slice or map (net.IP, http.Header). A type
@@ -2894,6 +2945,15 @@ func ellipsisPos(x Value) (int64, bool) {
 // method of the same name.
 type ScriptMethoder interface {
 	ScriptMethod(name string) (func(VMCaller, []Value) (Value, error), bool)
+}
+
+// FieldSyncer is implemented by a host value (boxed in a GoValue) whose
+// fields show script state that is stored elsewhere.
+type FieldSyncer interface {
+	// LoadFields updates the fields before a script reads or stores one.
+	LoadFields()
+	// StoreField carries over the store a script made to a field.
+	StoreField(name string) error
 }
 
 type VMCaller interface {
@@ -3587,17 +3647,28 @@ func IfaceMember(c MemberLookup, v Value, name string) (Value, bool) {
 // printpanics treats a panic during the Error/String probe as fatal),
 // while every other failure reports (s, ok) the lenient way.
 func ifaceCallStringFatal(c MemberCaller, v Value, name string) (s string, ok bool, inner *Panic) {
+	s, ok, inner, _ = callString(c, v, name)
+	return s, ok, inner
+}
+
+// callString calls v's method name, which returns a string. inner is the
+// script panic that the method raised, trap the reason it could not run to
+// its end.
+func callString(c MemberCaller, v Value, name string) (s string, ok bool, inner *Panic, trap *Trap) {
 	defer func() {
 		if r := recover(); r != nil {
-			if p, isPanic := r.(*Panic); isPanic {
-				inner = p
+			switch r := r.(type) {
+			case *Panic:
+				inner = r
+			case *Trap:
+				trap = r
 			}
 			s, ok = "", false
 		}
 	}()
 	m, ok := IfaceMember(c, v, name)
 	if !ok || !isStringerMember(m) {
-		return "", false, nil
+		return "", false, nil, nil
 	}
 	r, err := c.Call(m, nil)
 	if err != nil {
@@ -3607,20 +3678,26 @@ func ifaceCallStringFatal(c MemberCaller, v Value, name string) (s string, ok bo
 		// method panicking, not as the method being absent.
 		var p *Panic
 		if errors.As(err, &p) {
-			return "", false, p
+			return "", false, p, nil
 		}
-		return "", false, nil
+		errors.As(err, &trap)
+		return "", false, nil, trap
 	}
-	s, ok = r.(string)
-	return s, ok, nil
+	s, ok = Unwrap(r).(string)
+	return s, ok, nil, nil
 }
 
 // IfaceCallStringPanic is [IfaceCallString] that also returns the script
 // panic the method raised, so the caller can report it as fmt does
 // (`%!v(PANIC=String method: ...)`). The panic is nil for an absent
-// method, a signature mismatch, or an ordinary call failure.
+// method or a signature mismatch. A trap in the method goes on unwinding, as
+// output without the method's text would be silently wrong.
 func IfaceCallStringPanic(c MemberCaller, v Value, name string) (string, bool, *Panic) {
-	return ifaceCallStringFatal(c, v, name)
+	s, ok, inner, trap := callString(c, v, name)
+	if trap != nil {
+		panic(trap)
+	}
+	return s, ok, inner
 }
 
 // PanicPrintString returns the text Go prints for p's value after
@@ -3658,7 +3735,7 @@ func IfaceCallString(c MemberCaller, v Value, name string) (s string, ok bool) {
 	if err != nil {
 		return "", false
 	}
-	s, ok = r.(string)
+	s, ok = Unwrap(r).(string)
 	return s, ok
 }
 

@@ -1,0 +1,3 @@
+%!v(PANIC=String method: boo) [%!v(PANIC=String method: boox)] %!v(PANIC=Format method: ff)
+<nil>
+%!d(PANIC=Format method: ff)

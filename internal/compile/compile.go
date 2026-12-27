@@ -203,7 +203,30 @@ func Func(fn *runtime.Function) error { return funcStrict(fn, false) }
 func FuncStrict(fn *runtime.Function) error { return funcStrict(fn, true) }
 
 func funcStrict(fn *runtime.Function, strict bool) error {
-	return compileFuncStrict(fn, strict)
+	return compileFuncStrict(fn, strict, nil)
+}
+
+// HostFunc compiles fn.Decl, which declares a method with named parameters,
+// with a call of impl in place of its body: impl gets the receiver and the
+// arguments and returns the results.
+func HostFunc(fn *runtime.Function, impl *runtime.BuiltinFunc) error {
+	return compileFuncStrict(fn, false, impl)
+}
+
+// hostCall emits return impl(receiver, parameters...).
+func (c *compiler) hostCall(d *ast.FuncDecl, impl *runtime.BuiltinFunc) {
+	callee := &ast.Ident{Name: c.fresh("$host"), NamePos: d.Pos()}
+	c.emit(bytecode.OpConst, c.constIdx(impl), 0, d.Pos())
+	c.emit(bytecode.OpNewLocal, c.fs.declare(callee.Name, d.Pos()), 0, d.Pos())
+	call := &ast.CallExpr{Fun: callee, Lparen: d.Pos(), Rparen: d.Pos()}
+	for _, l := range []*ast.FieldList{d.Recv, d.Type.Params} {
+		for _, f := range l.List {
+			for _, n := range f.Names {
+				call.Args = append(call.Args, &ast.Ident{Name: n.Name, NamePos: d.Pos()})
+			}
+		}
+	}
+	c.stmt(&ast.ReturnStmt{Return: d.Pos(), Results: []ast.Expr{call}})
 }
 
 // emitImplicitReturn emits the function body's fallthrough epilogue. Go
@@ -261,7 +284,9 @@ func containsBreak(st ast.Stmt) bool {
 	return found
 }
 
-func compileFuncStrict(fn *runtime.Function, strict bool) error {
+// compileFuncStrict compiles fn, with a call of host for its body unless
+// host is nil.
+func compileFuncStrict(fn *runtime.Function, strict bool, host *runtime.BuiltinFunc) error {
 	spike.EnterCompile()
 	defer spike.LeaveCompile()
 	c := &compiler{pkg: fn.Pkg, file: fn.File, fs: newFScope(nil), ch: &bytecode.Chunk{Name: fn.Name}, labels: map[string]*labelInfo{}, binds: fn.Binds, symName: fn.Name, iotaVal: -1, strictLazy: strict}
@@ -354,7 +379,9 @@ func compileFuncStrict(fn *runtime.Function, strict bool) error {
 	c.ch.NResults = nresults
 	c.results = syntax.FieldTypes(fn.Decl.Type.Results)
 
-	if fn.Decl.Body != nil {
+	if host != nil {
+		c.hostCall(fn.Decl, host)
+	} else if fn.Decl.Body != nil {
 		// the body's outermost scope is the signature's block — params
 		// and named results live beside top-level `:=` names, so
 		// `a, b, s := f()` with s a result name assigns, not shadows.

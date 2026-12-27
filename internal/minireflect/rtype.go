@@ -31,6 +31,9 @@ type RType struct {
 	keyTd   *runtime.TypeDef
 	isArray bool
 	alen    int
+	// the parameters and results of a type FuncOf made, which has no
+	// file to resolve the names of td.Anon in
+	in, out []*RType
 }
 
 // APIType spells the facade as reflect.Type — the public interface the
@@ -63,6 +66,8 @@ type Method struct {
 	Func    *RValue
 }
 
+func (m *Method) IsExported() bool { return m.PkgPath == "" }
+
 // rtypeOf interns a script typedef.
 func (e *Env) rtypeOf(td *runtime.TypeDef) *RType {
 	// an alias IS its target: the Type carries the target typedef so
@@ -73,7 +78,11 @@ func (e *Env) rtypeOf(td *runtime.TypeDef) *RType {
 	// for — field/kind ops answer the public surface (reflect.Value's
 	// abi fields), while methodRT maps it back to the internal type
 	// whose methods dispatch on facade receivers.
-	return e.intern(e.keyOf(td), td, e.facadeRT[td])
+	rt := e.facadeRT[td]
+	if rt == nil {
+		rt = hostSliceType(td)
+	}
+	return e.intern(e.keyOf(td), td, rt)
 }
 
 // peelAlias follows `type A = T` chains to the target typedef.
@@ -102,8 +111,17 @@ func (e *Env) hostTypeOf(rt reflect.Type) *RType {
 		if e.h.TypeAlias != nil {
 			rt = e.h.TypeAlias(rt)
 		}
+		// a predeclared type is the script's own, whichever side asks for
+		// it first: New and Zero of it make values that script code holds.
+		if rt.PkgPath() == "" && isPredeclared(rt.Kind()) {
+			return e.rtypeOf(runtime.BasicTypedef(rt.Name()))
+		}
 	}
 	return e.intern(hostTypeKey(rt), nil, rt)
+}
+
+func isPredeclared(k reflect.Kind) bool {
+	return reflect.Bool <= k && k <= reflect.Complex128 || k == reflect.String
 }
 
 // publicRT rewrites the facade's own host types inside a host type to
@@ -852,7 +870,34 @@ func (t *RType) String() string {
 	if t.rt != nil {
 		return t.rt.String()
 	}
+	if t.in != nil || t.out != nil {
+		return t.funcOfString()
+	}
 	return runtime.DisplayName(t.td)
+}
+
+// funcOfString spells a type FuncOf made, whose td cannot tell a package's
+// name from its path.
+func (t *RType) funcOfString() string {
+	list := func(ts []*RType) []string {
+		ss := make([]string, len(ts))
+		for i, t := range ts {
+			ss[i] = t.String()
+		}
+		return ss
+	}
+	in, out := list(t.in), list(t.out)
+	if t.IsVariadic() {
+		in[len(in)-1] = "..." + t.in[len(in)-1].Elem().String()
+	}
+	s := "func(" + strings.Join(in, ", ") + ")"
+	switch len(out) {
+	case 0:
+		return s
+	case 1:
+		return s + " " + out[0]
+	}
+	return s + " (" + strings.Join(out, ", ") + ")"
 }
 
 func (t *RType) Elem() *RType {
@@ -907,10 +952,17 @@ func (t *RType) Len() int {
 // hostStruct is the host view of a struct type bound to a host type, whose
 // typedef lists no fields, or nil.
 func (t *RType) hostStruct() *RType {
-	if t.td.HostNew == nil || len(t.td.Fields) > 0 {
+	td := t.td
+	if td.HostNew == nil && t.e.h.Underlying != nil {
+		// type T time.Time has the fields of time.Time
+		if u, err := t.e.h.Underlying(td); err == nil && u != nil {
+			td = u
+		}
+	}
+	if td.HostNew == nil || len(td.Fields) > 0 {
 		return nil
 	}
-	rt := t.e.hostRTOf(t.td)
+	rt := t.e.hostRTOf(td)
 	if rt == nil || rt.Kind() != reflect.Struct || isFacade(rt) {
 		return nil
 	}
@@ -1649,9 +1701,20 @@ func (e *Env) canonType(t *RType) string {
 			sb.WriteByte(';')
 		}
 		sb.WriteString("}")
+	// The keys of composites do not agree across domains when an element
+	// is anonymous (<-chan struct{} against <-chan struct {}), so spell the
+	// elements too.
+	case reflect.Pointer:
+		sb.WriteString("*" + e.canonType(t.Elem()))
+	case reflect.Slice:
+		sb.WriteString("[]" + e.canonType(t.Elem()))
+	case reflect.Array:
+		fmt.Fprintf(&sb, "[%d]%s", t.Len(), e.canonType(t.Elem()))
+	case reflect.Map:
+		sb.WriteString("map[" + e.canonType(t.Key()) + "]" + e.canonType(t.Elem()))
+	case reflect.Chan:
+		sb.WriteString(t.ChanDir().String() + "(" + e.canonType(t.Elem()) + ")")
 	default:
-		// pointer/slice/map/chan/array/basic spellings agree across
-		// domains — the interning key is already canonical.
 		sb.WriteString(t.key)
 	}
 	return sb.String()
@@ -1705,6 +1768,9 @@ func (t *RType) ConvertibleTo(u *RType) bool {
 	// the td-level judgment covers script typedefs; for host/rt hybrids
 	// (one side rt-only) fall back to kind-level rules.
 	tk, uk := t.Kind(), u.Kind()
+	if tk == reflect.Slice && uk == reflect.Slice && t.Elem() == u.Elem() {
+		return true // []byte to net.IP
+	}
 	complexKind := func(k reflect.Kind) bool {
 		return k == reflect.Complex64 || k == reflect.Complex128
 	}
@@ -2186,7 +2252,11 @@ func (t *RType) In(i int) *RType {
 	if funcSig(t) == nil {
 		trap("In of non-func type %s", t.String())
 	}
-	return t.resolveIn(funcParam(t, i, false))
+	x := funcParam(t, i, false)
+	if t.in != nil {
+		return t.in[i]
+	}
+	return t.resolveIn(x)
 }
 
 func (t *RType) Out(i int) *RType {
@@ -2196,7 +2266,11 @@ func (t *RType) Out(i int) *RType {
 	if funcSig(t) == nil {
 		trap("Out of non-func type %s", t.String())
 	}
-	return t.resolveIn(funcParam(t, i, true))
+	x := funcParam(t, i, true)
+	if t.out != nil {
+		return t.out[i]
+	}
+	return t.resolveIn(x)
 }
 
 func (t *RType) IsVariadic() bool {
