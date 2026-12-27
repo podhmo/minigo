@@ -199,6 +199,9 @@ func (v *VM) spawn(fn runtime.Value, args []runtime.Value, statics []*runtime.Ty
 	go func() {
 		r, err := child.callBounded(fn, args, statics, spreadTd)
 		t.Result = r
+		if failProc && isGoexit(err) {
+			err = nil
+		}
 		t.Finish(err, IsProcExit(err))
 		if err != nil && !IsProcExit(err) && failProc {
 			p.Fail(err)

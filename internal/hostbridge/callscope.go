@@ -65,6 +65,8 @@ type callScopeStack struct {
 	// two args in the same call share a projection without leaking that
 	// copy into a nested or later host call.
 	walks []*runtime.Walk
+	// callers mirrors scopes: who made each host call.
+	callers []runtime.VMCaller
 	// names mirrors scopes: the members a template run's templates spell,
 	// nil for any other call. next is the set the coming scope takes.
 	names  []*memberNames
@@ -156,10 +158,10 @@ func (m *Marshal) scopedWalk() *HostMarshal {
 	return m.newMarshal(w, names)
 }
 
-// pushCallScope opens a projection scope for the duration of a host
-// call; the returned func closes it. Nested calls on one goroutine
+// PushCallScope opens a projection scope for the duration of a host
+// call that vc makes; the returned func closes it. Nested calls on one goroutine
 // nest scopes so an inner call's close keeps the outer projections.
-func (m *Marshal) pushCallScope() func() {
+func (m *Marshal) PushCallScope(vc runtime.VMCaller) func() {
 	gid := m.callGid()
 	if gid == 0 {
 		return func() {}
@@ -170,6 +172,7 @@ func (m *Marshal) pushCallScope() func() {
 	s.scopes = append(s.scopes, map[uintptr]*projEntry{})
 	s.scriptScopes = append(s.scriptScopes, map[runtime.Value]*projEntry{})
 	s.walks = append(s.walks, runtime.NewWalk())
+	s.callers = append(s.callers, vc)
 	s.names = append(s.names, s.next)
 	s.next = nil
 	if s.used == nil {
@@ -181,6 +184,8 @@ func (m *Marshal) pushCallScope() func() {
 		s.scopes = s.scopes[:len(s.scopes)-1]
 		s.scriptScopes = s.scriptScopes[:len(s.scriptScopes)-1]
 		s.walks = s.walks[:len(s.walks)-1]
+		s.callers[len(s.callers)-1] = nil
+		s.callers = s.callers[:len(s.callers)-1]
 		s.names = s.names[:len(s.names)-1]
 		n := len(s.scopes)
 		s.mu.Unlock()
@@ -188,6 +193,43 @@ func (m *Marshal) pushCallScope() func() {
 			callScopes.CompareAndDelete(gid, st)
 		}
 	}
+}
+
+// liveCaller is the caller for a script function that the host kept with vc.
+// A package variable outlives the process that initialized it: what
+// `sync.Pool{New: f}` holds runs in the process whose host call reached it
+// when the first one has ended.
+func (m *Marshal) liveCaller(vc runtime.VMCaller) runtime.VMCaller {
+	if live := m.successor(vc); live != nil {
+		return live
+	}
+	return vc
+}
+
+// liveMember is liveCaller for a script value that the host kept.
+func (m *Marshal) liveMember(vc runtime.MemberCaller) runtime.MemberCaller {
+	if live := m.successor(vc); live != nil {
+		return live
+	}
+	return vc
+}
+
+// successor is the caller of the innermost host call of this goroutine when
+// the process of vc has ended, and nil otherwise.
+func (m *Marshal) successor(vc any) runtime.VMCaller {
+	if p, ok := vc.(runtime.ProcessCaller); !ok || !p.ProcessEnded() {
+		return nil
+	}
+	s, ok := m.ownStack()
+	if !ok {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if n := len(s.callers); n > 0 {
+		return s.callers[n-1]
+	}
+	return nil
 }
 
 // ownStack returns the calling goroutine's projection stack; a foreign

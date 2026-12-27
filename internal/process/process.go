@@ -6,6 +6,8 @@ package process
 
 import (
 	"reflect"
+	"runtime"
+	"runtime/metrics"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -107,6 +109,20 @@ const deadlockQuiescence = 200 * time.Millisecond
 // goroutine with the wake runs. Such a stop uses up a single tick, and the
 // ticks that follow leave that goroutine time to run.
 const deadlockTicks = 10
+
+// deadlockTick is how long the next tick lasts. The goroutine with the wake
+// may stand in a queue behind others that have work to do, those of other
+// processes and of the host among them, and each may run for 10ms before it
+// yields. So the tick grows with the length of that queue.
+func deadlockTick() time.Duration {
+	n := []metrics.Sample{{Name: "/sched/goroutines/runnable:goroutines"}}
+	metrics.Read(n)
+	tick := deadlockQuiescence / deadlockTicks
+	if n[0].Value.Kind() == metrics.KindUint64 {
+		tick += tick * time.Duration(n[0].Value.Uint64()) / time.Duration(runtime.GOMAXPROCS(0))
+	}
+	return tick
+}
 
 // uintMint is the process-wide uintptr-mint table: `unsafe.Pointer(x)`
 // on an integer payload mints an address-valued pointer, and converting
@@ -482,7 +498,7 @@ func (p *Proc) checkDeadLocked() {
 	disarm := make(chan struct{})
 	p.disarmCh = disarm
 	go func() {
-		t := time.NewTimer(deadlockQuiescence / deadlockTicks)
+		t := time.NewTimer(deadlockTick())
 		defer t.Stop()
 		for tick := 1; ; tick++ {
 			select {
@@ -495,7 +511,7 @@ func (p *Proc) checkDeadLocked() {
 			if tick == deadlockTicks {
 				break
 			}
-			t.Reset(deadlockQuiescence / deadlockTicks)
+			t.Reset(deadlockTick())
 		}
 		p.mu.Lock()
 		still := p.armed && p.epoch == epoch && p.live > 0 && p.parked == p.live && p.wakeable == 0 && p.extWait == 0

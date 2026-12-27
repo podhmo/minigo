@@ -498,7 +498,9 @@ loop:
 			var cerr error
 			if tt.Fn, cerr = proc.engine.Member(testCtx, refs[ti.Pkg], ti.Name); cerr == nil {
 				cerr = proc.run(testCtx, tt)
-				if cerr != nil && !tt.Started && testCtx.Err() == nil {
+				// A test left behind when its time was up still owns tt, so
+				// Started is read last.
+				if cerr != nil && testCtx.Err() == nil && !tt.Started {
 					// The process ended before this test, which gets a new one.
 					rep.note(endedBetweenTests, cerr)
 					failed = true
@@ -639,6 +641,18 @@ func (p *testProcess) await(ctx context.Context) *mainEnded {
 // before tt began unless tt.Started.
 func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 	p.start(ctx)
+	// A test blocked in a host call, such as a read from a connection, does
+	// not see that the time is up. It is left behind then.
+	expired, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	stop := context.AfterFunc(ctx, func() {
+		select {
+		case <-time.After(unwindTime):
+		case <-expired.Done():
+		}
+		cancel()
+	})
+	defer stop()
 	var err error
 	select {
 	case p.queue.Tests <- tt:
@@ -646,11 +660,13 @@ func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 		case <-p.queue.Done:
 			return nil
 		case err = <-p.exit:
+		case <-expired.Done():
 		}
 	case err = <-p.exit:
+	case <-expired.Done():
 	}
-	// The interpreter has finished unwinding, so nothing of this process
-	// overlaps the next test.
+	// Unless the time expired, the interpreter has finished unwinding, so
+	// nothing of this process overlaps the next test.
 	p.queue = nil
 	if ctx.Err() != nil {
 		return fmt.Errorf("test timed out: %w", ctx.Err())
@@ -660,6 +676,9 @@ func (p *testProcess) run(ctx context.Context, tt *mtesting.TopTest) error {
 	}
 	return err
 }
+
+// unwindTime is how long a test has to end after the time for the run is up.
+const unwindTime = 2 * time.Second
 
 // stop ends the process and the goroutines the tests left running. An error
 // means that one of those had ended the process already.

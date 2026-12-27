@@ -30,11 +30,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 				cmd.Dir = env.Cwd()
 				return &runtime.GoValue{V: cmd}, nil
 			}),
-			"CommandContext": h.Fn("exec.CommandContext", func(a []any) (any, error) {
+			"CommandContext": h.FnvcRaw("exec.CommandContext", -1, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
 				if len(a) < 2 {
 					return nil, errors.New("exec.CommandContext needs a context and a name")
 				}
-				ctx, err := stdcontext.AsCtx(a[0])
+				ctx, err := stdcontext.AsCtx(vc, raw[0])
 				if err != nil {
 					return nil, err
 				}

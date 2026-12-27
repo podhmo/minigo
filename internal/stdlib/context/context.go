@@ -34,8 +34,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			Anon: &ast.FuncType{Params: &ast.FieldList{}}},
 		"CancelCauseFunc": &runtime.TypeDef{Name: "context.CancelCauseFunc", Kind: runtime.KindFunc,
 			Anon: &ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{{Type: ast.NewIdent("error")}}}}},
-		"WithCancel": h.Fnvc("context.WithCancel", func(vc runtime.VMCaller, a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"WithCancel": h.FnvcRaw("context.WithCancel", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -43,8 +43,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			watchCtxDone(vc, c, nc)
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithCancel),
-		"WithCancelCause": h.Fnvc("context.WithCancelCause", func(vc runtime.VMCaller, a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"WithCancelCause": h.FnvcRaw("context.WithCancelCause", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -52,8 +52,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			watchCtxDone(vc, c, nc)
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithCancelCause),
-		"WithDeadline": h.Fn("context.WithDeadline", func(a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"WithDeadline": h.FnvcRaw("context.WithDeadline", 2, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -65,7 +65,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithDeadline),
 		"WithDeadlineCause": h.FnvcRaw("context.WithDeadlineCause", 3, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
-			c, err := AsCtx(a[0])
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -76,8 +76,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			nc, cancel := stdcontext.WithDeadlineCause(c, d, hostbridge.HostErrOf(vc, raw[2]))
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithDeadlineCause),
-		"WithTimeout": h.Fn("context.WithTimeout", func(a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"WithTimeout": h.FnvcRaw("context.WithTimeout", 2, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -85,15 +85,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithTimeout),
 		"WithTimeoutCause": h.FnvcRaw("context.WithTimeoutCause", 3, func(vc runtime.VMCaller, a []any, raw []runtime.Value) (any, error) {
-			c, err := AsCtx(a[0])
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
 			nc, cancel := stdcontext.WithTimeoutCause(c, durOf(a[1]), hostbridge.HostErrOf(vc, raw[2]))
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(nc), stdlib.ScriptVal(cancel)}}, nil
 		}, stdcontext.WithTimeoutCause),
-		"WithoutCancel": h.Fn("context.WithoutCancel", func(a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"WithoutCancel": h.FnvcRaw("context.WithoutCancel", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
@@ -104,11 +104,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		// way, so equal script keys hit by content and an unhashable key
 		// panics like gc's "key is not comparable" — pointer keys keep
 		// identity (e.g. http.LocalAddrContextKey).
-		"WithValue": &runtime.BuiltinFunc{Name: "context.WithValue", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		"WithValue": &runtime.BuiltinFunc{Name: "context.WithValue", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 3 {
 				return nil, fmt.Errorf("context.WithValue needs 3 args, got %d", len(args))
 			}
-			c, err := AsCtx(hostbridge.GoNative(args[0]))
+			c, err := AsCtx(vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -118,7 +118,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("context.AfterFunc needs 2 args, got %d", len(args))
 			}
-			c, err := AsCtx(hostbridge.GoNative(args[0]))
+			c, err := AsCtx(vc, args[0])
 			if err != nil {
 				return nil, err
 			}
@@ -144,14 +144,22 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 				return stopped, nil
 			}}, nil
 		}},
-		"Cause": h.Fn("context.Cause", func(a []any) (any, error) {
-			c, err := AsCtx(a[0])
+		"Cause": h.FnvcRaw("context.Cause", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
+			c, err := AsCtx(vc, raw[0])
 			if err != nil {
 				return nil, err
 			}
 			return stdlib.ErrVal(stdcontext.Cause(c)), nil
 		}, stdcontext.Cause),
 	} {
+		if b, ok := v.(*runtime.BuiltinFunc); ok {
+			// a parent can be a script value from a process that has ended
+			fn := b.Fn
+			b.Fn = func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+				defer vm.EnterHostCall(vc)()
+				return fn(vc, args)
+			}
+		}
 		tbl[k] = v
 	}
 	bind("context", tbl)
@@ -233,17 +241,20 @@ func contextKey(k runtime.Value) (key any) {
 	return runtime.OpaqueKey(k)
 }
 
-// AsCtx resolves a script value to a host stdcontext.Context — bound
-// context producers (Background, With*) all yield GoValue boxes, so the
-// host value is already unwrapped by hostbridge.GoNative upstream.
-func AsCtx(v any) (stdcontext.Context, error) {
-	if v == nil {
+// AsCtx returns the script value v as a host context: the one it boxes, or
+// a proxy when v is a script value that implements context.Context.
+func AsCtx(vc runtime.VMCaller, v runtime.Value) (stdcontext.Context, error) {
+	x := hostbridge.GoNative(v)
+	if x == nil {
 		return nil, errors.New("context: nil parent")
 	}
-	if c, ok := v.(stdcontext.Context); ok {
+	if c, ok := x.(stdcontext.Context); ok {
 		return c, nil
 	}
-	return nil, fmt.Errorf("not a stdcontext.Context: %T", v)
+	if c, ok := vm.ScriptContext(vc, v); ok {
+		return c, nil
+	}
+	return nil, fmt.Errorf("not a context.Context: %T", x)
 }
 
 // watchCtxDone registers a cancel-family context's done channel in the

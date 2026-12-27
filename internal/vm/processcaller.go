@@ -1,6 +1,8 @@
 package vm
 
 import (
+	"context"
+
 	"github.com/podhmo/minigo/internal/process"
 	"github.com/podhmo/minigo/internal/runtime"
 )
@@ -132,6 +134,19 @@ func callbackContext(vc runtime.VMCaller) runtime.VMCaller {
 // while retaining the same process-bound Call/Spawn capability.
 type callbackAnchorer interface {
 	callbackAnchor() runtime.VMCaller
+}
+
+// ScriptContext returns the script value v as a host context if it has the
+// methods of context.Context.
+func ScriptContext(vc runtime.MemberCaller, v runtime.Value) (context.Context, bool) {
+	return marshalHost.ScriptContext(vc, v)
+}
+
+// EnterHostCall makes vc the caller for the script values that the host kept
+// from a process that has ended, until the returned function is called. A
+// bound function that hands host code such values calls it.
+func EnterHostCall(vc runtime.VMCaller) (leave func()) {
+	return marshalHost.PushCallScope(bindCaller(vc))
 }
 
 // callbackMemberContext is callbackContext for host proxies that only

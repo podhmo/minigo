@@ -361,6 +361,7 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 	if c.wordStore(st) {
 		return
 	}
+	c.noteViewKept(st)
 	isDefine := st.Tok == token.DEFINE
 	simple := st.Tok == token.ASSIGN || isDefine
 
@@ -893,9 +894,15 @@ func (c *compiler) selectorBaseIsVar(e ast.Expr) bool {
 		info, found := c.resolveName(t.Name)
 		return found && !info.isType
 	case *ast.SelectorExpr:
-		// x.f.M binds &x.f when the field path itself is an lvalue —
-		// a map element or a call result field reads as a copy.
-		return c.selectorBaseIsVar(t.X)
+		// x.f.M binds &x.f. The path to f may start at an element, or
+		// at the pointer that a call, an assertion or a receive gives.
+		switch x := ast.Unparen(t.X).(type) {
+		case *ast.IndexExpr:
+			return !c.isTypeForm(x.Index) && c.refableIndexBase(x.X)
+		case *ast.CallExpr, *ast.TypeAssertExpr, *ast.UnaryExpr:
+			return true
+		}
+		return c.isImportOperand(t.X) || c.selectorBaseIsVar(t.X)
 	case *ast.IndexExpr:
 		// refable elements went through the index-ref branch already;
 		// F[T] instantiations and non-refable bases stay values.
@@ -918,8 +925,7 @@ func indexOperand(e ast.Expr) (*ast.IndexExpr, bool) {
 // storage a selector's element ref can resolve — a var, a nested
 // lvalue (x.f[i], (*p)[i], a[i][j]) — so a pointer-receiver method
 // writes through like (&s[i]).M(). A type name means F[T]
-// instantiation, and a package qualifier or a call result has no
-// writable element storage; both stay on the value path.
+// instantiation and stays on the value path.
 func (c *compiler) refableIndexBase(e ast.Expr) bool {
 	e = ast.Unparen(e)
 	switch t := e.(type) {
@@ -927,9 +933,8 @@ func (c *compiler) refableIndexBase(e ast.Expr) bool {
 		info, found := c.resolveName(t.Name)
 		return found && !info.isType
 	case *ast.SelectorExpr:
-		id, ok := t.X.(*ast.Ident)
-		return ok && !c.isImportName(id.Name)
-	case *ast.IndexExpr, *ast.StarExpr:
+		return true
+	case *ast.IndexExpr, *ast.StarExpr, *ast.CallExpr:
 		return true
 	}
 	return false

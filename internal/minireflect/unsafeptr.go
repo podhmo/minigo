@@ -62,7 +62,50 @@ func PointerAdd(h Hooks, vc runtime.VMCaller, p runtime.Value, off int64) (ref r
 			ref, off = &runtime.IndexRef{Base: ir.Base, Key: i + n}, off-n*size
 		}
 	}
+	ref, off = e.enclosing(vc, ref, off)
 	return e.fieldAt(vc, ref, off)
+}
+
+// enclosing returns a pointer to the struct that ref's field is in, and the
+// offset from there, when the offset off from ref is outside of the field.
+// Protobuf keeps a pointer to the first field of a message, for example, and
+// finds the others from it.
+func (e *Env) enclosing(vc runtime.VMCaller, ref runtime.Value, off int64) (runtime.Value, int64) {
+	td := e.pointeeTd(vc, ref)
+	if td == nil || off >= 0 && off < int64(e.rtypeOf(td).sizeOf()) {
+		return ref, off
+	}
+	outer, start, ok := e.outerOf(ref)
+	if !ok {
+		return ref, off
+	}
+	return outer, off + start
+}
+
+// outerOf returns a pointer to the struct that ref, a pointer to a field,
+// points into, and the offset of the field.
+func (e *Env) outerOf(ref runtime.Value) (outer runtime.Value, start int64, ok bool) {
+	fr, ok := ref.(*runtime.FieldRef)
+	if !ok {
+		return nil, 0, false
+	}
+	st, i, ok := fr.Find()
+	if !ok {
+		return nil, 0, false
+	}
+	std := e.structTd(st.Def)
+	if std == nil {
+		return nil, 0, false
+	}
+	fts := e.fieldTypes(std)
+	if i >= len(fts) {
+		return nil, 0, false
+	}
+	outer = &runtime.Cell{Elem: st, Typ: std}
+	if x, isRef := runtime.Deref(fr.Base); isRef && runtime.Unwrap(x) == runtime.Value(st) {
+		outer = runtime.Unwrap(fr.Base) // the pointer the script made
+	}
+	return outer, int64(fieldOffset(e.rtypeOf(std), fts, i)), true
 }
 
 // fieldAt descends from ref to the field that starts off bytes into its
@@ -190,7 +233,18 @@ func (e *Env) newAt(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 		return nil, fmt.Errorf("reflect.NewAt(%s): the address is not one minigo can turn back into a pointer", t.String())
 	}
 	// a struct and its first field share an address, so ref may be the
-	// outer one of the two.
+	// outer one of the two, or the inner one.
+	for p := ref; ; {
+		if td := e.pointeeTd(vc, p); td != nil && e.rtypeOf(td) == t {
+			ref = p
+			break
+		}
+		outer, start, ok := e.outerOf(p)
+		if !ok || start != 0 {
+			break
+		}
+		p = outer
+	}
 	for {
 		td := e.pointeeTd(vc, ref)
 		if td == nil {
@@ -266,6 +320,8 @@ func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
 //   - a []byte as a string and a string as a []byte
 //   - a string or a slice as a struct of its pointer, length and
 //     capacity, and such a struct as a string or a slice
+//   - a pointer as an unsafe.Pointer, and a string or a slice as one that
+//     points at its first element
 //   - a number as a number of another type and at most its size
 //   - several bytes of a []byte or a byte array as a number, or as an array
 //     or a struct of numbers
@@ -347,6 +403,24 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 				return nil, false, fmt.Errorf("unsafe: cannot read a %s as a %s: %w", s.String(), t.String(), err)
 			}
 			return cell(v)
+		case sk == reflect.Pointer && tk == reflect.UnsafePointer:
+			v, err := vc.Convert(td, x)
+			if err != nil {
+				return nil, false, err
+			}
+			return cell(v)
+		case isHeaderKind(sk) && tk == reflect.UnsafePointer:
+			// the first word of the header points at the elements
+			data, _, _, ok := headerParts(x)
+			if !ok {
+				return nil, false, nil
+			}
+			if sl, isSlice := x.(*runtime.Slice); data == nil && isSlice && sl.Cap() == 0 {
+				data = noElements
+			} else if data == nil {
+				data = runtime.NIL
+			}
+			return cell(runtime.Tag(td, data))
 		case isNumKind(sk) && isNumKind(tk):
 			if sk == tk {
 				return nil, false, nil
@@ -389,6 +463,9 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 		}
 	}
 }
+
+// noElements is what an empty slice that is not nil points at.
+var noElements = &runtime.Cell{Elem: int64(0)}
 
 // bytesFrom finds the bytes that start at ref, a pointer to x of type td: x
 // is a byte array, or an element of a slice or array of bytes.
@@ -482,9 +559,9 @@ func bytesAt(k reflect.Kind, ref runtime.Value, size uintptr) (s *runtime.Slice,
 	return s, i, true
 }
 
-// StoreAs stores the number x, of type T, where p, an unsafe.Pointer,
-// points: at a number of the same kind or at bytes, possibly the first of a
-// struct or an array. ptd is the type *T. ok is false when p points at
+// StoreAs stores x, a number or an unsafe.Pointer of type T, where p, an
+// unsafe.Pointer, points: at a pointer, a number of the same kind or bytes,
+// possibly the first of a struct or an array. ptd is the type *T. ok is false when p points at
 // anything else, so that the store is an ordinary one.
 func StoreAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p, x runtime.Value) (ok bool, err error) {
 	e := &Env{h: h}
@@ -493,19 +570,23 @@ func StoreAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p, x runtime.Va
 	if td == nil || !isPtr {
 		return false, nil
 	}
+	t := e.rtypeOf(td)
+	if k := t.Kind(); k == reflect.Struct || k == reflect.Array {
+		return false, nil // x is a composite literal, stored as a whole
+	}
 	for {
 		src := e.pointeeTd(vc, ref)
 		if src == nil {
 			return false, nil
 		}
-		t, s := e.rtypeOf(td), e.rtypeOf(src)
+		s := e.rtypeOf(src)
 		if k := s.Kind(); k == reflect.Struct || k == reflect.Array {
 			if ref, _, ok = e.partAt(vc, ref, 0); !ok {
 				return false, nil
 			}
 			continue
 		}
-		if s.Kind() == t.Kind() {
+		if s.Kind() == t.Kind() || s.Kind() == reflect.Pointer && t.Kind() == reflect.UnsafePointer {
 			v, err := vc.Convert(src, x)
 			return err == nil && runtime.SetRef(ref, v), err
 		}

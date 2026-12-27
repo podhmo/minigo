@@ -1700,15 +1700,17 @@ func (e *Engine) RunFile(ctx context.Context, filename, fnName string, args ...r
 func (e *Engine) bootstrap(p *runtime.Package, run func(*runtime.Function) error) error {
 	for _, sf := range p.Files {
 		for _, ref := range p.Imports[sf] {
-			if ref.Alias != "_" {
+			// slog's init reads a variable of log/internal that log's init
+			// sets, so using a member of log comes too late
+			if ref.Alias != "_" && (p.Path != "log/slog" || ref.Path != "log") {
 				continue
 			}
 			imported, err := runtime.MaterializeImport(ref)
 			if err != nil {
-				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
+				return fmt.Errorf("initialize import %q: %w", ref.Path, err)
 			}
 			if err := runtime.EnsureReadyIn(imported, runtime.InitCallerFor(p), run); err != nil {
-				return fmt.Errorf("initialize blank import %q: %w", ref.Path, err)
+				return fmt.Errorf("initialize import %q: %w", ref.Path, err)
 			}
 		}
 	}

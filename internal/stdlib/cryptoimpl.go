@@ -38,9 +38,7 @@ func xorBytes(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 func keccakF1600(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	var state *runtime.Slice
 	if len(args) == 1 {
-		if v, ok := runtime.DerefValue(args[0]); ok {
-			state, _ = runtime.Unwrap(v).(*runtime.Slice)
-		}
+		state = arrayBehind(args[0])
 	}
 	if state == nil || state.Len() != 200 {
 		return nil, fmt.Errorf("sha3.keccakF1600: want a *[200]byte, got %v", args)

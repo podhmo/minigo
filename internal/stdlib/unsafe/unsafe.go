@@ -36,6 +36,8 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	var strDataMu sync.Mutex
 	strDataBacks := map[string]*runtime.Slice{}
 
+	var words minireflect.IfaceWords
+
 	uintptrTyp := &runtime.TypeDef{Name: "uintptr", Kind: runtime.KindNamedBasic}
 
 	bind("unsafe", map[string]runtime.Value{
@@ -85,16 +87,35 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			if n, ok := args[1].(*runtime.Named); !ok || n.Typ != unsafePointerTD {
 				return vc.Convert(ptd, args[1]) // an ordinary (*T)(p)
 			}
+			if view, ok, err := minireflect.ViewIface(hooks, &words, vc, ptd, args[1]); ok || err != nil {
+				return view, err
+			}
 			if view, ok, err := minireflect.ViewAs(hooks, vc, ptd, args[1]); ok || err != nil {
 				return view, err
 			}
 			return vc.Convert(ptd, args[1])
 		}},
-		// the store that the compiler makes of *(*T)(p) = v for a number type T
+		// the same for a pointer that a variable keeps, but only reads through: it is a view
+		// of an interface variable, or an ordinary conversion
+		"ViewIface·As": &runtime.BuiltinFunc{Name: "unsafe.ViewIface·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			ptd, ok := args[0].(*runtime.TypeDef)
+			if !ok {
+				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			if view, ok, err := minireflect.ViewIface(hooks, &words, vc, ptd, args[1]); ok || err != nil {
+				return view, err
+			}
+			return vc.Convert(ptd, args[1])
+		}},
+		// the store that the compiler makes of *(*T)(p) = v for a number type T, or for a
+		// composite literal v
 		"Store·As": &runtime.BuiltinFunc{Name: "unsafe.Store·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			ptd, ok := args[0].(*runtime.TypeDef)
 			if !ok {
 				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			if ok, err := minireflect.StoreIface(hooks, vc, ptd, args[1], args[2]); ok || err != nil {
+				return runtime.NIL, err
 			}
 			if ok, err := minireflect.StoreAs(hooks, vc, ptd, args[1], args[2]); ok || err != nil {
 				return runtime.NIL, err

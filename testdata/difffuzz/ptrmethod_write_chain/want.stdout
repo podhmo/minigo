@@ -1,0 +1,15 @@
+1 1 [5] 1 [0 1] [0 1]
+1 1 [1 0] [1 1]
+30 50 0 0 10
+2 1 [2 1] hi! 3
+map[A:[b c]] b
+false
+false
+6 1
+8 2 2
+3
+1 
+y 1 2 /p
+9 runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: index out of range [5] with length 2

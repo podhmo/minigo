@@ -247,7 +247,7 @@ func (v *VM) initHostLiteral(f *frame, td *runtime.TypeDef, hv any, raw []runtim
 		if !fv.CanSet() {
 			f.trap("cannot set unexported field %s of host type %s", name, td.Name)
 		}
-		val, err := marshalHost.HostFieldValue(raw[i+1], rv.Type(), name, fv.Type(), v)
+		val, err := marshalHost.HostFieldValue(raw[i+1], rv.Type(), name, fv.Type(), bindCaller(v))
 		if err != nil {
 			f.trap("%s.%s: %s", td.Name, name, err)
 		}
@@ -277,7 +277,7 @@ func (v *VM) initHostPositional(f *frame, td *runtime.TypeDef, hv any, raw []run
 		if !fv.CanSet() {
 			f.trap("implicit assignment to unexported field %s of host type %s", rv.Type().Field(i).Name, td.Name)
 		}
-		val, err := marshalHost.ToReflect(e, fv.Type(), v)
+		val, err := marshalHost.ToReflect(e, fv.Type(), bindCaller(v))
 		if err != nil {
 			f.trap("%s.%s: %s", td.Name, rv.Type().Field(i).Name, err)
 		}

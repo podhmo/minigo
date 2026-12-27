@@ -41,6 +41,14 @@ func (m *Marshal) adaptIface(v runtime.Value, t reflect.Type, vc runtime.MemberC
 	default:
 		return reflect.Value{}, false
 	}
+	if t == contextType {
+		if c, ok := m.ScriptContext(vc, v); ok {
+			out := reflect.New(t).Elem()
+			out.Set(reflect.ValueOf(c))
+			return out, true
+		}
+		return reflect.Value{}, false
+	}
 	// v is the arg as passed — a bare *Struct or a pointer box wrapping
 	// it. Go stores the pointer when the caller passes &s, so the
 	// adapter's declared surface must come from that box's method set.
@@ -270,7 +278,7 @@ func (m *Marshal) AdaptFuncWith(x runtime.Value, t reflect.Type, vc runtime.VMCa
 		return reflect.Value{}, fmt.Errorf("cannot use %T as %s", x, t)
 	}
 	fv := reflect.MakeFunc(t, func(in []reflect.Value) []reflect.Value {
-		vc := m.AnchorCaller(vc)
+		vc := m.AnchorCaller(m.liveCaller(vc))
 		callee, call := x, vc.Call
 		if o.FuncMap != nil {
 			callee = o.FuncMap.Guard(x)

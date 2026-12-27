@@ -51,6 +51,23 @@ func TestTimeoutLoopDoesNotStopIsolatedSuite(t *testing.T) {
 	}
 }
 
+// TestTimeoutHostRead: a test blocked in a host call is left behind when its
+// time is up.
+func TestTimeoutHostRead(t *testing.T) {
+	got, err := run(t, "testdata/timeoutread", func(o *testrun.Options) {
+		o.Verbose = true
+		o.TestTimeout = 20 * time.Millisecond
+	})
+	if !errors.Is(err, testrun.ErrFailed) {
+		t.Fatalf("Run err = %v, want ErrFailed", err)
+	}
+	for _, want := range []string{"--- TRAP: TestRead", "test timed out", "--- PASS: TestAfter"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output missing %q:\n%s", want, got)
+		}
+	}
+}
+
 func TestTimeoutInitDoesNotStopIsolatedSuite(t *testing.T) {
 	got, err := run(t, "testdata/timeoutinit", func(o *testrun.Options) {
 		o.Verbose = true

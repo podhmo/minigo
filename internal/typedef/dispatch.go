@@ -1358,7 +1358,18 @@ peeled:
 // resolved from its underlying type AST (Anon or Spec.Type). Used by
 // elided composite literal elements and pointer member dispatch.
 func (r *Resolver) ElemOf(td *runtime.TypeDef) (*runtime.TypeDef, error) {
-	return r.elemOfFuel(td, 8, seedPath(td))
+	if td.Elem != nil {
+		return td.Elem, nil
+	}
+	if et := runtime.CachedElemType(td); et != nil {
+		return et, nil
+	}
+	et, err := r.elemOfFuel(td, 8, seedPath(td))
+	if err == nil && et != nil && td.Pkg != nil {
+		// a predeclared element's typedef is shared by every engine
+		runtime.SetElemType(td, et)
+	}
+	return et, err
 }
 
 // elemOfFuel is elemOf with a bound on the named-container hops a bare

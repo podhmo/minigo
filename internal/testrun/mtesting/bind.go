@@ -39,6 +39,10 @@ func (m *M) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 	}, true
 }
 
+// Run gives the facade the method set of testing.M, which decides the
+// interfaces a script may pass it as. Calls reach ScriptMethod instead.
+func (m *M) Run() int { panic("testing: M.Run needs the caller of the script") }
+
 // APIType spells the facade as testing.M.
 func (m *M) APIType() reflect.Type { return reflect.TypeFor[*testing.M]() }
 
@@ -70,6 +74,12 @@ func Symbols(s *Suite) map[string]runtime.Value {
 		"TB": testingTB,
 		"Short": &runtime.BuiltinFunc{Name: "testing.Short", Fn: func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
 			return s.Short, nil
+		}},
+		"Testing": &runtime.BuiltinFunc{Name: "testing.Testing", Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+			return true, nil
+		}},
+		"CoverMode": &runtime.BuiltinFunc{Name: "testing.CoverMode", Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+			return "", nil
 		}},
 		"Verbose": &runtime.BuiltinFunc{Name: "testing.Verbose", Fn: func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
 			return s.Verbose, nil

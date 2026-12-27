@@ -997,6 +997,54 @@ func (v *VM) ptrReceiver(r runtime.Value) runtime.Value {
 			return dv
 		}
 	}
+	if fr, ok := r.(*runtime.FieldRef); ok && fr.Target && !ast.IsExported(fr.Name) {
+		// the method may be one of another package, which cannot select
+		// the field but may use the pointer to it
+		addr := *fr
+		addr.Target = false
+		r = &addr
+	}
+	return v.pinReceiver(r)
+}
+
+// pinReceiver follows the pointers and slices on the way to the storage that
+// the ref r names, so that a method value or a deferred call keeps the
+// receiver it was made with when one of them is assigned anew. Storage inside
+// a variable stays relative to the variable.
+func (v *VM) pinReceiver(r runtime.Value) runtime.Value {
+	switch x := r.(type) {
+	case *runtime.FieldRef:
+		base, path := x.Base, x.Path
+		if held, ok := runtime.Deref(base); ok {
+			if _, inline := runtime.Unwrap(held).(*runtime.Struct); inline {
+				base = v.pinReceiver(base)
+			} else {
+				base = held
+			}
+		}
+		if len(path) > 1 {
+			base, path = v.pinPromoted(nil, base, x.Name, path)
+		}
+		if base != x.Base {
+			return &runtime.FieldRef{Base: base, Name: x.Name, Def: x.Def, Path: path, Target: x.Target}
+		}
+	case *runtime.IndexRef:
+		held, ok := runtime.Deref(x.Base)
+		if !ok {
+			return r
+		}
+		base := held
+		if s, isSlice := runtime.Unwrap(held).(*runtime.Slice); isSlice && runtime.ArrayTypedef(s.Typ) {
+			base = v.pinReceiver(x.Base)
+		}
+		if base != x.Base {
+			return &runtime.IndexRef{Base: base, Key: x.Key}
+		}
+	case *runtime.DerefRef:
+		if p, ok := runtime.Deref(x.Ptr); ok {
+			return p
+		}
+	}
 	return r
 }
 
@@ -1417,7 +1465,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 				val = v.H.CwdAbs(dir)
 			}
 		}
-		nv, err := marshalHost.HostFieldValue(val, rv.Type(), name, fv.Type(), v)
+		nv, err := marshalHost.HostFieldValue(val, rv.Type(), name, fv.Type(), bindCaller(v))
 		if err != nil {
 			f.trapErr(fmt.Errorf("set field %s: %w", name, err))
 		}
@@ -1675,6 +1723,9 @@ func (v *VM) readElemRef(f *frame, ptr runtime.Value) (runtime.Value, bool) {
 	case *runtime.IndexRef:
 		return v.index(f, r.Base, r.Key), true
 	case *runtime.FieldRef:
+		if st, idx, ok := pointedField(f, r); ok {
+			return st.Fields[idx], true
+		}
 		if st, idx, ok := pointedField(f, r); ok {
 			return st.Fields[idx], true
 		}
@@ -2761,6 +2812,9 @@ func (v *VM) refThrough(f *frame, base runtime.Value) (runtime.Value, bool) {
 		if bv == nil {
 			return nil, false
 		}
+		if st, idx, ok := pointedField(f, b); ok {
+			return st.Fields[idx], true
+		}
 		x := v.selectMember(f, bv, b.Name)
 		return x, runtime.SharedElem(x) || shared
 	case *runtime.DerefRef:
@@ -2774,7 +2828,11 @@ func (v *VM) refThrough(f *frame, base runtime.Value) (runtime.Value, bool) {
 		case *runtime.Package, *runtime.ImportRef:
 			return base, true
 		}
-		return runtime.Deref(base)
+		if dv, ok := runtime.Deref(base); ok {
+			return dv, true
+		}
+		// what a call, an assertion or a receive gave
+		return base, runtime.SharedElem(base)
 	}
 }
 
@@ -3470,6 +3528,16 @@ func lenConstInt(x runtime.Value) (int64, bool) {
 			}
 		}
 		return constant.Int64Val(iv)
+	case *runtime.GoValue:
+		// a constant of a bound package's type, such as reflect.Bool
+		switch rv := hostbridge.RVOf(v.V); {
+		case !rv.IsValid():
+		case rv.CanInt():
+			return rv.Int(), true
+		case rv.CanUint():
+			n := int64(rv.Uint())
+			return n, n >= 0
+		}
 	}
 	return 0, false
 }

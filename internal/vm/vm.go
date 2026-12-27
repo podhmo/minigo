@@ -856,6 +856,9 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 		}
 		return v.wrapZero(orig, runtime.NewSlice(el, td))
 	}
+	if info := runtime.ArrayASTInfoOf(td); f != nil && info != nil && info.Type.Len != nil {
+		f.trap("cannot evaluate the array length of %s", tdName(td))
+	}
 	z := runtime.Zero(td)
 	s, ok := z.(*runtime.Struct)
 	if ok && v.H.FieldTypes != nil {

@@ -3,6 +3,7 @@ package minireflect
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"reflect"
 	"sort"
 	"strconv"
@@ -935,6 +936,14 @@ func (t *RType) Len() int {
 	if at, ok := t.td.Anon.(*ast.ArrayType); ok && at.Len != nil {
 		if n, ok := runtime.FoldedArrayLen(t.td.Pkg, at); ok {
 			return int(n)
+		}
+		if t.e.h.ConstEval != nil {
+			// no such array has been made yet
+			if cv, ok := t.e.h.ConstEval(t.td.Pkg, t.td.File, at.Len); ok {
+				if n, ok := constant.Int64Val(constant.ToInt(cv)); ok {
+					return int(runtime.FoldArrayLen(t.td.Pkg, at, n))
+				}
+			}
 		}
 	}
 	// a named type declared over an array gets its length through the

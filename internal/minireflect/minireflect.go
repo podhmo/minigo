@@ -28,6 +28,7 @@ package minireflect
 import (
 	"fmt"
 	"go/ast"
+	"go/constant"
 	"go/token"
 	"reflect"
 	"strconv"
@@ -35,6 +36,7 @@ import (
 	"sync/atomic"
 
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/syntax"
 )
 
 // Hooks carries the engine's type resolution into this package.
@@ -84,6 +86,9 @@ type Hooks struct {
 	// HostTwin returns the typedef scripts see for a named host type,
 	// nil when no package declares one.
 	HostTwin func(rt reflect.Type) *runtime.TypeDef
+	// ConstEval evaluates a constant expression at package scope, for the
+	// length of an array type. Nil leaves only lengths evaluated before.
+	ConstEval func(pkg *runtime.Package, file *syntax.File, x ast.Expr) (constant.Value, bool)
 }
 
 // Env is the state shared by the members one [Symbols] call returns:

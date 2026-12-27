@@ -227,6 +227,7 @@ func (c *compiler) stmt(s ast.Stmt) {
 	case *ast.SwitchStmt:
 		c.switchStmt(st)
 	case *ast.ReturnStmt:
+		c.noteViewReturned(st)
 		c.returnStmt(st)
 	case *ast.BranchStmt:
 		c.branchStmt(st)

@@ -28,12 +28,13 @@ import (
 // only fires when the decl has no body, so listing extra names is
 // harmless but the table mirrors the real decl set.
 var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error){
-	"math/big.addVV":      bigAddVV,
-	"math/big.subVV":      bigSubVV,
-	"math/big.lshVU":      bigLshVU,
-	"math/big.rshVU":      bigRshVU,
-	"math/big.mulAddVWW":  bigMulAddVWW,
-	"math/big.addMulVVWW": bigAddMulVVWW,
+	"math/big.addVV":             bigAddVV,
+	"math/big.subVV":             bigSubVV,
+	"math/big.lshVU":             bigLshVU,
+	"math/big.rshVU":             bigRshVU,
+	"math/big.mulAddVWW":         bigMulAddVWW,
+	"math/big.addMulVVWW":        bigAddMulVVWW,
+	"internal/chacha8rand.block": chacha8Block,
 	// maps.Clone's body asserts the linknamed runtime clone's result.
 	"maps.clone": mapsClone,
 	// weak's linknamed runtime hooks (pointer.go, one-arg directives):

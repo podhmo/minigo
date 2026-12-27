@@ -122,6 +122,9 @@ func New(startPath string, options ...Option) (*Locator, error) {
 			l.goModCacheErr = err
 		} else {
 			l.goModCache = cache
+			if len(l.requires) > 0 && !listsAllModules(goModContent) {
+				l.addIndirect(goModContent)
+			}
 		}
 	}
 

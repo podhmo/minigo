@@ -45,7 +45,8 @@ type BuildConfig struct {
 // Context returns the go/build context that decides which files belong to
 // a build. Besides cfg.Tags it satisfies the purego tag, by which packages
 // such as crypto/... replace their assembly with Go code: the interpreter
-// cannot run assembly.
+// cannot run assembly. codec.safe is what github.com/ugorji/go/codec calls
+// its purego.
 func (cfg BuildConfig) Context() build.Context {
 	ctx := build.Default
 	if cfg.GOOS != "" {
@@ -54,7 +55,7 @@ func (cfg BuildConfig) Context() build.Context {
 	if cfg.GOARCH != "" {
 		ctx.GOARCH = cfg.GOARCH
 	}
-	ctx.BuildTags = append(append(slices.Clone(ctx.BuildTags), "purego"), cfg.Tags...)
+	ctx.BuildTags = append(append(slices.Clone(ctx.BuildTags), "purego", "codec.safe"), cfg.Tags...)
 	return ctx
 }
 

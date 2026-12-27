@@ -77,7 +77,7 @@ type scriptIface struct {
 func (s *scriptIface) ScriptValue() runtime.Value { return s.recv }
 
 func (s *scriptIface) call(name string, args ...runtime.Value) ([]runtime.Value, error) {
-	vc := s.m.AnchorMember(s.vc)
+	vc := s.m.AnchorMember(s.m.liveMember(s.vc))
 	m, ok := runtime.StrictIfaceMember(vc, s.recv, name)
 	if !ok || m == nil || m == runtime.NIL {
 		return nil, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
@@ -130,7 +130,7 @@ func (s *scriptIface) hasWriteString(vc runtime.MemberCaller) bool {
 }
 
 func (s *scriptIface) WriteString(str string) (int, error) {
-	vc := s.m.AnchorMember(s.vc)
+	vc := s.m.AnchorMember(s.m.liveMember(s.vc))
 	if !s.hasWriteString(vc) {
 		// The proxy's static io surface includes WriteString. When the
 		// script value only implements Write, io's usual fallback keeps
@@ -327,7 +327,7 @@ func (s *scriptFS) fileOf(v runtime.Value) fs.File {
 	}
 	si := &scriptIface{vc: s.vc, recv: v, m: s.m}
 	f := &scriptFile{inner: si}
-	ctx := s.m.AnchorMember(s.vc)
+	ctx := s.m.AnchorMember(s.m.liveMember(s.vc))
 	seek := runtime.HasIfaceMethod(ctx, v, "Seek")
 	wt := runtime.HasIfaceMethod(ctx, v, "WriteTo")
 	if runtime.HasIfaceMethod(ctx, v, "ReadDir") {

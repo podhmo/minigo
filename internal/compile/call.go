@@ -730,12 +730,16 @@ unwrapped:
 			}
 		}
 	}
-	if x == c.viewRead || c.keptView(x) {
+	if kept := c.keptView(x); kept || x == c.viewRead || x == c.viewKept {
 		// unsafe.View·As(*T, p) for (*T)(p)
-		c.viewRead = nil
+		view := "View·As"
+		if !kept && x == c.viewKept {
+			view = "ViewIface·As"
+		}
+		c.viewRead, c.viewKept = nil, nil
 		c.calleeExpr(&ast.SelectorExpr{
 			X:   &ast.Ident{Name: c.unsafeName(), NamePos: x.Pos()},
-			Sel: &ast.Ident{Name: "View·As", NamePos: x.Pos()},
+			Sel: &ast.Ident{Name: view, NamePos: x.Pos()},
 		})
 		c.typeExpr(ast.Unparen(x.Fun))
 		c.expr(x.Args[0])
@@ -1044,6 +1048,11 @@ func (c *compiler) selectorBase(x ast.Expr, sel string) {
 		c.refTargetBase(ix.X, false, true)
 		c.expr(ix.Index)
 		c.emit(bytecode.OpIndexRef, 0, 1, ix.Lbrack)
+	} else if q, ok := ast.Unparen(x).(*ast.SelectorExpr); ok && c.isImportOperand(q.X) {
+		// B=4: pkg.V as a receiver is the variable; a type, constant or
+		// function of the package is its value.
+		c.selectorValueBase(q.X)
+		c.emit(bytecode.OpFieldRef, c.nameIdx(q.Sel.Name), 4, q.Sel.Pos())
 	} else if c.selectorBaseIsVar(x) && !c.selectorBaseNoCell(x, sel) {
 		// `x.M()` lowers to `(&x).M()` when M needs a pointer — a
 		// scalar named value is a detached copy otherwise, so the
@@ -1052,6 +1061,12 @@ func (c *compiler) selectorBase(x ast.Expr, sel string) {
 	} else {
 		c.selectorValueBase(x)
 	}
+}
+
+// isImportOperand reports whether e is the name of an imported package.
+func (c *compiler) isImportOperand(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && c.isImportName(id.Name)
 }
 
 // selectorValueBase emits a selector operand in value position. An
@@ -1211,6 +1226,117 @@ func (c *compiler) noteViewRead(e ast.Expr) {
 	}
 }
 
+// noteViewKept marks the conversion in p := (*T)(unsafe.Pointer(&v)) when
+// p is only read through, as in p.F, and v is assigned nowhere. Reading a
+// copy of what v holds then gives the same result as reading v.
+func (c *compiler) noteViewKept(st *ast.AssignStmt) {
+	if c.body == nil || st.Tok != token.DEFINE || len(st.Lhs) != 1 || len(st.Rhs) != 1 {
+		return
+	}
+	p, ok := st.Lhs[0].(*ast.Ident)
+	if !ok {
+		return
+	}
+	conv, v := c.viewOfVar(st.Rhs[0])
+	if conv == nil {
+		return
+	}
+	reads := map[*ast.Ident]bool{p: true}
+	kept := true
+	// written refuses the variables that the expression e, a target of an
+	// assignment or the operand of &, stores to or lets others store to.
+	written := func(e ast.Expr) {
+		if e == p || e == v {
+			return
+		}
+		ast.Inspect(e, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok && (id.Name == p.Name || id.Name == v.Name) {
+				kept = false
+			}
+			return kept
+		})
+	}
+	ast.Inspect(c.body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.AssignStmt:
+			for _, l := range n.Lhs {
+				written(l)
+			}
+		case *ast.IncDecStmt:
+			written(n.X)
+		case *ast.RangeStmt:
+			for _, e := range []ast.Expr{n.Key, n.Value} {
+				if e != nil {
+					written(e)
+				}
+			}
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				written(n.X)
+			}
+		case *ast.SelectorExpr:
+			if id, ok := n.X.(*ast.Ident); ok && id.Name == p.Name {
+				reads[id] = true
+			}
+		case *ast.Ident:
+			if n.Name == p.Name && !reads[n] {
+				kept = false // p itself goes somewhere
+			}
+		}
+		return kept
+	})
+	if kept {
+		c.viewKept = conv
+	}
+}
+
+// noteViewReturned marks the conversion in return (*T)(unsafe.Pointer(&v))
+// when nothing else in the function names v. The caller then has the only
+// pointer to v, and a pointer to a copy is as good.
+func (c *compiler) noteViewReturned(st *ast.ReturnStmt) {
+	if c.body == nil || len(st.Results) != 1 {
+		return
+	}
+	conv, v := c.viewOfVar(st.Results[0])
+	if conv == nil {
+		return
+	}
+	uses := 0
+	ast.Inspect(c.body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == v.Name {
+			uses++
+		}
+		return true
+	})
+	if uses == 1 {
+		c.viewKept = conv
+	}
+}
+
+// viewOfVar matches (*T)(unsafe.Pointer(&v)) and returns the conversion and
+// v, or nil.
+func (c *compiler) viewOfVar(e ast.Expr) (conv *ast.CallExpr, v *ast.Ident) {
+	conv, ok := ast.Unparen(e).(*ast.CallExpr)
+	if !ok || len(conv.Args) != 1 || c.unsafeName() == "" {
+		return nil, nil
+	}
+	if _, isStar := ast.Unparen(conv.Fun).(*ast.StarExpr); !isStar || !c.isTypeForm(conv.Fun) {
+		return nil, nil
+	}
+	ptr, ok := ast.Unparen(conv.Args[0]).(*ast.CallExpr)
+	if !ok || len(ptr.Args) != 1 {
+		return nil, nil
+	}
+	addr, ok := ast.Unparen(ptr.Args[0]).(*ast.UnaryExpr)
+	if !ok || addr.Op != token.AND {
+		return nil, nil
+	}
+	if v, ok = addr.X.(*ast.Ident); !ok {
+		return nil, nil
+	}
+	return conv, v
+}
+
 // keptView reports whether x converts to a pointer of the wrong type that
 // code keeps. One is a *reflect.StringHeader or a *reflect.SliceHeader, to
 // store a string or a slice field by field. The other is crypto's table of
@@ -1236,9 +1362,16 @@ func (c *compiler) keptView(x *ast.CallExpr) bool {
 	return ok && ref.Path == "reflect"
 }
 
+// wordTypes are the number types T for which wordStore compiles a store.
+var wordTypes = map[string]bool{
+	"uint16": true, "uint32": true, "uint64": true, "uint": true, "uintptr": true,
+	"int16": true, "int32": true, "int64": true, "int": true, "float32": true, "float64": true,
+}
+
 // wordStore compiles *(*T)(p) = v and *(*T)(p) op= v for a number type T,
-// which may write several elements of a []byte at once, and reports whether
-// st is one. It becomes unsafe.Store·As(*T, p, v).
+// which may write several elements of a []byte at once, *(*T)(p) = T{...},
+// which may make up an interface value, and *(*unsafe.Pointer)(p) = v, which
+// may write a pointer variable of any type. It reports whether st is one. It becomes unsafe.Store·As(*T, p, v).
 func (c *compiler) wordStore(st *ast.AssignStmt) bool {
 	if len(st.Lhs) != 1 || len(st.Rhs) != 1 || st.Tok == token.DEFINE {
 		return false
@@ -1255,17 +1388,34 @@ func (c *compiler) wordStore(st *ast.AssignStmt) bool {
 	if !ok {
 		return false
 	}
-	t, ok := ptr.X.(*ast.Ident)
-	if !ok {
-		return false
+	t, isName := ptr.X.(*ast.Ident)
+	if !isName {
+		sel, ok := ptr.X.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Pointer" || st.Tok != token.ASSIGN {
+			return false
+		}
+		if id, ok := sel.X.(*ast.Ident); !ok || id.Name != c.unsafeName() {
+			return false
+		}
 	}
-	switch t.Name {
-	case "uint16", "uint32", "uint64", "uint", "uintptr", "int16", "int32", "int64", "int", "float32", "float64":
+	lit, isLit := ast.Unparen(st.Rhs[0]).(*ast.CompositeLit)
+	if isLit {
+		// *(*T)(p) = T{...} may put an interface value together
+		lt, ok := lit.Type.(*ast.Ident)
+		if !ok || !isName || lt.Name != t.Name || st.Tok != token.ASSIGN {
+			return false
+		}
+	}
+	switch {
+	case !isName:
+	case wordTypes[t.Name]:
+		if info, found := c.resolveName(t.Name); !found || !info.predecl {
+			return false
+		}
 	default:
-		return false
-	}
-	if info, found := c.resolveName(t.Name); !found || !info.predecl {
-		return false
+		if !isLit {
+			return false
+		}
 	}
 	pos := st.Pos()
 	ident := func(name string) *ast.Ident { return &ast.Ident{Name: name, NamePos: pos} }
@@ -1278,8 +1428,12 @@ func (c *compiler) wordStore(st *ast.AssignStmt) bool {
 			[]bytecode.ArgHint{{Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}}, pos), pos)
 		c.emit(bytecode.OpPop, 0, 0, pos)
 	}
+	if isLit {
+		store(conv.Args[0], lit)
+		return true
+	}
 	if st.Tok == token.ASSIGN {
-		store(conv.Args[0], &ast.CallExpr{Fun: t, Lparen: pos, Args: st.Rhs, Rparen: pos})
+		store(conv.Args[0], &ast.CallExpr{Fun: ptr.X, Lparen: pos, Args: st.Rhs, Rparen: pos})
 		return true
 	}
 	op, ok := binaryTok(st.Tok)
