@@ -1,0 +1,16 @@
+true 2
+true 3
+true 4
+true map[a:1]
+true [1]
+true 3
+true {4}
+true [5 6]
+true 7
+main.F
+map[string]int
+[]int
+main.P
+main.U
+map[a:1 b:2]
+true

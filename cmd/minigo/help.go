@@ -175,7 +175,7 @@ flags (accepted before or after dir):
   --full-trace      show interpreted stdlib frames the traceback folds
   -h, --help        show this help
 
-Not supported in this version (reported loudly): FuzzXxx, examples with an // Output: comment, TestMain, t.Parallel scheduling, t.Setenv, t.Chdir.
+Not supported in this version (reported loudly): FuzzXxx, examples with an // Output: comment, TestMain, t.Parallel scheduling, t.Chdir.
 `,
 	"repl": `usage: minigo repl
 

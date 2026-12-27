@@ -79,6 +79,9 @@ func (c *compiler) selMember(ref *runtime.ImportRef, name string) semantics.Resu
 // Functions, variables, constants and unresolved references report
 // false — `pkg.fn(x)` then keeps its meaning as a real call.
 func (c *compiler) selIsType(ref *runtime.ImportRef, name string) bool {
+	if ref.Path == "unsafe" {
+		return name == "Pointer"
+	}
 	return c.selMember(ref, name).Val != nil
 }
 

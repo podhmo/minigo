@@ -190,20 +190,34 @@ func (v *VM) CallerFrame(pc uintptr) (runtime.CallSite, bool) {
 	return v.pcSites[pc-1], true
 }
 
-// callSite renders one frame for runtime.Callers: the function's Go
-// symbol name and the source position it is (or was) executing.
-func (v *VM) callSite(f *frame) runtime.CallSite {
-	name := f.fn.Name
-	if f.fn.PtrRecv && f.fn.Recv != "" && strings.HasPrefix(name, f.fn.Recv+".") {
+// FuncSymbol returns the name Go's symbol table gives fn, such as
+// main.(*T).M.
+func FuncSymbol(fn *runtime.Function) string {
+	name := fn.Name
+	inst := ""
+	if len(fn.TParams) > 0 || genericRecv(fn.Decl) {
+		inst = "[...]" // gc leaves the type arguments out of a symbol
+	}
+	switch {
+	case fn.Recv == "" || !strings.HasPrefix(name, fn.Recv+"."):
+		name += inst
+	case fn.PtrRecv:
 		// gc spells a pointer-receiver method (*T).M in Frame.Function.
-		name = "(*" + f.fn.Recv + ")" + name[len(f.fn.Recv):]
+		name = "(*" + fn.Recv + inst + ")" + name[len(fn.Recv):]
+	default:
+		name = fn.Recv + inst + name[len(fn.Recv):]
 	}
 	// runtime.Frame.Function names the fully-qualified symbol —
 	// `main.main`, `main.call.name` for methods (Name already carries
 	// the receiver). Synthesized frames (`main.__init__`) are
 	// pre-qualified.
-	name = qualifyFuncName(f.fn.Pkg, name, f.fn.Recv)
-	site := runtime.CallSite{Name: name}
+	return qualifyFuncName(fn.Pkg, name, fn.Recv)
+}
+
+// callSite renders one frame for runtime.Callers: the function's Go
+// symbol name and the source position it is (or was) executing.
+func (v *VM) callSite(f *frame) runtime.CallSite {
+	site := runtime.CallSite{Name: FuncSymbol(f.fn)}
 	pos := f.pos()
 	if !pos.IsValid() && f.fn.Decl != nil {
 		pos = f.fn.Decl.Pos()

@@ -1000,7 +1000,14 @@ type CopyKeyLinker interface{ LinkCopiedKey(orig any) }
 // different results. Unhashable keys (slices, maps, funcs) panic with a
 // [*Panic] like Go's runtime.
 func CanonicalKey(v Value) Value {
-	switch x := Unwrap(v).(type) {
+	if HostStructTagged(v) {
+		// a struct variable keys by its contents, like the same struct
+		// returned by a host call
+		if hs, ok := HostStructValue(v); ok {
+			v = &GoValue{V: hs}
+		}
+	}
+	switch x := FoldUint(Unwrap(v)).(type) {
 	case *Struct:
 		// an unhashable field panics naming the outer struct type —
 		// Go's "hash of unhashable type main.T", nil or not.
@@ -1076,10 +1083,15 @@ func CanonicalKey(v Value) Value {
 			}
 		}
 		return x
-	case *FieldRef, *IndexRef, *Chan:
-		// pointer-shaped keys hash by identity — the wrapper itself
-		// is comparable and stable.
-		return x
+	case *FieldRef, *IndexRef, *DerefRef:
+		if e, ok := Deref(x); ok && IsZeroSizeValue(e) {
+			if tag := zeroSizePointeeTag(&Cell{Elem: e}); tag != "" {
+				return mapKey{typ: tag, repr: "zerobase"}
+			}
+		}
+		return mapKey{typ: "ref", key: RefKey(x)}
+	case *Chan:
+		return x.C // headers of other directions share the channel
 	case float32:
 		// a float32 key hashes as float64: the declared float32 key type
 		// may unwrap to either width, and the host map compares them
@@ -1348,8 +1360,16 @@ func writeKeyElem(sb *strings.Builder, v Value) {
 			return
 		}
 		fmt.Fprintf(sb, "%v", x)
-	case *Cell, *FieldRef, *IndexRef, *Chan:
+	case *Cell:
 		fmt.Fprintf(sb, "%p", x)
+	case *Chan:
+		fmt.Fprintf(sb, "%p", x.C)
+	case *FieldRef, *IndexRef, *DerefRef:
+		if k := RefKey(x); k != any(x) {
+			fmt.Fprintf(sb, "%v", [1]any{k}) // the array prints pointers as addresses
+		} else {
+			fmt.Fprintf(sb, "%p", x)
+		}
 	case *GoValue:
 		// a host named basic in a slot of its own type renders like
 		// its source twin's payload: K{fi.Mode().Type()} finds
@@ -1499,6 +1519,9 @@ func typedScalarKeyOf(v Value) (typedKey, bool) {
 		// and `type A any` stay KindNamedBasic and answer through
 		// their declaration's resolved flag (a shadowed `type error =
 		// int` decl does not set it).
+		if x.Typ.HostNew != nil && HostStructTagged(x) {
+			return typedKey{}, false // the host type is in the contents
+		}
 		if x.Typ.Kind == KindInterface || x.Typ.IfaceBase ||
 			(x.Typ.Spec == nil && ifaceUnderlyingSpell(TypUnderlyingSpelling(x.Typ))) {
 			return typedKey{}, false
@@ -1540,13 +1563,20 @@ func typedScalarKeyOf(v Value) (typedKey, bool) {
 		if p, rt, ok := HostNamedScalar(x); ok {
 			return typedKey{typ: hostTypeTag(rt), v: p}, true
 		}
+		if p := FoldUint(x); p != Value(x) {
+			return typedKey{typ: reflect.TypeOf(x.V).Name(), v: p}, true
+		}
 	case *Chan:
 		// `make(C)` and `var c C` carry the declared type on the
 		// channel value itself — key it like the C(x) conversion's
 		// Named wrap so both forms of one channel key alike.
-		if x.Typ != nil && x.Typ.Name != "" && x.Typ.Kind != KindAlias {
-			return typedKey{typ: typeTagOf(x.Typ), v: x}, true
+		switch {
+		case x.Typ == nil || x.Typ.Kind == KindAlias:
+			return typedKey{}, false
+		case x.Typ.Name != "":
+			return typedKey{typ: typeTagOf(x.Typ), v: x.C}, true
 		}
+		return typedKey{typ: zbTagOf(x.Typ), v: x.C}, true // keeps the direction
 	case int64, float64, string, bool, complex128, *Struct, *Slice:
 		return typedKey{}, false
 	case float32:
@@ -2290,9 +2320,9 @@ type TypeDef struct {
 
 	// IfaceBase marks a declared type whose underlying type is an
 	// interface — `type E error`, `type A any`, and interface-decl
-	// chains resolve this at declaration time: a Named value tagged
-	// with it carries no static map-key tag — the payload's dynamic
-	// type decides. (KindInterface covers literal interface decls;
+	// chains resolve this at declaration time. A value stored in such a
+	// type keeps its own dynamic type; a Named tagged with it is peeled
+	// wherever the dynamic type matters. (KindInterface covers literal interface decls;
 	// this covers the ident-spelled ones KindNamedBasic keeps.)
 	IfaceBase bool
 

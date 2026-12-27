@@ -104,6 +104,7 @@ type Env struct {
 	facadeTyp map[reflect.Type]*runtime.TypeDef // facade host type -> public typedef
 	facadePub map[reflect.Type]reflect.Type     // internal facade type -> real gc type
 	facadeRT  map[*runtime.TypeDef]reflect.Type // public typedef -> real gc type
+	hostAddrs hostAddrs                         // recent UnsafeAddr results of host values
 }
 
 // note records the engine's caller context on every builtin entry, for
@@ -151,7 +152,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		"TypeOf":          e.fn("reflect.TypeOf", e.typeOf),
 		"Indirect":        e.fn("reflect.Indirect", e.indirect),
 		"New":             e.fn("reflect.New", e.new_),
-		"NewAt":           e.fn("reflect.NewAt", e.unsupported("reflect.NewAt")),
+		"NewAt":           e.fn("reflect.NewAt", e.newAt),
 		"Zero":            e.fn("reflect.Zero", e.zero),
 		"PtrTo":           e.fn("reflect.PtrTo", e.ptrTo),
 		"PointerTo":       e.fn("reflect.PointerTo", e.ptrTo),

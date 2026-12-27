@@ -1,0 +1,7 @@
+true true true
+true
+true
+true true true
+false
+ptr false struct false regexp 16 true true
+ptr *regexp.Regexp regexp.Regexp true

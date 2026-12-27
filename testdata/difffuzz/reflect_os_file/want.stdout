@@ -1,0 +1,6 @@
+*os.File ptr os.File 1 *os.file false
+*os.File os.File os.File true
+*os.File ptr os.File 1 *os.file false
+*os.File os.File os.File true
+*os.File ptr os.File 1 *os.file false
+*os.File os.File os.File true

@@ -17,6 +17,12 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
+var unsafePointerTD = &runtime.TypeDef{
+	Name: "unsafe.Pointer",
+	Kind: runtime.KindPointer,
+	Elem: &runtime.TypeDef{Name: "unsafe.ArbitraryType", Kind: runtime.KindNamedBasic},
+}
+
 func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	// unsafe/runtime: the fixed runtime primitives source cannot reach
 	// (plan §11). Sizes are 64-bit host approximations over the boxed
@@ -40,11 +46,7 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 		// funnels reject a direct `*p`/`u = &x` like gc does, and the
 		// conversion paths special-case the name before any pointee
 		// check runs.
-		"Pointer": &runtime.TypeDef{
-			Name: "unsafe.Pointer",
-			Kind: runtime.KindPointer,
-			Elem: &runtime.TypeDef{Name: "unsafe.ArbitraryType", Kind: runtime.KindNamedBasic},
-		},
+		"Pointer": unsafePointerTD,
 		"Sizeof": &runtime.BuiltinFunc{Name: "unsafe.Sizeof", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			// gc's result is an untyped uintptr constant — the closest
 			// runtime shape is an int64 tagged uintptr.
@@ -69,6 +71,24 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 				return nil, err
 			}
 			return runtime.Tag(uintptrTyp, int64(off)), nil
+		}},
+		"Add": &runtime.BuiltinFunc{Name: "unsafe.Add", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			return unsafeAdd(hooks, vc, args)
+		}},
+		// not a member of Go's package, and no script can spell it: the compiler calls it for a
+		// conversion that is only read through.
+		"View·As": &runtime.BuiltinFunc{Name: "unsafe.View·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			ptd, ok := args[0].(*runtime.TypeDef)
+			if !ok {
+				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			if n, ok := args[1].(*runtime.Named); !ok || n.Typ != unsafePointerTD {
+				return vc.Convert(ptd, args[1]) // an ordinary (*T)(p)
+			}
+			if view, ok, err := minireflect.ViewAs(hooks, vc, ptd, args[1]); ok || err != nil {
+				return view, err
+			}
+			return vc.Convert(ptd, args[1])
 		}},
 		// Element pointers are &s[i] refs over a script slice, so the
 		// StringData/String and SliceData/Slice round trips used for
@@ -254,6 +274,38 @@ func unsafeAlignOf(hooks minireflect.Hooks, v runtime.Value, declared *runtime.T
 		return n
 	}
 	return 8
+}
+
+// unsafeAdd is unsafe.Add(ptr, n). The compiler also calls it, as
+// (ptr, n, m), for unsafe.Pointer(uintptr(ptr) + n - m), where the
+// pointer the integer came from is still in sight. The result is a pointer into the same variable
+// when n reaches a field or an element, and otherwise a bare address,
+// which can be compared and printed but not dereferenced.
+func unsafeAdd(hooks minireflect.Hooks, vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 2 && len(args) != 3 {
+		return nil, fmt.Errorf("unsafe.Add needs 2 args, got %d", len(args))
+	}
+	n := stdlib.Int64Of(hostbridge.GoNative(args[1]))
+	if len(args) == 3 {
+		n -= stdlib.Int64Of(hostbridge.GoNative(args[2]))
+	}
+	table, ok := vc.(interface {
+		PointerAddr(runtime.Value) (uint64, bool)
+	})
+	if !ok {
+		return nil, errors.New("unsafe.Add: not available here")
+	}
+	if ref, ok := minireflect.PointerAdd(hooks, vc, args[0], n); ok {
+		return runtime.Tag(unsafePointerTD, ref), nil
+	}
+	addr, ok := table.PointerAddr(args[0])
+	if !ok {
+		return nil, fmt.Errorf("unsafe.Add: cannot take the address of %T", args[0])
+	}
+	if addr += uint64(n); addr == 0 {
+		return &runtime.TypedNil{Typ: unsafePointerTD}, nil
+	}
+	return runtime.Tag(unsafePointerTD, int64(addr)), nil
 }
 
 // unsafeStringArg reads a string-valued builtin argument — the field

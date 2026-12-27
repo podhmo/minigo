@@ -1,0 +1,12 @@
+func true false true false true
+same literal true
+host func true false
+in map true false
+ptr true false true false false
+map true false
+slice true false true false true
+bytes true false false
+chan true false
+nil 0 0 0 0 true
+addr true false true
+b a b 

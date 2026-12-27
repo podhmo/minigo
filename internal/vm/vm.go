@@ -841,7 +841,7 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 	// compares equal to nil and to other nil interfaces, but a typed
 	// nil boxed in an interface (*ET)(nil) does NOT equal it.
 	if td.Kind == runtime.KindInterface {
-		return v.wrapZero(orig, &runtime.IfaceNil{Typ: td})
+		return &runtime.IfaceNil{Typ: td}
 	}
 	// an array typedef materializes a fixed-length slice of element
 	// zeros — `var a [3]int` yields [0 0 0], not a nil slice.

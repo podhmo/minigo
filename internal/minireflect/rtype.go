@@ -811,6 +811,30 @@ func (t *RType) PkgPath() string {
 		// unnamed types carry no package path
 		return ""
 	}
+	if p := t.declPkgPath(); p != "" {
+		return p
+	}
+	if i := strings.LastIndex(t.td.Name, "."); i >= 0 {
+		return t.td.Name[:i]
+	}
+	return ""
+}
+
+// fieldPkgPath is the package path of t's unexported fields. An unnamed
+// struct has none of its own, but its fields still belong to the package
+// that spells it.
+func (t *RType) fieldPkgPath() string {
+	if p := t.PkgPath(); p != "" {
+		return p
+	}
+	if p := t.declPkgPath(); p != "" {
+		return p
+	}
+	return "main" // the literal records no package
+}
+
+// declPkgPath is the path of the package that declares t, or "".
+func (t *RType) declPkgPath() string {
 	if t.td.Pkg != nil {
 		// a type in package main reports "main", not the directory or
 		// synthesized import path its package object was loaded under.
@@ -819,10 +843,9 @@ func (t *RType) PkgPath() string {
 				return "main"
 			}
 		}
-		return t.td.Pkg.Path
-	}
-	if i := strings.LastIndex(t.td.Name, "."); i >= 0 {
-		return t.td.Name[:i]
+		// a test's external package is loaded as "p_test [p.test]"
+		path, _, _ := strings.Cut(t.td.Pkg.Path, " [")
+		return path
 	}
 	return ""
 }
@@ -883,12 +906,34 @@ func (t *RType) Len() int {
 	return 0
 }
 
+// hostStruct is the host view of a struct type bound to a host type, whose
+// typedef lists no fields, or nil.
+func (t *RType) hostStruct() *RType {
+	if t.td.HostNew == nil || len(t.td.Fields) > 0 {
+		return nil
+	}
+	rt := t.e.hostRTOf(t.td)
+	if rt == nil || rt.Kind() != reflect.Struct || isFacade(rt) {
+		return nil
+	}
+	return &RType{e: t.e, rt: rt}
+}
+
+// isFacade reports whether rt is a type of minigo that stands in for one of
+// the standard library, whose fields a script must not see.
+func isFacade(rt reflect.Type) bool {
+	return strings.HasPrefix(rt.PkgPath(), "github.com/podhmo/minigo/")
+}
+
 func (t *RType) NumField() int {
 	if t.rt != nil {
 		return t.rt.NumField()
 	}
 	if t.Kind() != reflect.Struct {
 		trap("NumField of non-struct type %s", t.String())
+	}
+	if h := t.hostStruct(); h != nil {
+		return h.NumField()
 	}
 	return len(t.e.structTd(t.td).Fields)
 }
@@ -908,6 +953,9 @@ func (t *RType) Field(i int) *StructField {
 	}
 	if t.Kind() != reflect.Struct {
 		trap("Field of non-struct type %s", t.String())
+	}
+	if h := t.hostStruct(); h != nil {
+		return h.Field(i)
 	}
 	st := t.e.structTd(t.td)
 	if i < 0 || i >= len(st.Fields) {
@@ -936,7 +984,7 @@ func (t *RType) Field(i int) *StructField {
 	if name != "" && !unicode.IsUpper(rune(name[0])) {
 		// unexported field — embedded or not — carries the declaring
 		// package path, like Go's reflect.
-		sf.PkgPath = t.PkgPath()
+		sf.PkgPath = t.fieldPkgPath()
 	}
 	if st.FTags != nil {
 		sf.Tag = reflect.StructTag(st.FTags[name])
@@ -981,16 +1029,13 @@ func (t *RType) FieldByIndex(idx []int) *StructField {
 
 func (t *RType) FieldByName(name string) (*StructField, bool) {
 	if t.rt != nil {
-		f, ok := t.rt.FieldByName(name)
-		if !ok {
-			return nil, false
-		}
-		return &StructField{Name: f.Name, PkgPath: f.PkgPath,
-			Type: t.e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
-			Index: f.Index, Anonymous: f.Anonymous}, true
+		return t.e.foundHostField(t.rt.FieldByName(name))
 	}
 	if t.Kind() != reflect.Struct {
 		trap("FieldByName of non-struct type %s", t.String())
+	}
+	if h := t.hostStruct(); h != nil {
+		return h.FieldByName(name)
 	}
 	st := t.e.structTd(t.td)
 	for i, fn := range st.Fields {
@@ -1019,7 +1064,18 @@ func (t *RType) FieldByName(name string) (*StructField, bool) {
 			}
 		}
 	}
-	return nil, false
+	return &StructField{}, false
+}
+
+// foundHostField converts the result of a field lookup in a host type. The
+// field is zero when there is none.
+func (e *Env) foundHostField(f reflect.StructField, ok bool) (*StructField, bool) {
+	if !ok {
+		return &StructField{}, false
+	}
+	return &StructField{Name: f.Name, PkgPath: f.PkgPath,
+		Type: e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
+		Index: f.Index, Anonymous: f.Anonymous}, true
 }
 
 func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
@@ -1028,13 +1084,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	// other and a struct type reachable through multiple embedded paths
 	// annihilates its own matches.
 	if t.rt != nil {
-		f, ok := t.rt.FieldByNameFunc(match)
-		if !ok {
-			return nil, false
-		}
-		return &StructField{Name: f.Name, PkgPath: f.PkgPath,
-			Type: t.e.hostTypeOf(f.Type), Tag: f.Tag, Offset: f.Offset,
-			Index: f.Index, Anonymous: f.Anonymous}, true
+		return t.e.foundHostField(t.rt.FieldByNameFunc(match))
 	}
 	if t.Kind() != reflect.Struct {
 		trap("FieldByNameFunc of non-struct type %s", t.String())
@@ -1054,7 +1104,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	next := []scan{{td: t.e.structTd(t.td)}}
 	var nextCount map[*runtime.TypeDef]int
 	visited := map[*runtime.TypeDef]bool{}
-	var result *StructField
+	result := &StructField{}
 	ok := false
 	for len(next) > 0 {
 		var current []scan
@@ -1080,7 +1130,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 					// a second match at this depth annihilates both —
 					// Go reports no field at all.
 					if count[st] > 1 || ok {
-						return nil, false
+						return &StructField{}, false
 					}
 					f := t.e.rtypeOf(st).Field(i)
 					f.Index = append(append([]int{}, sc.index...), i)
@@ -1244,7 +1294,7 @@ func (t *RType) Method(i int) *Method {
 	fn := set[names[i]]
 	mt := t.e.methodType(t, fn)
 	return &Method{Name: names[i], Type: mt, Index: i,
-		Func: t.e.wrap(nil, t.methodFunc(fn, names[i]), nil, mt.td)}
+		Func: t.methodValue(fn, names[i], mt)}
 }
 
 func (t *RType) MethodByName(name string) (*Method, bool) {
@@ -1293,12 +1343,43 @@ func (t *RType) MethodByName(name string) (*Method, bool) {
 			}
 			mt := t.e.methodType(t, set[n])
 			return &Method{Name: n, Type: mt, Index: i,
-				Func: t.e.wrap(nil, t.methodFunc(set[n], n), nil, mt.td)}, true
+				Func: t.methodValue(set[n], n, mt)}, true
 		}
 	}
 	// Go returns a zero Method value — m.Name reads "" where a nil
 	// *Method would dereference nil.
 	return &Method{}, false
+}
+
+// methodValue is the Func of the Method that describes fn on t.
+func (t *RType) methodValue(fn *runtime.Function, name string, mt *RType) *RValue {
+	f := t.e.wrap(nil, t.methodFunc(fn, name), nil, mt.td)
+	base, ptr := t, t.Kind() == reflect.Pointer
+	if ptr {
+		base = t.Elem()
+	}
+	if fn == nil || base == nil || base.td == nil {
+		return f
+	}
+	f.method = fn
+	recv := base.Name()
+	if i := strings.IndexByte(recv, '['); i >= 0 {
+		recv = recv[:i]
+	}
+	if recv == fn.Recv && ptr == fn.PtrRecv {
+		return f // the declared method itself
+	}
+	if pkg := base.td.Pkg; pkg != nil && recv != "" {
+		sym := base.Name()
+		if recv != sym {
+			sym = recv + "[...]"
+		}
+		if ptr {
+			sym = "(*" + sym + ")"
+		}
+		f.symbol = pkg.Name + "." + sym + "." + name
+	}
+	return f
 }
 
 // methodFunc returns the callable behind a script method's Method.Func:
@@ -1316,12 +1397,30 @@ func (t *RType) methodFunc(fn *runtime.Function, name string) runtime.Value {
 	return fn
 }
 
+// ifaceBase is the interface type that a type declared over another one
+// (`type E error`, `type S fmt.Stringer`) takes its requirements from, or t
+// for any other type: the declaration spells none itself.
+func (t *RType) ifaceBase() *RType {
+	for t != nil && t.td != nil && t.td.Kind == runtime.KindNamedBasic && t.td.Spec != nil && t.Kind() == reflect.Interface {
+		base, err := reflectResolver{t.e}.ResolveType(t.td, t.td.Spec.Type)
+		if err != nil || base == nil {
+			break
+		}
+		if rt := t.e.hostRTOf(base); rt != nil {
+			return &RType{e: t.e, rt: rt}
+		}
+		t = &RType{e: t.e, td: base}
+	}
+	return t
+}
+
 func (t *RType) Implements(u *RType) bool {
 	// The check compares names and signatures: F(int) does not satisfy
 	// a required F(string).
 	if u != nil && u.Kind() != reflect.Interface {
 		panic(&runtime.Panic{Value: "reflect: non-interface type passed to Type.Implements"})
 	}
+	t, u = t.ifaceBase(), u.ifaceBase()
 	if t.rt != nil {
 		if u.rt != nil {
 			return t.rt.Implements(u.rt)
@@ -1598,6 +1697,9 @@ func (t *RType) ConvertibleTo(u *RType) bool {
 	}
 	if t.rt != nil && u.rt != nil {
 		return t.rt.ConvertibleTo(u.rt)
+	}
+	if u.Kind() == reflect.Interface {
+		return t.Implements(u)
 	}
 	if t.td != nil && u.td != nil && runtime.ConvertibleTo(t.td, u.td, reflectResolver{t.e}) {
 		return true

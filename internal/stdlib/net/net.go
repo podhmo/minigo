@@ -1,6 +1,7 @@
 package net
 
 import (
+	"go/constant"
 	"net"
 	"net/netip"
 	"os"
@@ -36,6 +37,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 		"Resolver":         stdlib.HostType("net.Resolver", func() any { return &net.Resolver{} }),
 		"Interface":        stdlib.HostType("net.Interface", func() any { return net.Interface{} }),
 		"HardwareAddr":     stdlib.HostType("net.HardwareAddr", func() any { return net.HardwareAddr{} }),
+		"IPv4len":          &runtime.UConst{V: constant.MakeInt64(net.IPv4len)},
+		"IPv6len":          &runtime.UConst{V: constant.MakeInt64(net.IPv6len)},
+		"Flags":            stdlib.HostType("net.Flags", func() any { return net.Flags(0) }),
+		"FlagUp":           &runtime.GoValue{V: net.FlagUp},
+		"FlagBroadcast":    &runtime.GoValue{V: net.FlagBroadcast},
+		"FlagLoopback":     &runtime.GoValue{V: net.FlagLoopback},
+		"FlagPointToPoint": &runtime.GoValue{V: net.FlagPointToPoint},
+		"FlagMulticast":    &runtime.GoValue{V: net.FlagMulticast},
+		"FlagRunning":      &runtime.GoValue{V: net.FlagRunning},
 		"IP":               stdlib.HostType("net.IP", func() any { return net.IP{} }),
 		"IPMask":           stdlib.HostType("net.IPMask", func() any { return net.IPMask{} }),
 		"IPAddr":           stdlib.HostType("net.IPAddr", func() any { return &net.IPAddr{} }),

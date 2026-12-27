@@ -153,11 +153,31 @@ migration; history above that point lives in the source repository.
 
 - [x] **run the test suites of real libraries under `minigo test`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §5): compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
 
-- [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 554 still differ from `go test`. Remove each line below when its test agrees.
+- [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 522 still differ from `go test`. Remove each line below when its test agrees.
   - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
-  - [ ] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
+  - [x] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
+
+- [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.5% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
+
+- [x] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
+
+- [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
+  - [ ] the 14 tests of mapstructure that still differ, not isolated yet.
+
+- [ ] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters, all called before the template runs. `{{.UseLine}}` on a `*cobra.Command` therefore calls `Execute` too, and prints `<no value>` (cobra `TestSetHelpTemplate`, `TestSetUsageTemplate`). `--src text/template,html/template` avoids it. Call only the methods that the template names, or interpret the packages by default and measure the cost.
+
+- [ ] **a type argument is inferred from the value, not the static type** (found with kong `TestBindFor`): `f(context.WithValue(...))` for `func f[T any](v T)` infers the concrete type instead of `context.Context`, so `reflect.TypeFor[T]()` differs.
+
+- [ ] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
+
+- [x] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Only the common forms are modelled, and no system call reaches the host except the terminal check.
+
+- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit of 10,000, which go-cmp reaches before it detects a transformer that never ends.
+
+- [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.
+- [ ] **a type declared over another package's interface is not an interface to the VM** (found while fixing `reflect.Type.Implements`): with `type S fmt.Stringer`, `map[S]int{C(1): 1}` traps with "cannot use C as S". `identSpecIface` and `isIfaceTypeExpr` look at plain names only, so `TypeDef.IfaceBase` stays false for a selector.
 
 - [ ] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
 
@@ -184,7 +204,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
 
-- [ ] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
+- [x] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
 
 - [x] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
 

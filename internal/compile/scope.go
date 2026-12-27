@@ -239,25 +239,23 @@ func (s *fscope) localTypeDefs() map[string]*runtime.TypeDef {
 }
 
 // scopeSnapshot captures which blocks are open and which variables are
-// visible — the two things Go's goto legality rules compare between a
+// in scope, shadowed or not — the two things Go's goto legality rules compare between a
 // goto and its target label. A variable is identified by its declaring
 // position, not its name: an inner `x :=` that shadows an outer one is a
 // different variable, so jumping over it is illegal even though the name
 // was already visible.
-func (s *fscope) scopeSnapshot() (blocks map[int]bool, vars map[string]token.Pos) {
+func (s *fscope) scopeSnapshot() (blocks map[int]bool, vars map[token.Pos]string) {
 	blocks = map[int]bool{}
 	for _, id := range s.blockIDs {
 		blocks[id] = true
 	}
-	vars = map[string]token.Pos{}
+	vars = map[token.Pos]string{}
 	for i := len(s.blocks) - 1; i >= 0; i-- {
 		for n, b := range s.blocks[i] {
 			if s.isTypeDeclName(n) || strings.HasPrefix(n, "$") {
 				continue // type decls and internal slots are not variable decls
 			}
-			if _, seen := vars[n]; !seen {
-				vars[n] = b.pos
-			}
+			vars[b.pos] = n
 		}
 	}
 	return blocks, vars

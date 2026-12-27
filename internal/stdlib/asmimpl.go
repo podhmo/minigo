@@ -136,6 +136,10 @@ func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, b
 		impls = asmImpls
 	}
 	impl, ok := impls[pkg.Path+"."+name]
+	if !ok && bodiless && pkg.Path == "golang.org/x/sys/unix" {
+		// without this the call would seem to succeed
+		impl, ok = unixSyscall(name), true
+	}
 	if !ok {
 		return nil, false
 	}

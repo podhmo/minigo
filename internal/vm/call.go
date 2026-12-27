@@ -35,9 +35,9 @@ import (
 // The pack is fresh (prepFrame built it), so converting in place is
 // safe.
 func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
-	// only a constant (or nil) changes under the element conversion — a
-	// runtime argument already has its type — so a pack of plain values
-	// (the common `f(x, y)`) skips the element-type lookup entirely.
+	// few values change under the element conversion (varPackConverts), so
+	// a pack of plain values (the common `f(x, y)`) skips the element-type
+	// lookup entirely.
 	first := -1
 	for i, e := range pack.Elems() {
 		if varPackConverts(e) {
@@ -74,13 +74,24 @@ func (v *VM) coerceVarPack(f *frame, pack *runtime.Slice, td *runtime.TypeDef) {
 }
 
 // varPackConverts reports whether a packed variadic argument still
-// needs its element type: an untyped or typed constant, or a bare nil.
+// needs its element type: an untyped or typed constant, a nil, or a value
+// of an unnamed type, which becomes a T of `...T` for a named T.
 func varPackConverts(e runtime.Value) bool {
 	if _, ok := constPayload(e); ok {
 		return true
 	}
-	_, isNil := e.(runtime.Nil)
-	return isNil
+	switch e := e.(type) {
+	case runtime.Nil, *runtime.TypedNil,
+		*runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+		return true
+	case *runtime.Slice:
+		return e.Typ == nil || e.Typ.Name == ""
+	case *runtime.Map:
+		return e.Typ == nil || e.Typ.Name == ""
+	case *runtime.Chan:
+		return e.Typ == nil || e.Typ.Name == ""
+	}
+	return false
 }
 
 // Call invokes a function-like value: [runtime.Function],

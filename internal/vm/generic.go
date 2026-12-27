@@ -1756,3 +1756,17 @@ func (v *VM) hostArgAsChecked(x runtime.Value, td *runtime.TypeDef, spell string
 	}
 	return v.hostArgAs(&frame{fn: &runtime.Function{Name: "<template func>"}, v: v, base: len(v.vals)}, arg, td, 0), nil
 }
+
+// genericRecv reports whether decl is a method of a generic type.
+func genericRecv(decl *ast.FuncDecl) bool {
+	if decl == nil || decl.Recv == nil || len(decl.Recv.List) == 0 {
+		return false
+	}
+	typ := ast.Unparen(decl.Recv.List[0].Type)
+	if star, ok := typ.(*ast.StarExpr); ok {
+		typ = ast.Unparen(star.X)
+	}
+	_, one := typ.(*ast.IndexExpr)
+	_, many := typ.(*ast.IndexListExpr)
+	return one || many
+}

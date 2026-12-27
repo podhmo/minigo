@@ -1,0 +1,9 @@
+reflect.Value false struct true
+reflect.Value true struct true
+reflect.Type true interface true
+uint8 true uint8 true
+uint64 true uint64 true
+3 3
+true true
+"" false
+"" false

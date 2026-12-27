@@ -43,7 +43,7 @@ func broken() {
 	fmt.Println(undefinedValue, strings.NoSuch("x"))
 	sub.Missing()
 	sub.private()
-	bytes.TrimLeftFunc(nil, nil)
+	bytes.FieldsFuncSeq(nil, nil)
 	nopkg.Call()
 	var _ NoType
 	_ = map[string][]*Pair[string, int]{noKey: {noIndex: {Key: "k"}}}

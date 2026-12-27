@@ -112,6 +112,12 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 		"Title":     h.Fn("strings.Title", func(a []any) (any, error) { return strings.Title(stdlib.Str(a[0])), nil }, strings.Title),
 		"NewReader": h.Fn("strings.NewReader", func(a []any) (any, error) { return strings.NewReader(stdlib.Str(a[0])), nil }, strings.NewReader),
 		// func-taking variants call the script callback back through the VM.
+		"Clone":          stdlib.WrapBind("strings.Clone", strings.Clone),
+		"CutLast":        stdlib.WrapBind("strings.CutLast", strings.CutLast),
+		"ToLowerSpecial": stdlib.WrapBind("strings.ToLowerSpecial", strings.ToLowerSpecial),
+		"ToTitleSpecial": stdlib.WrapBind("strings.ToTitleSpecial", strings.ToTitleSpecial),
+		"ToUpperSpecial": stdlib.WrapBind("strings.ToUpperSpecial", strings.ToUpperSpecial),
+		"ToValidUTF8":    stdlib.WrapBind("strings.ToValidUTF8", strings.ToValidUTF8),
 		"TrimFunc": &runtime.BuiltinFunc{Name: "strings.TrimFunc", SyncCallbacks: true, Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("strings.TrimFunc needs 2 args")

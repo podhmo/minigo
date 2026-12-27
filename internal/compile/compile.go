@@ -53,6 +53,9 @@ type compiler struct {
 	// var/const initializers (a named cycle would not terminate).
 	opTypDepth int
 
+	// viewRead is the conversion noteViewRead marked, until it compiles.
+	viewRead *ast.CallExpr
+
 	// namedDepth bounds namedIdentOf on aliases that name each other.
 	namedDepth int
 

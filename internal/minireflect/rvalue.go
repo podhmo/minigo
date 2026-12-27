@@ -39,6 +39,11 @@ type RValue struct {
 	// EngineStdout.Write's output redirect — survives the reflect path
 	// instead of being unwrapped to the API type's real method.
 	mexpr string
+	// symbol is the name of the wrapper the compiler generates for a
+	// method that Method(i)/MethodByName found on another type than the
+	// one declaring it, and method is that method.
+	symbol string
+	method *runtime.Function
 	// rtSig overrides the host func's reported Type: a host method
 	// enumerated on a pointer type spells its receiver *T publicly
 	// (gc's Method.Type and Method.Func.Type agree), even though the
@@ -80,14 +85,16 @@ func (v *RValue) ContentKey() any {
 	// view by the location it reads through (gc's data ptr), and any
 	// other view by the root box copies link back to.
 	if v.ref != nil {
-		return rkey{1, v.ref}
+		return rkey{1, runtime.RefKey(v.ref)}
 	}
 	// a reference-like viewed value IS gc's data word — reflect.ValueOf
 	// on the same pointer/map/chan keys identically across calls,
 	// while scalar and slice operands box fresh each call and key on
 	// the copy-linked root box.
 	switch v.val.(type) {
-	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.Map, *runtime.Chan:
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return rkey{0, runtime.RefKey(v.val)}
+	case *runtime.Map, *runtime.Chan:
 		return rkey{0, v.val}
 	}
 	if v.keyID != nil {
@@ -671,6 +678,9 @@ func (v *RValue) CanInterface() bool {
 	// A zero Value panics here like Go, unlike CanAddr/CanSet which
 	// answer false.
 	v.mustValid("CanInterface")
+	if v.host() && !v.rv.CanInterface() {
+		return false
+	}
 	return !v.ro
 }
 
@@ -678,7 +688,14 @@ func (v *RValue) Elem() *RValue {
 	v.mustValid("Elem")
 	if v.host() {
 		switch v.rv.Kind() {
-		case reflect.Ptr, reflect.Interface:
+		case reflect.Ptr:
+			if v.rv.CanInterface() {
+				if rv, ok := hostPointee(v.rv.Interface()); ok {
+					return v.e.wrapHost(v.vc, rv)
+				}
+			}
+			return v.e.wrapHost(v.vc, v.rv.Elem())
+		case reflect.Interface:
 			return v.e.wrapHost(v.vc, v.rv.Elem())
 		}
 		trap("call of reflect.Value.Elem on %s Value", v.kindStr())
@@ -689,6 +706,13 @@ func (v *RValue) Elem() *RValue {
 		ptr := runtime.Unwrap(v.get())
 		dv, ok := runtime.Deref(ptr)
 		if !ok {
+			if gv, isHost := ptr.(*runtime.GoValue); isHost {
+				if rv, ok := hostPointee(gv.V); ok {
+					ev := v.e.wrapHost(v.vc, rv)
+					ev.ro = v.ro
+					return ev
+				}
+			}
 			// dereferencing a nil pointer value gives the invalid Value
 			return &RValue{e: v.e, vc: v.vc}
 		}
@@ -719,6 +743,13 @@ func (v *RValue) Elem() *RValue {
 			// an interface holding a typed nil: Elem exposes the typed
 			// nil's value like Go's v.Elem() on a non-nil interface
 			return &RValue{e: v.e, vc: v.vc, val: tn, td: tn.Typ, ro: v.ro}
+		}
+		if gv, isHost := d.(*runtime.GoValue); isHost && gv.V != nil && !isFacade(reflect.TypeOf(gv.V)) {
+			// what ValueOf(d) gives: the host value, not a script view of
+			// it, which could not follow a host pointer.
+			ev := v.e.valueOfValue(v.vc, d)
+			ev.ro = v.ro
+			return ev
 		}
 		return &RValue{e: v.e, vc: v.vc, val: d,
 			td: typeOfValue(v.e, d), ro: v.ro}
@@ -842,6 +873,12 @@ func (v *RValue) IsZero() bool {
 	if v.host() {
 		return v.rv.IsZero()
 	}
+	if v.Kind() == reflect.Interface {
+		return v.IsNil() // whatever the value inside is
+	}
+	if rv, ok := v.hostStruct(); ok {
+		return rv.IsZero()
+	}
 	x := v.get()
 	switch t := x.(type) {
 	case nil, runtime.Nil:
@@ -851,6 +888,8 @@ func (v *RValue) IsZero() bool {
 	case *runtime.Named:
 		return v.e.wrap(v.vc, t.V, nil, v.td).IsZero()
 	case int64:
+		return t == 0
+	case uint64:
 		return t == 0
 	case float64:
 		return t == 0
@@ -897,6 +936,12 @@ func (v *RValue) IsZero() bool {
 		// (Tag keeps time.Duration(0) as a real time.Duration).
 		return reflect.ValueOf(p).IsZero()
 	}
+	switch k := v.Kind(); { // a boxed host number
+	case reflect.Int <= k && k <= reflect.Int64:
+		return v.Int() == 0
+	case reflect.Uint <= k && k <= reflect.Uintptr:
+		return v.Uint() == 0
+	}
 	return false
 }
 
@@ -919,6 +964,11 @@ func (v *RValue) Field(i int) *RValue {
 	}
 	s := structOf(v.get())
 	if s == nil {
+		if rv, ok := v.hostStruct(); ok {
+			f := v.e.wrapHost(v.vc, rv).Field(i)
+			f.ro = f.ro || v.ro
+			return f
+		}
 		trap("call of reflect.Value.Field on %s Value", v.kindStr())
 	}
 	if i < 0 || i >= len(s.Fields) {
@@ -967,6 +1017,53 @@ func (v *RValue) Field(i int) *RValue {
 	}
 }
 
+// hostPointee returns the variable a host pointer points at. The pointee
+// of a type that stands in for a public one, such as the interpreter's own
+// os.Stdout for an *os.File, is an empty value of the public type: the
+// real one holds interpreter state.
+func hostPointee(x any) (reflect.Value, bool) {
+	rv := reflect.ValueOf(x)
+	if rv.Kind() != reflect.Pointer || rv.IsNil() {
+		return reflect.Value{}, false
+	}
+	if isFacade(rv.Type().Elem()) {
+		api, ok := x.(interface{ APIType() reflect.Type })
+		if !ok || api.APIType().Kind() != reflect.Pointer {
+			return reflect.Value{}, false
+		}
+		return reflect.New(api.APIType().Elem()).Elem(), true
+	}
+	return rv.Elem(), true
+}
+
+// hostStruct views a host struct that a script variable holds, such as the
+// time.Time in a field of a script struct. Its fields are addressable when
+// v is and the variable owns the struct.
+func (v *RValue) hostStruct() (reflect.Value, bool) {
+	x := v.get()
+	if gv, ok := runtime.Unwrap(x).(*runtime.GoValue); ok {
+		if inner, ok := gv.V.(*RValue); ok {
+			// a variable of type reflect.Value, viewed as ValueOf views it
+			if !inner.IsValid() {
+				return reflect.ValueOf(reflect.Value{}), true
+			}
+			return reflect.ValueOf(reflect.ValueOf(inner)), true
+		}
+	}
+	if v.ref != nil && runtime.HostStructTagged(x) {
+		if gv, ok := x.(*runtime.Named).V.(*runtime.GoValue); ok {
+			if rv := reflect.ValueOf(gv.V); rv.Kind() == reflect.Pointer && rv.Elem().Kind() == reflect.Struct && !isFacade(rv.Type().Elem()) {
+				return rv.Elem(), true
+			}
+		}
+	}
+	hs, ok := runtime.HostStructValue(x)
+	if !ok || isFacade(reflect.TypeOf(hs)) {
+		return reflect.Value{}, false
+	}
+	return reflect.ValueOf(hs), true
+}
+
 func (v *RValue) NumField() int {
 	v.mustValid("NumField")
 	if v.host() {
@@ -981,6 +1078,9 @@ func (v *RValue) NumField() int {
 	}
 	if s := structOf(v.get()); s != nil {
 		return len(s.Fields)
+	}
+	if rv, ok := v.hostStruct(); ok {
+		return rv.NumField()
 	}
 	trap("call of reflect.Value.NumField on %s Value", v.kindStr())
 	return 0
@@ -1613,8 +1713,17 @@ func nextSliceCap(need, oldCap int) int {
 // whose uintptr can't spell the 64-bit bound.
 const maxAlloc = uintptr(1) << (5*unsafe.Sizeof(uintptr(0)) + 8)
 
+// addrOf is [runtime.AddrOf] with fakeAddr for a value that has no address
+// of its own, such as an empty non-nil slice.
+func addrOf(v runtime.Value) uintptr {
+	if a, ok := runtime.AddrOf(v); ok {
+		return a
+	}
+	return fakeAddr
+}
+
 // fakeAddr is the nonzero "address" Pointer-family calls report for a
-// live script value — never a real address. The literal keeps the
+// live script value without one. The literal keeps the
 // "minigo" bit pattern on 64-bit and truncates to its high word on a
 // 32-bit uintptr.
 const fakeAddr = uintptr(0x6d696e69676f >> ((8 - unsafe.Sizeof(uintptr(0))) * 8))
@@ -1682,6 +1791,11 @@ func (v *RValue) MapIndex(k *RValue) *RValue {
 		if v.rv.Kind() != reflect.Map {
 			v.rv.MapIndex(v.rv)
 		}
+		if k.host() && k.rv.Type().AssignableTo(v.rv.Type().Key()) {
+			// a key read out of an unexported map is usable here, though
+			// not as an interface value
+			return &RValue{e: v.e, vc: v.vc, rv: v.rv.MapIndex(k.rv), ro: v.ro}
+		}
 		kr, err := toHost(k.ifaceVal(), v.rv.Type().Key(), v.e)
 		if err != nil {
 			trap("reflect.Value.MapIndex: %s", err)
@@ -1697,7 +1811,7 @@ func (v *RValue) MapIndex(k *RValue) *RValue {
 			plain("reflect.Value.MapIndex: value of type %s is not assignable to type %s", xt.String(), kt.String())
 		}
 	}
-	m, ok := v.get().(*runtime.Map)
+	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	if !ok {
 		if _, isNil := v.get().(*runtime.TypedNil); isNil && v.Kind() == reflect.Map {
 			// a nil map reads as empty: every key misses
@@ -1726,7 +1840,7 @@ func (v *RValue) MapKeys() []*RValue {
 	if v.host() {
 		return v.e.wrapHostValues(v.vc, v.rv.MapKeys())
 	}
-	m, ok := v.get().(*runtime.Map)
+	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	if !ok {
 		switch v.get().(type) {
 		case runtime.Nil, *runtime.TypedNil:
@@ -1771,7 +1885,7 @@ func (v *RValue) SetMapIndex(k, x *RValue) {
 		v.rv.SetMapIndex(kr, xr)
 		return
 	}
-	m, ok := v.get().(*runtime.Map)
+	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	nilMap := false
 	if !ok {
 		_, isNil := v.get().(*runtime.TypedNil)
@@ -1814,7 +1928,7 @@ func (v *RValue) MapRange() *MapIter {
 	if v.host() {
 		return &MapIter{e: v.e, vc: v.vc, hit: v.rv.MapRange()}
 	}
-	m, ok := v.get().(*runtime.Map)
+	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	if !ok {
 		// a nil map is iterable — MapRange returns an already-exhausted
 		// iterator (empty key snapshot), not a kind trap.
@@ -3287,6 +3401,10 @@ func (v *RValue) Convert(t *RType) *RValue {
 		plain("reflect.Value.Convert: value of type %s cannot be converted to type %s",
 			st.String(), t.String())
 	}
+	if v.host() && v.Type() == t && v.rv.CanInterface() {
+		// already of type t; the result is a copy, so not addressable
+		return &RValue{e: v.e, vc: v.vc, rv: reflect.ValueOf(v.rv.Interface()), ro: v.ro}
+	}
 	k := t.Kind()
 	var out runtime.Value
 	switch k {
@@ -3308,17 +3426,16 @@ func (v *RValue) Convert(t *RType) *RValue {
 			out = v.convInt()
 		}
 	case reflect.Float32, reflect.Float64:
-		switch x := v.get().(type) {
-		case int64:
-			out = float64(x)
-		case *runtime.Named:
-			if i, ok := x.V.(int64); ok {
-				out = float64(i)
-			} else {
-				out = v.Float()
-			}
+		switch sk := v.Kind(); {
+		case reflect.Uint <= sk && sk <= reflect.Uintptr:
+			out = float64(v.Uint())
+		case reflect.Int <= sk && sk <= reflect.Int64:
+			out = float64(v.Int())
 		default:
 			out = v.Float()
+		}
+		if k == reflect.Float32 {
+			out = float64(float32(out.(float64)))
 		}
 	case reflect.String:
 		// Convert produces a string, it does not format: a []byte/[]rune
@@ -3435,8 +3552,37 @@ func (v *RValue) Convert(t *RType) *RValue {
 		out = v.get()
 	}
 	ntd := t.td
-	if ntd != nil && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic {
-		out = &runtime.Named{Typ: ntd, V: out}
+	switch k {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		// the target's width truncates, as T(x) does
+		if v.vc != nil && ntd != nil {
+			src := out
+			if sk := v.Kind(); sk == reflect.Float32 || sk == reflect.Float64 {
+				src = v.Float()
+			}
+			cv, err := v.vc.Convert(ntd, src)
+			if err != nil {
+				trap("reflect.Value.Convert: %s", err)
+			}
+			return &RValue{e: v.e, vc: v.vc, val: cv, td: ntd, ro: v.ro}
+		}
+	case reflect.Func, reflect.Map, reflect.Chan, reflect.Struct, reflect.Slice,
+		reflect.Array, reflect.Pointer:
+		// a composite carries its type itself, so the target's has to be
+		// put on it, as T(x) does
+		if v.vc != nil && ntd != nil {
+			cv, err := v.vc.Convert(ntd, out)
+			if err != nil {
+				trap("reflect.Value.Convert: %s", err)
+			}
+			out = cv
+		}
+	}
+	if ntd != nil && ntd.Name != "" && ntd.Kind == runtime.KindNamedBasic && k != reflect.Interface {
+		if n, ok := out.(*runtime.Named); !ok || n.Typ != ntd {
+			out = &runtime.Named{Typ: ntd, V: out}
+		}
 	}
 	// the read-only flag is sticky through Convert like Go's flagRO —
 	// an unexported-field value converts to an unexportable value.
@@ -3499,7 +3645,10 @@ func (v *RValue) Pointer() uintptr {
 		if v.IsNil() {
 			return 0
 		}
-		return fakeAddr
+		if v.symbol != "" {
+			return runtime.WrapperAddr(v.method, v.symbol)
+		}
+		return addrOf(v.get())
 	}
 	trap("call of reflect.Value.Pointer on %s Value", v.kindStr())
 	return 0
@@ -3529,17 +3678,25 @@ func (v *RValue) UnsafePointer() any {
 	return nil
 }
 
-// UnsafeAddr reports, for a script value, the same fixed nonzero value as
-// [RValue.Pointer] instead of a real address.
+// UnsafeAddr reports, for a script value, the address of its location as
+// [runtime.AddrOf] sees it. reflect.NewAt accepts the address back for as
+// long as the location is alive.
 func (v *RValue) UnsafeAddr() uintptr {
 	v.mustValid("UnsafeAddr")
 	if v.host() {
-		return v.rv.UnsafeAddr()
+		addr := v.rv.UnsafeAddr()
+		v.e.hostAddrs.add(addr, v.rv)
+		return addr
 	}
 	if v.ref == nil {
 		plain("reflect.Value.UnsafeAddr of unaddressable value")
 	}
-	return fakeAddr
+	if pt, ok := v.vc.(pointerTable); ok {
+		if addr, ok := pt.PointerAddr(v.ref); ok {
+			return uintptr(addr)
+		}
+	}
+	return addrOf(v.ref)
 }
 
 // CanComplex / Overflow* follow.
@@ -3552,6 +3709,8 @@ func (v *RValue) OverflowInt(x int64) bool {
 	switch v.Kind() {
 	case reflect.Int:
 		return x != int64(int(x))
+	case reflect.Int64:
+		return false
 	case reflect.Int8:
 		return x < -128 || x > 127
 	case reflect.Int16:
@@ -3621,7 +3780,7 @@ func (v *RValue) Recv() (*RValue, bool) {
 		x, ok := v.rv.Recv()
 		return v.e.wrapHost(v.vc, x), ok
 	}
-	if c, ok := v.get().(*runtime.Chan); ok {
+	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		x, ok := <-c.C
 		return v.e.wrap(v.vc, runtime.Copy(x), nil, v.e.elemOf(v.td)), ok
 	}
@@ -3646,7 +3805,7 @@ func (v *RValue) Send(x *RValue) {
 		v.rv.Send(xr)
 		return
 	}
-	if c, ok := v.get().(*runtime.Chan); ok {
+	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		c.C <- x.ifaceVal()
 		return
 	}
@@ -3659,7 +3818,7 @@ func (v *RValue) TryRecv() (*RValue, bool) {
 		x, ok := v.rv.TryRecv()
 		return v.e.wrapHost(v.vc, x), ok
 	}
-	if c, ok := v.get().(*runtime.Chan); ok {
+	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		select {
 		case x, ok := <-c.C:
 			return v.e.wrap(v.vc, runtime.Copy(x), nil, v.e.elemOf(v.td)), ok
@@ -3685,7 +3844,7 @@ func (v *RValue) TrySend(x *RValue) bool {
 		}
 		return v.rv.TrySend(xr)
 	}
-	if c, ok := v.get().(*runtime.Chan); ok {
+	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		select {
 		case c.C <- x.ifaceVal():
 			return true
@@ -3703,7 +3862,7 @@ func (v *RValue) Close() {
 		v.rv.Close()
 		return
 	}
-	if c, ok := v.get().(*runtime.Chan); ok {
+	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		close(c.C)
 		return
 	}

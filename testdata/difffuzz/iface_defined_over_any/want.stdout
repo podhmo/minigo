@@ -1,0 +1,16 @@
+int 3 int
+main.N 3 main.N
+string s string
+[]int [1] []int
+struct {} {} struct {}
+bool true bool
+[]main.H main.N
+int32 uint8 float64
+main.N []main.H string <nil>
+2 main.N int
+main.N
+*errors.errorString x
+<nil> true <nil> nil
+true false true N int func
+3 true false
+interface main.H main.N 1

@@ -168,6 +168,13 @@ func isCompareOp(op bytecode.BinOp) bool {
 	return false
 }
 
+// declaredOver reports whether v is tagged with a type the script declared
+// over a host struct, `type MyBuf bytes.Buffer`.
+func declaredOver(v runtime.Value) bool {
+	n, ok := v.(*runtime.Named)
+	return ok && n.Typ != nil && n.Typ.HostNew == nil
+}
+
 // ifaceEql is the strict (type, value) pair equality an interface-typed
 // switch tag uses: `case 1:` materializes to int and never matches an
 // any(float64(1.0)) tag — plain BinEql would coerce it equal. A named
@@ -197,6 +204,17 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 		a, b = runtime.TwinOperands(a, b)
 	} else {
 		a, b = hostbridge.RawHostScalarOperands(a, b)
+	}
+	// a host struct compares by contents, in a script variable or as a
+	// host call returned it.
+	// This comes before the typedef check: the returned one has none.
+	if as, ok := runtime.HostStructValue(a); ok && !declaredOver(a) {
+		if bs, ok := runtime.HostStructValue(b); ok && !declaredOver(b) {
+			if t := hostbridge.TypeOf(as); !t.Comparable() {
+				panic(runtime.ComparingUncomparablePanic(t.String()))
+			}
+			return as == bs
+		}
 	}
 	atd, btd := v.typeOfValue(a), v.typeOfValue(b)
 	if !v.sameTypeDef(atd, btd) && !v.sameTypedef(atd, btd) {
@@ -230,6 +248,7 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 		}
 		a, b = an.V, bn.V
 	}
+	a, b = runtime.FoldUint(a), runtime.FoldUint(b)
 	switch a.(type) {
 	case runtime.Nil, *runtime.TypedNil, *runtime.IfaceNil:
 		return v.eqlValue(a, b)
@@ -1476,6 +1495,11 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 	if n, ok := b.(*runtime.Named); ok {
 		b = n.V
 	}
+	if ua, isInt := runtime.FoldUint(a).(int64); isInt {
+		if ub, isInt := runtime.FoldUint(b).(int64); isInt {
+			return ua == ub
+		}
+	}
 	// raw time.Duration values compare by their int64 nanoseconds.
 	if d, ok := a.(time.Duration); ok {
 		a = int64(d)
@@ -1713,6 +1737,10 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			t := hostbridge.TypeOf(av.V)
 			if !t.Comparable() {
 				panic(runtime.ComparingUncomparablePanic(t.String()))
+			}
+			if ak, ok := av.V.(runtime.ContentKeyer); ok && av.V != bg.V {
+				bk, ok := bg.V.(runtime.ContentKeyer)
+				return ok && ak.ContentKey() == bk.ContentKey()
 			}
 			return av.V == bg.V
 		}

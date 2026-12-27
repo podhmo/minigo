@@ -97,3 +97,21 @@ func TestUnsafePointer(t *testing.T) {
 		}
 	})
 }
+
+// TestUnsafeKeptView checks that a pointer to a variable of another layout
+// is refused unless it is read at once: a kept one would have to follow
+// the variable.
+func TestUnsafeKeptView(t *testing.T) {
+	e := newEngine(t)
+	for fn, want := range map[string]string{
+		"BytesAsString":  "cannot keep a pointer to []uint8 as *string",
+		"StringAsHeader": "cannot keep a pointer to string as *header",
+		"IntAsFloat":     "cannot keep a pointer to int as *float64",
+		"PastTheEnd":     "goes past its end",
+		"LongerHeader":   "out of range for 3 bytes",
+	} {
+		if _, err := e.Run(context.Background(), "../testdata/unsafeview", fn); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: got %v, want an error with %q", fn, err, want)
+		}
+	}
+}

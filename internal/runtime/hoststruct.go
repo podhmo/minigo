@@ -164,3 +164,46 @@ func HostStructSnapshot(v Value, wantPtr bool) (Value, bool) {
 	}
 	return nil, false
 }
+
+// HostStructValue returns the host struct that v holds by value, whether v
+// is a box a script struct variable owns ([HostStructTagged], a pointer
+// inside) or a struct a host call returned. ok is false for a pointer to a
+// host struct and for anything else.
+func HostStructValue(v Value) (s any, ok bool) {
+	if HostStructTagged(v) {
+		gv, isBox := v.(*Named).V.(*GoValue)
+		if !isBox {
+			return nil, false
+		}
+		rv := reflect.ValueOf(gv.V)
+		if rv.Kind() == reflect.Pointer && !rv.IsNil() {
+			rv = rv.Elem()
+		}
+		if rv.Kind() != reflect.Struct || !rv.CanInterface() {
+			return nil, false
+		}
+		return rv.Interface(), true
+	}
+	if gv, isBox := v.(*GoValue); isBox && reflect.ValueOf(gv.V).Kind() == reflect.Struct {
+		return gv.V, true
+	}
+	return nil, false
+}
+
+// FoldUint gives a wide unsigned integer the form the script's arithmetic
+// leaves it in: ^uint64(0) is an int64 of -1 under its tag, while a parsed
+// or converted one is a boxed uint64. Fold only values whose type is
+// compared separately.
+func FoldUint(v Value) Value {
+	if gv, ok := v.(*GoValue); ok {
+		switch u := gv.V.(type) {
+		case uint64:
+			return int64(u)
+		case uint:
+			return int64(u)
+		case uintptr:
+			return int64(u)
+		}
+	}
+	return v
+}

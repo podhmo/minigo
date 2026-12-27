@@ -356,20 +356,6 @@ func StrsSlice(ss []string) runtime.Value {
 	return runtime.NewSlice(el, hostbridge.AnonSliceTyp("string"))
 }
 
-// BytesSliceOf lifts a [][]byte result into []any so ScriptVal turns each
-// element into a script []byte slice. A nil result keeps the [][]uint8
-// spelling so %T matches Go on a nil [][]byte.
-func BytesSliceOf(bb [][]byte) any {
-	if bb == nil {
-		return &runtime.TypedNil{Typ: hostbridge.AnonSliceTyp("[]uint8")}
-	}
-	out := make([]any, len(bb))
-	for i, b := range bb {
-		out[i] = b
-	}
-	return out
-}
-
 // RuneSlice lifts a []rune result into a script slice of rune-tagged
 // int64s — the same element representation a []rune{...} literal makes.
 func RuneSlice(rs []rune) any {
