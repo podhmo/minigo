@@ -31,10 +31,10 @@ func Late() { made().Get() }
 	"b/later.go": "//go:build e2e && story\n\npackage b\n\nimport \"example.com/m/a\"\n\nfunc later() a.T { return a.T{} }\n",
 }
 
-// union returns a Navigator for each set of tags, over unionFiles.
-func union(t *testing.T, sets ...string) Union {
+// union returns a Navigator for each set of tags, over files.
+func union(t *testing.T, files map[string]string, sets ...string) Union {
 	t.Helper()
-	first := writeModule(t, unionFiles)
+	first := writeModule(t, files)
 	var u Union
 	for _, tags := range sets {
 		n, err := New(first.cwd, resolve.BuildConfig{Tags: strings.Fields(tags)})
@@ -55,7 +55,7 @@ func places(refs []*Ref) []string {
 }
 
 func TestUnionRefs(t *testing.T) {
-	u := union(t, "", "story", "e2e", "e2e story")
+	u := union(t, unionFiles, "", "story", "e2e", "e2e story")
 	got, err := u.Refs("T.Get", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestUnionRefs(t *testing.T) {
 }
 
 func TestUnionNotes(t *testing.T) {
-	u := union(t, "", "story")
+	u := union(t, unionFiles, "", "story")
 	got, err := u.Refs("T.Get", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestUnionNotes(t *testing.T) {
 }
 
 func TestUnionSymbol(t *testing.T) {
-	u := union(t, "", "story", "e2e")
+	u := union(t, unionFiles, "", "story", "e2e")
 	// Declared in one build only.
 	got, err := u.Refs("Story.Get", 0)
 	if err != nil {
@@ -129,7 +129,7 @@ func TestUnionSymbol(t *testing.T) {
 }
 
 func TestUnionImpl(t *testing.T) {
-	got, err := union(t, "", "story").Impl("Getter", 0)
+	got, err := union(t, unionFiles, "", "story").Impl("Getter", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestUnionImpl(t *testing.T) {
 }
 
 func TestUnionSymbols(t *testing.T) {
-	got, total, err := union(t, "", "story").Symbols("st", 1)
+	got, total, err := union(t, unionFiles, "", "story").Symbols("st", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestUnionSymbols(t *testing.T) {
 		t.Errorf("total %d, want 2; mismatch (-want +got):\n%s", total, diff)
 	}
 	// The exact name comes first, and each declaration once.
-	got, _, err = union(t, "", "story").Symbols("get", 0)
+	got, _, err = union(t, unionFiles, "", "story").Symbols("get", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,24 +171,13 @@ func names(ds []*Decl) []string {
 
 // TestUnionImplVariants: the symbol is an interface in one build only.
 func TestUnionImplVariants(t *testing.T) {
-	first := writeModule(t, map[string]string{
+	files := map[string]string{
 		"go.mod":   "module example.com/m\n\ngo 1.26\n",
 		"t.go":     "package m\n\ntype T struct{}\n\nfunc (T) Get() int { return 0 }\n",
 		"iface.go": "//go:build !story\n\npackage m\n\ntype Getter interface{ Get() int }\n",
 		"story.go": "//go:build story\n\npackage m\n\ntype Getter struct{}\n",
-	})
-	with := func(sets ...string) Union {
-		var u Union
-		for _, tags := range sets {
-			n, err := New(first.cwd, resolve.BuildConfig{Tags: strings.Fields(tags)})
-			if err != nil {
-				t.Fatal(err)
-			}
-			u = append(u, n)
-		}
-		return u
 	}
-	for _, u := range []Union{with("", "story"), with("story", "")} {
+	for _, u := range []Union{union(t, files, "", "story"), union(t, files, "story", "")} {
 		got, err := u.Impl("Getter", 0)
 		if err != nil {
 			t.Fatal(err)
@@ -201,7 +190,7 @@ func TestUnionImplVariants(t *testing.T) {
 			t.Errorf("notes mismatch (-want +got):\n%s", diff)
 		}
 	}
-	if _, err := with("story", "story x").Impl("Getter", 0); err == nil || !strings.Contains(err.Error(), "not an interface") {
+	if _, err := union(t, files, "story", "story x").Impl("Getter", 0); err == nil || !strings.Contains(err.Error(), "not an interface") {
 		t.Errorf("no build has the interface: %v", err)
 	}
 }
