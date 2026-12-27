@@ -29,6 +29,10 @@ type Impls struct {
 	Undecided []*Impl `json:"undecided,omitempty"`
 }
 
+// targetError tells why no implementation of a symbol can be searched for.
+// The symbol may be declared differently in another build.
+type targetError struct{ error }
+
 // Impl finds the types of the module, interfaces and tests included, that
 // implement an interface, which may belong to a dependency. A generic type
 // or interface counts when some type arguments make it fit; constraints
@@ -40,14 +44,14 @@ func (n *Navigator) Impl(symbol string, limit int) (*Impls, error) {
 		return nil, err
 	}
 	if target.Kind != "type" {
-		return nil, fmt.Errorf("%s is a %s, not an interface", target.Symbol, target.Kind)
+		return nil, &targetError{fmt.Errorf("%s is a %s, not an interface", target.Symbol, target.Kind)}
 	}
 	iface := typ{expr: target.node.(*ast.TypeSpec).Name, file: target.file, args: ownParams(target)}
 	switch req, err := n.required(iface); {
 	case err != nil:
-		return nil, fmt.Errorf("%s: %w", target.Symbol, err)
+		return nil, &targetError{fmt.Errorf("%s: %w", target.Symbol, err)}
 	case len(req) == 0:
-		return nil, fmt.Errorf("%s has no methods: every type implements it", target.Symbol)
+		return nil, &targetError{fmt.Errorf("%s has no methods: every type implements it", target.Symbol)}
 	}
 	mod, err := n.modulePackages()
 	if err != nil {

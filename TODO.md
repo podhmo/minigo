@@ -266,7 +266,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **more answers for `minigo inspect`** (idea from the same experiment, wait for a second request): the interfaces a type does and does not implement (`impl` the other way round).
 
-- [x] **one `minigo inspect` answer over several build tags** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): `--also-tags`, for `symbols`, `refs` and `impl`.
+- [x] **one `minigo inspect` answer over several build tags** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): `--also-tags`, for `def`, `symbols`, `refs` and `impl`.
 
 - [ ] **an index of dependencies for `minigo inspect`** (idea, deferred): searches parse the source on every run, so the slowest left are those inside a large dependency (`refs --in modernc.org/sqlite modernc.org/libc.TLS`: about 0.2 s). A module in the module cache does not change, so an index keyed by module version, build tags and GOOS/GOARCH would not need invalidation. The current module stays without one.
 

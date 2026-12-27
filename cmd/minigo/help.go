@@ -237,6 +237,10 @@ doc also tells how minigo sees a top-level name: "bound" to the host,
 interpreted from "source", or "missing" when Go has it but the host
 binding does not (a script that uses it fails; see --src in help run).
 
+outline lists a method under its type only when both are in one file. With
+--json those are in the type's "members", and methods from other files are in
+the "decls" of their own file: read both to get all methods of a type.
+
 symbols matches Name and Type.Method, the methods of interfaces included,
 ignoring case, in the module of the current directory. Test files are
 included. Nested modules are not.
@@ -291,8 +295,9 @@ flags:
                   50, 0 for all)
   --tags tag,...  build tags for file selection, like go build -tags
   --also-tags tag,...
-                  symbols, refs, impl: answer again with these tags added to
-                  those of --tags, and merge the answers; may be repeated
+                  def, symbols, refs, impl: answer again with these tags
+                  added to those of --tags, and merge the answers; may be
+                  repeated
   -h, --help      show this help
 `,
 	"version": `usage: minigo version

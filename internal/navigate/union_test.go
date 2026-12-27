@@ -31,10 +31,10 @@ func Late() { made().Get() }
 	"b/later.go": "//go:build e2e && story\n\npackage b\n\nimport \"example.com/m/a\"\n\nfunc later() a.T { return a.T{} }\n",
 }
 
-// union returns a Navigator for each set of tags, over unionFiles.
-func union(t *testing.T, sets ...string) Union {
+// union returns a Navigator for each set of tags, over files.
+func union(t *testing.T, files map[string]string, sets ...string) Union {
 	t.Helper()
-	first := writeModule(t, unionFiles)
+	first := writeModule(t, files)
 	var u Union
 	for _, tags := range sets {
 		n, err := New(first.cwd, resolve.BuildConfig{Tags: strings.Fields(tags)})
@@ -55,7 +55,7 @@ func places(refs []*Ref) []string {
 }
 
 func TestUnionRefs(t *testing.T) {
-	u := union(t, "", "story", "e2e", "e2e story")
+	u := union(t, unionFiles, "", "story", "e2e", "e2e story")
 	got, err := u.Refs("T.Get", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -89,7 +89,7 @@ func TestUnionRefs(t *testing.T) {
 }
 
 func TestUnionNotes(t *testing.T) {
-	u := union(t, "", "story")
+	u := union(t, unionFiles, "", "story")
 	got, err := u.Refs("T.Get", 0)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +104,7 @@ func TestUnionNotes(t *testing.T) {
 }
 
 func TestUnionSymbol(t *testing.T) {
-	u := union(t, "", "story", "e2e")
+	u := union(t, unionFiles, "", "story", "e2e")
 	// Declared in one build only.
 	got, err := u.Refs("Story.Get", 0)
 	if err != nil {
@@ -129,7 +129,7 @@ func TestUnionSymbol(t *testing.T) {
 }
 
 func TestUnionImpl(t *testing.T) {
-	got, err := union(t, "", "story").Impl("Getter", 0)
+	got, err := union(t, unionFiles, "", "story").Impl("Getter", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestUnionImpl(t *testing.T) {
 }
 
 func TestUnionSymbols(t *testing.T) {
-	got, total, err := union(t, "", "story").Symbols("st", 1)
+	got, total, err := union(t, unionFiles, "", "story").Symbols("st", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestUnionSymbols(t *testing.T) {
 		t.Errorf("total %d, want 2; mismatch (-want +got):\n%s", total, diff)
 	}
 	// The exact name comes first, and each declaration once.
-	got, _, err = union(t, "", "story").Symbols("get", 0)
+	got, _, err = union(t, unionFiles, "", "story").Symbols("get", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,4 +167,59 @@ func names(ds []*Decl) []string {
 		out = append(out, d.Symbol)
 	}
 	return out
+}
+
+// TestUnionImplVariants: the symbol is an interface in one build only.
+func TestUnionImplVariants(t *testing.T) {
+	files := map[string]string{
+		"go.mod":   "module example.com/m\n\ngo 1.26\n",
+		"t.go":     "package m\n\ntype T struct{}\n\nfunc (T) Get() int { return 0 }\n",
+		"iface.go": "//go:build !story\n\npackage m\n\ntype Getter interface{ Get() int }\n",
+		"story.go": "//go:build story\n\npackage m\n\ntype Getter struct{}\n",
+	}
+	for _, u := range []Union{union(t, files, "", "story"), union(t, files, "story", "")} {
+		got, err := u.Impl("Getter", 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Types) != 1 || got.Types[0].Symbol != "example.com/m.T" {
+			t.Errorf("types: %v", got.Types)
+		}
+		want := []string{"one build is left out: example.com/m.Getter: not an interface"}
+		if diff := cmp.Diff(want, u.Notes()); diff != "" {
+			t.Errorf("notes mismatch (-want +got):\n%s", diff)
+		}
+	}
+	if _, err := union(t, files, "story", "story x").Impl("Getter", 0); err == nil || !strings.Contains(err.Error(), "not an interface") {
+		t.Errorf("no build has the interface: %v", err)
+	}
+}
+
+func TestUnionDef(t *testing.T) {
+	u := union(t, unionFiles, "", "story")
+	for _, tc := range []struct {
+		symbol string
+		want   []string // the first line of each source
+	}{
+		{"T.Get", []string{"a/a.go: func (T) Get() int { return 0 }"}},
+		{"Story", []string{"a/story.go: type Story struct{}"}},
+		{"made", []string{"a/made.go: func made() T { return T{} }", "a/story.go: func made() Getter { return T{} }"}},
+	} {
+		ds, err := u.Def(tc.symbol)
+		if err != nil {
+			t.Errorf("Def(%s): %v", tc.symbol, err)
+			continue
+		}
+		var got []string
+		for _, d := range ds {
+			got = append(got, d.File+": "+d.Source)
+		}
+		if diff := cmp.Diff(tc.want, got); diff != "" {
+			t.Errorf("Def(%s) mismatch (-want +got):\n%s", tc.symbol, diff)
+		}
+	}
+	_, err := union(t, unionFiles, "", "e2e").Def("Dup")
+	if _, ok := errors.AsType[*AmbiguousError](err); !ok {
+		t.Errorf("Def(Dup): %v, want an AmbiguousError", err)
+	}
 }
