@@ -679,16 +679,35 @@ func TestInstKeyTypeID(t *testing.T) {
 		t.Fatalf("copies of one type must share the key:\n%s\n%s", ka, kb)
 	}
 	// a different type binds a different key.
-	kc := e.instKey(mkFn(map[string]runtime.Value{"T": &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("string")}}}))
+	sliceOfString := func() *runtime.TypeDef {
+		return &runtime.TypeDef{Kind: runtime.KindSlice, Anon: &ast.ArrayType{Elt: ast.NewIdent("string")}}
+	}
+	kc := e.instKey(mkFn(map[string]runtime.Value{"T": sliceOfString()}))
 	if kc == ka {
 		t.Fatal("[]int and []string binds must key differently")
 	}
+	// parameter names sort into one encoding regardless of map insertion
+	// order.
+	k1 := e.instKey(mkFn(map[string]runtime.Value{"V": sliceOfString(), "K": sliceOfInt()}))
+	k2 := e.instKey(mkFn(map[string]runtime.Value{"K": sliceOfInt(), "V": sliceOfString()}))
+	if k1 == "" || k1 != k2 {
+		t.Fatalf("insertion order split the key:\n%s\n%s", k1, k2)
+	}
+	ki, vi := strings.Index(k1, "|K="), strings.Index(k1, "|V=")
+	if ki < 0 || vi < 0 || ki > vi {
+		t.Fatalf("binds are not sorted by name: %s", k1)
+	}
 	// un-internable typedefs key by their own pointer: two placeholders
-	// never share a compiled chunk.
+	// never share a compiled chunk, while one placeholder keys reproducibly.
 	un := func() *runtime.TypeDef { return &runtime.TypeDef{Kind: runtime.KindPointer} }
 	ku1, ku2 := e.instKey(mkFn(map[string]runtime.Value{"T": un()})), e.instKey(mkFn(map[string]runtime.Value{"T": un()}))
 	if ku1 == "" || ku1 == ku2 {
 		t.Fatal("un-internable binds must key by pointer")
+	}
+	u := un()
+	ks1, ks2 := e.instKey(mkFn(map[string]runtime.Value{"T": u})), e.instKey(mkFn(map[string]runtime.Value{"T": u}))
+	if ks1 != ks2 {
+		t.Fatalf("one un-internable typedef changed key:\n%s\n%s", ks1, ks2)
 	}
 	// a non-typedef bind cannot key an instantiation.
 	if k := e.instKey(mkFn(map[string]runtime.Value{"T": int64(1)})); k != "" {

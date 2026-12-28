@@ -53,6 +53,17 @@ func TestInstCacheKey(t *testing.T) {
 		t.Errorf("instFuncKey (-want +got):\n%s", diff)
 	}
 
+	// bind segments sort by parameter name, so insertion order cannot
+	// split one instantiation into two keys.
+	ka, kb := mint("host:int"), mint("host:string")
+	bk, ok := v.instBindsKey(map[string]runtime.Value{"V": kb, "K": ka})
+	if !ok {
+		t.Fatal("instBindsKey not ok")
+	}
+	if want := "|K=host:int|V=host:string"; bk != want {
+		t.Fatalf("instBindsKey = %q, want %q", bk, want)
+	}
+
 	// inference keys join binds and argument types under the same decl
 	arg := []runtime.Value{runtime.Nil{}}
 	i1, iok1 := v.inferKey(fn(mint("host:int")), arg, []*runtime.TypeDef{mint("host:string")}, nil)

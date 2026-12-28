@@ -315,26 +315,20 @@ func (e *Engine) canonicalTypedef(td *runtime.TypeDef) *runtime.TypeDef {
 func (e *Engine) instKey(fn *runtime.Function) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%p|%p|%s", fn.Decl, fn.File, fn.Name)
-	names := make([]string, 0, len(fn.Binds))
-	for n := range fn.Binds {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	for _, n := range names {
-		td, ok := fn.Binds[n].(*runtime.TypeDef)
-		if !ok || td == nil {
-			return ""
-		}
-		b.WriteByte('|')
-		b.WriteString(n)
-		b.WriteByte('=')
-		if tid := e.typeIDOf(td); tid != "" && tid != "?" {
-			b.WriteString(string(tid))
-		} else {
-			fmt.Fprintf(&b, "@%p", td)
-		}
+	if !runtime.AppendTypeIDBindsKey(&b, fn.Binds, e.instBindKey) {
+		return ""
 	}
 	return b.String()
+}
+
+// instBindKey keys one bind by TypeID, falling back to td's pointer when
+// the typedef has no stable identity: two placeholders must never share
+// a compiled chunk, but reusing one placeholder may.
+func (e *Engine) instBindKey(td *runtime.TypeDef) (runtime.TypeID, bool) {
+	if tid := e.typeIDOf(td); tid != "" && tid != "?" {
+		return tid, true
+	}
+	return runtime.TypeID(fmt.Sprintf("@%p", td)), true
 }
 
 // boundTypedefOf unwraps a Binds value to its typedef (type arguments

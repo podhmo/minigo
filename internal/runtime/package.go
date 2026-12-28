@@ -755,6 +755,42 @@ func AppendTypeKey(b *strings.Builder, td *TypeDef) {
 	writeTypeKey(b, td, instKeyDepth)
 }
 
+// AppendTypeIDBindsKey writes binds as `|name=TypeID` segments sorted by
+// parameter name. keyOf decides whether one typedef has a reusable key;
+// ok false means no complete key exists, and nothing is written to b.
+func AppendTypeIDBindsKey(b *strings.Builder, binds map[string]Value, keyOf func(*TypeDef) (TypeID, bool)) bool {
+	if len(binds) == 0 {
+		return true
+	}
+	type part struct {
+		name string
+		td   *TypeDef
+		tid  TypeID
+	}
+	parts := make([]part, 0, len(binds))
+	for n, v := range binds {
+		td, ok := v.(*TypeDef)
+		if !ok || td == nil || keyOf == nil {
+			return false
+		}
+		parts = append(parts, part{name: n, td: td})
+	}
+	slices.SortFunc(parts, func(a, b part) int {
+		return strings.Compare(a.name, b.name)
+	})
+	for i := range parts {
+		tid, ok := keyOf(parts[i].td)
+		if !ok {
+			return false
+		}
+		parts[i].tid = tid
+	}
+	for _, p := range parts {
+		fmt.Fprintf(b, "|%s=%s", p.name, p.tid)
+	}
+	return true
+}
+
 // InstCacheKey identifies one cached generic instance: the function
 // declaration plus the type identities the instance depends on (the
 // existing binds and the argument types inference read), spelled as
