@@ -727,7 +727,7 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 	}
 	ch := runtime.ConcreteChunk(fn.Chunk)
 	nCells := ch.NLocals
-	fr := framePool.Get().(*frame)
+	fr := frameForChunk(ch)
 	fr.fn, fr.ch, fr.upvals = fn, ch, upvals
 	// The window starts at the arena's live top: for a nested call
 	// that is the caller's operand end; for a root call the arena is

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"sync"
 	"sync/atomic"
 
 	"github.com/podhmo/minigo/syntax"
@@ -372,6 +373,11 @@ type Chunk struct {
 	// The vm package computes and stores it; concurrent readers race
 	// benignly on the atomic.
 	Escapes atomic.Int32
+
+	// FramePool recycles frames of exactly this chunk's local-cell shape.
+	// The vm package owns the contents; keeping the pool here prevents a
+	// small leaf frame from being resized for a larger unrelated chunk.
+	FramePool sync.Pool
 
 	// PublishedSlots is the VM's learned bitmap of local slots whose cells
 	// were actually published in an earlier call. Bits are valid for slots

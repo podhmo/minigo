@@ -157,18 +157,16 @@ type frame struct {
 	publishedLocalHigh  bool
 }
 
-// framePool recycles frames after a normal return. The frame object
-// and its flat scratch (operand stack, call arg buffers, the locals
-// pointer array, and — for chunks that cannot leak them — the cells
-// block) survive; everything else is freshly allocated per call.
-var framePool = sync.Pool{New: func() any { return &frame{} }}
-
-// freeFrame returns a frame to the pool after clearing every field:
-// stale values left in the retained buffers would pin dead script
+// freeFrame returns a frame to its chunk's shape-exact pool after clearing
+// every field: stale values left in the retained buffers would pin dead script
 // objects across the frame's next life. Only frames that ended without
 // a panic in flight may be pooled — a panicking frame can still be
 // listed in v.unwinding for the live traceback.
 func freeFrame(f *frame) {
+	var pool *sync.Pool
+	if f.ch != nil {
+		pool = &f.ch.FramePool
+	}
 	f.fn = nil
 	f.ch = nil
 	f.upvals = nil
@@ -228,7 +226,16 @@ func freeFrame(f *frame) {
 	f.cellsAligned = false
 	f.publishedLocalSlots = 0
 	f.publishedLocalHigh = false
-	framePool.Put(f)
+	if pool != nil {
+		pool.Put(f)
+	}
+}
+
+func frameForChunk(ch *bytecode.Chunk) *frame {
+	if x := ch.FramePool.Get(); x != nil {
+		return x.(*frame)
+	}
+	return &frame{}
 }
 
 // chunkCellsEscape reports whether the chunk's local cells can outlive
