@@ -17,6 +17,13 @@ func TestConvertByteUsesSharedValue(t *testing.T) {
 		if want := runtime.ByteValue(44); got != want {
 			t.Errorf("convert(%s, 300) = %#v, want shared byte value %#v", name, got, want)
 		}
+		got, err = v.convert(runtime.BasicTypedef(name), -1.0)
+		if err != nil {
+			t.Fatalf("convert(%s, -1.0): %v", name, err)
+		}
+		if want := runtime.ByteValue(255); got != want {
+			t.Errorf("convert(%s, -1.0) = %#v, want shared byte value %#v", name, got, want)
+		}
 	}
 }
 

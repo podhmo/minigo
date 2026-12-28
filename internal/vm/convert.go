@@ -297,7 +297,10 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			return runtime.Tag(td, &runtime.GoValue{V: uv}), nil
 		}
 		if runtime.ByteTyp(td) {
-			return runtime.ByteValue(byte(uv)), nil
+			// Keep the conversion's historical int64 domain: direct
+			// uint64 conversion of a negative float is architecture-
+			// dependent, while the narrowing conversion masks iv.
+			return runtime.ByteValue(byte(iv)), nil
 		}
 		if sizedIntName(td.Name) || td.Name == "int64" {
 			// the converted value keeps its declared tag: arithmetic
