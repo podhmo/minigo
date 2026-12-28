@@ -155,3 +155,19 @@ func TestSigMemo(t *testing.T) {
 		t.Errorf("memo entries (-want +got):\n%s", diff)
 	}
 }
+
+func TestDeclFuncSigMemoizesMethodSignature(t *testing.T) {
+	ft := typeExpr(t, "func(int) string").(*ast.FuncType)
+	fn := &Function{Decl: &ast.FuncDecl{
+		Recv: &ast.FieldList{List: []*ast.Field{{Type: ast.NewIdent("T")}}},
+		Type: ft,
+	}}
+	first := declFuncSig(fn)
+	second := declFuncSig(fn)
+	if first == nil || first != second {
+		t.Fatalf("declFuncSig did not memoize the method signature: %p then %p", first, second)
+	}
+	if first == ft {
+		t.Fatalf("method signature reused the receiverless declaration type %p", first)
+	}
+}

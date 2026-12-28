@@ -134,16 +134,50 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 	if sig == nil {
 		return nil
 	}
+	n := runtime.FieldListLen(sig.Results)
+	if i >= n {
+		return nil
+	}
+	var owner *runtime.Function
+	switch x := fn.(type) {
+	case *runtime.Function:
+		owner = x
+	case *runtime.Closure:
+		owner = x.Fn
+	case *runtime.BoundMethod:
+		owner = x.Fn
+	}
+	var envGen uint64
+	if pkg != nil && pkg.Globals != nil {
+		envGen = pkg.Globals.Gen()
+	}
+	methodEpoch := runtime.MethodSetEpoch()
+	if owner != nil {
+		if td, ok := owner.CachedResultType(i, n, pkg, envGen, methodEpoch); ok {
+			return td
+		}
+	}
 	results := sigExprs(sig.Results)
 	if i >= len(results) {
 		return nil
 	}
+	var td *runtime.TypeDef
 	if _, ptr := ast.Unparen(results[i]).(*ast.StarExpr); ptr {
-		return pointerResult
+		td = pointerResult
+	} else {
+		res, err := v.H.ResolveType(&runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}, results[i])
+		if err == nil {
+			td = res
+		}
 	}
-	td, err := v.H.ResolveType(&runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}, results[i])
-	if err != nil {
-		return nil
+	if owner != nil {
+		stable := methodEpoch == runtime.MethodSetEpoch()
+		if pkg != nil && pkg.Globals != nil {
+			stable = stable && envGen == pkg.Globals.Gen()
+		}
+		if stable {
+			owner.StoreResultType(i, n, pkg, envGen, methodEpoch, td)
+		}
 	}
 	return td
 }
