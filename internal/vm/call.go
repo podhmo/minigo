@@ -542,7 +542,7 @@ func relinkCallee(callee, tv runtime.Value, args []runtime.Value) (runtime.Value
 		return tv, args
 	}
 	if tfn, ok := tv.(*runtime.Function); ok {
-		return &runtime.BoundMethod{Recv: bm.Recv, Fn: tfn, Direct: bm.Direct}, args
+		return &runtime.BoundMethod{Recv: bm.Recv, Fn: tfn}, args
 	}
 	return tv, append([]runtime.Value{bm.Recv}, args...)
 }
@@ -568,8 +568,13 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 	case *runtime.BoundMethod:
 		fn = c.Fn
 		if !fn.PtrRecv {
-			if tn, isNil := asTypedNil(c.Recv); isNil && tn.Typ != nil && tn.Typ.Kind == runtime.KindPointer {
-				if c.Direct {
+			recv := c.Recv
+			direct, directNil := recv.(*runtime.DirectNilReceiver)
+			if directNil {
+				recv = direct.Value
+			}
+			if tn, isNil := asTypedNil(recv); isNil && tn.Typ != nil && tn.Typ.Kind == runtime.KindPointer {
+				if directNil {
 					// a callee-position bind dispatches the *T→T
 					// wrapper directly: gc reports a nil
 					// dereference, not the checked-wrapper text.

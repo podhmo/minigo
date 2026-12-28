@@ -324,8 +324,10 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpSelectCall:
 			base := f.pop()
 			res := v.selectMember(f, base, consts[ins.A].(string), v.selSite(f, ins))
-			if bm, ok := res.(*runtime.BoundMethod); ok {
-				bm.Direct = true
+			if bm, ok := res.(*runtime.BoundMethod); ok && !bm.Fn.PtrRecv {
+				if tn, isNil := bm.Recv.(*runtime.TypedNil); isNil && tn.Typ != nil && tn.Typ.Kind == runtime.KindPointer {
+					bm.Recv = &runtime.DirectNilReceiver{Value: bm.Recv}
+				}
 			}
 			f.push(res)
 		case bytecode.OpSetField:
