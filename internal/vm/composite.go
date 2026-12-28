@@ -634,7 +634,7 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 // caller falls back to the value walk; an ambiguous or outranked member
 // is decided here — ambiguous traps like Go's compile-time rejection, a
 // member deeper than the declared field path loses to it.
-func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fieldPath []int, fieldFound bool) (runtime.Value, *selRes, bool) {
+func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fieldPath runtime.FieldPath, fieldFound bool) (runtime.Value, *selRes, bool) {
 	if v.H.TypeMethodInfoOf == nil {
 		return nil, nil, false
 	}
@@ -644,7 +644,7 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 	}
 	fieldDepth := -1
 	if fieldFound {
-		fieldDepth = len(fieldPath) - 1
+		fieldDepth = fieldPath.Len() - 1
 	}
 	// an unexported selector names (call package, name): the set's
 	// pkg-qualified keys — reqKey's — answer it (M4-2b).
@@ -670,12 +670,13 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 	if len(pm.Path) == 0 {
 		return nil, nil, false
 	}
-	st, ix := v.fieldSlotAtPath(f, s, pm.Path, name)
+	path := runtime.NewFieldPath(pm.Path...)
+	st, ix := v.fieldSlotAtPath(f, s, path, name)
 	if st == nil {
 		return nil, nil, false
 	}
 	slot := st.Fields[ix]
-	res := &selRes{kind: selMemberSet, path: pm.Path}
+	res := &selRes{kind: selMemberSet, path: path}
 	switch pm.Via {
 	case "iface":
 		// dispatch dynamically on the stored interface value — the
@@ -743,7 +744,7 @@ func (v *VM) promotedValue(f *frame, name string, pr *promoted) runtime.Value {
 // crosses one embedded field (reflect's Field.Index convention). A nil
 // embedded pointer on the way panics on the implicit dereference, like
 // the hit-through-nil path of the value search.
-func (v *VM) fieldAtPath(f *frame, s *runtime.Struct, path []int, name string) runtime.Value {
+func (v *VM) fieldAtPath(f *frame, s *runtime.Struct, path runtime.FieldPath, name string) runtime.Value {
 	st, ix := v.fieldSlotAtPath(f, s, path, name)
 	if st == nil {
 		return nil
@@ -753,14 +754,15 @@ func (v *VM) fieldAtPath(f *frame, s *runtime.Struct, path []int, name string) r
 
 // fieldSlotAtPath resolves the declared index path to its (struct,
 // field index) slot — the write-target shape of fieldAtPath.
-func (v *VM) fieldSlotAtPath(f *frame, s *runtime.Struct, path []int, name string) (*runtime.Struct, int) {
+func (v *VM) fieldSlotAtPath(f *frame, s *runtime.Struct, path runtime.FieldPath, name string) (*runtime.Struct, int) {
 	st := s
-	for i, ix := range path {
+	for i := range path.Len() {
+		ix := path.At(i)
 		if ix < 0 || ix >= len(st.Fields) {
 			f.trap("field %s: index %d out of range on %s", name, ix, st.Def.Name)
 			return nil, 0
 		}
-		if i == len(path)-1 {
+		if i == path.Len()-1 {
 			return st, ix
 		}
 		k := -1
@@ -794,7 +796,7 @@ func (v *VM) fieldSlotAtPath(f *frame, s *runtime.Struct, path []int, name strin
 }
 
 // declaredFieldPath resolves a selector's field to its declared index
-// path for pinning into a runtime.FieldRef — nil keeps the ref's
+// path for pinning into a runtime.FieldRef — an empty path keeps the ref's
 // name-search. Field and member collisions stay observable through the
 // ref's own rules, same as the BFS. The second result is the typedef
 // the field resolves to, pinned onto the ref so a deeper selection
@@ -812,13 +814,13 @@ func (v *VM) fieldSlotAtPath(f *frame, s *runtime.Struct, path []int, name strin
 // site is the instruction's cache, or nil. A site has one name, so the
 // typedef alone keys the answer: a redeclared type is another typedef.
 // The path is shared by every ref the site makes and must not be written.
-func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string, site *bytecode.GlobalSite) ([]int, *runtime.TypeDef) {
+func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string, site *bytecode.GlobalSite) (runtime.FieldPath, *runtime.TypeDef) {
 	if v.H.FieldPath == nil {
-		return nil, nil
+		return runtime.FieldPath{}, nil
 	}
 	def := v.peelStructTypedef(v.refTypedef(f, base))
 	if def == nil || len(def.LocalTypes) > 0 {
-		return nil, nil
+		return runtime.FieldPath{}, nil
 	}
 	if site != nil {
 		if slot, _ := site.Cache.Load().(*fieldRefSlot); slot != nil && slot.def == def {
@@ -835,7 +837,7 @@ func (v *VM) declaredFieldPath(f *frame, base runtime.Value, name string, site *
 		}
 		return idx, target
 	}
-	return nil, nil
+	return runtime.FieldPath{}, nil
 }
 
 // refTypedef answers the typedef of the value base resolves to —
@@ -891,10 +893,11 @@ func (v *VM) peelStructTypedef(def *runtime.TypeDef) *runtime.TypeDef {
 // pathTypedef reports the typedef a declared index path lands on —
 // statically, off the embed specs and field typedefs, so a nil
 // embedded pointer in the base is never touched by a type query.
-func (v *VM) pathTypedef(def *runtime.TypeDef, path []int) *runtime.TypeDef {
-	for i, ix := range path {
+func (v *VM) pathTypedef(def *runtime.TypeDef, path runtime.FieldPath) *runtime.TypeDef {
+	for i := range path.Len() {
+		ix := path.At(i)
 		var nt *runtime.TypeDef
-		if i == len(path)-1 {
+		if i == path.Len()-1 {
 			if fts := v.fieldTypedefs(def); 0 <= ix && ix < len(fts) {
 				nt = fts[ix]
 			}
@@ -937,8 +940,9 @@ func (v *VM) embedTypedef(def *runtime.TypeDef, ix int) *runtime.TypeDef {
 // pathPtr reports whether the declared index path crosses a pointer
 // embedded field — composite-literal keys reject those outright (Go's
 // "invalid implicit pointer indirection"), whatever the stored value.
-func (v *VM) pathPtr(def *runtime.TypeDef, path []int) bool {
-	for _, ix := range path[:len(path)-1] {
+func (v *VM) pathPtr(def *runtime.TypeDef, path runtime.FieldPath) bool {
+	for i := 0; i < path.Len()-1; i++ {
+		ix := path.At(i)
 		k := -1
 		for j, ei := range def.EmbedIdx {
 			if ei == ix {
@@ -1023,7 +1027,7 @@ func (v *VM) pinReceiver(r runtime.Value) runtime.Value {
 				base = held
 			}
 		}
-		if len(path) > 1 {
+		if path.Len() > 1 {
 			base, path = v.pinPromoted(nil, base, x.Name, path)
 		}
 		if base != x.Base {
@@ -1219,7 +1223,7 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 		if v.H.FieldPath != nil && len(s.Def.LocalTypes) == 0 {
 			if idx, found, decided := v.H.FieldPath(s.Def, name); decided {
 				if found {
-					if pr, ok := v.promotedMemberEx(f, s, name, true, false, len(idx)-1); ok {
+					if pr, ok := v.promotedMemberEx(f, s, name, true, false, idx.Len()-1); ok {
 						return v.promotedValue(f, name, pr), nil
 					}
 					return v.fieldAtPath(f, s, idx, name), &selRes{kind: selPath, path: idx}
@@ -1257,38 +1261,38 @@ func (v *VM) checkAddrField(f *frame, base runtime.Value, name string) {
 // pinPromoted makes `&x.f` of a promoted field independent of the embedded
 // pointers on the way to it: they are followed now, not at each access. The
 // result is the base and path to store in the pointer.
-func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path []int) (runtime.Value, []int) {
+func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path runtime.FieldPath) (runtime.Value, runtime.FieldPath) {
 	st := runtime.StructOf(base)
 	if st == nil || st.Def == nil {
 		return base, path
 	}
-	if path == nil {
+	if path.Len() == 0 {
 		// The declaration does not decide a name that two packages declare
 		// at one depth. The package of this selector does.
 		if ast.IsExported(name) || slices.Contains(st.Def.Fields, name) {
-			return base, nil
+			return base, path
 		}
 		pr, ok := v.promotedMember(f, st, name, true)
 		if !ok || pr.st == nil {
-			return base, nil
+			return base, path
 		}
-		path = embedPath(st, pr.st, 0)
-		if path == nil {
-			return base, nil
+		indices := embedPath(st, pr.st, 0)
+		if indices == nil {
+			return base, path
 		}
-		path = append(path, pr.idx)
+		path = runtime.NewFieldPath(append(indices, pr.idx)...)
 	}
-	for i := 0; i < len(path)-1; i++ {
-		if path[i] >= len(st.Fields) {
+	for i := 0; i < path.Len()-1; i++ {
+		if path.At(i) >= len(st.Fields) {
 			break
 		}
-		emb := st.Fields[path[i]]
+		emb := st.Fields[path.At(i)]
 		st = runtime.StructOf(emb)
 		if st == nil {
 			panic(runtime.NilDerefPanic())
 		}
 		if _, isPtr := runtime.Deref(emb); isPtr {
-			base, path = emb, path[i+1:]
+			base, path = emb, path.Suffix(i+1)
 			i = -1
 		}
 	}
@@ -1323,7 +1327,7 @@ func pointedField(f *frame, r *runtime.FieldRef) (st *runtime.Struct, idx int, o
 	if r.Target || ast.IsExported(r.Name) {
 		return nil, 0, false
 	}
-	if r.Path == nil {
+	if r.Path.Len() == 0 {
 		if s := runtime.StructOf(r.Base); s == nil || s.Def == nil || selVisible(selPkg(f), s.Def.Pkg, r.Name) {
 			return nil, 0, false
 		}
@@ -1379,7 +1383,7 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 		if v.H.FieldPath != nil && len(b.Def.LocalTypes) == 0 {
 			if idx, found, decided := v.H.FieldPath(b.Def, name); decided {
 				if found {
-					if pr, ok := v.promotedMemberEx(f, b, name, true, false, len(idx)-1); ok {
+					if pr, ok := v.promotedMemberEx(f, b, name, true, false, idx.Len()-1); ok {
 						if pr.host != nil {
 							v.setField(f, pr.host, name, val)
 							return
@@ -3327,7 +3331,7 @@ func (v *VM) setLitField(f *frame, s *runtime.Struct, def *runtime.TypeDef, fts 
 				}
 				return false
 			}
-			if pr, ok := v.promotedMemberEx(f, s, name, false, false, len(idx)-1); ok {
+			if pr, ok := v.promotedMemberEx(f, s, name, false, false, idx.Len()-1); ok {
 				if pr.host != nil {
 					v.setField(f, pr.host, name, val)
 					return true

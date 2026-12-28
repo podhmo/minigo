@@ -75,8 +75,8 @@ func fieldKey(r *FieldRef, st *Struct, idx int) (key refKey, ok bool) {
 	if cur == st {
 		return refKey{loc, idx}, true
 	}
-	if r.Path != nil {
-		for _, i := range r.Path[:len(r.Path)-1] {
+	if r.Path.Len() != 0 {
+		for _, i := range r.Path.indices[:r.Path.Len()-1] {
 			if cur, loc = structLoc(cur.Fields[i], refKey{loc, i}); cur == nil {
 				return refKey{}, false
 			}

@@ -570,9 +570,9 @@ func fieldPathService(e *Engine) *source.FieldPaths {
 // index path of a selector's field inside td's struct shape, answered
 // through internal/source's FieldPaths adapter over the engine's lazy
 // index. decided=false keeps the value-level member search.
-func (e *Engine) fieldPath(td *runtime.TypeDef, name string) ([]int, bool, bool) {
+func (e *Engine) fieldPath(td *runtime.TypeDef, name string) (runtime.FieldPath, bool, bool) {
 	if e.fieldPaths == nil {
-		return nil, false, false
+		return runtime.FieldPath{}, false, false
 	}
 	// M4-1d: memoize decided answers by (TypeID, name). The key carries
 	// the source version (*syntax.File), so a re-parsed declaration
@@ -585,13 +585,13 @@ func (e *Engine) fieldPath(td *runtime.TypeDef, name string) ([]int, bool, bool)
 			key = string(tid)
 		}
 	}
-	switch res := e.fieldPaths.OfKeyed(td, name, key); res.Kind {
+	switch path, kind := e.fieldPaths.ReadOnly(td, name, key); kind {
 	case source.FieldPathFound:
-		return res.Index, true, true
+		return path, true, true
 	case source.FieldPathMissing:
-		return nil, false, true
+		return runtime.FieldPath{}, false, true
 	}
-	return nil, false, false
+	return runtime.FieldPath{}, false, false
 }
 
 // hostTwin implements the VM's HostTwin hook: the typedef this engine

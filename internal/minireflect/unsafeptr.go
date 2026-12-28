@@ -143,7 +143,7 @@ func (e *Env) partAt(vc runtime.VMCaller, ref runtime.Value, off int64) (part ru
 			if off < start || off >= start+size {
 				continue
 			}
-			return &runtime.FieldRef{Base: x, Name: std.Fields[i], Path: []int{i}}, start, true
+			return &runtime.FieldRef{Base: x, Name: std.Fields[i], Path: runtime.NewFieldPath(i)}, start, true
 		}
 	case *runtime.Slice:
 		td := e.pointeeTd(vc, ref)
