@@ -726,6 +726,7 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 		return nil, fmt.Errorf("stack exhausted: frame limit %d", maxFrames)
 	}
 	ch := runtime.ConcreteChunk(fn.Chunk)
+	nCells := ch.NLocals
 	fr := framePool.Get().(*frame)
 	fr.fn, fr.ch, fr.upvals = fn, ch, upvals
 	// The window starts at the arena's live top: for a nested call
@@ -767,7 +768,6 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 	// never execute still recycle. chunkCellsEscape feeds only the
 	// spike metric now.
 	chunkCellsEscape(ch)
-	nCells := ch.NLocals
 	var cells []runtime.Cell
 	if nCells > 0 {
 		if cap(fr.cells) < nCells {
@@ -794,10 +794,20 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 		v.profAllocs++
 	}
 	refs := fr.slotRefs[:nCells]
+	published := ch.PublishedSlots.Load()
 	for i := 0; i < ch.NLocals; i++ {
-		if ch.Boxed == nil || (i < len(ch.Boxed) && ch.Boxed[i]) {
-			cells[i].Elem = runtime.NIL
-			refs[i].c = &cells[i]
+		learned := i < 64 && published&(uint64(1)<<uint(i)) != 0
+		if learned || ch.Boxed == nil || (i < len(ch.Boxed) && ch.Boxed[i]) {
+			if learned {
+				// This slot published its cell in an earlier call. Give it
+				// its own heap cell from the start so publishing it does not
+				// force the frame's whole pooled block to be dropped.
+				refs[i].c = &runtime.Cell{Elem: runtime.NIL}
+				v.profAllocs++
+			} else {
+				cells[i].Elem = runtime.NIL
+				refs[i].c = &cells[i]
+			}
 			fr.locals[i] = &refs[i]
 		} else {
 			fr.locals[i] = runtime.NIL

@@ -373,6 +373,13 @@ type Chunk struct {
 	// benignly on the atomic.
 	Escapes atomic.Int32
 
+	// PublishedSlots is the VM's learned bitmap of local slots whose cells
+	// were actually published in an earlier call. Bits are valid for slots
+	// 0 through 63; later slots use the conservative pooled-block path.
+	// A set bit lets the next frame allocate only that variable's cell on
+	// the heap instead of dropping the whole pooled block after publication.
+	PublishedSlots atomic.Uint64
+
 	// Boxed is the compile-time slot classification (P4-2), parallel to
 	// NLocals: Boxed[i] marks a local whose cell can outlive its frame —
 	// its address is taken (&x, &x.f), a closure captures it, a special

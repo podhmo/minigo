@@ -134,11 +134,11 @@ type frame struct {
 	// kept are the operands the statement's OpKeepTyp asks about.
 	kept []keptOperand
 
-	// cells is the block backing locals when the chunk cannot leak its
-	// cells (chunkCellsEscape false): prepFrameSeen refills it each call
-	// and freeFrame recycles it. cellsShared marks that specialCtx.Eval
-	// lent this frame's cells to a nested eval frame — their escape can
-	// no longer be ruled out, so freeFrame drops the block.
+	// cells is the block backing locals that have not been learned as
+	// publishing: prepFrameSeen refills it each call and freeFrame recycles
+	// it. cellsShared marks that specialCtx.Eval lent this frame's cells to
+	// a nested eval frame — their escape can no longer be ruled out, so
+	// freeFrame drops the block.
 	cells       []runtime.Cell
 	cellsShared bool
 	// cellsAligned marks the pooled block laid out one cell per slot
@@ -151,6 +151,10 @@ type frame struct {
 	// own heap cell (a post-publish rebind allocated it) does not set
 	// the flag: the block itself still never escaped.
 	cellsLeaked bool
+	// publishedLocalSlots tracks this call's slot-level cell publications.
+	// Slots at or above bit 64 set publishedLocalHigh conservatively.
+	publishedLocalSlots uint64
+	publishedLocalHigh  bool
 }
 
 // framePool recycles frames after a normal return. The frame object
@@ -222,6 +226,8 @@ func freeFrame(f *frame) {
 		clear(f.cells)
 	}
 	f.cellsAligned = false
+	f.publishedLocalSlots = 0
+	f.publishedLocalHigh = false
 	framePool.Put(f)
 }
 
@@ -298,6 +304,47 @@ func (f *frame) localVal(i int) runtime.Value {
 	return f.locals[i]
 }
 
+// pooledCell reports whether c is slot i's element inside the frame's
+// recyclable block. A cell outside the block may have been published, so
+// renewal must allocate a fresh identity rather than overwriting it.
+func (f *frame) pooledCell(i int, c *runtime.Cell) bool {
+	return f.cellsAligned && i < len(f.cells) && c == &f.cells[i]
+}
+
+// notePublishedCell remembers slots whose pooled cell escaped. Later calls
+// allocate only those slots on the heap, keeping the rest of the block
+// recyclable without reusing memory a published cell still points at.
+func (f *frame) notePublishedCell(i int) {
+	if f.ch == nil || i >= 64 {
+		return
+	}
+	bit := uint64(1) << uint(i)
+	for {
+		old := f.ch.PublishedSlots.Load()
+		if old&bit != 0 || f.ch.PublishedSlots.CompareAndSwap(old, old|bit) {
+			return
+		}
+	}
+}
+
+// noteLocalPublished records that slot i's current cell escaped this
+// call. Unlike cellsLeaked this is slot-granular: renewal must preserve a
+// published cell's identity, while an unpublished sibling can renew in place.
+func (f *frame) noteLocalPublished(i int) {
+	if i < 64 {
+		f.publishedLocalSlots |= uint64(1) << uint(i)
+	} else {
+		f.publishedLocalHigh = true
+	}
+}
+
+func (f *frame) localPublished(i int) bool {
+	if i < 64 {
+		return f.publishedLocalSlots&(uint64(1)<<uint(i)) != 0
+	}
+	return f.publishedLocalHigh
+}
+
 // localCell returns the cell backing slot i for a ref or capture that
 // can publish it, promoting a plain slot when a ref demands
 // addressability the compiler's classification missed. Handing out a
@@ -306,9 +353,11 @@ func (f *frame) localVal(i int) runtime.Value {
 // nothing pooled.
 func (f *frame) localCell(i int) *runtime.Cell {
 	if c, ok := f.boxedCell(i); ok {
-		if f.cellsAligned && i < len(f.cells) && c == &f.cells[i] {
+		if f.pooledCell(i, c) {
+			f.notePublishedCell(i)
 			f.cellsLeaked = true
 		}
+		f.noteLocalPublished(i)
 		return c
 	}
 	if f.cellsAligned && i < len(f.cells) && i < len(f.slotRefs) {
@@ -319,7 +368,9 @@ func (f *frame) localCell(i int) *runtime.Cell {
 		}
 		f.slotRefs[i].c = c
 		f.locals[i] = &f.slotRefs[i]
+		f.notePublishedCell(i)
 		f.cellsLeaked = true
+		f.noteLocalPublished(i)
 		spike.NoteSlotPromoted()
 		return c
 	}
@@ -329,6 +380,7 @@ func (f *frame) localCell(i int) *runtime.Cell {
 	}
 	spike.NoteSlotPromoted()
 	f.setLocalCell(i, c)
+	f.noteLocalPublished(i)
 	return c
 }
 
