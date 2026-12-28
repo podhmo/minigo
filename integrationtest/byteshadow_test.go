@@ -13,3 +13,11 @@ func TestByteShadowAppendShiftWidth(t *testing.T) {
 		t.Errorf("AppendShiftWidth() mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestByteShadowNetIPShares(t *testing.T) {
+	e := newEngine(t)
+	got := run(t, e, "../testdata/byteshadow", "NetIPShares")
+	if diff := cmp.Diff("9.2.3.4", got); diff != "" {
+		t.Errorf("NetIPShares() mismatch (-want +got):\n%s", diff)
+	}
+}

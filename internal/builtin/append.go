@@ -81,9 +81,17 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if !compact {
 			// The spelling alone cannot tell a predeclared byte from a
 			// shadowing declaration (`type byte = uint16`); resolve the
-			// element before choosing the byte backing.
-			if et, err := v.ElemOf(rtyp); err == nil && runtime.ByteTyp(et) {
-				compact = true
+			// element before choosing the byte backing. A shadowing alias
+			// of uint8 is still exactly the byte type (`type byte = uint8`).
+			if et, err := v.ElemOf(rtyp); err == nil {
+				for i := 0; et != nil && et.Kind == runtime.KindAlias && et.Anon != nil && i < 32; i++ {
+					u, uerr := v.ResolveType(et, et.Anon)
+					if uerr != nil || u == nil || u == et {
+						break
+					}
+					et = u
+				}
+				compact = runtime.ByteTyp(et)
 			}
 		}
 	}
