@@ -499,9 +499,6 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 	if c.SyncCallbacks {
 		return c.Fn(ownerCaller{v}, args)
 	}
-	if c.Leaf {
-		return c.Fn(v, args)
-	}
 	return c.Fn(bindCaller(v), args)
 }
 

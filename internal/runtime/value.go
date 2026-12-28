@@ -2940,9 +2940,10 @@ type BuiltinFunc struct {
 	SyncCallbacks bool
 	// Leaf declares that Fn never calls back into the VM, never retains
 	// the VMCaller or its argument slice, and never mutates the argument
-	// slice. It may still use the caller for type and metadata operations
-	// while it runs. The VM can then pass its process-unbound self and the
-	// caller window's arena-backed arguments without a defensive copy.
+	// slice. It may still use the caller for synchronous type, metadata,
+	// conversion, and host-marshaling operations while it runs. The VM can
+	// then pass the caller window's arena-backed arguments without a
+	// defensive copy; the caller itself remains process-bound.
 	Leaf bool
 	// Forwards declares that Fn only relays its arguments to another
 	// callable through VMCaller.Call (a method-expression adapter). A

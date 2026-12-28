@@ -120,19 +120,23 @@ func TestProcessCallerBindingReusedWithinProcess(t *testing.T) {
 	}
 }
 
-func TestLeafBuiltinUsesUnboundVMCaller(t *testing.T) {
+func TestLeafBuiltinCallerDiesWithProcess(t *testing.T) {
 	v := &VM{}
+	var saved runtime.VMCaller
 	leaf := &runtime.BuiltinFunc{Leaf: true, Fn: func(c runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-		return c == runtime.VMCaller(v), nil
+		saved = c
+		return runtime.NIL, nil
 	}}
 	root := &runtime.BuiltinFunc{Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 		return v.callBuiltin(leaf, nil)
 	}}
-	got, err := v.Call(root, nil)
-	if err != nil {
+	if _, err := v.Call(root, nil); err != nil {
 		t.Fatal(err)
 	}
-	if got != true {
-		t.Fatalf("leaf caller = %#v, want the bare VM", got)
+	callback := &runtime.BuiltinFunc{Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		return "called", nil
+	}}
+	if _, err := saved.Call(callback, nil); !IsProcExit(err) {
+		t.Fatalf("expired leaf caller error = %v; want process exit", err)
 	}
 }
