@@ -8,6 +8,27 @@ import (
 	"github.com/podhmo/minigo/internal/vm"
 )
 
+// fillFastByteOperands scans byte-compatible operands without copying or
+// converting them through runtime.Value first. ok is false when any operand
+// needs the generic conversion/error path.
+func fillFastByteOperands(dst []byte, first, second []runtime.Value) (_ []byte, ok bool) {
+	for _, a := range first {
+		b, ok := runtime.ByteOf(a)
+		if !ok {
+			return nil, false
+		}
+		dst = append(dst, b)
+	}
+	for _, a := range second {
+		b, ok := runtime.ByteOf(a)
+		if !ok {
+			return nil, false
+		}
+		dst = append(dst, b)
+	}
+	return dst, true
+}
+
 func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if _, plain := args[0].(*runtime.Slice); !plain {
 		if base, ok := hostSliceBase(args[0]); ok {
@@ -104,61 +125,88 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		}
 		return et
 	}
-	add := make([]runtime.Value, 0, len(args)-1+len(spreadElems))
-	allArgs := args[1:]
-	if len(spreadElems) > 0 {
-		allArgs = append(slices.Clone(allArgs), spreadElems...)
+	// A compact byte append usually needs no element values at all: the
+	// operands are already byte-shaped constants or scalar values. Scan
+	// them without materializing the []runtime.Value conversion buffer;
+	// anything uncertain falls back to the exact generic conversion path
+	// below. The backing stays on this frame for small appends because
+	// AppendByteSlice copies it and never retains it.
+	var add []runtime.Value
+	var addBytes []byte
+	compactFast := false
+	if compact && spread == nil {
+		n := len(args) - 1 + len(spreadElems) + len(spreadBytes)
+		var small [32]byte
+		buf := small[:0]
+		if n > len(small) {
+			buf = make([]byte, 0, n)
+		}
+		if bs, ok := fillFastByteOperands(buf, args[1:], spreadElems); ok {
+			addBytes = bs
+			compactFast = true
+		}
 	}
-	for i := 0; i < len(allArgs); i++ {
-		a := allArgs[i]
-		if u, ok := a.(*runtime.UConst); ok {
-			if elemTyp() != nil {
-				cv, err := v.Convert(et, a)
-				if err != nil {
-					return nil, err
-				}
-				a = cv
-			} else {
-				nv, err := runtime.UConstNative(u)
-				if err != nil {
-					return nil, err
-				}
-				if cv, isC := nv.(complex128); isC {
-					nv = &runtime.GoValue{V: cv}
-				}
-				a = nv
-			}
-		} else {
-			// the element typedef is resolved only for an arg
-			// that can need converting — a typed composite arg
-			// (struct, slice, Named) never asks.
-			switch a.(type) {
-			case int64, int, uint64, rune, float64:
-				// a materialized scalar converts like the constant it
-				// came from — append(f, 0) on []float64 stores 0.0.
-				if et := elemTyp(); et != nil {
-					if cv, err := v.Convert(et, a); err == nil {
-						a = cv
-					}
-				}
-			case runtime.Nil:
-				// untyped nil takes the declared element
-				// type's zero — append(s, nil) on []List
-				// stores List(nil), not a bare NIL that
-				// panics on member select or prints
-				// <nil> inside the slice.
-				if et := elemTyp(); et != nil {
+	if !compactFast {
+		add = make([]runtime.Value, 0, len(args)-1+len(spreadElems))
+		allArgs := args[1:]
+		if len(spreadElems) > 0 {
+			allArgs = append(slices.Clone(allArgs), spreadElems...)
+		}
+		for i := 0; i < len(allArgs); i++ {
+			a := allArgs[i]
+			if u, ok := a.(*runtime.UConst); ok {
+				if elemTyp() != nil {
 					cv, err := v.Convert(et, a)
 					if err != nil {
 						return nil, err
 					}
 					a = cv
+				} else {
+					nv, err := runtime.UConstNative(u)
+					if err != nil {
+						return nil, err
+					}
+					if cv, isC := nv.(complex128); isC {
+						nv = &runtime.GoValue{V: cv}
+					}
+					a = nv
+				}
+			} else {
+				// the element typedef is resolved only for an arg
+				// that can need converting — a typed composite arg
+				// (struct, slice, Named) never asks.
+				switch a.(type) {
+				case int64, int, uint64, rune, float64:
+					// a materialized scalar converts like the constant it
+					// came from — append(f, 0) on []float64 stores 0.0.
+					if et := elemTyp(); et != nil {
+						if cv, err := v.Convert(et, a); err == nil {
+							a = cv
+						}
+					}
+				case runtime.Nil:
+					// untyped nil takes the declared element
+					// type's zero — append(s, nil) on []List
+					// stores List(nil), not a bare NIL that
+					// panics on member select or prints
+					// <nil> inside the slice.
+					if et := elemTyp(); et != nil {
+						cv, err := v.Convert(et, a)
+						if err != nil {
+							return nil, err
+						}
+						a = cv
+					}
 				}
 			}
+			add = append(add, v.Copy(a))
 		}
-		add = append(add, v.Copy(a))
 	}
-	if s == nil && len(add) == 0 && len(spreadBytes) == 0 && rtyp != nil && spread == nil {
+	addCount := len(add)
+	if compactFast {
+		addCount = len(addBytes)
+	}
+	if s == nil && addCount == 0 && len(spreadBytes) == 0 && rtyp != nil && spread == nil {
 		// appending nothing to a nil slice keeps the nil — Go's
 		// append(nilSlice) is still nil, not an empty slice.
 		res := runtime.Value(&runtime.TypedNil{Typ: rtyp})
@@ -215,13 +263,15 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if s != nil {
 			old, _ = s.Bytes()
 		}
-		addBytes := make([]byte, 0, len(add)+len(spreadBytes))
-		for _, e := range add {
-			b, ok := runtime.ByteOf(e)
-			if !ok {
-				return nil, fmt.Errorf("cannot append %T to []byte", e)
+		if !compactFast {
+			addBytes = make([]byte, 0, len(add)+len(spreadBytes))
+			for _, e := range add {
+				b, ok := runtime.ByteOf(e)
+				if !ok {
+					return nil, fmt.Errorf("cannot append %T to []byte", e)
+				}
+				addBytes = append(addBytes, b)
 			}
-			addBytes = append(addBytes, b)
 		}
 		addBytes = append(addBytes, spreadBytes...)
 		res := runtime.AppendByteSlice(old, addBytes, rtyp, hadSpread)
