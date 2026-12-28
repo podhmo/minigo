@@ -153,7 +153,7 @@ migration; history above that point lives in the source repository.
 
 - [x] **Share type argument key encoding** ([normalization survey §1](./docs/sketch/ja/exploration-normalization-opportunities.md)). Extract the sorted binding traversal and output format used by `Engine.instKey` and `VM.instBindsKey`. Test that insertion order is irrelevant and that an unidentified type still keys by pointer in the engine and disables reuse in the VM.
 
-- [ ] **Compare fully bound composite constraint terms in their declaration context** ([normalization survey §6](./docs/sketch/ja/exploration-normalization-opportunities.md)). Separate a definite mismatch from an unresolved comparison in `satisfiesTypeElem`. Test that `type S []N` with `type N int` satisfies `~[]N` but fails `[]N` and `~[]int`, and cover channel direction and partially inferred arguments.
+- [x] **Compare fully bound composite constraint terms in their declaration context** ([normalization survey §6](./docs/sketch/ja/exploration-normalization-opportunities.md)). Separate a definite mismatch from an unresolved comparison in `satisfiesTypeElem`. Test that `type S []N` with `type N int` satisfies `~[]N` but fails `[]N` and `~[]int`, and cover channel direction and partially inferred arguments.
 
 - [ ] **Share read-only declared field paths with the VM** ([normalization survey §3](./docs/sketch/ja/exploration-normalization-opportunities.md)). Let selectors and field references reuse a resolved path without copying its indices on each lookup. Keep mutable results isolated and verify that unresolved paths still fall back to value lookup.
 

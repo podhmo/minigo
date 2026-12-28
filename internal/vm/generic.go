@@ -1530,7 +1530,7 @@ func (v *VM) satisfiesConstraint(ctx *runtime.TypeDef, cons ast.Expr, td *runtim
 		// reach the element checker; named/selector/index constraint
 		// exprs resolve against the type index first.
 		switch cons.(type) {
-		case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ArrayType, *ast.MapType, *ast.StarExpr, *ast.ChanType:
+		case *ast.BinaryExpr, *ast.UnaryExpr, *ast.ArrayType, *ast.MapType, *ast.StarExpr, *ast.ChanType, *ast.FuncType:
 			return v.satisfiesTypeElem(ctx, cons, td)
 		case *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr:
 			if ok, done := v.satisfiesNamed(ctx, cons, td); done {
@@ -1554,31 +1554,23 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 			// `~int` matches any type whose UNDERLYING type is int —
 			// a named `type MyInt int` satisfies it; peel the argument.
 			u := v.peelNamed(td)
-			if v.satisfiesBasic(ctx, typeExprName(td.Pkg, t.X), u, true) {
-				return true
-			}
-			// a composite element usually mentions the other type
-			// parameters (`S ~[]E` in slices.Sort): spell it with the
-			// instantiation's binds (checkTArgs puts them on ctx).
-			// A parameter not inferred yet (E, bound later from S's core
-			// type) leaves only the composite's kind to check.
-			if ctx != nil && runtime.IsCompositeTypeExpr(t.X) {
-				if mentionsUnbound(t.X, ctx) {
+			if runtime.IsCompositeTypeExpr(t.X) {
+				// A fully bound composite decides in the constraint's own
+				// declaration context. Only missing information (notably a
+				// parameter inferred later, such as E in `S ~[]E`) falls
+				// back to the older approximate answers.
+				if match, decided := v.compareCompositeTypeElem(ctx, t.X, td, true); decided {
+					return match
+				}
+				if v.satisfiesBasic(ctx, typeExprName(td.Pkg, t.X), u, true) {
+					return true
+				}
+				if ctx != nil && mentionsUnbound(t.X, ctx) {
 					return compositeKindMatches(t.X, u)
 				}
-				// only the argument's outer layer peels: E keeps its
-				// declared identity inside `[]E` (TypSpelling, not the
-				// underlying view, which would expand a named E).
-				el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
-				want := runtime.TypSpelling(t.X, el)
-				if _, ok := ast.Unparen(t.X).(*ast.ChanType); ok {
-					// the underlying view drops the channel's direction
-					x := runtime.TypeExpr(u)
-					return x != nil && want == runtime.TypSpelling(x, u)
-				}
-				return want == v.underlyingShape(u)
+				return false
 			}
-			return false
+			return v.satisfiesBasic(ctx, typeExprName(td.Pkg, t.X), u, true)
 		}
 		return v.satisfiesTypeElem(ctx, t.X, td)
 	case *ast.ParenExpr:
@@ -1618,17 +1610,68 @@ func (v *VM) satisfiesTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.Typ
 		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	case *ast.StarExpr, *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType:
 		// the element is spelled in the constraint's file, whose package
-		// names the argument's may not have
-		if ctx != nil && !mentionsUnbound(e, ctx) {
-			el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
-			if x := runtime.TypeExpr(td); x != nil && td.Name == "" && runtime.TypSpelling(e, el) == runtime.TypSpelling(x, td) {
-				return true
-			}
+		// names the argument's may not have. A decided mismatch is final —
+		// falling through to the lossy name compare would equate same-named
+		// types declared in different packages.
+		if match, decided := v.compareCompositeTypeElem(ctx, e, td, false); decided {
+			return match
 		}
 		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	default:
 		return v.satisfiesBasic(ctx, typeExprName(td.Pkg, e), td, false)
 	}
+}
+
+// compareCompositeTypeElem compares a composite constraint element with td
+// in the constraint's declaration context. decided is false when the
+// comparison lacks information — an unbound type parameter, a missing
+// context, or an argument whose type expression is unavailable — and the
+// caller must keep its approximate fallback. A decided false is a definite
+// mismatch and must not fall through to lossy name comparison.
+func (v *VM) compareCompositeTypeElem(ctx *runtime.TypeDef, e ast.Expr, td *runtime.TypeDef, under bool) (match, decided bool) {
+	if ctx == nil || td == nil || mentionsUnbound(e, ctx) {
+		return false, false
+	}
+	el := &runtime.TypeDef{Pkg: ctx.Pkg, File: ctx.File, Binds: ctx.Binds}
+	want := runtime.TypSpelling(e, el)
+	if !under {
+		td = v.peelAlias(td)
+		if td == nil {
+			return false, false
+		}
+		// Exact composite terms are unnamed types: a defined type never
+		// satisfies one, however close its underlying type is. Aliases peel
+		// because they are the type they name.
+		if td.Name != "" {
+			return false, true
+		}
+		x := runtime.TypeExpr(td)
+		if x == nil {
+			return false, false
+		}
+		return want == runtime.TypSpelling(x, td), true
+	}
+
+	u := v.peelNamed(td)
+	if u == nil {
+		return false, false
+	}
+	if _, ok := ast.Unparen(e).(*ast.ChanType); ok {
+		// the underlying view drops the channel's direction
+		x := runtime.TypeExpr(u)
+		if x == nil {
+			return false, false
+		}
+		return want == runtime.TypSpelling(x, u), true
+	}
+	// only the argument's outer layer peels: a named element keeps its
+	// declared identity inside `[]E` (TypSpelling, not the underlying view,
+	// which would expand it).
+	shape := v.underlyingShape(u)
+	if shape == "" {
+		return false, false
+	}
+	return want == shape, true
 }
 
 // mentionsUnbound reports whether e names one of ctx's type parameters
