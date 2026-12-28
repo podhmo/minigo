@@ -21,3 +21,11 @@ func TestByteShadowNetIPShares(t *testing.T) {
 		t.Errorf("NetIPShares() mismatch (-want +got):\n%s", diff)
 	}
 }
+
+func TestByteShadowPointerAlias(t *testing.T) {
+	e := newEngine(t)
+	got := run(t, e, "../testdata/byteshadow", "PointerAlias")
+	if diff := cmp.Diff(int64(7), got); diff != "" {
+		t.Errorf("PointerAlias() mismatch (-want +got):\n%s", diff)
+	}
+}

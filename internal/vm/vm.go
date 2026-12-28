@@ -693,6 +693,14 @@ func (v *VM) Underlying(td *runtime.TypeDef) (*runtime.TypeDef, error) {
 	return v.H.Underlying(td)
 }
 
+// AliasOf delegates to [Hooks].AliasOf; it fails when that hook is nil.
+func (v *VM) AliasOf(td *runtime.TypeDef) (*runtime.TypeDef, error) {
+	if v.H.AliasOf == nil {
+		return nil, fmt.Errorf("cannot resolve alias type")
+	}
+	return v.H.AliasOf(td)
+}
+
 // ElemOf implements [runtime.VMCaller] by delegating to [Hooks].ElemOf;
 // it fails when that hook is nil.
 func (v *VM) ElemOf(td *runtime.TypeDef) (*runtime.TypeDef, error) {

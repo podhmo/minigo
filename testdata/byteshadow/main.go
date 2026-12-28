@@ -17,3 +17,11 @@ func NetIPShares() string {
 	xs[0] = 9
 	return ip.String()
 }
+
+func PointerAlias() int {
+	type byte = *uint8
+	var xs []byte
+	x := uint8(7)
+	xs = append(xs, &x)
+	return int(*xs[0])
+}

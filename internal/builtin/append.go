@@ -84,12 +84,16 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			// element before choosing the byte backing. A shadowing alias
 			// of uint8 is still exactly the byte type (`type byte = uint8`).
 			if et, err := v.ElemOf(rtyp); err == nil {
-				for i := 0; et != nil && et.Kind == runtime.KindAlias && et.Anon != nil && i < 32; i++ {
-					u, uerr := v.ResolveType(et, et.Anon)
-					if uerr != nil || u == nil || u == et {
-						break
+				if ar, ok := v.(interface {
+					AliasOf(*runtime.TypeDef) (*runtime.TypeDef, error)
+				}); ok {
+					for i := 0; et != nil && et.Kind == runtime.KindAlias && i < 32; i++ {
+						u, uerr := ar.AliasOf(et)
+						if uerr != nil || u == nil || u == et {
+							break
+						}
+						et = u
 					}
-					et = u
 				}
 				compact = runtime.ByteTyp(et)
 			}
