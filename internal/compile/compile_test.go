@@ -1,11 +1,13 @@
 package compile
 
 import (
+	"go/ast"
 	"go/constant"
 	"go/parser"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
+	"github.com/podhmo/minigo/internal/bytecode"
 )
 
 // fresh must never mint the same name twice — a hoisted $argN colliding
@@ -78,5 +80,22 @@ func TestScopeConstShiftTypeFollowsLeftOperand(t *testing.T) {
 	}
 	if diff := cmp.Diff("", typ); diff != "" {
 		t.Fatalf("1 << uint(2) type (-want +got):\n%s (value %v)", diff, cv)
+	}
+}
+
+func TestParamCoercesMarkBinderCopiedFixedParams(t *testing.T) {
+	c := &compiler{fs: newFScope(nil), ch: &bytecode.Chunk{}}
+	c.emitParamCoerces([]paramCoerce{
+		{slot: 0, typ: ast.NewIdent("int")},
+		{slot: 1, typ: &ast.Ellipsis{Elt: ast.NewIdent("int")}},
+	})
+	var got []int
+	for _, ins := range c.ch.Code {
+		if ins.Op == bytecode.OpCoerce {
+			got = append(got, int(ins.B))
+		}
+	}
+	if diff := cmp.Diff([]int{1, 0}, got); diff != "" {
+		t.Fatalf("parameter coerce copy marks (-want +got):\n%s", diff)
 	}
 }
