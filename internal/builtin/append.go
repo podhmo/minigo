@@ -77,7 +77,15 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	}
 	compact := s != nil && s.CompactBytes()
 	if !compact && s == nil && runtime.ByteSliceTyp(rtyp) {
-		compact = true
+		compact = rtyp.Elem != nil
+		if !compact {
+			// The spelling alone cannot tell a predeclared byte from a
+			// shadowing declaration (`type byte = uint16`); resolve the
+			// element before choosing the byte backing.
+			if et, err := v.ElemOf(rtyp); err == nil && runtime.ByteTyp(et) {
+				compact = true
+			}
+		}
 	}
 	// a trailing `xs...` operand rides as one lazy marker when its
 	// slice is virtual — a real spread was already expanded into
