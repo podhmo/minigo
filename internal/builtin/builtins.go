@@ -96,8 +96,11 @@ func Env(ee hostEnv) *runtime.Env {
 	bf := func(name string, fn func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error)) {
 		env.Set(name, &runtime.BuiltinFunc{Name: name, Fn: fn})
 	}
+	bfLeaf := func(name string, fn func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error)) {
+		env.Set(name, &runtime.BuiltinFunc{Name: name, Fn: fn, Leaf: true})
+	}
 
-	bf("len", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("len", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		x := args[0]
 		if c, ok := x.(*runtime.Cell); ok {
 			x = c.Value()
@@ -107,7 +110,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return lenOf(x)
 	})
-	bf("cap", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("cap", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		x := args[0]
 		if c, ok := x.(*runtime.Cell); ok {
 			x = c.Value()
@@ -117,8 +120,8 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return capOf(x)
 	})
-	env.Set("append", &runtime.BuiltinFunc{Name: "append", Forwards: true, Fn: appendFn})
-	bf("copy", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	env.Set("append", &runtime.BuiltinFunc{Name: "append", Forwards: true, Leaf: true, Fn: appendFn})
+	bfLeaf("copy", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		sliceOf := func(x runtime.Value) (*runtime.Slice, bool) {
 			switch s := x.(type) {
 			case *runtime.Named:
@@ -238,7 +241,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return int64(n), nil
 	})
-	bf("delete", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("delete", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		// The key operand takes the same declared-key-type coercion an
 		// index expression does — map[float64]int{1:7} deletes by
 		// float64(1), and a mismatched key traps like gc's compile
@@ -303,7 +306,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return runtime.NIL, nil
 	})
-	bf("make", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("make", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		td, ok := args[0].(*runtime.TypeDef)
 		if !ok {
 			return nil, fmt.Errorf("make of non-type %T", args[0])
@@ -376,7 +379,7 @@ func Env(ee hostEnv) *runtime.Env {
 	bf(compile.EmbedBuiltin, func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return source.EmbedBuiltin(ee, compile.EmbedBuiltin, v, args)
 	})
-	bf("new", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("new", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("new expects exactly one argument")
 		}
@@ -391,7 +394,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return &runtime.Cell{Elem: v.Copy(args[0]), Typ: v.TypeOf(args[0])}, nil
 	})
-	bf("close", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("close", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		var ch *runtime.Chan
 		switch x := args[0].(type) {
 		case *runtime.Chan:
@@ -440,7 +443,7 @@ func Env(ee hostEnv) *runtime.Env {
 	bf("recover", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return v.Recover(), nil
 	})
-	bf("complex", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("complex", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if len(args) != 2 {
 			return nil, fmt.Errorf("complex expects two arguments")
 		}
@@ -459,7 +462,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return &runtime.GoValue{V: complex(re, im)}, nil
 	})
-	bf("real", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("real", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		// a constant stays a constant: real(1+2i) is the untyped
 		// float 1, still materializable to any numeric target.
 		if r, ok := constPart(args[0], false); ok {
@@ -474,7 +477,7 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return real(cv), nil
 	})
-	bf("imag", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("imag", func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if r, ok := constPart(args[0], true); ok {
 			return r, nil
 		}
@@ -487,13 +490,13 @@ func Env(ee hostEnv) *runtime.Env {
 		}
 		return imag(cv), nil
 	})
-	bf("min", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("min", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return minMax(v, "min", args, false)
 	})
-	bf("max", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("max", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return minMax(v, "max", args, true)
 	})
-	bf("clear", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	bfLeaf("clear", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		switch m := runtime.Unwrap(args[0]).(type) {
 		case *runtime.Map:
 			m.Clear()

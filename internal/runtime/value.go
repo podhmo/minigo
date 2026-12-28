@@ -2938,6 +2938,12 @@ type BuiltinFunc struct {
 	// and never retains the VMCaller (no stored callbacks, iterators or
 	// goroutines). The VM can then skip its cross-goroutine check.
 	SyncCallbacks bool
+	// Leaf declares that Fn never calls back into the VM, never retains
+	// the VMCaller or its argument slice, and never mutates the argument
+	// slice. It may still use the caller for type and metadata operations
+	// while it runs. The VM can then pass its process-unbound self and the
+	// caller window's arena-backed arguments without a defensive copy.
+	Leaf bool
 	// Forwards declares that Fn only relays its arguments to another
 	// callable through VMCaller.Call (a method-expression adapter). A
 	// trailing `xs...` then reaches Fn as the unexpanded [Spread]
