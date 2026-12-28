@@ -133,6 +133,12 @@ type VM struct {
 	// once into a local for a check-then-use.
 	proc      atomic.Pointer[process.Proc]
 	procHolds int
+	// procBinding is the last processCaller bindProc minted for this VM.
+	// It is immutable, so a hot builtin loop can reuse it while process
+	// and initializer scope stay unchanged.
+	procBinding      runtime.VMCaller
+	procBindingProc  *process.Proc
+	procBindingScope *runtime.InitScope
 	// procDead records that this VM's process ended — a dead process
 	// spawns nothing, so a timer or host callback bound to a finished
 	// run never starts on a detached process.

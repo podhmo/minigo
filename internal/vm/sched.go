@@ -124,6 +124,9 @@ func (v *VM) ReleaseProc() {
 			p.Kill()
 			v.proc.Store(nil)
 			v.procDead = true
+			v.procBinding = nil
+			v.procBindingProc = nil
+			v.procBindingScope = nil
 		}
 		v.procHolds = 0
 	}
