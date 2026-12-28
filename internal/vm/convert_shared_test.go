@@ -7,6 +7,19 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
+func TestConvertByteUsesSharedValue(t *testing.T) {
+	v := &VM{}
+	for _, name := range []string{"byte", "uint8"} {
+		got, err := v.convert(runtime.BasicTypedef(name), int64(300))
+		if err != nil {
+			t.Fatalf("convert(%s, 300): %v", name, err)
+		}
+		if want := runtime.ByteValue(44); got != want {
+			t.Errorf("convert(%s, 300) = %#v, want shared byte value %#v", name, got, want)
+		}
+	}
+}
+
 func TestConvertContainerRejectsMismatchedUntaggedContainer(t *testing.T) {
 	v := &VM{}
 	cases := []struct {
