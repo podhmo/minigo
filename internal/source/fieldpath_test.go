@@ -122,12 +122,12 @@ type S struct{ E; Z int }
 func TestReadOnlyFieldPath(t *testing.T) {
 	td, ix := fieldPathsTd(t, "foo", "package foo; type E struct{ X int }; type S struct{ A int; E }", "S")
 	fp := NewFieldPaths(&IndexSource{IndexedFunc: func(string) *index.Index { return ix }})
-	first, kind := fp.ReadOnly(td, "X", "s")
+	first, kind := fp.ReadOnly(td, "X", FieldPathID{ID: "s"})
 	if kind != FieldPathFound {
 		t.Fatal(kind)
 	}
 	if n := testing.AllocsPerRun(100, func() {
-		again, _ := fp.ReadOnly(td, "X", "s")
+		again, _ := fp.ReadOnly(td, "X", FieldPathID{ID: "s"})
 		if again.Len() != 2 {
 			t.Fatal("missing shared path")
 		}
@@ -136,7 +136,7 @@ func TestReadOnlyFieldPath(t *testing.T) {
 	}
 	mutable := fp.OfKeyed(td, "X", "s")
 	mutable.Index[0] = 99
-	again, _ := fp.ReadOnly(td, "X", "s")
+	again, _ := fp.ReadOnly(td, "X", FieldPathID{ID: "s"})
 	for _, p := range []runtime.FieldPath{first, again} {
 		if p.Len() != 2 || p.At(0) != 1 || p.Suffix(1).At(0) != 0 {
 			t.Fatalf("corrupt shared path: %v", p)
@@ -145,11 +145,11 @@ func TestReadOnlyFieldPath(t *testing.T) {
 	// A failed or deferred query must leave the key available for retry.
 	bad, _ := fieldPathsTd(t, "foo", "package foo; type S struct{ X int; X int }", "S")
 	for key, def := range map[string]*runtime.TypeDef{"failed": bad, "deferred": nil} {
-		_, kind := fp.ReadOnly(def, "X", key)
+		_, kind := fp.ReadOnly(def, "X", FieldPathID{ID: key})
 		if (key == "failed" && kind != FieldPathFailed) || (key == "deferred" && kind != FieldPathDeferred) {
 			t.Fatalf("%s: %v", key, kind)
 		}
-		if _, kind := fp.ReadOnly(td, "X", key); kind != FieldPathFound {
+		if _, kind := fp.ReadOnly(td, "X", FieldPathID{ID: key}); kind != FieldPathFound {
 			t.Fatalf("%s retry: %v", key, kind)
 		}
 	}
