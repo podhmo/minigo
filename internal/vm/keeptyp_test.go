@@ -1,11 +1,14 @@
 package vm
 
 import (
+	"errors"
 	"go/ast"
 	"testing"
 
 	"github.com/podhmo/minigo/internal/runtime"
 )
+
+var errTestResolve = errors.New("test resolve failure")
 
 func declaredResultCacheFunc(pkg *runtime.Package) *runtime.Function {
 	return &runtime.Function{
@@ -59,5 +62,32 @@ func TestDeclaredResultCachesResolution(t *testing.T) {
 	}
 	if calls != 4 {
 		t.Fatalf("ResolveType calls after instantiation = %d, want 4", calls)
+	}
+}
+
+func TestDeclaredResultDoesNotCacheResolutionError(t *testing.T) {
+	pkg := &runtime.Package{Path: "example.com/p", Name: "p"}
+	pkg.Globals = runtime.NewEnv()
+	fn := declaredResultCacheFunc(pkg)
+	want := runtime.BasicTypedef("int")
+	fail := true
+	calls := 0
+	v := &VM{H: Hooks{ResolveType: func(*runtime.TypeDef, ast.Expr) (*runtime.TypeDef, error) {
+		calls++
+		if fail {
+			return nil, errTestResolve
+		}
+		return want, nil
+	}}}
+
+	if got := v.declaredResult(fn, 0); got != nil {
+		t.Fatalf("failed declaredResult = %#v, want nil", got)
+	}
+	fail = false
+	if got := v.declaredResult(fn, 0); got != want {
+		t.Fatalf("declaredResult after transient failure = %#v, want %#v", got, want)
+	}
+	if calls != 2 {
+		t.Fatalf("ResolveType calls = %d, want 2", calls)
 	}
 }

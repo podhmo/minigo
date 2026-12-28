@@ -162,15 +162,18 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 		return nil
 	}
 	var td *runtime.TypeDef
+	resolved := true
 	if _, ptr := ast.Unparen(results[i]).(*ast.StarExpr); ptr {
 		td = pointerResult
 	} else {
 		res, err := v.H.ResolveType(&runtime.TypeDef{Pkg: pkg, File: file, Binds: binds}, results[i])
 		if err == nil {
 			td = res
+		} else {
+			resolved = false
 		}
 	}
-	if owner != nil {
+	if owner != nil && resolved {
 		stable := methodEpoch == runtime.MethodSetEpoch()
 		if pkg != nil && pkg.Globals != nil {
 			stable = stable && envGen == pkg.Globals.Gen()
