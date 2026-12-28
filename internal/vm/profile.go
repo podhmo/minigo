@@ -53,6 +53,11 @@ type Profiler struct {
 	// and the next safepoint charges the total to the stack it sees.
 	allocs map[string]*profSample
 	end    time.Time
+	// frameScratch/keyScratch are scan buffers reused under mu. A repeated
+	// hot stack then costs a map lookup only; its frames and key bytes are
+	// copied out just once, when the stack is first seen.
+	frameScratch []profFrame
+	keyScratch   []byte
 }
 
 type profSample struct {
@@ -198,14 +203,21 @@ type profCount struct {
 // countCall records one entry into fn — the exact call count the
 // samples view cannot give.
 func (p *Profiler) countCall(fn *runtime.Function, ch *bytecode.Chunk) {
+	if c, ok := p.counts.Load(ch); ok {
+		c.(*profCount).n.Add(1)
+		return
+	}
 	c, _ := p.counts.LoadOrStore(ch, &profCount{fn: fn})
 	c.(*profCount).n.Add(1)
 }
 
-// stackKey snapshots the script frames and folds them into the sample
-// key — shared by the time and allocation sample maps.
-func (p *Profiler) stackKey(frames []*frame) ([]profFrame, string) {
-	stack := make([]profFrame, 0, len(frames))
+// scanStackLocked snapshots the script frames into the profiler's scratch
+// and folds them into the scratch sample key. The caller holds mu, so one
+// scan can reuse both buffers; charge copies them only for a stack the
+// profile has not seen before.
+func (p *Profiler) scanStackLocked(frames []*frame) {
+	p.frameScratch = p.frameScratch[:0]
+	p.keyScratch = p.keyScratch[:0]
 	for i := len(frames) - 1; i >= 0; i-- {
 		f := frames[i]
 		if f.sentinel || f.fn == nil {
@@ -215,22 +227,15 @@ func (p *Profiler) stackKey(frames []*frame) ([]profFrame, string) {
 		if !pf.pos.IsValid() && f.fn.Decl != nil {
 			pf.pos = f.fn.Decl.Pos() // sampled at entry, before any instruction
 		}
-		stack = append(stack, pf)
-	}
-	if len(stack) == 0 {
-		return nil, ""
-	}
-	key := make([]byte, 0, 16*len(stack))
-	for _, f := range stack {
-		id, ok := p.fnIDs[f.fn]
+		p.frameScratch = append(p.frameScratch, pf)
+		id, ok := p.fnIDs[pf.fn]
 		if !ok {
 			id = uint64(len(p.fnIDs) + 1)
-			p.fnIDs[f.fn] = id
+			p.fnIDs[pf.fn] = id
 		}
-		key = binary.LittleEndian.AppendUint64(key, id)
-		key = binary.LittleEndian.AppendUint64(key, uint64(f.pos))
+		p.keyScratch = binary.LittleEndian.AppendUint64(p.keyScratch, id)
+		p.keyScratch = binary.LittleEndian.AppendUint64(p.keyScratch, uint64(pf.pos))
 	}
-	return stack, string(key)
 }
 
 func (p *Profiler) record(frames []*frame, n int64) {
@@ -247,13 +252,15 @@ func (p *Profiler) recordAlloc(frames []*frame, n int64) {
 func (p *Profiler) charge(m map[string]*profSample, frames []*frame, n int64) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	stack, key := p.stackKey(frames)
-	if stack == nil {
+	p.scanStackLocked(frames)
+	if len(p.frameScratch) == 0 {
 		return
 	}
-	if s := m[key]; s != nil {
+	if s := m[string(p.keyScratch)]; s != nil {
 		s.n += n
 	} else {
+		key := string(append([]byte(nil), p.keyScratch...))
+		stack := append([]profFrame(nil), p.frameScratch...)
 		m[key] = &profSample{stack: stack, n: n}
 	}
 }

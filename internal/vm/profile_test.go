@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"go/token"
 	"testing"
 	"time"
 
@@ -70,5 +71,49 @@ func TestProfilerStopFreezesTick(t *testing.T) {
 	pass(p, 5)
 	if diff := cmp.Diff(want, p.advance()); diff != "" {
 		t.Errorf("tick after Stop (-want +got):\n%s", diff)
+	}
+}
+
+// TestProfilerChargeCopiesNewStacks: scratch reuse must not let a later
+// scan rewrite the stack stored for an earlier key.
+func TestProfilerChargeCopiesNewStacks(t *testing.T) {
+	p := testProfiler()
+	fr := func(name string, pos token.Pos) *frame {
+		return &frame{
+			fn: &runtime.Function{Name: name},
+			ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
+			ip: 1,
+		}
+	}
+	outerA, innerA := fr("outerA", 10), fr("innerA", 20)
+	outerB, innerB := fr("outerB", 30), fr("innerB", 40)
+	framesA := []*frame{outerA, innerA}
+	framesB := []*frame{outerB, innerB}
+	p.record(framesA, 1)
+	p.record(framesB, 1)
+	p.record(framesA, 2)
+	got := map[string]int64{}
+	for _, s := range p.samples {
+		got[s.stack[0].fn.Name] += s.n
+	}
+	want := map[string]int64{"innerA": 3, "innerB": 1}
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("sample counts by innermost function (-want +got):\n%s", diff)
+	}
+}
+
+// TestProfilerRepeatedChargeAllocation: a hot repeated stack reuses the
+// profiler's scan scratch, so charging it does not allocate per safepoint.
+func TestProfilerRepeatedChargeAllocation(t *testing.T) {
+	p := testProfiler()
+	fr := &frame{
+		fn: &runtime.Function{Name: "hot"},
+		ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: 10}}},
+		ip: 1,
+	}
+	frames := []*frame{fr}
+	p.recordAlloc(frames, 1) // fill both scratch capacity and the map entry
+	if n := testing.AllocsPerRun(100, func() { p.recordAlloc(frames, 1) }); n != 0 {
+		t.Errorf("repeated stack charge allocations = %v, want 0", n)
 	}
 }
