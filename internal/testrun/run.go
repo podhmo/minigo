@@ -44,6 +44,9 @@ func engineOptions(o Options, out io.Writer, arg0 string, buildCfg resolve.Build
 	if wdErr == nil {
 		opts = append(opts, minigo.WithTracebackDir(tracebackDir))
 	}
+	if o.ScriptProfiler != nil {
+		opts = append(opts, minigo.WithScriptProfiler(o.ScriptProfiler))
+	}
 	return opts
 }
 
