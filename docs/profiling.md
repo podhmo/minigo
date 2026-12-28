@@ -9,7 +9,9 @@ minigo has two kinds of profiles:
 | `--memprofile f` | `$MINIGO_MEMPROFILE` | the interpreter itself (Go allocation profile, written at exit) |
 
 All three write pprof profiles, so you read them with `go tool pprof`. They are
-written even when the script traps or calls `os.Exit(N)`.
+written even when the script traps or calls `os.Exit(N)`, or when the tests
+fail. `minigo test` accepts the same flags and reruns tests instead of reusing
+a cached pass while profiling.
 
 Use the env defaults to profile a wrapper script that runs `minigo` without
 editing its command line:
@@ -22,6 +24,7 @@ MINIGO_SCRIPTPROFILE=/tmp/script.pprof ./task.sh minigo
 
 ```shell
 minigo run --scriptprofile script.pprof ./tool -- args...
+minigo test ./pkg --scriptprofile script.pprof
 go tool pprof -top script.pprof          # by function
 go tool pprof -top -lines script.pprof   # by line
 go tool pprof -http=: script.pprof       # flame graph

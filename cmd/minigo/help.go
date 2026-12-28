@@ -173,7 +173,16 @@ flags (accepted before or after dir):
   --empty pkg,...   import these packages as if they had no code, e.g. a
                     database driver the tests never use
   --full-trace      show interpreted stdlib frames the traceback folds
+  --cpuprofile f    write a CPU profile of the interpreter to f
+                    (default: $MINIGO_CPUPROFILE)
+  --memprofile f    write an allocation profile of the interpreter to f
+                    at exit (default: $MINIGO_MEMPROFILE)
+  --scriptprofile f write a profile of the script's own functions and
+                    lines to f (default: $MINIGO_SCRIPTPROFILE)
   -h, --help        show this help
+
+Profiling reruns tests instead of reusing a cached pass. See 'minigo help run'
+for what the three profiles mean.
 
 Not supported in this version (reported loudly): FuzzXxx, examples with an // Output: comment, testing/synctest, t.Parallel scheduling, t.Chdir.
 `,

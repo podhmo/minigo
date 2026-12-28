@@ -52,6 +52,10 @@ type Options struct {
 	// assets, set for a dir/... run, shares parsed files among its packages.
 	assets *minigo.AssetCache
 
+	// ScriptProfiler, when non-nil, samples script stacks in every session
+	// the run forks. The caller owns Stop and WriteTo.
+	ScriptProfiler *minigo.ScriptProfiler
+
 	// Setup, when non-nil, runs once on the base engine after the harness
 	// installs its testing/flag bindings and before the target package
 	// initializes. With Isolate, forked sessions inherit host bindings

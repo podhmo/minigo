@@ -73,6 +73,9 @@ func TestSubcommandArgs(t *testing.T) {
 		{"test --empty and --src", func() error { return runTest(ctx, []string{"--empty=a/b", "--src", "a/b"}) }, "usage"},
 		{"test --changed-since empty", func() error { return runTest(ctx, []string{"--changed-since="}) }, "usage"},
 		{"test -run missing", func() error { return runTest(ctx, []string{"-run"}) }, "usage"},
+		{"test --cpuprofile missing", func() error { return runTest(ctx, []string{"--cpuprofile"}) }, "usage"},
+		{"test --memprofile missing", func() error { return runTest(ctx, []string{"--memprofile"}) }, "usage"},
+		{"test --scriptprofile missing", func() error { return runTest(ctx, []string{"--scriptprofile"}) }, "usage"},
 		{"test -count bad", func() error { return runTest(ctx, []string{"-count", "x", "./testdata"}) }, "usage"},
 	}
 	for _, c := range cases {

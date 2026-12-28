@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -23,6 +24,8 @@ func needValue(name string, i, argc int) error {
 // runTest is `minigo test <dir>`: flag parsing around testrun.Run, mirroring go test.
 func runTest(ctx context.Context, args []string) error {
 	o := testrun.Options{Out: os.Stdout, Count: 1}
+	cpuProfile, memProfile := os.Getenv("MINIGO_CPUPROFILE"), os.Getenv("MINIGO_MEMPROFILE")
+	scriptProfile := os.Getenv("MINIGO_SCRIPTPROFILE")
 	var denys, srcs, empties, tags []string
 	dir := ""
 	useCache := true      // off with an explicit -count, as in go test
@@ -92,6 +95,24 @@ func runTest(ctx context.Context, args []string) error {
 				return usageErrorf("invalid -timeout %q: %v", args[i], err)
 			}
 			o.Timeout = d
+		case is("--cpuprofile", "-cpuprofile"):
+			i++
+			if err := needValue(a, i, len(args)); err != nil {
+				return err
+			}
+			cpuProfile = args[i]
+		case is("--memprofile", "-memprofile"):
+			i++
+			if err := needValue(a, i, len(args)); err != nil {
+				return err
+			}
+			memProfile = args[i]
+		case is("--scriptprofile", "-scriptprofile"):
+			i++
+			if err := needValue(a, i, len(args)); err != nil {
+				return err
+			}
+			scriptProfile = args[i]
 		case is("--changed-since", "-changed-since"):
 			i++
 			if err := needValue(a, i, len(args)); err != nil {
@@ -149,6 +170,12 @@ func runTest(ctx context.Context, args []string) error {
 					return usageErrorf("invalid -timeout %q: %v", s, err)
 				}
 				o.Timeout = d
+			} else if s, ok := val("--cpuprofile", "-cpuprofile"); ok {
+				cpuProfile = s
+			} else if s, ok := val("--memprofile", "-memprofile"); ok {
+				memProfile = s
+			} else if s, ok := val("--scriptprofile", "-scriptprofile"); ok {
+				scriptProfile = s
 			} else if s, ok := val("--changed-since", "-changed-since"); ok {
 				o.ChangedSince, changedSince = s, true
 			} else if s, ok := val("--tagged", "-tagged"); ok {
@@ -191,7 +218,7 @@ func runTest(ctx context.Context, args []string) error {
 	}
 	o.Empty = empties
 	o.Tags = tags
-	if useCache {
+	if useCache && cpuProfile == "" && memProfile == "" && scriptProfile == "" {
 		o.CacheDir = testCacheDir()
 	}
 	if o.CacheDir != "" {
@@ -206,7 +233,25 @@ func runTest(ctx context.Context, args []string) error {
 		os.Stdin = null
 		defer func() { os.Stdin = stdin }()
 	}
-	return testrun.Run(ctx, o)
+	stop, err := startProfiles(cpuProfile, memProfile)
+	if err != nil {
+		return err
+	}
+	if scriptProfile != "" {
+		sp := minigo.NewScriptProfiler(0)
+		o.ScriptProfiler = sp
+		stopHost := stop
+		stop = func() error {
+			sp.Stop()
+			return errors.Join(writeScriptProfile(scriptProfile, sp), stopHost())
+		}
+	}
+	err = testrun.Run(ctx, o)
+	// profiles cover failed runs too: a slow failing test is worth profiling.
+	if perr := stop(); err == nil {
+		err = perr
+	}
+	return err
 }
 
 // testCacheDir returns where minigo test keeps passes: $MINIGO_CACHE, or a
