@@ -17,12 +17,6 @@ import (
 	"github.com/podhmo/minigo/internal/stdlib"
 )
 
-var unsafePointerTD = &runtime.TypeDef{
-	Name: "unsafe.Pointer",
-	Kind: runtime.KindPointer,
-	Elem: &runtime.TypeDef{Name: "unsafe.ArbitraryType", Kind: runtime.KindNamedBasic},
-}
-
 func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	// unsafe/runtime: the fixed runtime primitives source cannot reach
 	// (plan §11). Sizes are 64-bit host approximations over the boxed
@@ -38,6 +32,13 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 
 	var words minireflect.IfaceWords
 
+	// Each engine owns its bound unsafe package: adopting the package
+	// rewrites a typedef's Pkg, so the shell cannot be process-global.
+	unsafePointerTD := &runtime.TypeDef{
+		Name: "unsafe.Pointer",
+		Kind: runtime.KindPointer,
+		Elem: &runtime.TypeDef{Name: "unsafe.ArbitraryType", Kind: runtime.KindNamedBasic},
+	}
 	uintptrTyp := &runtime.TypeDef{Name: "uintptr", Kind: runtime.KindNamedBasic}
 
 	bind("unsafe", map[string]runtime.Value{
@@ -75,7 +76,7 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			return runtime.Tag(uintptrTyp, int64(off)), nil
 		}},
 		"Add": &runtime.BuiltinFunc{Name: "unsafe.Add", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			return unsafeAdd(hooks, vc, args)
+			return unsafeAdd(hooks, vc, unsafePointerTD, args)
 		}},
 		// not a member of Go's package, and no script can spell it: the compiler calls it for a
 		// conversion that is only read through.
@@ -324,7 +325,7 @@ func unsafeAlignOf(hooks minireflect.Hooks, v runtime.Value, declared *runtime.T
 // pointer the integer came from is still in sight. The result is a pointer into the same variable
 // when n reaches a field or an element, and otherwise a bare address,
 // which can be compared and printed but not dereferenced.
-func unsafeAdd(hooks minireflect.Hooks, vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+func unsafeAdd(hooks minireflect.Hooks, vc runtime.VMCaller, unsafePointerTD *runtime.TypeDef, args []runtime.Value) (runtime.Value, error) {
 	if len(args) != 2 && len(args) != 3 {
 		return nil, fmt.Errorf("unsafe.Add needs 2 args, got %d", len(args))
 	}

@@ -13,7 +13,7 @@ import (
 // engine/package load per iteration.
 func BenchmarkBuiltinCallShapes(b *testing.B) {
 	ctx := context.Background()
-	for _, fn := range []string{"LenCalls", "AppendCalls", "CallbackCalls"} {
+	for _, fn := range []string{"LenCalls", "AppendCalls", "AppendConstCalls", "AppendMultiCalls", "AppendSpreadCalls", "AppendNamedSliceCalls", "CallbackCalls"} {
 		b.Run(fn, func(b *testing.B) {
 			e := minigo.NewEngine("..")
 			if _, err := e.Run(ctx, "../testdata/builtinbench", fn); err != nil {
