@@ -722,7 +722,18 @@ func (v *VM) promotedValue(f *frame, name string, pr *promoted) runtime.Value {
 		// that holds it — `*p = x` inside the method writes the
 		// stored field, not a copy of the value.
 		if pr.mst != nil && pr.midx < len(pr.mst.Def.Fields) {
-			r = v.ptrReceiver(&runtime.FieldRef{Base: pr.mst, Name: pr.mst.Def.Fields[pr.midx]})
+			if pointerValue(pr.mst.Fields[pr.midx]) {
+				// an embedded *T is the receiver itself
+				return &runtime.BoundMethod{Recv: pr.mst.Fields[pr.midx], Fn: m}
+			}
+			// The method value and its receiver live and die together in
+			// a call, so they share one allocation.
+			b := &struct {
+				m   runtime.BoundMethod
+				ref runtime.FieldRef
+			}{ref: runtime.FieldRef{Base: pr.mst, Name: pr.mst.Def.Fields[pr.midx]}}
+			b.m = runtime.BoundMethod{Recv: &b.ref, Fn: m}
+			return &b.m
 		} else {
 			r = v.ptrReceiver(r)
 		}
@@ -990,17 +1001,8 @@ func (v *VM) ptrReceiver(r runtime.Value) runtime.Value {
 		}
 		return &runtime.Cell{Elem: r}
 	}
-	switch dv := dv.(type) {
-	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+	if pointerValue(dv) {
 		return dv
-	case *runtime.Named:
-		if dv.Typ != nil && dv.Typ.Kind == runtime.KindPointer {
-			return dv
-		}
-	case *runtime.TypedNil:
-		if dv.Typ != nil && dv.Typ.Kind == runtime.KindPointer {
-			return dv
-		}
 	}
 	if fr, ok := r.(*runtime.FieldRef); ok && fr.Target && !ast.IsExported(fr.Name) {
 		// the method may be one of another package, which cannot select
@@ -1010,6 +1012,19 @@ func (v *VM) ptrReceiver(r runtime.Value) runtime.Value {
 		r = &addr
 	}
 	return v.pinReceiver(r)
+}
+
+// pointerValue reports whether x is a pointer rather than a plain value.
+func pointerValue(x runtime.Value) bool {
+	switch x := x.(type) {
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return true
+	case *runtime.Named:
+		return x.Typ != nil && x.Typ.Kind == runtime.KindPointer
+	case *runtime.TypedNil:
+		return x.Typ != nil && x.Typ.Kind == runtime.KindPointer
+	}
+	return false
 }
 
 // pinReceiver follows the pointers and slices on the way to the storage that

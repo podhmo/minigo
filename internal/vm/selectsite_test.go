@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"fmt"
 	"sync"
 	"testing"
 
@@ -8,6 +9,15 @@ import (
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/runtime"
 )
+
+// slotTIDs lists the TypeIDs of the slots site remembers, newest first.
+func slotTIDs(site *bytecode.GlobalSite) (tids []runtime.TypeID) {
+	slot, _ := site.Cache.Load().(*selectSlot)
+	for ; slot != nil; slot = slot.next {
+		tids = append(tids, slot.tid)
+	}
+	return tids
+}
 
 // TestSelectSiteCache exercises OpSelect's per-site cache: the slot keys
 // on the receiver typedef's TypeID, so one instruction resolving the
@@ -37,11 +47,11 @@ func TestSelectSiteCache(t *testing.T) {
 		for i, tc := range []struct {
 			recv *runtime.Struct
 			want runtime.Value
-			tid  runtime.TypeID
+			tids []runtime.TypeID // the slots after the call, newest first
 		}{
-			{a, int64(7), "tidA"}, // miss: resolve, store A's slot
-			{b, int64(9), "tidB"}, // tid mismatch: resolve B (N at index 0)
-			{a, int64(7), "tidA"}, // mismatch again: back to A (index 1)
+			{a, int64(7), []runtime.TypeID{"tidA"}},         // miss: resolve, store A's slot
+			{b, int64(9), []runtime.TypeID{"tidB", "tidA"}}, // tid mismatch: resolve B (N at index 0)
+			{a, int64(7), []runtime.TypeID{"tidB", "tidA"}}, // A's slot is still there (index 1)
 		} {
 			got, err := call(v, tc.recv)
 			if err != nil {
@@ -50,12 +60,27 @@ func TestSelectSiteCache(t *testing.T) {
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Fatalf("call %d result (-want +got):\n%s", i, diff)
 			}
-			slot, _ := site.Cache.Load().(*selectSlot)
-			if slot == nil {
-				t.Fatalf("call %d: no slot stored", i)
+			if diff := cmp.Diff(tc.tids, slotTIDs(site)); diff != "" {
+				t.Fatalf("call %d slot tids (-want +got):\n%s", i, diff)
 			}
-			if diff := cmp.Diff(tc.tid, slot.tid); diff != "" {
-				t.Fatalf("call %d slot tid (-want +got):\n%s", i, diff)
+		}
+	})
+
+	t.Run("a site remembers a bounded number of typedefs", func(t *testing.T) {
+		v := &VM{}
+		v.H.TypeIDOf = func(td *runtime.TypeDef) runtime.TypeID { return runtime.TypeID(td.Name) }
+		site := &bytecode.GlobalSite{}
+		for i := range 2*maxSelectSlots + 1 {
+			def := &runtime.TypeDef{Name: fmt.Sprint("T", i), Kind: runtime.KindStruct, Fields: []string{"N"}}
+			got, err := v.Call(&runtime.Function{Chunk: selectNChunk(site, &runtime.Struct{Def: def, Fields: []runtime.Value{int64(i)}}), Pkg: &runtime.Package{}}, nil)
+			if err != nil {
+				t.Fatalf("call %d: %v", i, err)
+			}
+			if diff := cmp.Diff(runtime.Value(int64(i)), got); diff != "" {
+				t.Fatalf("call %d result (-want +got):\n%s", i, diff)
+			}
+			if n := len(slotTIDs(site)); n > maxSelectSlots {
+				t.Fatalf("call %d: %d slots, want at most %d", i, n, maxSelectSlots)
 			}
 		}
 	})

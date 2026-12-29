@@ -36,6 +36,24 @@ type selectSlot struct {
 	epoch uint64
 	name  string // the member name resolved — one site serves many
 	res   *selRes
+	// next is the slot that this one displaced, of another struct type: a
+	// call through an interface sees several. n counts the ones that follow.
+	next *selectSlot
+	n    int
+}
+
+// maxSelectSlots bounds the struct types one site remembers.
+const maxSelectSlots = 8
+
+// find returns the site's live slot for name on def, or on a typedef with
+// the TypeID tid when that is not empty.
+func (s *selectSlot) find(def *runtime.TypeDef, tid runtime.TypeID, epoch uint64, name string) *selectSlot {
+	for ; s != nil && s.epoch == epoch; s = s.next {
+		if s.name == name && (s.def == def || tid != "" && s.tid == tid) {
+			return s
+		}
+	}
+	return nil
 }
 
 // selRes is a type-level member resolution. kind selects the replay:
@@ -75,8 +93,9 @@ func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime
 		// leaves the stored slot stale on arrival, so the next read
 		// resolves again.
 		epoch := runtime.MethodSetEpoch()
-		slot, _ := site.Cache.Load().(*selectSlot)
-		if slot != nil && slot.def == def && slot.epoch == epoch && slot.name == name {
+		head, _ := site.Cache.Load().(*selectSlot)
+		slot := head.find(def, "", epoch, name)
+		if slot != nil {
 			// a typedef keeps its TypeID, so the same one needs no
 			// lookup of it.
 			if val, ok := v.applySelectSlot(f, s, name, recv, slot.res); ok {
@@ -86,15 +105,20 @@ func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime
 		if tid := v.H.TypeIDOf(def); tid != "" && tid != "?" {
 			// "?" marks an unidentifiable typedef — unrelated types
 			// share it, so a slot may never key on it.
-			if slot != nil && slot.def != def &&
-				slot.tid == tid && slot.epoch == epoch && slot.name == name {
-				if val, ok := v.applySelectSlot(f, s, name, recv, slot.res); ok {
-					return val
+			if slot == nil {
+				if slot = head.find(def, tid, epoch, name); slot != nil {
+					if val, ok := v.applySelectSlot(f, s, name, recv, slot.res); ok {
+						return val
+					}
 				}
 			}
 			val, res := v.structMemberRes(f, s, name, recv)
 			if res != nil {
-				site.Cache.Store(&selectSlot{def: def, tid: tid, epoch: epoch, name: name, res: res})
+				st := &selectSlot{def: def, tid: tid, epoch: epoch, name: name, res: res}
+				if slot == nil && head != nil && head.epoch == epoch && head.n+1 < maxSelectSlots {
+					st.next, st.n = head, head.n+1
+				}
+				site.Cache.Store(st)
 			}
 			return val
 		}
