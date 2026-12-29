@@ -1,0 +1,40 @@
+mapindex false
+mapkeys false
+mapkeys use false
+iter false false
+setiterkey panic: reflect: reflect.Value.SetIterKey using value obtained using unexported field
+setitervalue panic: reflect: reflect.Value.SetIterValue using value obtained using unexported field
+setmapindex panic: reflect: reflect.Value.SetMapIndex using value obtained using unexported field
+setmapindex del panic: reflect: reflect.Value.SetMapIndex using value obtained using unexported field
+setmapindex key panic: reflect: reflect.Value.SetMapIndex using value obtained using unexported field
+setmapindex val panic: reflect: reflect.Value.SetMapIndex using value obtained using unexported field
+clear 0
+index false false
+append panic: reflect: unknown method using value obtained using unexported field
+append val panic: reflect: reflect.Value.Set using value obtained using unexported field
+appendslice panic: reflect: unknown method using value obtained using unexported field
+copy panic: reflect: unknown method using value obtained using unexported field
+copy dst panic: reflect: unknown method using value obtained using unexported field
+recv panic: reflect: reflect.Value.Recv using value obtained using unexported field
+tryrecv panic: reflect: reflect.Value.TryRecv using value obtained using unexported field
+send panic: reflect: reflect.Value.Send using value obtained using unexported field
+trysend panic: reflect: reflect.Value.TrySend using value obtained using unexported field
+send val panic: reflect: reflect.Value.Send using value obtained using unexported field
+close panic: reflect: reflect.Value.Close using value obtained using unexported field
+call panic: reflect: reflect.Value.Call using value obtained using unexported field
+call arg panic: reflect: reflect.Value.Call using value obtained using unexported field
+elem false false false
+setint panic: reflect: reflect.Value.SetInt using value obtained using unexported field
+header false
+header set panic: reflect: reflect.Value.SetMapIndex using value obtained using unexported field
+header method panic: reflect: reflect.Value.Call using value obtained using unexported field
+array false false
+struct false false
+convert false
+equal true
+grow panic: reflect: reflect.Value.Grow using value obtained using unexported field
+addr false
+seq true
+seq2 false
+seq map <nil>
+1 [1] [1 2]

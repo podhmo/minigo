@@ -209,7 +209,16 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 		TypeAlias:   proxyHostType,
 		UnwrapHost:  proxyUnwrapHost,
 		HostTwin:    e.hostTwin,
-		ConstEval:   compile.ConstExprValue,
+		UnsafePointer: func() *runtime.TypeDef {
+			p := e.hostPackageOf("unsafe")
+			if p == nil || p.Globals == nil {
+				return nil
+			}
+			v, _ := p.Globals.Get("Pointer")
+			td, _ := v.(*runtime.TypeDef)
+			return td
+		},
+		ConstEval: compile.ConstExprValue,
 	}
 }
 

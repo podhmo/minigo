@@ -1,0 +1,1 @@
+a panic in MarshalJSON of a slog value is lost
