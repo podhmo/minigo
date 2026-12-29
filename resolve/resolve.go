@@ -59,6 +59,21 @@ func (cfg BuildConfig) Context() build.Context {
 	return ctx
 }
 
+// DirContext is [BuildConfig.Context] for the package in dir. A package whose
+// assembly the purego tag does not leave out gets the older names for the same
+// request too, noasm and appengine.
+func (cfg BuildConfig) DirContext(dir string) build.Context {
+	ctx := cfg.Context()
+	names, _ := filepath.Glob(filepath.Join(dir, "*.s"))
+	for _, name := range names {
+		if ok, err := ctx.MatchFile(dir, filepath.Base(name)); err == nil && ok && !strings.HasPrefix(dir, ctx.GOROOT) {
+			ctx.BuildTags = append(ctx.BuildTags, "noasm", "appengine")
+			break
+		}
+	}
+	return ctx
+}
+
 // PinAllowedRoots returns a configuration whose trusted paths are fixed
 // now. A later rename or symlink replacement must not grant access to a
 // new destination. Unresolvable roots grant nothing, even if all fail.
@@ -202,7 +217,7 @@ func ReadPackageFiles(dir, importPath string, cfg BuildConfig) (*PackageMeta, er
 	if err != nil {
 		return nil, fmt.Errorf("reading package dir %s: %w", dir, err)
 	}
-	ctx := cfg.Context()
+	ctx := cfg.DirContext(dir)
 
 	var files []string
 	var rejected []string // files MatchFile could not even read/parse

@@ -1528,7 +1528,7 @@ func (t *RType) methodValue(fn *runtime.Function, name string, mt *RType) *RValu
 	if i := strings.IndexByte(recv, '['); i >= 0 {
 		recv = recv[:i]
 	}
-	if recv == fn.Recv && ptr == fn.PtrRecv {
+	if recv != "" && recv == fn.Recv && ptr == fn.PtrRecv {
 		return f // the declared method itself
 	}
 	if pkg := base.td.Pkg; pkg != nil && recv != "" {
@@ -1540,6 +1540,12 @@ func (t *RType) methodValue(fn *runtime.Function, name string, mt *RType) *RValu
 			sym = "(*" + sym + ")"
 		}
 		f.symbol = runtime.SymbolPath(pkg) + "." + sym + "." + name
+	} else if recv == "" {
+		sym := base.String()
+		if ptr {
+			sym = "(*" + sym + ")"
+		}
+		f.symbol = "go:" + sym + "." + name
 	}
 	return f
 }
@@ -1837,6 +1843,10 @@ func (t *RType) AssignableTo(u *RType) bool {
 	if t.td != nil && u.td != nil &&
 		runtime.TypUnderlyingSpelling(t.td) == runtime.TypUnderlyingSpelling(u.td) {
 		return t.td.Name == "" || u.td.Name == ""
+	}
+	if t.Kind() == reflect.Pointer && u.Kind() == reflect.Pointer && (t.Name() == "" || u.Name() == "") {
+		te, ue := t.Elem(), u.Elem() // *P to type P *P
+		return te != nil && ue != nil && te.key == ue.key
 	}
 	return false
 }

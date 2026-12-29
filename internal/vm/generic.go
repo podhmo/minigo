@@ -1388,6 +1388,10 @@ func (v *VM) typeOfValueDepth(x runtime.Value, depth int) *runtime.TypeDef {
 		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: et}
 	}
 	switch xv := x.(type) {
+	case *runtime.FieldRef:
+		if ft := hostbridge.HostFieldType(xv); ft != nil {
+			return runtime.AnonPtrTypedefOf(v.hostTypedefOf(ft)) // &e.Offset of a host struct
+		}
 	case int64:
 		return v.builtinTypedef("int")
 	case float64:
