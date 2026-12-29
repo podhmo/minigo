@@ -3263,7 +3263,9 @@ type Function struct {
 	cerr    error
 	Chunk   CompiledChunk
 
-	outerTyps atomic.Pointer[outerTyps]
+	outerTyps   atomic.Pointer[outerTyps]
+	declSig     atomic.Pointer[ast.FuncType]
+	resultTypes atomic.Pointer[resultTypeCache]
 }
 
 // outerTyps holds what [Function.SetOuterTyp] stored. It is not changed
@@ -3271,6 +3273,66 @@ type Function struct {
 type outerTyps struct {
 	n     int // number of all stores
 	pairs [][2]*TypeDef
+}
+
+// resultTypeCache is the per-function declared-result memo. Each slot is
+// immutable once stored; a new package binding generation or method-set
+// epoch simply misses it.
+type resultTypeCache struct {
+	slots []atomic.Pointer[resultTypeSlot]
+}
+
+type resultTypeSlot struct {
+	pkg         *Package
+	envGen      uint64
+	methodEpoch uint64
+	td          *TypeDef
+}
+
+func (f *Function) resultTypesFor(n int) *resultTypeCache {
+	if n <= 0 {
+		return nil
+	}
+	if c := f.resultTypes.Load(); c != nil {
+		if len(c.slots) == n {
+			return c
+		}
+		return nil
+	}
+	nc := &resultTypeCache{slots: make([]atomic.Pointer[resultTypeSlot], n)}
+	if f.resultTypes.CompareAndSwap(nil, nc) {
+		return nc
+	}
+	if c := f.resultTypes.Load(); c != nil && len(c.slots) == n {
+		return c
+	}
+	return nil
+}
+
+// CachedResultType returns the memoized typedef for result index i when it
+// was resolved under the same package binding generation and method-set
+// epoch. ok reports a cache hit even when the memoized answer is nil.
+func (f *Function) CachedResultType(i, n int, pkg *Package, envGen, methodEpoch uint64) (td *TypeDef, ok bool) {
+	c := f.resultTypesFor(n)
+	if c == nil || i < 0 || i >= len(c.slots) {
+		return nil, false
+	}
+	s := c.slots[i].Load()
+	if s == nil || s.pkg != pkg || s.envGen != envGen || s.methodEpoch != methodEpoch {
+		return nil, false
+	}
+	return s.td, true
+}
+
+// StoreResultType memoizes one declared result under the resolution context
+// generation. A stale racing store only replaces a hit with a later miss:
+// lookups still require the exact generation pair.
+func (f *Function) StoreResultType(i, n int, pkg *Package, envGen, methodEpoch uint64, td *TypeDef) {
+	c := f.resultTypesFor(n)
+	if c == nil || i < 0 || i >= len(c.slots) {
+		return
+	}
+	c.slots[i].Store(&resultTypeSlot{pkg: pkg, envGen: envGen, methodEpoch: methodEpoch, td: td})
 }
 
 const maxOuterTyps = 32

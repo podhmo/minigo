@@ -839,14 +839,23 @@ func declFuncSig(fn *Function) *ast.FuncType {
 	if fn == nil || fn.Decl == nil || fn.Decl.Type == nil {
 		return nil
 	}
+	if sig := fn.declSig.Load(); sig != nil {
+		return sig
+	}
+	var sig *ast.FuncType
 	if fn.Decl.Recv == nil || len(fn.Decl.Recv.List) == 0 {
-		return fn.Decl.Type
+		sig = fn.Decl.Type
+	} else {
+		params := []*ast.Field{fn.Decl.Recv.List[0]}
+		if fn.Decl.Type.Params != nil {
+			params = append(params, fn.Decl.Type.Params.List...)
+		}
+		sig = &ast.FuncType{Params: &ast.FieldList{List: params}, Results: fn.Decl.Type.Results}
 	}
-	params := []*ast.Field{fn.Decl.Recv.List[0]}
-	if fn.Decl.Type.Params != nil {
-		params = append(params, fn.Decl.Type.Params.List...)
+	if fn.declSig.CompareAndSwap(nil, sig) {
+		return sig
 	}
-	return &ast.FuncType{Params: &ast.FieldList{List: params}, Results: fn.Decl.Type.Results}
+	return fn.declSig.Load()
 }
 
 // FuncGoSpelling renders the type of a script function value as Go's
