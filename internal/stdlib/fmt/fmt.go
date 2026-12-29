@@ -19,6 +19,7 @@ import (
 	"github.com/podhmo/minigo/internal/minireflect"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
+	fmterr "github.com/podhmo/minigo/internal/stdlib/fmterr"
 	stdruntime "github.com/podhmo/minigo/internal/stdlib/goruntime"
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
@@ -288,7 +289,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 			case 0:
 				return stdlib.ErrVal(errors.New(msg)), nil
 			case 1:
-				return stdlib.ErrVal(&stdlib.WrapError{Msg: msg, Err: stdlib.WrapOperand(v, args[pos[0]+1])}), nil
+				return stdlib.ErrVal(fmterr.Wrap(msg, stdlib.WrapOperand(v, args[pos[0]+1]))), nil
 			}
 			slices.Sort(pos)
 			var errs []error
@@ -297,7 +298,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 					errs = append(errs, err)
 				}
 			}
-			return stdlib.ErrVal(&stdlib.WrapErrors{Msg: msg, Errs: errs}), nil
+			return stdlib.ErrVal(fmterr.WrapAll(msg, errs)), nil
 		}},
 	})
 }
@@ -2390,7 +2391,14 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 				}
 			}
 		}
-		return (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: s.depth + 1, hide: s.hide}).render(verb, f)
+		depth := s.depth + 1
+		switch v.V.(type) {
+		case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
+			if v.Typ == nil || v.Typ.Name != "unsafe.Pointer" {
+				depth = s.depth // type P *T prints as *T does: &{...}
+			}
+		}
+		return (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: depth, hide: s.hide}).render(verb, f)
 	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
 		dv, ok := runtime.Deref(v)
 		if !ok {
@@ -2954,6 +2962,22 @@ func (s *fmtValue) renderList(v *runtime.Slice, verb rune, f fmt.State) string {
 	return "[" + strings.Join(parts, " ") + "]"
 }
 
+// plainState reports whether f asks for no flag, width or precision.
+func plainState(f fmt.State) bool {
+	if _, ok := f.Width(); ok {
+		return false
+	}
+	if _, ok := f.Precision(); ok {
+		return false
+	}
+	for _, c := range "+-# 0" {
+		if f.Flag(int(c)) {
+			return false
+		}
+	}
+	return true
+}
+
 // leaf formats a scalar value: compatible verbs go to host fmt after
 // normalizing to the script-canonical Go type (script ints are int64 but
 // spell int), incompatible verbs produce Go's %!verb(type=value) marker
@@ -2986,6 +3010,9 @@ func (s *fmtValue) leaf(x runtime.Value, verb rune, f fmt.State) string {
 		return badVerb(verb, name, s.child(x, nil).render('v', nested(f)))
 	}
 	if i, ok := x.(int64); ok {
+		if (verb == 'v' || verb == 'd') && plainState(f) {
+			return strconv.FormatInt(i, 10)
+		}
 		// script ints store int64 but spell int — including inside
 		// composites, where %#v elements stay decimal (the 0x-hex int
 		// spelling is a top-level-only form).

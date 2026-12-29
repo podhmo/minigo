@@ -754,6 +754,22 @@ unwrapped:
 			[]bytecode.ArgHint{{Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}}, x.Pos()), x.Pos())
 		return
 	}
+	if ptr := c.sliceView(x); ptr != nil {
+		// unsafe.Slice·As(*T, p, n) for unsafe.Slice((*T)(p), n)
+		name := "Slice·As"
+		if c.readOnlyView(x) {
+			name = "SliceRead·As"
+		}
+		c.calleeExpr(&ast.SelectorExpr{
+			X:   &ast.Ident{Name: c.unsafeName(), NamePos: x.Pos()},
+			Sel: &ast.Ident{Name: name, NamePos: x.Pos()},
+		})
+		c.typeExpr(ptr)
+		c.expr(ast.Unparen(x.Args[0]).(*ast.CallExpr).Args[0])
+		c.expr(x.Args[1])
+		c.emit3(bytecode.OpCall, 3, 0, c.callSiteArgs(make([]bytecode.ArgHint, 3), x.Pos()), x.Pos())
+		return
+	}
 	if add := c.pointerArith(fun, x); add != nil {
 		c.call(add)
 		return

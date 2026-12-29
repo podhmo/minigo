@@ -31,7 +31,7 @@ const (
 	OpSwap     // swap top two stack slots
 	OpRot3     // rotate top three: a,b,c -> b,c,a
 	OpPop      // discard top
-	OpNewLocal // pop -> new cell at slot A (variable declaration); B=1 makes it ReadOnly (local const)
+	OpNewLocal // pop -> new cell at slot A (variable declaration); B=NewConst makes it ReadOnly (local const), B=SameVar stores to the cell the slot has
 	OpRenewVar // replace cell at slot A with a fresh cell (per-iteration loop var)
 	OpLocal    // push cell(slot A).Elem
 	OpLocalTyp // push the declared typedef stamped on cell(slot A) (NIL when untyped)
@@ -206,11 +206,34 @@ const (
 	// that, or knows the type only as consts[C-1], an imported name the
 	// value's type must then carry (C is 0 without one). B is 1+i when the
 	// value is result i of the call CallSites[C] the statement just made:
-	// the callee's signature decides (see [CallSite.KeepFn]). B is -1 when
-	// the value is the member that the OpSelect of Sites[C] just read: the
-	// field's declaration decides.
-	OpKeepTyp       // A: local slot; B: result index + 1, 0, or -1; C: call or select site, or name const + 1, or 0
+	// the callee's signature decides (see [CallSite.KeepFn]). A negative B
+	// is one of KeepField and the constants after it: what the statement
+	// read the value from decides. A variable whose value is an interface's
+	// is declared with that interface, however plain the value.
+	OpKeepTyp       // A: local slot; B: result index + 1, 0, or a KeepField...; C: call site, Sites index or iterator slot, or name const + 1, or 0
 	OpKeepGlobalTyp // A: const idx of name; B, C as in OpKeepTyp
+)
+
+// B operands of OpKeepTyp for a value that is no call's result.
+const (
+	KeepField     = -1 // the member the OpSelect of Sites[C] read
+	KeepElem      = -2 // the element the OpInstantiate, OpIndexOK or OpRecv of Sites[C] read
+	KeepPointee   = -3 // the variable the OpDeref of Sites[C] read
+	KeepRangeKey  = -4 // the first variable of the range over local C's iterator
+	KeepRangeElem = -5 // the second one
+)
+
+// KeepBase as the B operand of an OpInstantiate, OpIndexOK, OpRecv, OpRecvOK
+// or OpDeref makes it leave its operand, under Sites[C], for the statement's
+// OpKeepTyp.
+const KeepBase = 2
+
+// B operands of OpNewLocal.
+const (
+	NewConst = 1
+	// SameVar is for the variables of a range loop in a file whose language
+	// version is before go1.22: all the iterations share them.
+	SameVar = 2
 )
 
 // OpNewGlobal B operand bits.

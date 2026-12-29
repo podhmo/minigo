@@ -7,12 +7,6 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
-// WrapError is fmt.Errorf's %w product: message plus one cause.
-type WrapError struct {
-	Msg string
-	Err error
-}
-
 // WrapOperand is gc's `a[n].(error)` on a %w operand: a boxed host
 // error, a script value with an Error method, or a boxed typed nil
 // (a non-nil error) converts through hostErrOf; anything else — an
@@ -31,20 +25,6 @@ func WrapOperand(c runtime.MemberCaller, v runtime.Value) error {
 		return hostbridge.HostErrOf(c, v)
 	}
 	return nil
-}
-
-// WrapErrors is fmt.Errorf's product for several %w verbs: message plus
-// every cause, reachable through Unwrap() []error.
-type WrapErrors struct {
-	Msg  string
-	Errs []error
-}
-
-func (e *WrapError) Error() string  { return e.Msg }
-func (e *WrapError) Unwrap() error  { return e.Err }
-func (e *WrapErrors) Error() string { return e.Msg }
-func (e *WrapErrors) Unwrap() []error {
-	return e.Errs
 }
 
 // OsErrPred binds one of os.IsNotExist/IsExist/IsPermission/IsTimeout.

@@ -111,8 +111,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 				// process through the same path as a goroutine's.
 				vc.Spawn(f, nil)
 			})
-			return &runtime.GoValue{V: t}, nil
+			return &runtime.GoValue{V: &TimerChanBox{after: t}}, nil
 		}},
+		"Timer":     stdlib.HostType("time.Timer", func() any { return &TimerChanBox{} }),
+		"Ticker":    stdlib.HostType("time.Ticker", func() any { return &TickerChanBox{} }),
 		"Now":       h.Fn("time.Now", func(a []any) (any, error) { return stdtime.Now(), nil }, stdtime.Now),
 		"Time":      stdlib.HostType("time.Time", func() any { return stdtime.Time{} }),
 		"Duration":  &runtime.TypeDef{Name: "time.Duration", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int64"), HostScalar: stdtime.Duration(0)},
@@ -265,9 +267,10 @@ func newChanFeed(vc runtime.CallerRef, src <-chan stdtime.Time, once bool) *chan
 // underlying timer stays unexported so the real channel cannot leak past
 // the proxy.
 type TimerChanBox struct {
-	t    *stdtime.Timer
-	C    <-chan stdtime.Time
-	feed *chanFeed
+	t     *stdtime.Timer
+	C     <-chan stdtime.Time
+	feed  *chanFeed
+	after *AfterFuncTimer // of a timer that AfterFunc made; it has no channel
 }
 
 // TickerChanBox is the stdtime.Ticker NewTicker hands to the script; the
@@ -283,8 +286,8 @@ type TickerChanBox struct {
 // and reflect), never the box's own name.
 var proxyHostTypes = map[reflect.Type]reflect.Type{
 	reflect.TypeOf((*TimerChanBox)(nil)):   reflect.TypeOf((*stdtime.Timer)(nil)),
-	reflect.TypeOf((*TickerChanBox)(nil)):  reflect.TypeOf((*stdtime.Ticker)(nil)),
 	reflect.TypeOf((*AfterFuncTimer)(nil)): reflect.TypeOf((*stdtime.Timer)(nil)),
+	reflect.TypeOf((*TickerChanBox)(nil)):  reflect.TypeOf((*stdtime.Ticker)(nil)),
 }
 
 // ProxyHostType resolves the public spelling of a host type — the
@@ -311,10 +314,11 @@ func ProxyUnwrapHost(v any, t reflect.Type) (reflect.Value, bool) {
 	switch b := v.(type) {
 	case *TimerChanBox:
 		inner = b.t
+		if b.after != nil {
+			inner = b.after.Timer
+		}
 	case *TickerChanBox:
 		inner = b.t
-	case *AfterFuncTimer:
-		inner = b.Timer
 	default:
 		return reflect.Value{}, false
 	}
@@ -334,7 +338,7 @@ func ProxyHostTypeOf(v any) reflect.Type {
 	return proxyHostTypes[reflect.TypeOf(v)]
 }
 
-// AfterFuncTimer is the stdtime.Timer AfterFunc hands to the script: a
+// AfterFuncTimer is behind the stdtime.Timer AfterFunc hands to the script: a
 // *stdtime.Timer wrapper that owns the pending-callback note registered
 // for deadlock detection. The note releases when the callback fires or
 // when Stop wins; Reset re-arms it, like gc rescheduling the callback.
@@ -465,18 +469,33 @@ func (f *chanFeed) reset(realReset func() bool) bool {
 // receivers count asleep. As in go1.23, a fire not yet received counts
 // as stopped (true) and is discarded.
 func (b *TimerChanBox) Stop() bool {
+	if b.after != nil {
+		return b.after.Stop()
+	}
+	if b.feed == nil {
+		panic("time: Stop called on uninitialized Timer")
+	}
 	return b.feed.stop(b.t.Stop)
 }
 
 // Reset reschedules the timer like stdtime.Timer.Reset: a dead feed
 // re-arms and a stale fire is discarded.
 func (b *TimerChanBox) Reset(d stdtime.Duration) bool {
+	if b.after != nil {
+		return b.after.Reset(d)
+	}
+	if b.feed == nil {
+		panic("time: Reset called on uninitialized Timer")
+	}
 	return b.feed.reset(func() bool { return b.t.Reset(d) })
 }
 
 // Stop halts the ticker like stdtime.Ticker.Stop: no more ticks can arrive,
 // so the feed dies and parked receivers count asleep.
 func (b *TickerChanBox) Stop() {
+	if b.feed == nil {
+		return // a zero Ticker
+	}
 	b.feed.stop(func() bool { b.t.Stop(); return false })
 }
 
@@ -488,6 +507,9 @@ func (b *TickerChanBox) Stop() {
 func (b *TickerChanBox) Reset(d stdtime.Duration) {
 	if d <= 0 {
 		panic("non-positive interval for Ticker.Reset")
+	}
+	if b.feed == nil {
+		panic("time: Reset called on uninitialized Ticker")
 	}
 	b.feed.reset(func() bool { b.t.Reset(d); return false })
 }

@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -83,6 +84,20 @@ func Symbols(s *Suite) map[string]runtime.Value {
 		}},
 		"Verbose": &runtime.BuiltinFunc{Name: "testing.Verbose", Fn: func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
 			return s.Verbose, nil
+		}},
+		// The allocations of the interpreter say nothing about the program's,
+		// so none are reported, as runtime.ReadMemStats reports none.
+		"AllocsPerRun": &runtime.BuiltinFunc{Name: "testing.AllocsPerRun", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if len(args) != 2 {
+				return nil, fmt.Errorf("testing.AllocsPerRun: got %d argument(s), want 2", len(args))
+			}
+			runs := stdlib.IntOf(hostbridge.GoNative(args[0]))
+			for range runs + 1 { // the first one warms up
+				if _, err := vc.Call(args[1], nil); err != nil {
+					return nil, err
+				}
+			}
+			return float64(0), nil
 		}},
 		// __run is the runner's entry: it runs the tests of a Queue in one
 		// Engine.Call.

@@ -121,7 +121,13 @@ func ByteSliceTyp(td *TypeDef) bool {
 		return false
 	}
 	id, ok := at.Elt.(*ast.Ident)
-	return ok && (id.Name == "byte" || id.Name == "uint8")
+	if !ok {
+		return false
+	}
+	if arg, ok := td.Binds[id.Name].(*TypeDef); ok {
+		return ByteTyp(arg) // []T of a generic function
+	}
+	return id.Name == "byte" || id.Name == "uint8"
 }
 
 // ByteOf converts a byte-family element value to its byte. ok is false

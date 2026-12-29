@@ -135,6 +135,9 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 				!runtime.TypIdenticalStrict(at, bt) && (twin == nil || !twin(at, bt)) {
 				return false
 			}
+			if runtime.RefKey(a) == runtime.RefKey(b) {
+				return true // whatever it points to, a func or NaN as well
+			}
 			a, b = ad, bd
 			continue
 		}
@@ -167,14 +170,18 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		if !ok || av.Len() != bs.Len() || !runtime.TypIdenticalStrict(av.Typ, bs.Typ) {
 			return false
 		}
-		if av == bs {
-			return true
-		}
 		if av.Virtual() || bs.Virtual() {
 			// Length and element type already match; a zero-size element
 			// type has exactly one value, so comparing it millions of
 			// times cannot change the answer.
 			return true
+		}
+		// An array equals itself only when its elements do; a slice does
+		// even when it holds a func or NaN.
+		if !stdlib.IsArrayTyp(av.Typ) {
+			if same, _ := runtime.SameElemSlot(av, bs, 0, 0); av == bs || same {
+				return true
+			}
 		}
 		v := devisit{av, bs}
 		if seen[v] {
@@ -215,6 +222,10 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 		return true
 	case *runtime.Map:
 		return false // two maps were compared above
+	}
+	switch runtime.Unwrap(a).(type) {
+	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+		return false // two funcs are equal only when both are nil
 	}
 	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
 		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {

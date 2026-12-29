@@ -230,6 +230,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			}
 			return int64(n), nil
 		}},
+		"Frame":  stdlib.HostType("runtime.Frame", func() any { return &callerFrame{} }),
+		"Frames": stdlib.HostType("runtime.Frames", func() any { return &callerFrames{} }),
+		"Func":   stdlib.HostType("runtime.Func", func() any { return &callerFunc{} }),
 		"Callers": &runtime.BuiltinFunc{Name: "runtime.Callers", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) < 2 {
 				return nil, errors.New("runtime.Callers needs 2 args")
@@ -304,6 +307,11 @@ type callerFunc struct {
 	line  int
 	entry uintptr
 }
+
+// The types that these stand for, which %T and package reflect show.
+func (callerFrame) APIType() reflect.Type   { return reflect.TypeFor[goruntime.Frame]() }
+func (*callerFrames) APIType() reflect.Type { return reflect.TypeFor[*goruntime.Frames]() }
+func (*callerFunc) APIType() reflect.Type   { return reflect.TypeFor[*goruntime.Func]() }
 
 // funcForPC finds the function at pc: a call site from Caller or Callers, a
 // script function whose reflect.Value.Pointer is pc, or a host function.

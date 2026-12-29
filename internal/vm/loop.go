@@ -192,20 +192,27 @@ func (v *VM) loop(f *frame) {
 			f.pop()
 		case bytecode.OpNewLocal:
 			x := f.pop()
-			if ins.B == 0 {
+			if ins.B != bytecode.NewConst {
 				// a var bind fixes the value's type: an untyped constant
 				// materializes its default here (`x := 'a'` is a rune, and
 				// `x := 1<<100` fails like a Go compile error). Const cells
 				// keep it lazy — an unused `const B = 1<<100` is legal.
 				x = v.materialize(f, x)
 			}
-			if ins.B != 0 {
+			if ins.B == bytecode.NewConst {
 				// a const binding always needs the ReadOnly flag — it
 				// keeps a cell even on a plain slot.
 				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x), ReadOnly: true})
 			} else if c, boxed := f.boxedCell(int(ins.A)); boxed {
-				f.rebindLocalCell(int(ins.A), c, x)
-			} else {
+				if ins.B == bytecode.SameVar {
+					// a slice of the variable's array keeps pointing into it
+					if !v.overwriteInPlace(c.Typ, c.Elem, x) {
+						*c = runtime.Cell{Elem: valueCopy(x)}
+					}
+				} else {
+					f.rebindLocalCell(int(ins.A), c, x)
+				}
+			} else if ins.B != bytecode.SameVar || !v.overwriteInPlace(f.ltyps[ins.A], f.locals[ins.A], x) {
 				f.locals[ins.A] = valueCopy(x)
 			}
 		case bytecode.OpRenewVar:
@@ -337,6 +344,9 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpIndexOK:
 			idx := f.pop()
 			base := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], base, "")
+			}
 			f.push(v.indexOK(f, base, idx))
 		case bytecode.OpSetIndex:
 			val := f.pop()
@@ -354,6 +364,9 @@ func (v *VM) loop(f *frame) {
 			f.push(v.slice(f, base, lo, hi, max))
 		case bytecode.OpDeref:
 			x := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], x, "")
+			}
 			if ir, isIR := x.(*runtime.IndexRef); isIR {
 				// a ref's element read goes through the full index path —
 				// map bases, nil-map zero values, and live cell bases all
@@ -473,6 +486,9 @@ func (v *VM) loop(f *frame) {
 				// `a[i]` with an identifier index compiles to this op
 				// too; a container base has nothing to instantiate.
 				base := f.stack[f.sp-2]
+				if ins.B == bytecode.KeepBase {
+					f.keepOperand(f.ch.Sites[ins.C], base, "")
+				}
 				if dv, ok := runtime.Deref(base); ok {
 					base = dv
 				}
@@ -990,14 +1006,22 @@ func (v *VM) loop(f *frame) {
 			}
 			hostbridge.ChanSend(v.chanHooks(f), chRV, sv, w)
 		case bytecode.OpRecv:
+			ch := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], ch, "")
+			}
 			val, _ := func() (runtime.Value, bool) {
-				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), f.pop())
+				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), ch)
 				return hostbridge.ChanRecvRV(v.chanHooks(f), chRV2, et2, w2)
 			}()
 			f.push(val)
 		case bytecode.OpRecvOK:
+			ch := f.pop()
+			if ins.B == bytecode.KeepBase {
+				f.keepOperand(f.ch.Sites[ins.C], ch, "")
+			}
 			val, ok := func() (runtime.Value, bool) {
-				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), f.pop())
+				chRV2, et2, w2 := hostbridge.ChanOf(v.chanHooks(f), ch)
 				return hostbridge.ChanRecvRV(v.chanHooks(f), chRV2, et2, w2)
 			}()
 			f.push(&runtime.Tuple{Elems: []runtime.Value{val, ok}})

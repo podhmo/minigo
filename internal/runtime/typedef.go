@@ -344,7 +344,7 @@ func typSpelling(e ast.Expr, ctx *TypeDef, under bool) string {
 			if td := boundTypedef(ctx.Binds, x.Name); td != nil {
 				return TypUnderlyingSpelling(td)
 			}
-			if declaresType(ctx.Pkg, x.Name) {
+			if DeclaresType(ctx.Pkg, x.Name) {
 				if target, actx := pkgAliasTarget(ctx.Pkg, x.Name); target != nil {
 					return typSpelling(target, actx, true)
 				}

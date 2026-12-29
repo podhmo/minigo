@@ -10,6 +10,7 @@ import (
 	"github.com/podhmo/minigo/internal/inputlog"
 
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/resolve"
 )
 
 // bindEnv adapts the engine to bind.Env for the intrinsic bindings:
@@ -33,6 +34,16 @@ func (b bindEnv) Cwd() string            { return b.e.cwd }
 func (b bindEnv) SetCwd(dir string)      { b.e.cwd = dir }
 func (b bindEnv) CwdAbs(p string) string { return b.e.cwdAbs(p) }
 func (b bindEnv) Args() []string         { return b.e.args }
+
+// MainLang takes the module the engine starts in for the main one until a run
+// has a main package. The working directory of the program does not matter.
+func (b bindEnv) MainLang() string {
+	dir := b.e.startDir
+	if p := b.e.mainPkg; p != nil && p.Dir != "" {
+		dir = p.Dir
+	}
+	return resolve.ModuleLang(dir)
+}
 
 func (b bindEnv) Out() io.Writer {
 	if b.e.out == nil {

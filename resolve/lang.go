@@ -3,6 +3,7 @@ package resolve
 import (
 	"os"
 	"path/filepath"
+	"strings"
 
 	"golang.org/x/mod/modfile"
 )
@@ -11,7 +12,9 @@ import (
 // dir as raw directive text (e.g. "1.26.0"), or "" when there is none or
 // it does not parse. "" means unversioned: the newest language features
 // apply, as with `go run` on a module-less file. A go.mod without a `go`
-// directive yields "1.16", as the go command assumes.
+// directive yields "1.16", as the go command assumes, and so does a module in
+// the module cache that has no go.mod. For a vendored module the answer is in
+// vendor/modules.txt.
 func ModuleLang(dir string) string {
 	for d := dir; ; {
 		data, err := os.ReadFile(filepath.Join(d, "go.mod"))
@@ -30,12 +33,51 @@ func ModuleLang(dir string) string {
 		if !os.IsNotExist(err) {
 			return ""
 		}
+		base := filepath.Base(d)
+		if strings.Contains(base, "@v") {
+			return "1.16"
+		}
+		if base == "vendor" {
+			if v, ok := vendoredLang(d, dir); ok {
+				return v
+			}
+		}
 		parent := filepath.Dir(d)
 		if parent == d {
 			return ""
 		}
 		d = parent
 	}
+}
+
+// vendoredLang is the language version of the module that dir, below vendor,
+// belongs to. ok is false when vendor/modules.txt does not list dir.
+func vendoredLang(vendor, dir string) (lang string, ok bool) {
+	data, err := os.ReadFile(filepath.Join(vendor, "modules.txt"))
+	if err != nil {
+		return "", false
+	}
+	pkg, err := filepath.Rel(vendor, dir)
+	if err != nil {
+		return "", false
+	}
+	pkg = filepath.ToSlash(pkg)
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		switch {
+		case strings.HasPrefix(line, "## "):
+			for note := range strings.SplitSeq(line[3:], ";") {
+				if v, isGo := strings.CutPrefix(strings.TrimSpace(note), "go "); isGo {
+					lang = v
+				}
+			}
+		case strings.HasPrefix(line, "# "):
+			lang = "1.16"
+		case line == pkg:
+			return lang, true
+		}
+	}
+	return "", false
 }
 
 // ModulePath returns the module path declared by the nearest go.mod at or

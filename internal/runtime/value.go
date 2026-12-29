@@ -3439,7 +3439,9 @@ type Closure struct {
 
 // Iterator is the state of a range loop in progress.
 type Iterator struct {
-	Kind  byte // 's' slice, 'm' map, 'i' int, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
+	Kind byte // 's' slice, 'm' map, 'i' int, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
+	// Coll is the operand of the range clause.
+	Coll  Value
 	Elems []Value
 	// Slice is a shallow header copy for a compact-backed slice range:
 	// length is fixed here while element reads stay live in the backing.
@@ -3920,6 +3922,10 @@ func StructFieldTags(st *ast.StructType) map[string]string {
 // method. When the method set is unknown or incomplete
 // ([VMCaller.MethodSetOf]), it falls back to [VMCaller.Member].
 func IfaceMember(c MemberLookup, v Value, name string) (Value, bool) {
+	switch v.(type) {
+	case int64, float64, string, bool:
+		return nil, false // a predeclared type has no methods
+	}
 	if set, unsure := c.MethodSetOf(v); set != nil && !set[name] && !unsure {
 		return nil, false
 	}

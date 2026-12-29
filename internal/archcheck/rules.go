@@ -57,7 +57,7 @@ var Rules = map[string][]string{
 	"internal/stdlib/csv":           {"internal/runtime", "internal/stdlib", "internal/stdlib/io"},
 	"internal/stdlib/errors":        {"internal/hostbridge", "internal/runtime", "internal/stdlib"},
 	"internal/stdlib/filepath":      {"internal/bind", "internal/hostbridge", "internal/pathspelling", "internal/runtime", "internal/stdlib"},
-	"internal/stdlib/fmt":           {"internal/hostbridge", "internal/minireflect", "internal/runtime", "internal/stdlib", "internal/stdlib/goruntime", "internal/stdlib/io", "internal/stdlib/json", "internal/stdlib/time"},
+	"internal/stdlib/fmt":           {"internal/hostbridge", "internal/minireflect", "internal/runtime", "internal/stdlib", "internal/stdlib/fmterr", "internal/stdlib/goruntime", "internal/stdlib/io", "internal/stdlib/json", "internal/stdlib/time"},
 	"internal/stdlib/godebug":       {"internal/runtime", "internal/stdlib"},
 	"internal/stdlib/goruntime":     {"internal/hostbridge", "internal/inputlog", "internal/runtime", "internal/stdlib", "internal/stdlib/context", "internal/vm"},
 	"internal/stdlib/hex":           {"internal/runtime", "internal/stdlib", "internal/stdlib/io"},

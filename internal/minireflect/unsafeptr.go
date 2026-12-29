@@ -2,6 +2,7 @@ package minireflect
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"reflect"
@@ -163,6 +164,34 @@ func (e *Env) partAt(vc runtime.VMCaller, ref runtime.Value, off int64) (part ru
 	return nil, 0, false
 }
 
+// emptyFieldAt returns a pointer to the field of type t, a type of size 0,
+// that starts off bytes into the struct ref points to, or nil. Such a field
+// shares its address with the field after it.
+func (e *Env) emptyFieldAt(ref runtime.Value, off int64, t *RType) runtime.Value {
+	if t.sizeOf() != 0 {
+		return nil
+	}
+	v, _ := runtime.Deref(ref)
+	x, ok := runtime.Unwrap(v).(*runtime.Struct)
+	if !ok {
+		return nil
+	}
+	std := e.structTd(x.Def)
+	if std == nil {
+		return nil
+	}
+	fts, st := e.fieldTypes(std), e.rtypeOf(std)
+	for i := range min(len(fts), len(x.Fields)) {
+		if fts[i] == nil {
+			return nil
+		}
+		if e.rtypeOf(fts[i]) == t && int64(fieldOffset(st, fts, i)) == off {
+			return &runtime.FieldRef{Base: x, Name: std.Fields[i], Path: runtime.NewFieldPath(i)}
+		}
+	}
+	return nil
+}
+
 // scriptPointer returns the script pointer behind p, an unsafe.Pointer
 // value or the integer a uintptr conversion gave one.
 func scriptPointer(vc runtime.VMCaller, p runtime.Value) (runtime.Value, bool) {
@@ -240,6 +269,12 @@ func (e *Env) newAt(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 			break
 		}
 		outer, start, ok := e.outerOf(p)
+		if ok {
+			if z := e.emptyFieldAt(outer, start, t); z != nil {
+				ref = z
+				break
+			}
+		}
 		if !ok || start != 0 {
 			break
 		}
@@ -252,6 +287,10 @@ func (e *Env) newAt(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 		}
 		if e.rtypeOf(td) == t {
 			return e.boxValue(&RValue{e: e, vc: vc, val: ref, td: e.pointerTd(td)}), nil
+		}
+		if z := e.emptyFieldAt(ref, 0, t); z != nil {
+			ref = z
+			continue
 		}
 		part, _, ok := e.partAt(vc, ref, 0)
 		if !ok {
@@ -541,6 +580,65 @@ func (e *Env) decode(vc runtime.VMCaller, td *runtime.TypeDef, v runtime.Value, 
 		b[j] = byte(intOf(runtime.Unwrap(s.Elem(i + j))))
 	}
 	return vc.Convert(td, numOf(t.Kind(), binary.LittleEndian.Uint64(b[:])))
+}
+
+// ViewSlice is unsafe.Slice(p, n) for a pointer p of type *T that points at
+// a number of another type than T: a slice of type typ whose numbers are read
+// from the memory p points into. It is a copy, so it is an error unless
+// readOnly says that nobody stores to it. ok is false when p points at a T
+// or at anything but a number, so that the call is an ordinary one.
+func ViewSlice(h Hooks, vc runtime.VMCaller, ptd, typ *runtime.TypeDef, p runtime.Value, n int64, readOnly bool) (view runtime.Value, ok bool, err error) {
+	e := &Env{h: h}
+	td := e.elemOf(ptd)
+	ref, isPtr := scriptPointer(vc, p)
+	if td == nil || !isPtr {
+		return nil, false, nil
+	}
+	src := e.pointeeTd(vc, ref)
+	if src == nil {
+		return nil, false, nil
+	}
+	s, t := e.rtypeOf(src), e.rtypeOf(td)
+	if s.Kind() == t.Kind() || !isNumKind(s.Kind()) || !isNumKind(t.Kind()) {
+		return nil, false, nil
+	}
+	if !readOnly {
+		return nil, false, fmt.Errorf("unsafe.Slice: a view of %s numbers as %s is supported only where the code reads it and nothing else", s.String(), t.String())
+	}
+	if n < 0 {
+		return nil, false, errors.New("unsafe.Slice: len out of range")
+	}
+	elem := func(i int64) runtime.Value { v, _ := runtime.Deref(ref); return v }
+	have := int64(1)
+	if r, isElem := ref.(*runtime.IndexRef); isElem {
+		sl := r.Slice()
+		from, isInt := runtime.Unwrap(r.Key).(int64)
+		if sl == nil || !isInt {
+			return nil, false, nil
+		}
+		have = sl.Cap() - from
+		full := sl.Reslice(from, sl.Cap(), sl.Cap(), sl.Typ, true)
+		elem = full.Elem
+	}
+	size, tsize := int64(s.sizeOf()), int64(t.sizeOf())
+	if n > have*size/tsize {
+		return nil, false, fmt.Errorf("unsafe.Slice: %d values of type %s go past the end of the %d of type %s", n, t.String(), have, s.String())
+	}
+	mem := make([]byte, (n*tsize+size-1)/size*size+8)
+	for i := int64(0); i*size < n*tsize; i++ {
+		// the bytes past an element's size are the next one's
+		binary.LittleEndian.PutUint64(mem[i*size:], bitsOf(s.Kind(), runtime.Unwrap(elem(i))))
+	}
+	if t.Kind() == reflect.Uint8 && runtime.ByteTyp(td) {
+		return runtime.NewByteSlice(mem[:n:n], typ), true, nil
+	}
+	elems := make([]runtime.Value, n)
+	for i := range elems {
+		if elems[i], err = vc.Convert(td, numOf(t.Kind(), binary.LittleEndian.Uint64(append(mem[int64(i)*tsize:int64(i+1)*tsize:int64(i+1)*tsize], make([]byte, 8)...)))); err != nil {
+			return nil, false, err
+		}
+	}
+	return runtime.NewSlice(elems, typ), true, nil
 }
 
 // bytesAt finds the size bytes from ref on when ref points at an element,

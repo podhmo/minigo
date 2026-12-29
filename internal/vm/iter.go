@@ -62,7 +62,9 @@ func compactSliceIterator(c *runtime.Slice, viaPtr bool) *runtime.Iterator {
 }
 
 func (v *VM) newIterator(f *frame, coll runtime.Value) *runtime.Iterator {
-	return v.itFrom(f, coll, false)
+	it := v.itFrom(f, coll, false)
+	it.Coll = coll
+	return it
 }
 
 // itFrom builds the iterator for coll. viaPtr is set once the operand

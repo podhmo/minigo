@@ -222,7 +222,7 @@ func (t *typeTagger) ident(x *ast.Ident, ctx *TypeDef) string {
 		defer func() { t.active = active }()
 		return t.typedef(btd)
 	}
-	if declaresType(ctx.Pkg, x.Name) {
+	if DeclaresType(ctx.Pkg, x.Name) {
 		if target, actx := pkgAliasTarget(ctx.Pkg, x.Name); target != nil {
 			return t.expr(target, actx)
 		}
@@ -284,7 +284,7 @@ func genericAliasOf(head ast.Expr, ctx *TypeDef) (target ast.Expr, params []stri
 			}
 			return ltd.Anon, ltd.TParams, ltd
 		}
-		if !declaresType(p, name) {
+		if !DeclaresType(p, name) {
 			p = dotImportOf(p, ctx.File, name)
 		}
 	case *ast.SelectorExpr:
@@ -299,7 +299,7 @@ func genericAliasOf(head ast.Expr, ctx *TypeDef) (target ast.Expr, params []stri
 		p, _ = MaterializeImport(ref)
 		name = x.Sel.Name
 	}
-	if !declaresType(p, name) {
+	if !DeclaresType(p, name) {
 		return nil, nil, nil
 	}
 	decl := ConcreteIndex(p.Index).Types[name].Decl
@@ -327,8 +327,8 @@ func typeParamNames(ts *ast.TypeSpec) []string {
 	return names
 }
 
-// declaresType reports whether p's source declares a type called name.
-func declaresType(p *Package, name string) bool {
+// DeclaresType reports whether p's source declares a type called name.
+func DeclaresType(p *Package, name string) bool {
 	return p != nil && p.Index != nil && ConcreteIndex(p.Index).Types[name] != nil
 }
 
