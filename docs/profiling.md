@@ -70,8 +70,12 @@ _, err = p.WriteTo(f)
   script frame of its own.
 - **When off, the profiler costs almost nothing.** With no profiler set, each
   safepoint costs one nil check, which is not measurable.
-- **When on, it costs little.** On a 90s workload (gosimilarity), the run time
-  stays within noise.
+- **When on, it adds measurable but bounded overhead.** On the pinned
+  goldmark `TestManyCDATAPerformance` workload used for interpreter
+  performance work, a representative run was 34.57s without `--scriptprofile`
+  and 37.25s with it (about 8%). The allocation profile total stayed at the
+  unprofiled workload's size (about 5.0GB); the profiler's repeated stack keys
+  reuse scratch storage rather than allocating a key per safepoint.
 
 ### Interpreter profiles
 
