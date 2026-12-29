@@ -2880,13 +2880,16 @@ type Struct struct {
 type BoundMethod struct {
 	Recv Value // *Cell for pointer receivers, plain Value otherwise
 	Fn   *Function
-	// Direct marks a method value bound in callee position (`i.M()` and
-	// the `defer`/`go` variants): gc dispatches the promoted *T→T
-	// wrapper directly, so a nil *T receiver panics as a plain nil
-	// dereference — a lazily bound value (`f := i.M`) instead reports
-	// "value method ... called using nil" when the call runs.
-	Direct bool
 }
+
+// DirectNilReceiver marks the typed-nil receiver of a value method bound
+// in callee position (`i.M()` and the `defer`/`go` variants): gc
+// dispatches the promoted *T→T wrapper directly, so the call panics as a
+// plain nil dereference — a lazily bound value (`f := i.M`) instead
+// reports "value method ... called using nil" when the call runs. Keeping
+// the mark on only the nil receiver keeps every ordinary BoundMethod one
+// word smaller.
+type DirectNilReceiver struct{ Value Value }
 
 // BuiltinFunc is a function implemented in Go, such as len or a member of
 // a bound host package. Fn receives the arguments as script values and returns one [Value], a [*Tuple] for several results.
