@@ -1,0 +1,20 @@
+"L0" <nil>
+"M0" <nil>
+"E0" <nil>
+"T0" <nil>
+{"L":"L0","M":"M0","E":"E0","T":"T0","P":null,"I":null,"N":null,"K":null} <nil>
+{"L":"L0","M":"M0","E":"E0","T":"T0","P":null,"I":"L0","N":["L0"],"K":{"a":"M0"}} <nil>
+["L0","M0","E0"] <nil>
+"L0" <nil>
+"L0" <nil>
+"L0" <nil>
+{"a":"L0"} <nil>
+"L0" <nil>
+"E0" <nil>
+null <nil>
+{"level":"INFO","msg":"x","l":"L0","m":"M0","e":"E0","e2":"E0","t":"T0","any":"E0"}
+{"level":"INFO","msg":"x","s":{"L":"L0","M":"M0","E":"E0","T":"T0","P":null,"I":null,"N":null,"K":null},"q":"L0","g":{"l":"L0"}}
+true 2 true true
+record on line 1; parse error on line 2, column 3: extraneous or missing " in quoted-field extraneous or missing " in quoted-field
+"a;b\r\n" <nil>
+:

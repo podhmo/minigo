@@ -35,6 +35,9 @@ type printedValue struct {
 func (p *printedValue) String() string { return p.text }
 
 func (p *printedValue) MarshalJSON() ([]byte, error) {
+	if !runtime.HasIfaceMethod(p.vc, p.x, "MarshalJSON") && runtime.HasIfaceMethod(p.vc, p.x, "String") {
+		return json.Marshal(p.text) // as html/template does for a Stringer
+	}
 	return stdjson.MarshalScript(p.vc, p.x)
 }
 
@@ -56,6 +59,30 @@ func PrintFuncs(vc runtime.VMCaller) stdtemplate.FuncMap {
 			return stdfmt.Sprintf(vc, format, vm.TemplateOperands(vc, args, original))
 		},
 	}
+}
+
+// Escaper binds one of the package's escaping functions, which format their
+// arguments like Print.
+func Escaper(name string, escape func(args ...any) string) *runtime.BuiltinFunc {
+	return &runtime.BuiltinFunc{Name: name, Target: escape, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		texts := make([]any, len(args))
+		for i, a := range args {
+			// Print puts no space beside a string, and spells a nil in a way
+			// of its own here.
+			switch s := runtime.Unwrap(a).(type) {
+			case string:
+				texts[i] = s
+			case runtime.Nil:
+			case *runtime.IfaceNil:
+				if runtime.BoxedNilTyp(s) != nil {
+					texts[i] = printed(vc, a)
+				}
+			default:
+				texts[i] = printed(vc, a)
+			}
+		}
+		return escape(texts...), nil
+	}}
 }
 
 func operand(vc runtime.VMCaller, x runtime.Value) any { return stdfmt.Operand(vc, x) }

@@ -1357,6 +1357,17 @@ func refDeclTyp(x runtime.Value) *runtime.TypeDef {
 }
 
 func (v *VM) typeOfValueDepth(x runtime.Value, depth int) *runtime.TypeDef {
+	if n, ok := x.(*runtime.Named); ok && n.Typ != nil && n.Typ.Kind == runtime.KindPointer {
+		// a converted pointer, `(*plain)(t)`, points at a plain although the
+		// storage keeps the type of t
+		et := n.Typ.Elem
+		if et == nil {
+			et = v.elemTypedef(v.topFrame(), n.Typ)
+		}
+		if et != nil {
+			return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: et}
+		}
+	}
 	if dv, ok := runtime.Deref(x); ok {
 		if depth >= maxTyperefDepth {
 			return refDeclTyp(x)

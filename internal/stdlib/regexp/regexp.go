@@ -24,6 +24,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Match": h.Fn2("regexp.Match", func(a []any) (any, error) {
 			return stdlib.RetErr2(regexp.Match(stdlib.Str(a[0]), stdlib.ByteSlice(a[1])))
 		}, regexp.Match),
-		"QuoteMeta": h.Fn("regexp.QuoteMeta", func(a []any) (any, error) { return regexp.QuoteMeta(stdlib.Str(a[0])), nil }, regexp.QuoteMeta),
+		"MatchReader": &runtime.GoValue{V: regexp.MatchReader},
+		"QuoteMeta":   h.Fn("regexp.QuoteMeta", func(a []any) (any, error) { return regexp.QuoteMeta(stdlib.Str(a[0])), nil }, regexp.QuoteMeta),
 	})
 }

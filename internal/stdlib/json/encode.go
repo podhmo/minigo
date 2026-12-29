@@ -53,13 +53,12 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	// a value whose method set offers MarshalJSON encodes itself —
 	// gc's marshalerEncoder calls it instead of walking the value by
 	// shape. A nil pointer/interface answers null below without a call
-	// (gc's nil-pointer exception).
+	// (gc's nil-pointer exception); a nil slice or map has no such exception.
 	switch v.(type) {
 	case nil, runtime.Nil: // the untyped nil of json.Marshal(nil)
 		return nil
-	case *runtime.TypedNil, *runtime.IfaceNil:
 	default:
-		if !jsonNilish(v) {
+		if !jsonNilish(v) || jsonNilContainer(v) {
 			pv := jsonMarshalProbe(v, addr)
 			if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && !jsonOtherShape(m) {
 				if r, err := runtime.CallMethod(c, m, nil); err == nil {
@@ -477,6 +476,16 @@ func jsonByteExpr(e ast.Expr, fn *runtime.Function) bool {
 		return false
 	}
 	return jsonPkgTypeSpec(fn, id.Name) == nil
+}
+
+// jsonNilContainer reports whether v is the nil value of a slice, map, func
+// or channel type, whose methods a marshal calls like those of any value.
+func jsonNilContainer(v any) bool {
+	if n, ok := v.(*runtime.Named); ok {
+		v = n.V
+	}
+	td := runtime.NilDeclaredTyp(v)
+	return td != nil && td.Kind != runtime.KindPointer && !jsonTypIsIface(td)
 }
 
 // jsonMarshalProbe spells the value the marshaler probes run on: an

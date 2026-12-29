@@ -166,11 +166,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 		// *io.LimitedReader assertions (http's body.readLocked probes
 		// `lr.N == 0` for early-EOF) need the typedef; field reads like
 		// `lr.N` dispatch on the host struct through reflection.
-		"LimitedReader": stdlib.HostType("io.LimitedReader", func() any { return &io.LimitedReader{} }),
-		"SectionReader": stdlib.HostType("io.SectionReader", func() any { return &io.SectionReader{} }),
-		"SeekStart":     &runtime.UConst{V: constant.MakeInt64(io.SeekStart)},
-		"SeekCurrent":   &runtime.UConst{V: constant.MakeInt64(io.SeekCurrent)},
-		"SeekEnd":       &runtime.UConst{V: constant.MakeInt64(io.SeekEnd)},
+		"LimitedReader":   stdlib.HostType("io.LimitedReader", func() any { return &io.LimitedReader{} }),
+		"PipeReader":      stdlib.HostType("io.PipeReader", func() any { return &io.PipeReader{} }),
+		"PipeWriter":      stdlib.HostType("io.PipeWriter", func() any { return &io.PipeWriter{} }),
+		"OffsetWriter":    stdlib.HostType("io.OffsetWriter", func() any { return &io.OffsetWriter{} }),
+		"NewOffsetWriter": &runtime.GoValue{V: io.NewOffsetWriter},
+		"SectionReader":   stdlib.HostType("io.SectionReader", func() any { return &io.SectionReader{} }),
+		"SeekStart":       &runtime.UConst{V: constant.MakeInt64(io.SeekStart)},
+		"SeekCurrent":     &runtime.UConst{V: constant.MakeInt64(io.SeekCurrent)},
+		"SeekEnd":         &runtime.UConst{V: constant.MakeInt64(io.SeekEnd)},
 		"ReadAll": ioCall("io.ReadAll", "r", func(a []any) (any, error) {
 			b, rerr := io.ReadAll(a[0].(io.Reader))
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(b), stdlib.ErrVal(rerr)}}, nil

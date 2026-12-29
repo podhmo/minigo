@@ -481,10 +481,16 @@ func (m *Marshal) DeepHost(v runtime.Value, vc runtime.VMCaller, h *HostMarshal)
 	case nil, runtime.Nil:
 		return nil
 	case *runtime.TypedNil:
+		if p, ok := h.names.nilPointer(x.Typ, vc); ok {
+			return p
+		}
 		return m.hostNilOf(x.Typ, vc)
 	case *runtime.IfaceNil:
 		// `var a any = s` with a nil s []string: the same typed zero
 		// (coerce turns the TypedNil into a concretely tagged IfaceNil).
+		if p, ok := h.names.nilPointer(x.Typ, vc); ok {
+			return p
+		}
 		return m.hostNilOf(x.Typ, vc)
 	case *runtime.UConst:
 		mv, err := m.Materialize(x)
@@ -521,6 +527,9 @@ func (m *Marshal) DeepHost(v runtime.Value, vc runtime.VMCaller, h *HostMarshal)
 		// over one (`type N int8`) crosses at that basic Go type — the
 		// payload alone is the widened int64/float64 the VM computes in.
 		// A script type's own name has no host equivalent.
+		if hv, ok := h.templateScalar(x, vc); ok {
+			return hv
+		}
 		if s, rt, ok := SliceViewOf(x); ok {
 			// the projection registers by its data pointer, which the
 			// conversion to the named type keeps
@@ -572,10 +581,31 @@ func (m *Marshal) DeepHost(v runtime.Value, vc runtime.VMCaller, h *HostMarshal)
 			if s, ok := dv.(*runtime.Struct); ok {
 				return structDataHost(x, s, vc, h)
 			}
+			if h.names != nil && h.depth < maxHostConvertDepth {
+				return h.templatePointer(v, dv, vc)
+			}
 		}
 		return v
 	}
 	return v
+}
+
+// templatePointer is what a template gets for p, a pointer to dv: a host
+// pointer, which it follows to print, range over, index or measure dv. A
+// pointer with methods stays as it is, so that printing finds them.
+func (h *HostMarshal) templatePointer(p, dv runtime.Value, vc runtime.VMCaller) any {
+	if set, unsure := vc.MethodSetOf(p); len(set) > 0 || unsure {
+		return p
+	}
+	h.depth++
+	defer func() { h.depth-- }()
+	hv := reflect.ValueOf(h.M.DeepHost(dv, vc, h))
+	if !hv.IsValid() {
+		return p
+	}
+	out := reflect.New(hv.Type())
+	out.Elem().Set(hv)
+	return out.Interface()
 }
 
 // hostNilOf is the host value a nil slice or map of type td crosses an
@@ -631,7 +661,7 @@ func (h *HostMarshal) typedContainer(v runtime.Value, vc runtime.VMCaller) (any,
 	case *runtime.Map:
 		td = x.Typ
 	}
-	rt := h.M.cachedHostShape(vc, td)
+	rt := h.scalarShape(v, h.M.cachedHostShape(vc, td), vc)
 	if rt == nil {
 		return nil, false
 	}

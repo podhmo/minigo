@@ -147,8 +147,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			}
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(loc), stdlib.ErrVal(err)}}, nil
 		}, stdtime.LoadLocation),
-		"UTC":   &runtime.GoValue{V: stdtime.UTC},
-		"Local": &runtime.GoValue{V: stdtime.Local},
+		"LoadLocationFromTZData": stdlib.WrapBind("time.LoadLocationFromTZData", stdtime.LoadLocationFromTZData),
+		"UTC":                    &runtime.GoValue{V: stdtime.UTC},
+		"Local":                  &runtime.GoValue{V: stdtime.Local},
 		"Since": h.Fn("time.Since", func(a []any) (any, error) {
 			if t, ok := a[0].(stdtime.Time); ok {
 				return stdtime.Since(t), nil

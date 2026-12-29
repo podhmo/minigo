@@ -1,0 +1,81 @@
+chan int chan chan int 0 2 false
+true false 2
+true true int
+true
+false true int 0
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan main.P chan chan main.P 0 2 false
+true false 2
+true true main.P
+true
+false true struct {0}
+false true
+send panic send on closed channel
+close panic close of closed channel
+main.C chan main.C 0 2 false
+true false 2
+true true main.P
+true
+false true struct {0}
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan main.P chan chan main.P 0 2 false
+true false 2
+true true main.P
+true
+false true struct {0}
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan string chan chan string 0 2 false
+true false 2
+true true string
+true
+false true string 
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan *main.P chan chan *main.P 0 2 false
+true false 2
+true true *main.P
+true
+false true ptr <nil>
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan error chan chan error 0 2 false
+true false 2
+true true error
+true
+false true interface <nil>
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan time.Time chan chan time.Time 0 2 false
+true false 2
+true true time.Time
+true
+false true struct 0001-01-01 00:00:00 +0000 UTC
+false true
+send panic send on closed channel
+close panic close of closed channel
+chan interface {} chan chan interface {} 0 2 false
+true false 2
+true true interface {}
+true
+false true interface <nil>
+false true
+send panic send on closed channel
+close panic close of closed channel
+0
+1
+2
+4 4
+false false
+n panic reflect.MakeChan: unidirectional channel type
+n panic reflect.MakeChan of non-chan type
+n panic reflect.MakeChan: negative buffer size
+complex64

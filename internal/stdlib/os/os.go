@@ -293,6 +293,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 		// box the host struct: field writes in &os.LinkError{Err: ...}
 		// reach the host fields through reflection.
 		"PathError": fsAlias("PathError"),
+		"Signal":    stdlib.InterfaceType[os.Signal]("os.Signal"),
 		"LinkError": stdlib.HostType("os.LinkError", func() any { return &os.LinkError{} }),
 		// FileMode aliases io/fs's typedef like gc's
 		// `type FileMode = fs.FileMode` — a host-typed binding would

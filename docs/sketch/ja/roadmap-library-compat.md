@@ -433,3 +433,43 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 - `os.Root`、`os.OpenRoot`、`os.OpenInRoot`。開けるのは、minigo に許可したディレクトリーの中だけ。
 - `minigo test` の `t.Chdir`。
 - `minigo test` で、外部テストパッケージの初期化が、最初のテストより前に終わること。
+
+## 16. 9 回目の 10 ライブラリの結果
+
+終わりの条件を 9 度目に測った。最初の実行での一致は 1,503 件中 973 件（64.7%）で、90% には届かない。不一致 530 件のうち 407 件は cbor によるもので、1 つの原因でパッケージの初期化が止まり、1 件も実行されなかった。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| go-ozzo/ozzo-validation v4.7.0 | 142 / 144 | 143 / 144 | フィールドのアドレスが、構造体のアドレスとオフセットの和にならない |
+| jmespath/go-jmespath v0.4.0 | 32 / 32 | 32 / 32 | |
+| evanphx/json-patch v5.9.11 | 35 / 35 | 35 / 35 | |
+| gocarina/gocsv v1.0.2 | 76 / 144 | 144 / 144 | |
+| beevik/etree v1.8.1 | 14 / 48 | 47 / 48 | 10 万回の無作為な入力のテスト 1 件は、時間がかかるので外した |
+| alexflint/go-arg v1.6.1 | 236 / 236 | 236 / 236 | |
+| fxamacker/cbor v2.10.0 | 0 / 407 | 399 / 407 | 数百万要素の入力の 5 件は、時間がかかるので外した。ほかは 65,535 段の入れ子（呼び出しの深さの上限は 50,000）と、32 ビットのシグナリング NaN |
+| vektah/gqlparser v2.5.67 | 123 / 140 | 127 / 140 | 大きなクエリの手数を数えるテストと、それによる時間切れ。2 件は外した |
+| aymerick/raymond v2.0.2 | 25 / 25 | 25 / 25 | |
+| teambition/rrule-go v1.8.2 | 290 / 292 | 292 / 292 | |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。
+- 修正後の合計は 1,503 件中 1,480 件（98.5%）。外した 8 件は一致に数えていない。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。
+
+止まらずに違う答えを返していたのは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| `s[m-1 : m]`（`m` は `time.Month`） | その範囲 | `s` の全体 |
+| `type plain T` で変換したポインターへの `json.Unmarshal(b, (*plain)(t))` | `T` のメソッドを呼ばない | 自分を呼び続ける |
+| 関数の中の `type Alias T` を `*Alias` として埋め込んだ構造体の JSON | フィールドが外側に並ぶ | 読むと失われ、書くと入れ子になる |
+| `MarshalJSON` を持つスライスや map が nil のときの `json.Marshal` と `slog` | メソッドを呼ぶ | `null` |
+| テンプレートの `{{.P}}`（`P` は `*int` や `*string`） | 指す値 | `{4 <nil> false false <nil>}` のような内部の値 |
+| テンプレートの `{{.S}}`（`S` は `String` を持つ `type Status int`） | `String` の結果 | 数字 |
+| `reflect` の `OverflowFloat(math.Inf(1))`（`float32`） | `false` | `true` |
+| `reflect.MakeSlice` や `reflect.Append` の後に長さを容量まで伸ばしたときの要素 | ゼロ値 | 無効な値 |
+
+ほかに、次のものが動くようになった。
+
+- `reflect` の `MakeChan`、`VisibleFields`、`Swapper` と、型 `reflect.Method`。
+- `time.Month` や `reflect.Kind` のような型の値での、シフト、スライスの範囲、`for i := range m`。
+- `encoding/csv` の型とエラー。`csv.Writer` を埋め込むこと。
+- 組み込みで用意しているパッケージに足りなかった名前。Go のソースと比べて数え、`strings.Replacer`、`io.PipeReader`、`os.Signal`、`net.MX`、`runtime.TypeAssertionError`、`template.HTMLEscape` など約 40 個を足した。プロセスを始めたり止めたりするもの（`os.FindProcess` など）は足していない。

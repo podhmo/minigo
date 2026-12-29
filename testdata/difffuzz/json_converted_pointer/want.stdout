@@ -1,0 +1,8 @@
+<nil> {2 x}
+main.T {A:2 B:x}
+{"A":2,"b":"x","C":7} <nil>
+<nil> {3 [q]}
+<nil> [1 2 9]
+main.L
+<nil> {6 } {1 [z]}
+*main.other

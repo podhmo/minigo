@@ -71,6 +71,10 @@ func HostUint(v any) (uint64, bool) {
 	case uint8, uint16, uint32, uintptr:
 		return reflect.ValueOf(u).Uint(), true
 	}
+	// a defined type, as reflect.Kind
+	if rv := reflect.ValueOf(v); rv.IsValid() && rv.CanUint() {
+		return rv.Uint(), true
+	}
 	return 0, false
 }
 

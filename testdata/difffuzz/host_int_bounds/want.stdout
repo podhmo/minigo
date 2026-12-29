@@ -1,0 +1,18 @@
+main.MI main.MI time.Duration time.Duration reflect.Kind reflect.Kind uint8 uint8 [2] [1 2]
+runtime error: negative shift amount
+[1 2 3] %!Month(24)
+6
+kind1600 invalid %!Month(4611686018427387904) %!Month(18446744073709551615)
+[0 5 0 0] [5 0 0] 3
+[8 9] [9 10 11] [0 1 2 3 4 5 6 7 8] [2] 89 9abc [9 10] 9 57 10 [1 2 3 4 5 6 7 8] [1 2]
+9 10
+%!Month(0) January February March April May June July August 
+1 1
+[0 1 2 3 4 5 6 7 8 101 10 11]
+[3] 3 012 8 512 %!Month(18) April January %!Month(18446744073709551606) %!Month(18446744073709551607) %!Month(25) January August
+22
+runtime error: slice bounds out of range [22:12]
+runtime error: index out of range [22] with length 12
+runtime error: slice bounds out of range [:-1]
+[0 2 3 4 5 6 7 8 101 10 11 11]
+one

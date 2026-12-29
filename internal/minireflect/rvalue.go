@@ -2627,7 +2627,8 @@ func (v *RValue) tagged(val runtime.Value) runtime.Value {
 	}
 	switch td.Kind {
 	case runtime.KindNamedBasic:
-		if _, is := val.(*runtime.Named); !is && val != nil && val != runtime.NIL {
+		// a variable of `type E any` holds the value with its own type
+		if _, is := val.(*runtime.Named); !is && val != nil && val != runtime.NIL && v.e.kindOfTd(td) != reflect.Interface {
 			return runtime.Tag(td, val)
 		}
 	}
@@ -3981,7 +3982,7 @@ func (v *RValue) OverflowFloat(x float64) bool {
 	}
 	switch v.Kind() {
 	case reflect.Float32:
-		return x > 3.4028234663852886e+38 || x < -3.4028234663852886e+38
+		return reflect.ValueOf(float32(0)).OverflowFloat(x)
 	case reflect.Float64:
 		return false
 	}
@@ -3996,8 +3997,7 @@ func (v *RValue) OverflowComplex(x complex128) bool {
 	}
 	switch v.Kind() {
 	case reflect.Complex64:
-		const lim = 3.4028234663852886e+38
-		return real(x) > lim || real(x) < -lim || imag(x) > lim || imag(x) < -lim
+		return reflect.ValueOf(complex64(0)).OverflowComplex(x)
 	case reflect.Complex128:
 		return false
 	}
@@ -4018,10 +4018,20 @@ func (v *RValue) Recv() (*RValue, bool) {
 	}
 	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		x, ok := <-c.C
-		return v.e.wrap(v.vc, runtime.Copy(x), nil, v.e.elemOf(v.td)), ok
+		return v.received(x, ok), ok
 	}
 	trap("call of reflect.Value.Recv on %s Value", v.kindStr())
 	return nil, false
+}
+
+// received is the value that a receive on the script channel v answers:
+// the zero of the element type once the channel is closed.
+func (v *RValue) received(x runtime.Value, ok bool) *RValue {
+	et := v.e.elemOf(v.td)
+	if ok || et == nil {
+		return v.e.wrap(v.vc, runtime.Copy(x), nil, et)
+	}
+	return &RValue{e: v.e, vc: v.vc, val: v.e.zeroOf(v.vc, et), td: et}
 }
 
 func (v *RValue) Send(x *RValue) {
@@ -4064,7 +4074,7 @@ func (v *RValue) TryRecv() (*RValue, bool) {
 	if c, ok := runtime.Unwrap(v.get()).(*runtime.Chan); ok {
 		select {
 		case x, ok := <-c.C:
-			return v.e.wrap(v.vc, runtime.Copy(x), nil, v.e.elemOf(v.td)), ok
+			return v.received(x, ok), ok
 		default:
 			return &RValue{e: v.e, vc: v.vc}, false
 		}

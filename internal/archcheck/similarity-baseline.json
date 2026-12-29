@@ -5,6 +5,7 @@
     "internal/minireflect/rtype.go:RType.Ins|internal/minireflect/rtype.go:RType.Outs",
     "internal/minireflect/rtype.go:RType.In|internal/minireflect/rtype.go:RType.Out",
     "internal/minireflect/rtype.go:RType.NumIn|internal/minireflect/rtype.go:RType.NumOut",
+    "internal/minireflect/rvalue.go:RValue.OverflowComplex|internal/minireflect/rvalue.go:RValue.OverflowFloat",
     "internal/minireflect/rvalue.go:RValue.SetBool|internal/minireflect/rvalue.go:RValue.SetString",
     "internal/stdlib/asmimpl.go:bigAddVV|internal/stdlib/asmimpl.go:bigSubVV"
   ],
@@ -24,7 +25,6 @@
     "0720104a4272695d107e229c70723cc97eac6ec1@internal/stdlib/json/scalar.go|internal/stdlib/json/scalar.go#2",
     "097bcbc3392c64503f23011722adfbd4e7328a28@pkg/locator/locator_test.go|pkg/locator/locator_test.go#2",
     "099ff6b9c6f15f6af33f268d78a3bbbe4e597323@internal/stdlib/fmt/fmt.go|internal/vm/ffi_marshal.go",
-    "09a0950e8860b0198b1ef93721bfd1b2be554ace@pkg/locator/locator_test.go|pkg/locator/locator_test.go#2",
     "09bdc906d9933ef158cb9a4d75579dd65fa8e31f@integrationtest/deferred_facts_test.go|integrationtest/deferred_facts_test.go#2",
     "0a66e5fc6f56e820cc1174086fd5f5e4a8d53eea@verify_golden_test.go|verify_golden_test.go#2",
     "0af966b0cba04b9a7d2853425f3fb37ae42de787@repl/complete.go|repl/complete.go#2",

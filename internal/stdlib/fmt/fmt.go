@@ -128,11 +128,13 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 		// fmt's interfaces are needed as types by interpreted sources that
 		// reflect on them or assert (e.g. template's fmt.Stringer probes,
 		// math/big's compile-time fmt.Scanner assertion).
-		"Stringer":   stdlib.InterfaceType[fmt.Stringer]("fmt.Stringer"),
-		"GoStringer": stdlib.InterfaceType[fmt.GoStringer]("fmt.GoStringer"),
-		"Formatter":  stdlib.InterfaceType[fmt.Formatter]("fmt.Formatter"),
-		"Scanner":    stdlib.InterfaceType[fmt.Scanner]("fmt.Scanner"),
-		"State":      stdlib.InterfaceType[fmt.State]("fmt.State"),
+		"Stringer":     stdlib.InterfaceType[fmt.Stringer]("fmt.Stringer"),
+		"GoStringer":   stdlib.InterfaceType[fmt.GoStringer]("fmt.GoStringer"),
+		"Formatter":    stdlib.InterfaceType[fmt.Formatter]("fmt.Formatter"),
+		"Scanner":      stdlib.InterfaceType[fmt.Scanner]("fmt.Scanner"),
+		"ScanState":    stdlib.InterfaceType[fmt.ScanState]("fmt.ScanState"),
+		"FormatString": &runtime.GoValue{V: fmt.FormatString},
+		"State":        stdlib.InterfaceType[fmt.State]("fmt.State"),
 		// Print/Fprint/Sprint need the flat script args: gc's operand spacing reads the reflect Kind,
 		// so a named type over string (json.Number) suppresses the space — host-shaped args hide that inside fmtValue.
 		"Print": pffn("fmt.Print", 0, func(v runtime.VMCaller, a []any, flat []runtime.Value) (any, error) {
