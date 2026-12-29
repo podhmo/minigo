@@ -76,6 +76,8 @@
 | `slog.NewJSONHandler` に渡した値の `MarshalJSON` が panic する | `"!PANIC: boom"` | `{}` |
 | `bits.Div64(1, 0, 0)` の panic の値 | `integer divide by zero` | `panic called with nil argument` |
 
+上の 3 件は、この測定の後に直した。同じ場所にあった、`time.Duration` どうしの割り算の結果が `int` になる誤り（`d / time.Millisecond` を `1µs` ではなく `1000` と表示する）も直した。
+
 エラーで止まるもの:
 
 - ジェネリクス: `from[T, *T](...)` のようなポインタ型引数の明示、`type C comparable` の制約、`~struct{ Value T }` を持つ制約、別名 `type U = G[string]` のメソッド式
@@ -104,6 +106,8 @@
 | 様子見 | `compress/zlib` の書き込み（1 MB） | 4.7 ms | 710 ms | 束縛していない `hash/adler32` が主。同上 |
 | 様子見 | `image/png` の往復（500×500） | 5.9 ms | 3.5 秒 | 画素ごとに解釈した `image` を呼ぶ。同上 |
 | やらない | AES などの暗号、`math/big` の内部、大きなデータのテスト | | | スクリプトで大量に計算する使い方は想定しない |
+
+このうち `sort.SearchInts`、`SearchStrings`、`SearchFloat64s` と、`md5`、`sha1`、`sha512` は直した。10 万要素の `SearchInts` は 2 µs、1 MB のハッシュは `md5` が 1.4 ms、`sha1` が 0.7 ms、`sha512` が 2.1 ms になった。
 
 `strings`、`bytes`、`strconv`、`append`、map の読み書き、`sort.Slice`、`bufio.Scanner` などは、要素数に比例した時間に収まっていて、直す必要のあるものは見つからなかった。
 
