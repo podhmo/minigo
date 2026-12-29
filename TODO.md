@@ -162,7 +162,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
 
-- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit (50,000), which go-cmp reaches before it detects a transformer that never ends.
+- [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit (50,000), which go-cmp reaches before it detects a transformer that never ends.
 
 - [ ] **what ten more libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §7), one line for each cause.
   - [ ] `testing/synctest` traps: it needs a scheduler that knows when every goroutine of a bubble waits, and a fake clock (urfave/cli, 2 tests).
@@ -177,13 +177,19 @@ migration; history above that point lives in the source repository.
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
   - [ ] `reflect` traps on `VisibleFields`, `Swapper`, `Select`, `MakeChan` and `StructOf`. The first two are small.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §10): v0.3.0 waits for 90% on the first run. The last three rounds gave 33%, 71% and 43%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §11): v0.3.0 waits for 90% on the first run. The last four rounds gave 33%, 71%, 43% and 67%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a script value that a host function wrapped and a package variable keeps, such as `var r = io.LimitReader(&myReader{}, n)`, traps with "process exited" from the second `Engine.Call` on. `sync.Pool.New` and `template.FuncMap` functions work.
   - [ ] `ParseFiles` and `ParseGlob` of `html/template` and `text/template` open relative paths from the directory of the host process, not from that of the engine.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
   - [ ] a `sync.Pool` `Get` and `Put` pair takes 4 µs, and a test for one MIME type 10 µs: mimetype and go-runewidth run out of time.
+- [ ] **what the fourth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §10), one line for each cause.
+  - [ ] `&time.Ticker{C: ch}` with a channel of the script traps (benbjohnson/clock under zap, 4 tests).
+  - [ ] `&s[0]` of a number slice viewed as another type through `unsafe.Slice` traps when the view may be written or kept. Only a view that is read is a copy.
+  - [ ] a zero-size last field of a struct has no address that `reflect.NewAt` can turn back into a pointer.
+  - [ ] `testing.RunTests` and `testing.InternalTest` are not bound (testify's `suite` tests of itself).
+  - [ ] bitset, regexp2 and testify run out of the 60 seconds of a package; see issue #1709.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.

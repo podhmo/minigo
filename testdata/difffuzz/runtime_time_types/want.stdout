@@ -1,0 +1,8 @@
+main.main 30 true
+0 true
+runtime.Frame *runtime.Frames *runtime.Func
+main.funcOf
+true
+*time.Ticker *time.Timer
+false
+true false

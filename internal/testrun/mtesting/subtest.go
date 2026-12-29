@@ -25,7 +25,7 @@ func (t *T) run(vc runtime.VMCaller, name string, f runtime.Value) (runtime.Valu
 		return true, nil
 	}
 	t.appendChild(sub)
-	if t.suite.Verbose && t.suite.Emit != nil {
+	if t.suite.streams() {
 		t.suite.Emit("=== RUN   " + sub.name)
 	}
 	start := time.Now()

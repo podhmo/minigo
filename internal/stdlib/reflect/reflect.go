@@ -216,6 +216,10 @@ func deepEqlSeen(a, b runtime.Value, seen map[devisit]bool, twin func(a, b *runt
 	case *runtime.Map:
 		return false // two maps were compared above
 	}
+	switch runtime.Unwrap(a).(type) {
+	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+		return false // two funcs are equal only when both are nil
+	}
 	if as, ok := runtime.Unwrap(a).(*runtime.Slice); ok {
 		if bs, ok := runtime.Unwrap(b).(*runtime.Slice); ok {
 			if equal, compact := compactBytesEqual(as, bs); compact {

@@ -227,7 +227,7 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 		if ft.Out(i).Kind() == hostbridge.KindInterface {
 			return anyResult
 		}
-		return v.hostTypedefOf(ft.Out(i))
+		return hostResult
 	}
 	sig, pkg, file, binds := runtime.FuncSigOf(fn)
 	if sig == nil {
@@ -237,8 +237,8 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 	if te == nil {
 		return nil
 	}
-	if td := plainSigTyp(te, pkg, binds); td != nil {
-		return td
+	if _, ptr := ast.Unparen(te).(*ast.StarExpr); ptr {
+		return pointerResult
 	}
 	var owner *runtime.Function
 	switch x := fn.(type) {
@@ -318,9 +318,11 @@ func fieldExpr(fl *ast.FieldList, i int) ast.Expr {
 }
 
 // pointerResult stands for any pointer type in the answer of declaredResult,
-// anyResult for any interface type a host function returns.
+// anyResult for any interface type a host function returns and hostResult for
+// any other one, since the caller only tells the two apart.
 var (
 	pointerResult = &runtime.TypeDef{Kind: runtime.KindPointer}
+	hostResult    = &runtime.TypeDef{Kind: runtime.KindNamedBasic}
 	anyResult     = &runtime.TypeDef{Kind: runtime.KindInterface}
 )
 

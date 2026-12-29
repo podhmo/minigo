@@ -3921,6 +3921,10 @@ func StructFieldTags(st *ast.StructType) map[string]string {
 // method. When the method set is unknown or incomplete
 // ([VMCaller.MethodSetOf]), it falls back to [VMCaller.Member].
 func IfaceMember(c MemberLookup, v Value, name string) (Value, bool) {
+	switch v.(type) {
+	case int64, float64, string, bool:
+		return nil, false // a predeclared type has no methods
+	}
 	if set, unsure := c.MethodSetOf(v); set != nil && !set[name] && !unsure {
 		return nil, false
 	}

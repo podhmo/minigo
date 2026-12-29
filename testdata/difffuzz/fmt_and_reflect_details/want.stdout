@@ -1,0 +1,9 @@
+false false
+true false
+main.sPtr *main.s false false
+&main.s{i:1} &main.s{i:1} &{1} &{i:1}
+*fmt.wrapError *fmt.wrapErrors
+*fmt.wrapError msg
+100 50 9223372036854775807
+recovered p
+goexit <nil>

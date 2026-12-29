@@ -3,10 +3,12 @@ package stdlib
 import (
 	"fmt"
 	"go/constant"
+	"math"
 	"math/bits"
 	"strings"
 	"sync/atomic"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -35,6 +37,15 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	"math/big.mulAddVWW":         bigMulAddVWW,
 	"math/big.addMulVVWW":        bigAddMulVVWW,
 	"internal/chacha8rand.block": chacha8Block,
+	// The settings of runtime/debug for a collector that minigo does not
+	// have. Each call returns the value the one before it set.
+	"runtime/debug.setGCPercent":   debugSetting(100),
+	"runtime/debug.setMemoryLimit": debugSetting(math.MaxInt64),
+	"runtime/debug.setMaxStack":    debugSetting(1000000000),
+	"runtime/debug.setMaxThreads":  debugSetting(10000),
+	"runtime/debug.freeOSMemory": func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		return runtime.NIL, nil
+	},
 	// maps.Clone's body asserts the linknamed runtime clone's result.
 	"maps.clone": mapsClone,
 	// weak's linknamed runtime hooks (pointer.go, one-arg directives):
@@ -192,6 +203,20 @@ func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, b
 		bf.Target = f.target
 	}
 	return bf, true
+}
+
+// debugSetting is a func(new) old of runtime/debug whose first call returns
+// first. A negative memory limit only asks for the value.
+func debugSetting(first int64) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+	var now atomic.Int64
+	now.Store(first)
+	return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		v := Int64Of(hostbridge.GoNative(args[0]))
+		if v < 0 && first == math.MaxInt64 {
+			return now.Load(), nil
+		}
+		return now.Swap(v), nil
+	}
 }
 
 // md5Block is crypto/md5's block(dig, p): MD5 compression of each

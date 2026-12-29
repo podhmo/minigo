@@ -192,19 +192,23 @@ func (v *VM) loop(f *frame) {
 			f.pop()
 		case bytecode.OpNewLocal:
 			x := f.pop()
-			if ins.B == 0 {
+			if ins.B != bytecode.NewConst {
 				// a var bind fixes the value's type: an untyped constant
 				// materializes its default here (`x := 'a'` is a rune, and
 				// `x := 1<<100` fails like a Go compile error). Const cells
 				// keep it lazy — an unused `const B = 1<<100` is legal.
 				x = v.materialize(f, x)
 			}
-			if ins.B != 0 {
+			if ins.B == bytecode.NewConst {
 				// a const binding always needs the ReadOnly flag — it
 				// keeps a cell even on a plain slot.
 				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x), ReadOnly: true})
 			} else if c, boxed := f.boxedCell(int(ins.A)); boxed {
-				f.rebindLocalCell(int(ins.A), c, x)
+				if ins.B == bytecode.SameVar {
+					*c = runtime.Cell{Elem: valueCopy(x)}
+				} else {
+					f.rebindLocalCell(int(ins.A), c, x)
+				}
 			} else {
 				f.locals[ins.A] = valueCopy(x)
 			}

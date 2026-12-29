@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"go/version"
 	"io"
 	"math"
 	"reflect"
@@ -48,6 +49,15 @@ func appendElemSize(v runtime.VMCaller, rtyp *runtime.TypeDef, elemTyp func() *r
 type hostEnv interface {
 	source.EmbedEnv
 	Out() io.Writer
+	// MainLang is the language version of the main module, "" for none.
+	MainLang() string
+}
+
+func mainLang(ee hostEnv) string {
+	if ee == nil {
+		return ""
+	}
+	return ee.MainLang()
 }
 
 func engineOutput(ee hostEnv) func() io.Writer {
@@ -419,15 +429,23 @@ func Env(ee hostEnv) *runtime.Env {
 	bf("panic", func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		// panic(nil) carries a *PanicNilError since Go 1.21 — recover()
 		// reports a non-nil value.
+		// In a main module that is older it is a nil one (GODEBUG
+		// panicnil=1 is that module's default).
 		arg := args[0]
+		nilPanic := func() *runtime.Panic {
+			if lang := mainLang(ee); lang != "" && version.Compare("go"+lang, "go1.21") < 0 {
+				return &runtime.Panic{Value: runtime.NIL}
+			}
+			return &runtime.Panic{Value: &runtime.PanicNilError{}}
+		}
 		switch a := runtime.Unwrap(arg).(type) {
 		case runtime.Nil:
-			panic(&runtime.Panic{Value: &runtime.PanicNilError{}})
+			panic(nilPanic())
 		case *runtime.IfaceNil:
 			// the nil interface itself panics as nil; a typed nil
 			// already boxed in an interface stays a non-nil payload.
 			if runtime.IsNilIface(a) {
-				panic(&runtime.Panic{Value: &runtime.PanicNilError{}})
+				panic(nilPanic())
 			}
 		case *runtime.TypedNil:
 			// a typed nil crosses panic's any parameter boxed into an

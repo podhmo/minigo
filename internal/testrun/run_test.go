@@ -116,6 +116,26 @@ ok  	github.com/podhmo/minigo/internal/testrun/testdata/pass	0.00s
 	}
 }
 
+func TestOwnT(t *testing.T) {
+	got, err := run(t, "testdata/ownt", func(o *testrun.Options) { o.Verbose = true })
+	if err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+	want := `=== RUN   TestOwnT
+--- PASS: TestOwnT (0.00s)
+=== RUN   TestSkipInReflectCall
+    own_test.go:31: from reflect
+--- SKIP: TestSkipInReflectCall (0.00s)
+=== RUN   TestAllocsPerRun
+--- PASS: TestAllocsPerRun (0.00s)
+PASS
+ok  	github.com/podhmo/minigo/internal/testrun/testdata/ownt	0.00s
+`
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("output mismatch (-want +got):\n%s", diff)
+	}
+}
+
 func TestSetenv(t *testing.T) {
 	if got, err := run(t, "testdata/setenv", nil); err != nil {
 		t.Fatalf("Run: %v\n%s", err, got)

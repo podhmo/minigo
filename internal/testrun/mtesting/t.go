@@ -383,7 +383,7 @@ func (t *T) TempDir() string {
 func (t *T) Run(name string, f func(*T)) bool {
 	sub := newSub(t, t.childName(name))
 	t.appendChild(sub)
-	if t.suite != nil && t.suite.Verbose && t.suite.Emit != nil {
+	if t.suite.streams() {
 		t.suite.Emit("=== RUN   " + sub.name)
 	}
 	start := time.Now()
@@ -449,7 +449,7 @@ func (t *T) Chdir(dir string) {
 
 // Attr emits an === ATTR line in -v mode.
 func (t *T) Attr(key, value string) {
-	if t.suite != nil && t.suite.Verbose && t.suite.Emit != nil {
+	if t.suite.streams() {
 		t.suite.Emit(fmt.Sprintf("=== ATTR   %s %s %s", t.name, key, value))
 	}
 }
@@ -760,7 +760,7 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Deadline":
 		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-			if t.suite.Deadline.IsZero() {
+			if t.suite == nil || t.suite.Deadline.IsZero() {
 				// A boxed zero Time — scripts can still call
 				// d.IsZero() like they would on a real time.Time.
 				return &runtime.Tuple{Elems: []runtime.Value{&runtime.GoValue{V: time.Time{}}, false}}, nil
@@ -769,9 +769,9 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Context":
 		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-			ctx := t.suite.Ctx
-			if ctx == nil {
-				ctx = context.Background()
+			ctx := context.Background()
+			if t.suite != nil && t.suite.Ctx != nil {
+				ctx = t.suite.Ctx
 			}
 			return &runtime.GoValue{V: ctx}, nil
 		}, true
@@ -796,7 +796,7 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 		}, true
 	case "Attr":
 		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			if t.suite.Verbose && t.suite.Emit != nil && len(args) == 2 {
+			if t.suite.streams() && len(args) == 2 {
 				t.suite.Emit(fmt.Sprintf("=== ATTR   %s %s %s", t.name, argString(args[0]), argString(args[1])))
 			}
 			return runtime.NIL, nil
@@ -883,10 +883,14 @@ func (t *T) LogLine(msg string) { t.logLineAt(t.pos, msg) }
 func (t *T) logLineAt(pos, msg string) {
 	line := pos + ": " + msg
 	t.appendEvent(Event{Log: line})
-	if t.suite.Verbose && t.suite.Emit != nil {
+	if t.suite.streams() {
 		t.suite.Emit("    " + line)
 	}
 }
+
+// streams reports whether log lines go out as they are written. A nil s is
+// that of a testing.T that code made itself, as test doubles do.
+func (s *Suite) streams() bool { return s != nil && s.Verbose && s.Emit != nil }
 
 // markHelper records the script function now invoking t.Helper. Like
 // testing.T, the mark belongs to the function rather than one activation.

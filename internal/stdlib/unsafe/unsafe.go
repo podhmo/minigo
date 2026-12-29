@@ -41,6 +41,51 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	}
 	uintptrTyp := &runtime.TypeDef{Name: "uintptr", Kind: runtime.KindNamedBasic}
 
+	slice := func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		n := int(stdlib.Int64Of(hostbridge.GoNative(args[1])))
+		// a nil pointer with len 0 is legal and reports the nil slice
+		// (Go panics only when len != 0) — typed nils keep their
+		// element type so the result is still a []T nil.
+		if tn, ok := runtime.Unwrap(args[0]).(*runtime.TypedNil); ok && tn.Typ != nil && tn.Typ.Kind == runtime.KindPointer {
+			if n == 0 {
+				return &runtime.TypedNil{Typ: sliceTypFromPtr(tn.Typ)}, nil
+			}
+			return nil, errors.New("unsafe: ptr is nil and len is not zero")
+		}
+		var typ *runtime.TypeDef
+		if ref, ok := runtime.Unwrap(args[0]).(*runtime.IndexRef); ok {
+			if sl := ref.Slice(); sl != nil {
+				typ = sliceTypFromPtr(sl.Typ)
+			}
+		}
+		view, err := stdlib.UnsafeSlice(args[0], args[1], typ)
+		if err != nil {
+			return nil, err
+		}
+		if view == nil {
+			return &runtime.TypedNil{Typ: typ}, nil
+		}
+		return view, nil
+	}
+
+	sliceAs := func(readOnly bool) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			ptd, ok := args[0].(*runtime.TypeDef)
+			if !ok {
+				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			n := stdlib.Int64Of(hostbridge.GoNative(args[2]))
+			if view, ok, err := minireflect.ViewSlice(hooks, vc, ptd, sliceTypFromPtr(ptd), args[1], n, readOnly); ok || err != nil {
+				return view, err
+			}
+			p, err := vc.Convert(ptd, args[1]) // an ordinary (*T)(p)
+			if err != nil {
+				return nil, err
+			}
+			return slice(vc, []runtime.Value{p, args[2]})
+		}
+	}
+
 	bind("unsafe", map[string]runtime.Value{
 		// unsafe.Pointer: a named pointer to the opaque ArbitraryType.
 		// Values carry it as a Named tag over the real ref, so *T <->
@@ -171,32 +216,11 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			}
 			return string(stdlib.ByteSlice(view)), nil
 		}},
-		"Slice": &runtime.BuiltinFunc{Name: "unsafe.Slice", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
-			n := int(stdlib.Int64Of(hostbridge.GoNative(args[1])))
-			// a nil pointer with len 0 is legal and reports the nil slice
-			// (Go panics only when len != 0) — typed nils keep their
-			// element type so the result is still a []T nil.
-			if tn, ok := runtime.Unwrap(args[0]).(*runtime.TypedNil); ok && tn.Typ != nil && tn.Typ.Kind == runtime.KindPointer {
-				if n == 0 {
-					return &runtime.TypedNil{Typ: sliceTypFromPtr(tn.Typ)}, nil
-				}
-				return nil, errors.New("unsafe: ptr is nil and len is not zero")
-			}
-			var typ *runtime.TypeDef
-			if ref, ok := runtime.Unwrap(args[0]).(*runtime.IndexRef); ok {
-				if sl := ref.Slice(); sl != nil {
-					typ = sliceTypFromPtr(sl.Typ)
-				}
-			}
-			view, err := stdlib.UnsafeSlice(args[0], args[1], typ)
-			if err != nil {
-				return nil, err
-			}
-			if view == nil {
-				return &runtime.TypedNil{Typ: typ}, nil
-			}
-			return view, nil
-		}},
+		"Slice": &runtime.BuiltinFunc{Name: "unsafe.Slice", Fn: slice},
+		// what the compiler makes of unsafe.Slice((*T)(p), n), the second where
+		// the slice is only read
+		"Slice·As":     &runtime.BuiltinFunc{Name: "unsafe.Slice·As", Fn: sliceAs(false)},
+		"SliceRead·As": &runtime.BuiltinFunc{Name: "unsafe.SliceRead·As", Fn: sliceAs(true)},
 	})
 }
 

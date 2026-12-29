@@ -3064,6 +3064,12 @@ func (v *RValue) invoke(args []runtime.Value) []*RValue {
 		if errors.As(err, &p) {
 			panic(p)
 		}
+		// A trap is no panic that the script may recover from, and one is
+		// how runtime.Goexit and testing.T.FailNow leave their callers.
+		var tr *runtime.Trap
+		if errors.As(err, &tr) {
+			panic(tr)
+		}
 		panic(&runtime.Panic{Value: fmt.Sprintf("reflect.Value.Call: %s", err)})
 	}
 	return v.callOut(r)

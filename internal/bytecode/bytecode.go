@@ -31,7 +31,7 @@ const (
 	OpSwap     // swap top two stack slots
 	OpRot3     // rotate top three: a,b,c -> b,c,a
 	OpPop      // discard top
-	OpNewLocal // pop -> new cell at slot A (variable declaration); B=1 makes it ReadOnly (local const)
+	OpNewLocal // pop -> new cell at slot A (variable declaration); B=NewConst makes it ReadOnly (local const), B=SameVar stores to the cell the slot has
 	OpRenewVar // replace cell at slot A with a fresh cell (per-iteration loop var)
 	OpLocal    // push cell(slot A).Elem
 	OpLocalTyp // push the declared typedef stamped on cell(slot A) (NIL when untyped)
@@ -227,6 +227,14 @@ const (
 // or OpDeref makes it leave its operand, under Sites[C], for the statement's
 // OpKeepTyp.
 const KeepBase = 2
+
+// B operands of OpNewLocal.
+const (
+	NewConst = 1
+	// SameVar is for the variables of a range loop in a file whose language
+	// version is before go1.22: all the iterations share them.
+	SameVar = 2
+)
 
 // OpNewGlobal B operand bits.
 const (

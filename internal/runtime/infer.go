@@ -3,6 +3,7 @@ package runtime
 import (
 	"go/ast"
 	"go/token"
+	"maps"
 	"strings"
 
 	"github.com/podhmo/minigo/syntax"
@@ -360,12 +361,21 @@ func (i *Inferer) CoreTypes(ctx *TypeDef, tset map[string]bool, binds map[string
 			if j >= len(cons) {
 				break
 			}
-			core := CoreTypeExpr(cons[j])
+			core, tilde := i.coreType(ctx, cons[j], 0)
 			if core == nil {
 				continue
 			}
 			td := typedefOfBind(binds[tp])
 			if td == nil {
+				// `P interface{ *T }` has no other argument than *T
+				if _, done := binds[tp]; !done && !tilde && tset[tp] && !mentionsAny(core, tset, binds) {
+					from := CloneUncached(ctx)
+					from.Binds = maps.Clone(binds)
+					if td, err := i.ResolveOperand(from, core); err == nil && td != nil {
+						binds[tp] = td
+						changed = true
+					}
+				}
 				continue
 			}
 			u := i.underlying(td)
@@ -384,26 +394,94 @@ func (i *Inferer) CoreTypes(ctx *TypeDef, tset map[string]bool, binds map[string
 	}
 }
 
-// CoreTypeExpr extracts the single composite type element of a
-// constraint — `~[]E`, `[]E`, `interface{ ~map[K]V }` — or nil.
-func CoreTypeExpr(c ast.Expr) ast.Expr {
+// coreType returns the single composite type element of a constraint,
+// `~[]E`, `[]E`, `interface{ *T; Set(int) }` or a declared interface of
+// that shape, spelled in ctx, and whether it has a tilde. It returns nil
+// for a constraint without one.
+func (i *Inferer) coreType(ctx *TypeDef, c ast.Expr, depth int) (core ast.Expr, tilde bool) {
+	if depth > 8 {
+		return nil, false
+	}
 	switch t := c.(type) {
 	case *ast.ParenExpr:
-		return CoreTypeExpr(t.X)
+		return i.coreType(ctx, t.X, depth)
 	case *ast.UnaryExpr:
 		if t.Op == token.TILDE && IsCompositeTypeExpr(t.X) {
-			return t.X
+			return t.X, true
 		}
 	case *ast.InterfaceType:
-		if t.Methods != nil && len(t.Methods.List) == 1 && len(t.Methods.List[0].Names) == 0 {
-			return CoreTypeExpr(t.Methods.List[0].Type)
+		if t.Methods == nil {
+			return nil, false
 		}
+		for _, f := range t.Methods.List {
+			if len(f.Names) > 0 {
+				continue
+			}
+			e, et := i.coreType(ctx, f.Type, depth+1)
+			if e == nil {
+				continue
+			}
+			if core != nil {
+				return nil, false
+			}
+			core, tilde = e, et
+		}
+		return core, tilde
+	case *ast.IndexExpr:
+		return i.declaredCore(ctx, t.X, []ast.Expr{t.Index}, depth)
+	case *ast.IndexListExpr:
+		return i.declaredCore(ctx, t.X, t.Indices, depth)
 	default:
 		if IsCompositeTypeExpr(c) {
-			return c
+			return c, false
 		}
 	}
-	return nil
+	return nil, false
+}
+
+// declaredCore is coreType for the generic constraint base[args...]. The
+// result names only args and basic types, since any other name could mean
+// something else where the constraint is used.
+func (i *Inferer) declaredCore(ctx *TypeDef, base ast.Expr, args []ast.Expr, depth int) (ast.Expr, bool) {
+	bt, err := i.resolveType(ctx, base)
+	if err != nil || bt == nil || bt.Kind != KindInterface || bt.Spec == nil || len(bt.TParams) != len(args) {
+		return nil, false
+	}
+	core, tilde := i.coreType(bt, bt.Spec.Type, depth+1)
+	if core == nil {
+		return nil, false
+	}
+	subs := map[string]ast.Expr{}
+	for j, name := range bt.TParams {
+		subs[name] = args[j]
+	}
+	known := true
+	ast.Inspect(core, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SelectorExpr, *ast.StructType, *ast.InterfaceType:
+			known = false
+		case *ast.Ident:
+			known = known && (subs[n.Name] != nil || BasicTypedef(n.Name) != nil)
+		}
+		return known
+	})
+	if !known {
+		return nil, false
+	}
+	return substTypeExprs(core, subs), tilde
+}
+
+// mentionsAny reports whether e names a type parameter of tset that has no
+// bind yet.
+func mentionsAny(e ast.Expr, tset map[string]bool, binds map[string]Value) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && tset[id.Name] && binds[id.Name] == nil {
+			found = true
+		}
+		return !found
+	})
+	return found
 }
 
 // IsCompositeTypeExpr reports whether e spells a composite type

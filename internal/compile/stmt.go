@@ -15,6 +15,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"go/version"
 	"strconv"
 
 	"github.com/podhmo/minigo/internal/bytecode"
@@ -295,7 +296,11 @@ func (c *compiler) forStmt(st *ast.ForStmt) {
 	// fresh binding per iteration — rebind them inside the body so closures
 	// (and goroutines) capture distinct cells, then copy the body's
 	// (possibly mutated) value back so post and the next cond see it.
+	// Before that the variables are the loop's: the body uses them directly.
 	shadows := loopInitNames(st.Init)
+	if c.sharedLoopVars() {
+		shadows = nil
+	}
 	c.fs.pushBlock()
 	var shadowPairs [][2]int
 	for _, name := range shadows {
@@ -404,6 +409,17 @@ func (c *compiler) rangeStmt(st *ast.RangeStmt) {
 	// iteration, not on the exit probe). `:=` only allows ident targets
 	// and keeps the store-target path.
 	useRefs := st.Tok != token.DEFINE
+	bindOp := 0
+	if !useRefs && c.sharedLoopVars() {
+		// the variables are the loop's, which each entry makes anew
+		bindOp = bytecode.SameVar
+		for _, e := range []ast.Expr{st.Key, st.Value} {
+			if id, ok := e.(*ast.Ident); ok && id.Name != "_" {
+				c.emit(bytecode.OpNil, 0, 0, id.Pos())
+				c.emit(bytecode.OpNewLocal, c.fs.declare(id.Name, id.Pos()), 0, id.Pos())
+			}
+		}
+	}
 	topIP := len(c.ch.Code)
 	nextI := c.emit3(bytecode.OpRangeNext, 0, itSlot, nc, st.Pos())
 	lc.continueIP = topIP
@@ -420,12 +436,12 @@ func (c *compiler) rangeStmt(st *ast.RangeStmt) {
 		// OpRangeNext pushes nvars values (key, val); bind in reverse.
 		keyTyp, valTyp, tfile, deferred := c.rangeVarTyps(st.X)
 		if st.Value != nil {
-			c.bindRangeVar(st.Value, st.Tok == token.DEFINE)
+			c.bindRangeVar(st.Value, bindOp)
 			c.noteBindVar(st.Value, valTyp, tfile, st.Tok == token.DEFINE)
 			c.keepRangeTyp(st.Value, valTyp, bytecode.KeepRangeElem, itSlot)
 		}
 		if st.Key != nil {
-			c.bindRangeVar(st.Key, st.Tok == token.DEFINE)
+			c.bindRangeVar(st.Key, bindOp)
 			c.noteBindVar(st.Key, keyTyp, tfile, st.Tok == token.DEFINE)
 			c.keepRangeTyp(st.Key, keyTyp, bytecode.KeepRangeKey, itSlot)
 		}
@@ -461,12 +477,31 @@ func (c *compiler) rangeStarLazy(e ast.Expr) bool {
 	return storageShape(e, true) && !c.lenOperandCalls(e)
 }
 
-func (c *compiler) bindRangeVar(e ast.Expr, define bool) {
-	if id, ok := e.(*ast.Ident); ok && id.Name == "_" {
+// sharedLoopVars reports whether the iterations of a loop share the variables
+// it declares, as they do in a file whose language version is before go1.22.
+func (c *compiler) sharedLoopVars() bool {
+	if c.file == nil || c.file.AST == nil {
+		return false
+	}
+	lang := c.file.Lang()
+	return lang != "" && version.Compare(lang, "go1.22") < 0
+}
+
+// bindRangeVar pops the value of the variable that the range clause declares
+// as e. mode is the B operand of its OpNewLocal.
+func (c *compiler) bindRangeVar(e ast.Expr, mode int) {
+	id, ok := e.(*ast.Ident)
+	if ok && id.Name == "_" {
 		c.emit(bytecode.OpPop, 0, 0, e.Pos())
 		return
 	}
-	c.storeTarget(e, define)
+	if ok && mode == bytecode.SameVar {
+		if b, found := c.fs.lookupLocal(id.Name); found {
+			c.emit(bytecode.OpNewLocal, b, mode, e.Pos())
+			return
+		}
+	}
+	c.storeTarget(e, true)
 }
 
 // noteBindVar records the static type a `:=` bind introduces — a range
