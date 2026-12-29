@@ -44,6 +44,8 @@ type VM struct {
 	// intKinds caches intKindOf; nextIntKind is the entry to replace next.
 	intKinds    [4]intKind
 	nextIntKind int
+	// switching is the OpSwitch whose cases are being tested, if any.
+	switching switching
 
 	H Hooks
 

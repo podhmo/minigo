@@ -105,6 +105,11 @@ func (v *VM) pushCond(f *frame, code []bytecode.Instruction, cond, replace bool)
 				f.ip = int(code[ip].A)
 			}
 			return
+		case bytecode.OpCaseTrue:
+			if !cond {
+				f.ip = ip + 1
+				return
+			}
 		case bytecode.OpDup:
 			// OpDup, jump over the right operand, OpPop
 			if ip+2 >= len(code) || code[ip+2].Op != bytecode.OpPop {
