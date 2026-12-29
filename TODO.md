@@ -153,7 +153,7 @@ migration; history above that point lives in the source repository.
   - [x] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
   - [x] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
   - [x] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
-  - [ ] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
+  - [x] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
   - [ ] `bits.Div64` and its relatives panic with a nil value instead of a runtime error (`bits_div_panic_value`).
   - [ ] `reflect.Type.Bits` panics for `uintptr` (`reflect_uintptr_bits`).
   - [ ] an explicit pointer type argument, `from[T, *T](...)`, does not satisfy `interface{ Set(string); *B }` (`generic_pointer_constraint_explicit`).

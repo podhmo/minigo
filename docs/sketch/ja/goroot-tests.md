@@ -76,7 +76,7 @@
 | `slog.NewJSONHandler` に渡した値の `MarshalJSON` が panic する | `"!PANIC: boom"` | `{}` |
 | `bits.Div64(1, 0, 0)` の panic の値 | `integer divide by zero` | `panic called with nil argument` |
 
-上の 3 件は、この測定の後に直した。同じ場所にあった、`time.Duration` どうしの割り算の結果が `int` になる誤り（`d / time.Millisecond` を `1µs` ではなく `1000` と表示する）も直した。
+上の 4 件は、この測定の後に直した。同じ場所にあった、`time.Duration` どうしの割り算の結果が `int` になる誤り（`d / time.Millisecond` を `1µs` ではなく `1000` と表示する）も直した。
 
 エラーで止まるもの:
 
