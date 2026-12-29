@@ -1624,7 +1624,7 @@ func (v *VM) index(f *frame, base, idx runtime.Value) runtime.Value {
 		if i < 0 && v.boundUnsigned(rawIdx) {
 			panic(runtime.BoundsPanic(uint64(i), len(b)))
 		}
-		return runtime.Tag(v.builtinTypedef("uint8"), int64(b[i]))
+		return runtime.ByteValue(b[i])
 	case *runtime.GoValue:
 		// a boxed host named map or slice (url.Values, http.Header,
 		// net.IP) keeps its box for method dispatch; index the host
