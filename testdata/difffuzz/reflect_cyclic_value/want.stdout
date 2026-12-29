@@ -1,0 +1,6 @@
+*interface {} interface *interface {}
+true
+*main.node *main.node
+map[string]interface {} true
+[]interface {} true
+**interface {} interface

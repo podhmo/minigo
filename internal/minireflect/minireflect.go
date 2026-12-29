@@ -86,6 +86,9 @@ type Hooks struct {
 	// HostTwin returns the typedef scripts see for a named host type,
 	// nil when no package declares one.
 	HostTwin func(rt reflect.Type) *runtime.TypeDef
+	// UnsafePointer returns the typedef of unsafe.Pointer. Without it,
+	// pointers this package makes are of no particular type.
+	UnsafePointer func() *runtime.TypeDef
 	// ConstEval evaluates a constant expression at package scope, for the
 	// length of an array type. Nil leaves only lengths evaluated before.
 	ConstEval func(pkg *runtime.Package, file *syntax.File, x ast.Expr) (constant.Value, bool)
@@ -1260,6 +1263,10 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 			// reflect.Append raise its own 'unknown method' panic.
 			reflect.Append(s.rv)
 		}
+		s.mustBeExportedArg()
+		for _, x := range xvs {
+			x.mustBeExported("Set")
+		}
 		in := make([]reflect.Value, len(elems))
 		for i, el := range elems {
 			rv, err := toHost(el, s.rv.Type().Elem(), e)
@@ -1274,6 +1281,10 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 	// with 'reflect: call of unknown method on X Value'.
 	if s.Kind() != reflect.Slice {
 		trap("call of unknown method on %s Value", s.kindStr())
+	}
+	s.mustBeExportedArg()
+	for _, x := range xvs {
+		x.mustBeExported("Set")
 	}
 	// nil and named slices normalize to a slice header like every other
 	// slice accessor — a nil slice appends into fresh backing, and the
@@ -1325,6 +1336,8 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 			// raise its own 'unknown method' panic.
 			reflect.AppendSlice(s.rv, t.rv)
 		}
+		s.mustBeExportedArg()
+		t.mustBeExportedArg()
 		return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.AppendSlice(s.rv, t.rv)}), nil
 	}
 	// Go's MustBe(Slice) fires on either operand before copying —
@@ -1347,6 +1360,8 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 			plain("reflect.AppendSlice: %s != %s", dt.String(), st.String())
 		}
 	}
+	s.mustBeExportedArg()
+	t.mustBeExportedArg()
 	var out *runtime.Slice
 	if bs, ok := byteAppendBase(sl, detd); ok {
 		add := make([]byte, 0, tl.Len())
@@ -1382,6 +1397,10 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 		return nil, fmt.Errorf("reflect.Copy: args must be reflect.Value")
 	}
 	if d.host() && s.host() {
+		if d.Kind() == reflect.Slice || d.Kind() == reflect.Array {
+			d.mustBeExportedArg()
+			s.mustBeExportedArg()
+		}
 		return int64(reflect.Copy(d.rv, s.rv)), nil
 	}
 	// Go's checks, in order: the destination must be a slice or an
@@ -1398,6 +1417,8 @@ func (e *Env) copy_(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	if sk != reflect.Slice && sk != reflect.Array && sk != reflect.String {
 		trap("call of reflect.Copy on %s Value", s.kindStr())
 	}
+	d.mustBeExportedArg()
+	s.mustBeExportedArg()
 	// nil and named slices normalize to slice headers like Append —
 	// copying to or from a nil slice copies zero elements.
 	ds := d.sliceView()

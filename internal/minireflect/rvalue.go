@@ -390,9 +390,10 @@ func typeOfValue(e *Env, v runtime.Value) *runtime.TypeDef {
 	case *runtime.Cell:
 		// the slot's declared type is authoritative: `var v I` keeps the
 		// interface typedef even when the slot currently holds nil.
-		et := typeOfValue(e, x.Value())
-		if td := x.DeclaredTyp(); td != nil {
-			et = td
+		// The slot is not read then: a pointer can lead back to it.
+		et := x.DeclaredTyp()
+		if et == nil {
+			et = typeOfValue(e, x.Value())
 		}
 		return e.pointerTd(et)
 	case *runtime.FieldRef:
@@ -829,7 +830,9 @@ func (v *RValue) Addr() *RValue {
 		if !v.rv.CanAddr() {
 			plain("reflect.Value.Addr of unaddressable value")
 		}
-		return v.e.wrapHost(v.vc, v.rv.Addr())
+		w := v.e.wrapHost(v.vc, v.rv.Addr())
+		w.ro, w.embedRO = v.ro, v.embedRO
+		return w
 	}
 	if v.ref == nil {
 		plain("reflect.Value.Addr of unaddressable value")
@@ -847,7 +850,9 @@ func (v *RValue) Addr() *RValue {
 		ptd.Pkg, ptd.File = td.Pkg, td.File
 	}
 	// the ref-view object itself IS the pointer value
-	return v.e.wrap(v.vc, v.ref, nil, ptd)
+	w := v.e.wrap(v.vc, v.ref, nil, ptd)
+	w.ro, w.embedRO = v.ro, v.embedRO
+	return w
 }
 
 func (v *RValue) CanAddr() bool {
@@ -879,13 +884,27 @@ func (v *RValue) expectKind(name string, kinds ...reflect.Kind) {
 	plain("reflect: call of reflect.Value.%s on %s Value", name, v.kindStr())
 }
 
+// mustBeExported panics like Go's method of that name: the reflect.Value
+// method name may not use a value read through an unexported field.
+func (v *RValue) mustBeExported(name string) {
+	if v != nil && v.ro {
+		trap("reflect.Value.%s using value obtained using unexported field", name)
+	}
+}
+
+// mustBeExportedArg is [RValue.mustBeExported] for an argument of a function
+// such as reflect.Copy, which go's panic does not name.
+func (v *RValue) mustBeExportedArg() {
+	if v.ro {
+		trap("unknown method using value obtained using unexported field")
+	}
+}
+
 // mustBeSettable checks Go's mustBeAssignable — the ro/unaddressable
 // gates run before the kind gate in every scalar setter, and the panic
 // names the caller's method, not Set.
 func (v *RValue) mustBeSettable(name string) {
-	if v.ro {
-		trap("reflect.Value.%s using value obtained using unexported field", name)
-	}
+	v.mustBeExported(name)
 	if v.ref == nil {
 		trap("reflect.Value.%s using unaddressable value", name)
 	}
@@ -1766,8 +1785,8 @@ func addrOf(v runtime.Value) uintptr {
 		// a reflect.Type is a pointer to the one descriptor of its type
 		return uintptr(unsafe.Pointer(t))
 	}
-	if a, ok := runtime.AddrOf(v); ok {
-		return a
+	if p, ok := runtime.AddrOf(v); ok {
+		return uintptr(p)
 	}
 	return fakeAddr
 }
@@ -1880,7 +1899,9 @@ func (v *RValue) MapIndex(k *RValue) *RValue {
 	// and there is no ref-view, matching minigo's own map model
 	// (IndexRef on a map writes nothing useful).
 	if got, ok := m.Get(normVal(k.ifaceVal())); ok {
-		return v.e.wrap(v.vc, runtime.Copy(got), nil, etd)
+		w := v.e.wrap(v.vc, runtime.Copy(got), nil, etd)
+		w.ro = v.ro || k.ro
+		return w
 	}
 	return &RValue{e: v.e, vc: v.vc}
 }
@@ -1888,7 +1909,11 @@ func (v *RValue) MapIndex(k *RValue) *RValue {
 func (v *RValue) MapKeys() []*RValue {
 	v.mustValid("MapKeys")
 	if v.host() {
-		return v.e.wrapHostValues(v.vc, v.rv.MapKeys())
+		out := v.e.wrapHostValues(v.vc, v.rv.MapKeys())
+		for _, w := range out {
+			w.ro = v.ro
+		}
+		return out
 	}
 	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	if !ok {
@@ -1907,13 +1932,19 @@ func (v *RValue) MapKeys() []*RValue {
 	out := make([]*RValue, 0, m.Len())
 	display, _ := m.SnapshotKeys()
 	for _, k := range display {
-		out = append(out, v.e.wrap(v.vc, k, nil, ktd))
+		w := v.e.wrap(v.vc, k, nil, ktd)
+		w.ro = v.ro
+		out = append(out, w)
 	}
 	return out
 }
 
 func (v *RValue) SetMapIndex(k, x *RValue) {
 	v.mustValid("SetMapIndex")
+	if v.Kind() == reflect.Map {
+		v.mustBeExported("SetMapIndex")
+		k.mustBeExported("SetMapIndex")
+	}
 	if v.host() {
 		// same order as MapIndex: the kind check precedes the
 		// key/value marshal.
@@ -1955,6 +1986,7 @@ func (v *RValue) SetMapIndex(k, x *RValue) {
 			plain("reflect.Value.SetMapIndex: value of type %s is not assignable to type %s", xt.String(), kt.String())
 		}
 	}
+	x.mustBeExported("SetMapIndex")
 	if !x.IsValid() {
 		if m != nil {
 			m.Delete(normVal(k.ifaceVal()))
@@ -1980,7 +2012,7 @@ func (v *RValue) SetMapIndex(k, x *RValue) {
 func (v *RValue) MapRange() *MapIter {
 	v.mustValid("MapRange")
 	if v.host() {
-		return &MapIter{e: v.e, vc: v.vc, hit: v.rv.MapRange()}
+		return &MapIter{e: v.e, vc: v.vc, hit: v.rv.MapRange(), ro: v.ro}
 	}
 	m, ok := runtime.Unwrap(v.get()).(*runtime.Map)
 	if !ok {
@@ -2002,7 +2034,7 @@ func (v *RValue) MapRange() *MapIter {
 		ktd = v.e.keyTdOf(v.td)
 		etd = v.e.elemOf(v.td)
 	}
-	return &MapIter{e: v.e, vc: v.vc, m: m, keys: keys, ckeys: ckeys, ktd: ktd, etd: etd}
+	return &MapIter{e: v.e, vc: v.vc, m: m, keys: keys, ckeys: ckeys, ktd: ktd, etd: etd, ro: v.ro}
 }
 
 // MapIter is minigo's reflect.MapIter.
@@ -2016,6 +2048,7 @@ type MapIter struct {
 	ktd   *runtime.TypeDef
 	etd   *runtime.TypeDef
 	hit   *reflect.MapIter
+	ro    bool // the map was obtained through an unexported field
 }
 
 // Next advances the iterator. For a script map, a key added during
@@ -2036,7 +2069,9 @@ func (it *MapIter) Next() bool {
 
 func (it *MapIter) Key() *RValue {
 	if it.hit != nil {
-		return it.e.wrapHost(it.vc, it.hit.Key())
+		w := it.e.wrapHost(it.vc, it.hit.Key())
+		w.ro = it.ro
+		return w
 	}
 	if it.i == 0 {
 		plain("MapIter.Key called before Next")
@@ -2044,12 +2079,16 @@ func (it *MapIter) Key() *RValue {
 	if it.i > len(it.keys) {
 		plain("MapIter.Key called on exhausted iterator")
 	}
-	return it.e.wrap(it.vc, it.keys[it.i-1], nil, it.ktd)
+	w := it.e.wrap(it.vc, it.keys[it.i-1], nil, it.ktd)
+	w.ro = it.ro
+	return w
 }
 
 func (it *MapIter) Value() *RValue {
 	if it.hit != nil {
-		return it.e.wrapHost(it.vc, it.hit.Value())
+		w := it.e.wrapHost(it.vc, it.hit.Value())
+		w.ro = it.ro
+		return w
 	}
 	if it.i == 0 {
 		plain("MapIter.Value called before Next")
@@ -2058,12 +2097,15 @@ func (it *MapIter) Value() *RValue {
 		plain("MapIter.Value called on exhausted iterator")
 	}
 	got, _ := it.m.LookupCanonical(it.ckeys[it.i-1])
-	return it.e.wrap(it.vc, runtime.Copy(got), nil, it.etd)
+	w := it.e.wrap(it.vc, runtime.Copy(got), nil, it.etd)
+	w.ro = it.ro
+	return w
 }
 
 func (it *MapIter) Reset(v *RValue) {
 	if it.hit != nil {
 		it.hit.Reset(v.rv)
+		it.ro = v.ro
 		return
 	}
 	nv := v.MapRange()
@@ -2098,6 +2140,7 @@ func (v *RValue) setIter(it *MapIter, at func(*MapIter) *RValue, name, mapName s
 		return
 	}
 	v.mustBeSettable(name)
+	x.mustBeExported(name)
 	if vt, xt := v.Type(), x.Type(); vt != nil && xt != nil && !xt.AssignableTo(vt) {
 		plain("%s: value of type %s is not assignable to type %s", mapName, xt.String(), vt.String())
 	}
@@ -2924,6 +2967,9 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 
 func (v *RValue) Call(in []*RValue) []*RValue {
 	v.mustValid("Call")
+	if v.Kind() == reflect.Func {
+		v.mustBeExported("Call")
+	}
 	if v.host() {
 		// Go checks the func kind before reading the signature — a
 		// non-func receiver dies on 'call of reflect.Value.Call on
@@ -2949,6 +2995,7 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 			return res
 		}
 		for i, a := range in {
+			a.mustBeExported("Call")
 			var pt reflect.Type
 			if mt.IsVariadic() && i >= mt.NumIn()-1 {
 				pt = mt.In(mt.NumIn() - 1).Elem()
@@ -2969,6 +3016,9 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 	// precede the caller check — a vc-less Func Value (e.g.
 	// Type.Method(i).Func) still panics on arity like Go.
 	v.checkCallArgs(in, false)
+	for _, a := range in {
+		a.mustBeExported("Call")
+	}
 
 	if v.vc == nil {
 		trap("minireflect: reflect.Value.Call needs a caller context")
@@ -3240,6 +3290,9 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 	// Go assigns the slice to the variadic parameter, so the script side
 	// spreads its elements into the trailing args, mirroring `f(xs...)`.
 	v.mustValid("CallSlice")
+	if v.Kind() == reflect.Func {
+		v.mustBeExported("CallSlice")
+	}
 	if v.host() {
 		// same order as Call: the kind check precedes the
 		// signature reads.
@@ -3255,6 +3308,7 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 		}
 		args := make([]reflect.Value, len(in))
 		for i, a := range in {
+			a.mustBeExported("CallSlice")
 			pt := mt.In(min(i, mt.NumIn()-1))
 			rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
 			if err != nil {
@@ -3278,6 +3332,9 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 
 	}
 	v.checkCallArgs(in, true)
+	for _, a := range in {
+		a.mustBeExported("CallSlice")
+	}
 	if v.vc == nil {
 		trap("minireflect: reflect.Value.CallSlice needs a caller context")
 	}
@@ -3324,6 +3381,12 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 }
 
 func (v *RValue) Method(i int) *RValue {
+	m := v.methodAt(i)
+	m.ro = v != nil && v.ro
+	return m
+}
+
+func (v *RValue) methodAt(i int) *RValue {
 	v.mustValid("Method")
 	if v.host() {
 		if recv, api, facade := v.methodRecv(); facade {
@@ -3342,7 +3405,7 @@ func (v *RValue) Method(i int) *RValue {
 	if i < 0 || i >= len(names) {
 		panic(&runtime.Panic{Value: "reflect: Method index out of range"})
 	}
-	return v.MethodByName(names[i])
+	return v.methodByName(names[i])
 }
 
 // methodRecv is the host Value a reflected method binds as its receiver.
@@ -3392,6 +3455,12 @@ func (v *RValue) NumMethod() int {
 }
 
 func (v *RValue) MethodByName(name string) *RValue {
+	m := v.methodByName(name)
+	m.ro = v != nil && v.ro
+	return m
+}
+
+func (v *RValue) methodByName(name string) *RValue {
 	// Binds through the caller's member dispatch; unexported members stay
 	// invisible, like Go.
 	v.mustValid("MethodByName")
@@ -3743,7 +3812,7 @@ func (v *RValue) Pointer() uintptr {
 			return 0
 		}
 		if v.symbol != "" {
-			return runtime.WrapperAddr(v.method, v.symbol)
+			return uintptr(runtime.WrapperAddr(v.method, v.symbol))
 		}
 		return addrOf(v.get())
 	}
@@ -3751,29 +3820,69 @@ func (v *RValue) Pointer() uintptr {
 	return 0
 }
 
-// UnsafePointer returns, for a script value, the value itself instead of
-// an address, or nil for a nil pointer (or empty string).
+// UnsafePointer returns an unsafe.Pointer that equals another one exactly when
+// go's would. It converts back to a pointer for a pointer or a slice; for a
+// map, a channel or a function it only identifies the value.
 func (v *RValue) UnsafePointer() Loose {
 	v.mustValid("UnsafePointer")
+	host := func(p unsafe.Pointer) runtime.Value {
+		if p == nil {
+			return nil
+		}
+		return &runtime.GoValue{V: p}
+	}
+	var x runtime.Value
 	if v.host() {
-		return v.rv.UnsafePointer()
-	}
-	switch v.Kind() {
-	case reflect.String:
-		if s, ok := runtime.Unwrap(runtime.Unwrap(v.get())).(string); ok && s == "" {
-			return nil
+		x = host(v.rv.UnsafePointer())
+	} else {
+		x = runtime.Unwrap(v.get())
+		switch v.Kind() {
+		case reflect.String:
+			if s, ok := x.(string); ok && s == "" {
+				x = nil
+			} else if ok {
+				x = &runtime.GoValue{V: &runtime.StringPtr{S: s}}
+			}
+		case reflect.Slice:
+			if v.IsNil() {
+				x = nil
+			} else if s, ok := x.(*runtime.Slice); ok {
+				x = &runtime.IndexRef{Base: s, Key: int64(0)}
+			}
+		case reflect.Chan, reflect.Func, reflect.Map:
+			if v.IsNil() {
+				x = nil
+			} else if v.symbol != "" {
+				x = host(runtime.WrapperAddr(v.method, v.symbol))
+			} else if p, ok := runtime.AddrOf(x); ok {
+				x = host(p)
+			} else {
+				x = host(unsafe.Pointer(&unknownAddr))
+			}
+		case reflect.Ptr, reflect.UnsafePointer:
+			if v.IsNil() {
+				x = nil
+			}
+		default:
+			trap("call of reflect.Value.UnsafePointer on %s Value", v.kindStr())
 		}
-		return v.get()
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Ptr,
-		reflect.Slice, reflect.UnsafePointer:
-		if v.IsNil() {
-			return nil
-		}
-		return v.get()
 	}
-	trap("call of reflect.Value.UnsafePointer on %s Value", v.kindStr())
-	return nil
+	if v.e == nil || v.e.h.UnsafePointer == nil {
+		return x
+	}
+	td := v.e.h.UnsafePointer()
+	switch {
+	case td == nil:
+		return x
+	case x == nil:
+		return &runtime.TypedNil{Typ: td}
+	}
+	return runtime.Tag(td, x)
 }
+
+// unknownAddr is what [RValue.UnsafePointer] points at for a value without an
+// address of its own.
+var unknownAddr byte
 
 // UnsafeAddr reports, for a script value, the address of its location as
 // [runtime.AddrOf] sees it. reflect.NewAt accepts the address back for as
@@ -3873,6 +3982,9 @@ func (v *RValue) OverflowComplex(x complex128) bool {
 
 func (v *RValue) Recv() (*RValue, bool) {
 	v.mustValid("Recv")
+	if v.Kind() == reflect.Chan {
+		v.mustBeExported("Recv")
+	}
 	if v.host() {
 		x, ok := v.rv.Recv()
 		return v.e.wrapHost(v.vc, x), ok
@@ -3887,6 +3999,10 @@ func (v *RValue) Recv() (*RValue, bool) {
 
 func (v *RValue) Send(x *RValue) {
 	v.mustValid("Send")
+	if v.Kind() == reflect.Chan {
+		v.mustBeExported("Send")
+		x.mustBeExported("Send")
+	}
 	if v.host() {
 		// Go checks the chan kind before touching the element — a
 		// non-chan receiver dies on 'call of reflect.Value.Send on
@@ -3911,6 +4027,9 @@ func (v *RValue) Send(x *RValue) {
 
 func (v *RValue) TryRecv() (*RValue, bool) {
 	v.mustValid("TryRecv")
+	if v.Kind() == reflect.Chan {
+		v.mustBeExported("TryRecv")
+	}
 	if v.host() {
 		x, ok := v.rv.TryRecv()
 		return v.e.wrapHost(v.vc, x), ok
@@ -3929,6 +4048,10 @@ func (v *RValue) TryRecv() (*RValue, bool) {
 
 func (v *RValue) TrySend(x *RValue) bool {
 	v.mustValid("TrySend")
+	if v.Kind() == reflect.Chan {
+		v.mustBeExported("TrySend")
+		x.mustBeExported("TrySend")
+	}
 	if v.host() {
 		// same order as Send: the receiver kind check precedes any
 		// work on the argument.
@@ -3955,6 +4078,9 @@ func (v *RValue) TrySend(x *RValue) bool {
 
 func (v *RValue) Close() {
 	v.mustValid("Close")
+	if v.Kind() == reflect.Chan {
+		v.mustBeExported("Close")
+	}
 	if v.host() {
 		v.rv.Close()
 		return
