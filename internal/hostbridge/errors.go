@@ -319,29 +319,11 @@ func HoldsError(t Type) bool {
 	return t.Kind() == reflect.Interface || t.Implements(reflect.TypeFor[error]())
 }
 
-// HostFieldType is the type of the field r refers to when its base is a
-// host struct or a pointer to one, else nil.
+// HostFieldType is the type of the field r refers to when that is one of a
+// host struct, else nil.
 func HostFieldType(r *runtime.FieldRef) Type {
-	base := runtime.Unwrap(r.Base)
-	for range 100 { // a pointer chain may be cyclic
-		if gv, ok := base.(*runtime.GoValue); ok {
-			rt := reflect.TypeOf(gv.V)
-			for rt != nil && rt.Kind() == reflect.Pointer {
-				rt = rt.Elem()
-			}
-			if rt == nil || rt.Kind() != reflect.Struct {
-				return nil
-			}
-			if f, ok := rt.FieldByName(r.Name); ok {
-				return f.Type
-			}
-			return nil
-		}
-		next, ok := runtime.Deref(base)
-		if !ok {
-			return nil
-		}
-		base = runtime.Unwrap(next)
+	if f := runtime.HostField(r); f.IsValid() {
+		return f.Type()
 	}
 	return nil
 }
@@ -383,7 +365,7 @@ func errKids(err error) []error {
 // `Unwrap() error` is the single cause.
 func (e *ScriptError) errKids() []error {
 	m, ok := runtime.IfaceMember(e.C, e.V, "Unwrap")
-	if !ok {
+	if !ok || !implements(e.C, e.V, "Unwrap", unwrapIfaceExpr) && !implements(e.C, e.V, "Unwrap", unwrapAllIfaceExpr) {
 		return nil
 	}
 	r, err := runtime.CallMethod(e.C, m, nil)
@@ -477,7 +459,7 @@ func (e *ScriptError) Timeout() bool {
 // `Timeout() bool` interface — gc ignores it too.
 func (e *ScriptError) callBool(name string, args []runtime.Value) bool {
 	m, ok := runtime.IfaceMember(e.C, e.V, name)
-	if !ok {
+	if !ok || !implements(e.C, e.V, name, errorIfaceExprs[name]) {
 		return false
 	}
 	r, err := runtime.CallMethod(e.C, m, args)

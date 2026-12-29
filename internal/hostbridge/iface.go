@@ -37,7 +37,14 @@ import (
 // scriptIfaceW* variants adaptIface picks when the script declares them.
 var (
 	writeStringIfaceExpr = mustParseExpr("interface{ WriteString(string) (int, error) }")
-	readByteIfaceExpr    = mustParseExpr("interface{ ReadByte() (byte, error) }")
+	errorIfaceExprs      = map[string]ast.Expr{
+		"Is":      mustParseExpr("interface{ Is(error) bool }"),
+		"As":      mustParseExpr("interface{ As(any) bool }"),
+		"Timeout": mustParseExpr("interface{ Timeout() bool }"),
+	}
+	unwrapIfaceExpr    = mustParseExpr("interface{ Unwrap() error }")
+	unwrapAllIfaceExpr = mustParseExpr("interface{ Unwrap() []error }")
+	readByteIfaceExpr  = mustParseExpr("interface{ ReadByte() (byte, error) }")
 )
 
 func mustParseExpr(src string) ast.Expr {

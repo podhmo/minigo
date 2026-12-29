@@ -128,7 +128,7 @@ func (v *VM) loop(f *frame) {
 						}
 						break
 					}
-					if _, isStruct := e.(*runtime.Struct); !isStruct {
+					if _, isStruct := e.(*runtime.Struct); !isStruct && !runtime.HostStructTagged(gv) {
 						base = gv
 					} else if ins.B == 0 {
 						base = v.pinReceiver(base)

@@ -239,7 +239,7 @@ migration; history above that point lives in the source repository.
 - [ ] **what the eleventh ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §18), one line for each cause.
   - [ ] `unsafe.Slice((*uint16)(p), n)` over bytes traps when the slice is written, kept or passed on (goja's typed arrays: export, `fill` and search). A pointer to one number of another type follows the memory; a slice of them does not yet.
   - [ ] the words of a `big.Int` cannot be hashed as bytes (goja `TestMapHash`).
-  - [ ] a word stored through a kept `*iface` pointer is read when it is stored: a later write to the memory it points to is not seen through the interface value.
+  - [ ] a data word stored into an interface through `unsafe` (`(*iface)(unsafe.Pointer(&v)).word = unsafe.Pointer(&x)`) is read when it is stored: a later `x = 9` is not seen in `v` ([#1768 review](https://github.com/podhmo/minigo/pull/1768#discussion_r5088441005)). Go's compiler takes the data of an interface for immutable, so no program can rely on it, and following it would cost a check at every read of an interface.
   - [ ] tests that wait for the garbage collector to clear a weak map or run a finalizer (goja, gopher-lua `TestLocalVarFree`).
   - [ ] a `*testing.T` set into a parameter through `reflect` is not the script's one (goja `TestToValueInterface`).
   - [ ] goja's parser test nests deeper than the 50,000 calls a script may (`TestParseNestingDepth`).

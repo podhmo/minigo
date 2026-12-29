@@ -502,13 +502,18 @@ func jsonMarshalerFuncType(fn *runtime.Function, ft *ast.FuncType) bool {
 			return false
 		}
 	}
-	r0 := jsonResolveAlias(ft.Results.List[0].Type, fn, nil)
-	at, ok := r0.(*ast.ArrayType)
-	if !ok || at.Len != nil || !jsonByteExpr(at.Elt, fn) {
-		return false
-	}
-	r1 := jsonResolveAlias(ft.Results.List[1].Type, fn, nil)
-	id, ok := r1.(*ast.Ident)
+	return jsonBytesExpr(ft.Results.List[0].Type, fn) && jsonErrorExpr(ft.Results.List[1].Type, fn)
+}
+
+// jsonBytesExpr reports whether e in the signature of fn is []byte.
+func jsonBytesExpr(e ast.Expr, fn *runtime.Function) bool {
+	at, ok := jsonResolveAlias(e, fn, nil).(*ast.ArrayType)
+	return ok && at.Len == nil && jsonByteExpr(at.Elt, fn)
+}
+
+// jsonErrorExpr reports whether e in the signature of fn is error.
+func jsonErrorExpr(e ast.Expr, fn *runtime.Function) bool {
+	id, ok := jsonResolveAlias(e, fn, nil).(*ast.Ident)
 	return ok && id.Name == "error" && jsonPkgTypeSpec(fn, "error") == nil
 }
 

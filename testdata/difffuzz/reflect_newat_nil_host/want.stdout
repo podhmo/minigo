@@ -1,0 +1,12 @@
+true *time.Time true
+true *url.URL ptr false *url.URL 0
+true *time.Duration ptr false *time.Duration 0
+true *int ptr false *int 0
+true *string ptr false *string 0
+true *[]int ptr false *[]int 0
+true *map[string]int ptr false *map[string]int 0
+true **time.Time ptr false **time.Time 0
+true *[]time.Time ptr false *[]time.Time 0
+true *error ptr false *error 0
+true *func() ptr false *func() 0
+true false

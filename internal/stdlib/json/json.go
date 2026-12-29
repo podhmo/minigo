@@ -740,7 +740,8 @@ func jsonUnmarshalShape(m runtime.Value) bool {
 		return false
 	}
 	ft := b.Fn.Decl.Type
-	return runtime.FieldListLen(ft.Params) == 1 && ft.Results != nil && len(ft.Results.List) == 1
+	return runtime.FieldListLen(ft.Params) == 1 && runtime.FieldListLen(ft.Results) == 1 &&
+		jsonBytesExpr(ft.Params.List[0].Type, b.Fn) && jsonErrorExpr(ft.Results.List[0].Type, b.Fn)
 }
 
 // jsonAllocPointee builds the pointee gc's indirect() allocates for a

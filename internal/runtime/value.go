@@ -663,6 +663,9 @@ func (r *FieldRef) Get() (Value, bool) {
 	if st, idx, ok := r.find(); ok {
 		return st.Fields[idx], true
 	}
+	if f, ok := r.hostScalar(); ok {
+		return loadHostScalar(f)
+	}
 	return nil, false
 }
 
@@ -672,6 +675,9 @@ func (r *FieldRef) Set(v Value) bool {
 	if st, idx, ok := r.find(); ok {
 		st.Fields[idx] = v
 		return true
+	}
+	if f, ok := r.hostScalar(); ok {
+		return storeHostScalar(f, v)
 	}
 	return false
 }

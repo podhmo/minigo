@@ -1,0 +1,19 @@
+a a 1
+1s 1s 1s
+*time.Duration 1s
+b b
+{1 2 3 4}
+{1 3 2 4}
+{0 10 20 4} 20
+[{1 1 1 3} {2 2 2 6}]
+zz other
+2 2 true
+true
+{s lx} lx
+true true true false
+true
+ns
+nt true false
+{f lx}
+{f lx} {f changed}
+true

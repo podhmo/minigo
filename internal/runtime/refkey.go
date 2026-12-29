@@ -25,6 +25,9 @@ func RefKey(ref Value) any {
 	case *FieldRef:
 		st, idx, ok := r.Find()
 		if !ok {
+			if f := HostField(r); f.CanAddr() && f.CanInterface() {
+				return f.Addr().Interface()
+			}
 			return r
 		}
 		if key, ok := fieldKey(r, st, idx); ok {
