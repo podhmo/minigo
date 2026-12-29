@@ -3,6 +3,7 @@ package hostbridge
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"sync"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -40,6 +41,7 @@ type projEntry struct {
 	rv    reflect.Value
 	epoch uint64
 	snap  map[string]runtime.Value // script key repr -> value at last merge
+	elems []runtime.Value          // a script slice's elements at last merge
 	host  map[string]bool          // host key repr -> seen at last merge
 }
 
@@ -304,6 +306,9 @@ func (m *Marshal) registerProjected(v runtime.Value, out any) {
 		e.snap = scriptSnap(sm)
 		e.host = hostSnap(rv)
 	}
+	if ss, ok := v.(*runtime.Slice); ok {
+		e.elems = elemSnap(ss)
+	}
 	s := st
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -556,6 +561,28 @@ func scriptSnap(s *runtime.Map) map[string]runtime.Value {
 		out[projKey(k)] = v
 	}
 	return out
+}
+
+// elemSnap records the elements of a script slice that is a copy of the
+// host one. Bytes and the elements of a view are shared with the host.
+func elemSnap(s *runtime.Slice) []runtime.Value {
+	if s.CompactBytes() || s.Virtual() || s.Host.IsValid() {
+		return nil
+	}
+	return slices.Clone(s.Elems())
+}
+
+// scriptWrote reports whether script code replaced the scalar old by the
+// scalar cur. Everything else is merged by what it holds.
+func scriptWrote(cur, old runtime.Value) bool {
+	for _, v := range []runtime.Value{cur, old} {
+		switch runtime.Unwrap(v).(type) {
+		case string, bool, int64, uint64, float64:
+		default:
+			return false
+		}
+	}
+	return scalarPayload(cur) != scalarPayload(old)
 }
 
 // hostSnap records a host map's key set.

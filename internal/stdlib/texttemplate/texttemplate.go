@@ -10,10 +10,11 @@ import (
 
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
+	"github.com/podhmo/minigo/internal/templatefiles"
 	"github.com/podhmo/minigo/internal/vm"
 )
 
-func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
+func Install(bind stdlib.Bind, h stdlib.Helpers, paths templatefiles.Paths, funcMap *runtime.TypeDef) {
 	// text/template: New/Parse/Must box *stdtemplate.Template — Execute's
 	// io.Writer arg adapts `&b` cells via toReflectValue's auto-pointer
 	// rule and the data map marshals through hostbridge.GoNative.
@@ -25,14 +26,16 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 			}
 			return &runtime.GoValue{V: stdtemplate.New(stdlib.Str(a[0])).Funcs(PrintFuncs(vc))}, nil
 		}, stdtemplate.New),
-		"Must":    stdlib.TemplateMust("template.Must", stdtemplate.Must),
-		"FuncMap": funcMap,
+		"Must":      stdlib.TemplateMust("template.Must", stdtemplate.Must),
+		"FuncMap":   funcMap,
+		"ExecError": stdlib.HostType("text/template.ExecError", func() any { return stdtemplate.ExecError{} }),
+		"ParseGlob": &runtime.GoValue{V: templatefiles.Glob(paths, "template", stdtemplate.ParseFiles)},
 		// a boxed host func: the fsys arg marshals through
 		// callReflectFunc's fs.FS adaptation, so a script embed.FS (or
 		// any script type declaring Open) works as stdtemplate.ParseFS's
 		// filesystem.
 		"ParseFS":    &runtime.GoValue{V: stdtemplate.ParseFS},
-		"ParseFiles": &runtime.GoValue{V: stdtemplate.ParseFiles},
+		"ParseFiles": &runtime.GoValue{V: templatefiles.Files(paths, stdtemplate.ParseFiles)},
 		"HTMLEscapeString": h.Fn1("template.HTMLEscapeString", func(a []any) (any, error) {
 			return stdtemplate.HTMLEscapeString(stdlib.Str(a[0])), nil
 		}, stdtemplate.HTMLEscapeString),

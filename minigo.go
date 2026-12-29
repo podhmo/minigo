@@ -398,6 +398,7 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 // newVM wires a VM to this engine's hooks.
 func (e *Engine) newVM() *vm.VM {
 	return &vm.VM{H: vm.Hooks{
+		FilePaths:         bindEnv{e},
 		Prof:              e.prof.vmProfiler(),
 		Builtin:           e.builtins.Get,
 		BuiltinNames:      e.builtins.Names,

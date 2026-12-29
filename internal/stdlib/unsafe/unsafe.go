@@ -201,10 +201,11 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 		}},
 		"SliceData": &runtime.BuiltinFunc{Name: "unsafe.SliceData", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			sl, ok := runtime.Unwrap(args[0]).(*runtime.Slice)
-			if !ok || sl.Len() == 0 && sl.Cap() == 0 {
+			if !ok {
 				return runtime.NIL, nil
 			}
-			return &runtime.IndexRef{Base: sl, Key: int64(0)}, nil
+			// an empty slice still points at its memory
+			return &runtime.IndexRef{Base: sl.Reslice(0, sl.Cap(), sl.Cap(), sl.Typ, true), Key: int64(0)}, nil
 		}},
 		"String": &runtime.BuiltinFunc{Name: "unsafe.String", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			view, err := stdlib.UnsafeSlice(args[0], args[1], nil)

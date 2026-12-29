@@ -53,11 +53,17 @@ const TemplatePrint = "minigo_print"
 
 // RunTemplate runs call, a call of a method [IsTemplateRun] accepts, so that
 // the script values it converts evaluate the methods hv's templates name and
-// no others. print turns a value about to be printed into what Go prints:
+// no others. h.Print turns a value about to be printed into what Go prints:
 // the template holds a stand-in for a script struct, which has neither its
 // String method nor its unexported fields.
-func (m *Marshal) RunTemplate(hv any, print func(reflect.Value) reflect.Value, call func()) {
-	funcs := texttemplate.FuncMap{TemplatePrint: print}
+//
+// The returned function respells an error of the run.
+func (m *Marshal) RunTemplate(hv any, h TemplateHooks, call func()) func(error) error {
+	names, calls := templateNames(hv)
+	funcs := texttemplate.FuncMap{TemplatePrint: h.Print}
+	for _, c := range calls {
+		c.addTo(funcs, m, h)
+	}
 	switch t := hv.(type) {
 	case *texttemplate.Template:
 		if t != nil {
@@ -70,11 +76,11 @@ func (m *Marshal) RunTemplate(hv any, print func(reflect.Value) reflect.Value, c
 	}
 	st, _ := callScopes.LoadOrStore(m.callGid(), &callScopeStack{})
 	s := st.(*callScopeStack)
-	names := templateNames(hv)
 	s.mu.Lock()
 	s.next = names
 	s.mu.Unlock()
 	call()
+	return func(err error) error { return templateError(err, calls) }
 }
 
 // ScriptOrig returns the script value that x, a value a host call of this
@@ -95,8 +101,10 @@ func (m *Marshal) ScriptOrig(x reflect.Value) (runtime.Value, bool) {
 	return nil, false
 }
 
-// templateNames collects the names from hv and its associated templates.
-func templateNames(hv any) *memberNames {
+// templateNames collects the names from hv and its associated templates, and
+// their calls of methods with arguments.
+func templateNames(hv any) (*memberNames, []templateCall) {
+	var calls []templateCall
 	n := &memberNames{set: map[string]bool{}}
 	var trees []*parse.Tree
 	switch t := hv.(type) {
@@ -117,7 +125,9 @@ func templateNames(hv any) *memberNames {
 	}
 	for _, t := range trees {
 		if t != nil {
-			n.add(readTree(t))
+			r := readTree(t)
+			n.add(r.names)
+			calls = append(calls, r.calls...)
 		}
 	}
 	names := make([]string, 0, len(n.set))
@@ -126,7 +136,13 @@ func templateNames(hv any) *memberNames {
 	}
 	sort.Strings(names)
 	n.key = "." + strings.Join(names, ".")
-	return n
+	return n, calls
+}
+
+// treeFacts is what [readTree] finds in a tree.
+type treeFacts struct {
+	names []string
+	calls []templateCall
 }
 
 // readTrees holds the names of each parse tree that a run has prepared.
@@ -135,23 +151,24 @@ func templateNames(hv any) *memberNames {
 // trees itself during their first execution.
 var (
 	treeMu    sync.Mutex
-	readTrees = map[weak.Pointer[parse.Tree]][]string{}
+	readTrees = map[weak.Pointer[parse.Tree]]treeFacts{}
 )
 
 // readTree returns the names t spells and, the first time, makes its
-// pipelines print through [TemplatePrint].
-func readTree(t *parse.Tree) []string {
+// pipelines print through [TemplatePrint] and rewrites its calls of methods
+// with arguments.
+func readTree(t *parse.Tree) treeFacts {
 	treeMu.Lock()
 	defer treeMu.Unlock()
 	w := weak.Make(t)
-	if names, ok := readTrees[w]; ok {
-		return names
+	if facts, ok := readTrees[w]; ok {
+		return facts
 	}
 	r := treeReader{tree: t}
 	r.node(t.Root)
-	readTrees[w] = r.names
+	readTrees[w] = r.treeFacts
 	goruntime.AddCleanup(t, forgetTree, w)
-	return r.names
+	return r.treeFacts
 }
 
 func forgetTree(w weak.Pointer[parse.Tree]) {
@@ -168,8 +185,8 @@ func (n *memberNames) add(names []string) {
 
 // treeReader walks one parse tree.
 type treeReader struct {
-	tree  *parse.Tree
-	names []string
+	tree *parse.Tree
+	treeFacts
 }
 
 func (n *treeReader) add(names []string) { n.names = append(n.names, names...) }
@@ -197,8 +214,9 @@ func (n *treeReader) node(x parse.Node) {
 	case *parse.WithNode:
 		n.branch(&x.BranchNode)
 	case *parse.PipeNode:
-		for _, c := range x.Cmds {
+		for i, c := range x.Cmds {
 			n.node(c)
+			n.rewriteCall(c, i > 0)
 		}
 	case *parse.CommandNode:
 		for _, a := range x.Args {

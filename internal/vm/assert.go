@@ -1738,7 +1738,7 @@ func (v *VM) shapeOK(f *frame, x runtime.Value, td *runtime.TypeDef) bool {
 		}
 		return false
 	case runtime.KindPointer:
-		if _, ok := runtime.Deref(x); ok {
+		if isScriptRef(x) {
 			return true
 		}
 		// an engine-internal handle IS the pointer — not a Deref-able
@@ -1772,10 +1772,17 @@ func (v *VM) unsafePtrTd(td *runtime.TypeDef) bool {
 // pointer). Everything else (ints, strings, funcs, slices) cannot
 // convert to unsafe.Pointer, like gc's conversion rule.
 func (v *VM) unsafePtrLike(x runtime.Value) bool {
+	return isScriptRef(x) || hostPtrBox(x) || v.internalTypedef(x) != nil
+}
+
+// isScriptRef reports whether x is a pointer to a script value, or to where
+// the first element of an empty slice would be.
+func isScriptRef(x runtime.Value) bool {
 	if _, ok := runtime.Deref(x); ok {
 		return true
 	}
-	return hostPtrBox(x) || v.internalTypedef(x) != nil
+	r, ok := runtime.Unwrap(x).(*runtime.IndexRef)
+	return ok && r.Slice() != nil && r.Slice().Len() == 0
 }
 
 // hostPtrBox reports whether x is a GoValue wrapping a host pointer —

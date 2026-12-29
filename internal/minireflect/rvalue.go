@@ -11,6 +11,8 @@ import (
 	"unicode"
 	"unsafe"
 
+	"github.com/podhmo/minigo/internal/templatefiles"
+
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -1239,11 +1241,10 @@ func (v *RValue) FieldByName(name string) *RValue {
 	if v.Kind() != reflect.Struct {
 		trap("call of reflect.Value.FieldByName on %s Value", v.kindStr())
 	}
-	s := structOf(v.get())
-	if s == nil {
-		trap("call of reflect.Value.FieldByName on %s Value", v.kindStr())
+	if f, ok := v.Type().FieldByName(name); ok {
+		return v.FieldByIndex(f.Index)
 	}
-	return v.fieldByNameRec(s, name)
+	return &RValue{e: v.e, vc: v.vc}
 }
 
 func (v *RValue) FieldByNameFunc(match func(string) bool) *RValue {
@@ -1366,33 +1367,6 @@ func (v *RValue) CanComplex() bool {
 		return true
 	}
 	return false
-}
-
-// fieldByNameRec resolves name on the struct value's own fields, then
-// descends into embedded fields — the promotion walk of FieldByName.
-func (v *RValue) fieldByNameRec(s *runtime.Struct, name string) *RValue {
-	for i, fn := range s.Def.Fields {
-		if fn == name {
-			return v.Field(i)
-		}
-	}
-	for _, ei := range s.Def.EmbedIdx {
-		sub := v.Field(ei)
-		for {
-			if st := structOf(sub.get()); st != nil {
-				if r := sub.fieldByNameRec(st, name); r.IsValid() {
-					return r
-				}
-				break
-			}
-			ev := sub.Elem()
-			if !ev.IsValid() {
-				break
-			}
-			sub = ev
-		}
-	}
-	return &RValue{e: v.e, vc: v.vc}
 }
 
 func (v *RValue) Len() int {
@@ -2915,7 +2889,7 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 			return nil, false
 		}
 	}
-	dm := r.rv.MethodByName(v.mexpr)
+	dm := hostMethod(v.vc, r.rv, v.mexpr)
 	if !dm.IsValid() {
 		return nil, false
 	}
@@ -3346,7 +3320,10 @@ func (v *RValue) Method(i int) *RValue {
 			// the facade's own table lists helpers gc has no names
 			// for (APIType &co), which would shift every index.
 			name := api.Method(i).Name
-			return v.e.wrapHost(v.vc, recv.MethodByName(name))
+			return v.e.wrapHost(v.vc, hostMethod(v.vc, recv, name))
+		}
+		if i >= 0 && i < v.rv.NumMethod() {
+			return v.e.wrapHost(v.vc, hostMethod(v.vc, v.rv, v.rv.Type().Method(i).Name))
 		}
 		return v.e.wrapHost(v.vc, v.rv.Method(i))
 	}
@@ -3384,6 +3361,14 @@ func (v *RValue) methodRecv() (recv reflect.Value, api reflect.Type, facade bool
 	return v.rv, nil, false
 }
 
+// hostMethod returns the method name of recv as a script may call it.
+func hostMethod(vc runtime.VMCaller, recv reflect.Value, name string) reflect.Value {
+	if m := templatefiles.Method(recv, name, vc); m.IsValid() {
+		return m
+	}
+	return recv.MethodByName(name)
+}
+
 func (v *RValue) NumMethod() int {
 	v.mustValid("NumMethod")
 	if v.host() {
@@ -3401,8 +3386,7 @@ func (v *RValue) MethodByName(name string) *RValue {
 	v.mustValid("MethodByName")
 	if v.host() {
 		recv, _, _ := v.methodRecv()
-		m := recv.MethodByName(name)
-		return v.e.wrapHost(v.vc, m)
+		return v.e.wrapHost(v.vc, hostMethod(v.vc, recv, name))
 	}
 	if !ast.IsExported(name) {
 		return &RValue{e: v.e, vc: v.vc}

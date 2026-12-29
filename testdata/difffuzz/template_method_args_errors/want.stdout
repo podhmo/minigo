@@ -1,0 +1,76 @@
+yes false true
+yes false true
+yes false true
+yes false true
+6 3 200
+6 3 200
+6 3 200
+6 3 200
+44
+44
+44
+44
+ ERR template: t:1:2: executing "t" at <.Fail>: error calling Fail: no 3: bad truetruet
+ ERR template: t:1:2: executing "t" at <.Fail>: error calling Fail: no 3: bad truetruet
+ ERR template: h:1:2: executing "h" at <.Fail>: error calling Fail: no 3: bad truetrueh
+ ERR template: h:1:2: executing "h" at <.Fail>: error calling Fail: no 3: bad truetrueh
+int1 [a 2.5] <nil><nil> [] map[string]intmap[a:1] []
+int1 [a 2.5] <nil><nil> [] map[string]intmap[a:1] []
+int1 [a 2.5] &lt;nil&gt;&lt;nil&gt; [] map[string]intmap[a:1] []
+int1 [a 2.5] &lt;nil&gt;&lt;nil&gt; [] map[string]intmap[a:1] []
+eve bob eve bob
+eve bob eve bob
+eve bob eve bob
+eve bob eve bob
+0 6 7
+0 6 7
+0 6 7
+0 6 7
+<b><i></b>
+<b><i></b>
+<b><i></b>
+<b><i></b>
+1970-01-01 1970 5 2s
+1970-01-01 1970 5 2s
+1970-01-01 1970 5 2s
+1970-01-01 1970 5 2s
+ ERR template: t:1:2: executing "t" at <.F>: F has arguments but cannot be invoked as function falsetruet
+ ERR template: t:1:2: executing "t" at <.F>: F has arguments but cannot be invoked as function falsetruet
+ ERR template: h:1:2: executing "h" at <.F>: F has arguments but cannot be invoked as function falsetrueh
+ ERR template: h:1:2: executing "h" at <.F>: F has arguments but cannot be invoked as function falsetrueh
+3
+3
+3
+3
+ ERR template: t:1:4: executing "t" at <.M.a>: a is not a method but has arguments falsetruet
+ ERR template: t:1:4: executing "t" at <.M.a>: a is not a method but has arguments falsetruet
+ ERR template: h:1:4: executing "h" at <.M.a>: a is not a method but has arguments falsetrueh
+ ERR template: h:1:4: executing "h" at <.M.a>: a is not a method but has arguments falsetrueh
+ ERR template: t:1:2: executing "t" at <.Can>: wrong number of args for Can: want 1 got 2 falsetruet
+ ERR template: t:1:2: executing "t" at <.Can>: wrong number of args for Can: want 1 got 2 falsetruet
+ ERR template: h:1:2: executing "h" at <.Can>: wrong number of args for Can: want 1 got 2 falsetrueh
+ ERR template: h:1:2: executing "h" at <.Can>: wrong number of args for Can: want 1 got 2 falsetrueh
+ ERR template: t:1:7: executing "t" at <.Name.Foo>: can't evaluate field Foo in type string falsetruet
+ ERR template: t:1:7: executing "t" at <.Name.Foo>: can't evaluate field Foo in type string falsetruet
+ ERR template: h:1:7: executing "h" at <.Name.Foo>: can't evaluate field Foo in type string falsetrueh
+ ERR template: h:1:7: executing "h" at <.Name.Foo>: can't evaluate field Foo in type string falsetrueh
+ ERR template: t:1:2: executing "t" at <.LongMethodNameForTruncation>: error calling LongMethodNameForTruncation: bad truetruet
+ ERR template: t:1:2: executing "t" at <.LongMethodNameForTruncation>: error calling LongMethodNameForTruncation: bad truetruet
+ ERR template: h:1:2: executing "h" at <.LongMethodNameForTruncation>: error calling LongMethodNameForTruncation: bad truetrueh
+ ERR template: h:1:2: executing "h" at <.LongMethodNameForTruncation>: error calling LongMethodNameForTruncation: bad truetrueh
+[true]true
+[true]true
+[true]true
+[true]true
+ ERR template: t:1:35: executing "t" at <$i.x>: can't evaluate field x in type string falsetruet
+ ERR template: t:1:35: executing "t" at <$i.x>: can't evaluate field x in type string falsetruet
+ ERR template: h:1:35: executing "h" at <$i.x>: can't evaluate field x in type string falsetrueh
+ ERR template: h:1:35: executing "h" at <$i.x>: can't evaluate field x in type string falsetrueh
+false true false
+false true false
+false true false
+false true false
+int3 [] 7
+int3 [] 7
+int3 [] 7
+int3 [] 7

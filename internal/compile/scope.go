@@ -15,6 +15,7 @@ import (
 	"go/ast"
 	"go/constant"
 	"go/token"
+	"slices"
 	"strings"
 
 	"github.com/podhmo/minigo/internal/bytecode"
@@ -485,6 +486,16 @@ func (c *compiler) typeIdent(e ast.Expr, name string) {
 		c.emit(bytecode.OpConst, c.constIdx(runtime.BasicTypedef(name)), 0, e.Pos())
 		return
 	}
+	if c.pkgScopeTyp != nil && c.foreignPredeclared(name) {
+		if td := runtime.BasicTypedef(name); td != nil {
+			c.emit(bytecode.OpConst, c.constIdx(td), 0, e.Pos())
+			return
+		}
+		if name == "any" {
+			c.typeExpr(&ast.InterfaceType{Interface: e.Pos(), Methods: &ast.FieldList{}})
+			return
+		}
+	}
 	if c.pkgScopeTyp != nil {
 		// a re-derived package decl's type resolves in package
 		// scope — the use site's locals and bound type params
@@ -528,6 +539,25 @@ func (c *compiler) typeIdent(e ast.Expr, name string) {
 		}
 	}
 	c.expr(e)
+}
+
+// foreignPredeclared reports whether name, a type that the file pkgScopeTyp
+// spells, is the predeclared one although this package declares the name: a
+// result of type any of a library called from a package with a func any.
+func (c *compiler) foreignPredeclared(name string) bool {
+	if !predeclaredTypeNames[name] || !c.pkgDeclares(name) {
+		return false
+	}
+	return runtime.ConcreteIndex(c.pkg.Index).Types[name] == nil || !slices.Contains(c.pkg.Files, c.pkgScopeTyp)
+}
+
+// pkgDeclares reports whether the package declares name at its top level.
+func (c *compiler) pkgDeclares(name string) bool {
+	if c.pkg == nil || c.pkg.Index == nil {
+		return false
+	}
+	ix := runtime.ConcreteIndex(c.pkg.Index)
+	return ix.Funcs[name] != nil || ix.Vars[name] != nil || ix.Consts[name] != nil || ix.Types[name] != nil
 }
 
 // recvTypeExpr rewrites blank type arguments in a method receiver's

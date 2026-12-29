@@ -6,6 +6,7 @@ import (
 	"go/constant"
 	"go/token"
 	"reflect"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1136,28 +1137,10 @@ func (t *RType) FieldByName(name string) (*StructField, bool) {
 			return t.Field(i), true
 		}
 	}
-	fts := t.e.fieldTypes(st)
-	for _, ei := range st.EmbedIdx {
-		if ei < len(fts) && fts[ei] != nil {
-			etd := fts[ei]
-			if etd.Kind == runtime.KindPointer {
-				// promotion through an embedded pointer field (*Inner)
-				if et := t.e.elemOf(etd); et != nil {
-					etd = et
-				}
-			}
-			if sub := t.e.rtypeOf(etd); sub.Kind() == reflect.Struct {
-				if f, ok := sub.FieldByName(name); ok {
-					f.Index = append([]int{ei}, f.Index...)
-					// Go reports the field's LOCAL offset inside the
-					// declaring struct — same as FieldByIndex — not
-					// the top-level position the embed chain implies.
-					return f, true
-				}
-			}
-		}
+	if len(st.EmbedIdx) == 0 {
+		return &StructField{}, false
 	}
-	return &StructField{}, false
+	return t.FieldByNameFunc(func(n string) bool { return n == name })
 }
 
 // foundHostField converts the result of a field lookup in a host type. The
@@ -1182,21 +1165,17 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	if t.Kind() != reflect.Struct {
 		trap("FieldByNameFunc of non-struct type %s", t.String())
 	}
+	if h := t.hostStruct(); h != nil {
+		return h.FieldByNameFunc(match)
+	}
+	// a struct type is a *runtime.TypeDef of the script or a reflect.Type
 	type scan struct {
-		td    *runtime.TypeDef
+		typ   any
 		index []int
 	}
-	embedded := func(td *runtime.TypeDef, i int) bool {
-		for _, ei := range td.EmbedIdx {
-			if ei == i {
-				return true
-			}
-		}
-		return false
-	}
-	next := []scan{{td: t.e.structTd(t.td)}}
-	var nextCount map[*runtime.TypeDef]int
-	visited := map[*runtime.TypeDef]bool{}
+	next := []scan{{typ: t.e.structTd(t.td)}}
+	var nextCount map[any]int
+	visited := map[any]bool{}
 	result := &StructField{}
 	ok := false
 	for len(next) > 0 {
@@ -1205,36 +1184,32 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 		count := nextCount
 		nextCount = nil
 		for _, sc := range current {
-			st := t.e.structTd(sc.td)
-			if visited[st] {
+			if visited[sc.typ] {
 				continue
 			}
-			visited[st] = true
-			fts := t.e.fieldTypes(st)
-			for i, fname := range st.Fields {
-				var ntyp *runtime.TypeDef
-				if embedded(st, i) && i < len(fts) {
-					ntyp = fts[i]
-					if ntyp != nil && ntyp.Kind == runtime.KindPointer {
-						ntyp = t.e.elemOf(ntyp)
-					}
-				}
-				if match(fname) {
+			visited[sc.typ] = true
+			names, embedded := t.e.structFields(sc.typ)
+			for i, name := range names {
+				if match(name) {
 					// a second match at this depth annihilates both —
 					// Go reports no field at all.
-					if count[st] > 1 || ok {
+					if count[sc.typ] > 1 || ok {
 						return &StructField{}, false
 					}
-					f := t.e.rtypeOf(st).Field(i)
-					f.Index = append(append([]int{}, sc.index...), i)
-					result = f
+					if rt, host := sc.typ.(reflect.Type); host {
+						result, _ = t.e.foundHostField(rt.Field(i), true)
+					} else {
+						result = t.e.rtypeOf(sc.typ.(*runtime.TypeDef)).Field(i)
+					}
+					result.Index = append(slices.Clone(sc.index), i)
 					ok = true
 					continue
 				}
 				// embedded struct fields queue for the next depth —
 				// only while no match exists at this one, and a type
 				// already queued marks itself multiply-reachable.
-				if ok || ntyp == nil || ntyp.Kind != runtime.KindStruct {
+				ntyp := embedded(i)
+				if ok || ntyp == nil {
 					continue
 				}
 				if nextCount[ntyp] > 0 {
@@ -1242,14 +1217,13 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 					continue
 				}
 				if nextCount == nil {
-					nextCount = map[*runtime.TypeDef]int{}
+					nextCount = map[any]int{}
 				}
 				nextCount[ntyp] = 1
-				if count[st] > 1 {
+				if count[sc.typ] > 1 {
 					nextCount[ntyp] = 2
 				}
-				next = append(next, scan{td: ntyp,
-					index: append(append([]int{}, sc.index...), i)})
+				next = append(next, scan{typ: ntyp, index: append(slices.Clone(sc.index), i)})
 			}
 		}
 		if ok {
@@ -1257,6 +1231,50 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 		}
 	}
 	return result, ok
+}
+
+// structFields returns the names of the fields of typ, a struct type as
+// FieldByNameFunc keeps them, and the struct type that field i embeds, nil
+// when it embeds none.
+func (e *Env) structFields(typ any) (names []string, embedded func(i int) any) {
+	if rt, host := typ.(reflect.Type); host {
+		for i := range rt.NumField() {
+			names = append(names, rt.Field(i).Name)
+		}
+		return names, func(i int) any {
+			f := rt.Field(i)
+			ft := f.Type
+			if ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			if !f.Anonymous || ft.Kind() != reflect.Struct {
+				return nil
+			}
+			return ft
+		}
+	}
+	st := typ.(*runtime.TypeDef)
+	fts := e.fieldTypes(st)
+	return st.Fields, func(i int) any {
+		if i >= len(fts) || fts[i] == nil || !slices.Contains(st.EmbedIdx, i) {
+			return nil
+		}
+		td := fts[i]
+		if td.Kind == runtime.KindPointer {
+			if td = e.elemOf(td); td == nil {
+				return nil
+			}
+		}
+		if t := e.rtypeOf(td); t.rt != nil && t.rt.Kind() == reflect.Struct {
+			return t.rt
+		} else if h := t.hostStruct(); h != nil {
+			return h.rt
+		}
+		if td = e.structTd(td); td == nil || td.Kind != runtime.KindStruct {
+			return nil
+		}
+		return td
+	}
 }
 
 // methodRT returns the reflect.Type whose method set this Type

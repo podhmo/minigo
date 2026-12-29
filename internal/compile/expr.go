@@ -182,14 +182,18 @@ func (c *compiler) expr(e ast.Expr) {
 		// form arg (F[[]int]) compiles to a typedef; anything else stays a
 		// value expr (ident type args resolve through getRef too).
 		c.noteViewRead(x.X)
-		c.expr(x.X)
 		if c.isTypeForm(x.Index) {
+			c.expr(x.X)
 			c.typeExpr(x.Index)
 		} else {
-			c.expr(x.Index)
+			// `s[f()]` indexes the s that f leaves behind
+			for _, e := range c.valueList([]ast.Expr{x.X, x.Index}) {
+				c.expr(e)
+			}
 		}
 		c.emit(bytecode.OpInstantiate, 1, 0, x.Lbrack)
 	case *ast.SliceExpr:
+		x = c.sliceOperands(x)
 		if ix, ok := indexOperand(x.X); ok && c.refableIndexBase(ix.X) {
 			// a[i][:] binds the element's storage like &a[i] does —
 			// an index REF keeps array elements' slices aliased to
@@ -407,97 +411,15 @@ func (c *compiler) binary(x *ast.BinaryExpr) {
 // left-to-right at the operation.
 // `int(s[i]) + f(r[j])` therefore reports r[j]'s panic — a pure left
 // read defers past the right's call — and `Itoa(v)[i] + f(r[j])` calls
-// Itoa first but still checks the index after r[j]. When a conditional
-// (&&/||) inside an operand makes hoisting unsafe, the left read
-// instead defers wholesale, the model's earlier approximation.
+// Itoa first but still checks the index after r[j].
 func (c *compiler) binaryOperands(x, y ast.Expr) {
 	if subs, ok := c.hoistEagerOps([]ast.Expr{x, y}, "$bin", nil); ok {
 		c.expr(subs[0])
 		c.expr(subs[1])
 		return
 	}
-	if c.pureOperand(x) && !c.pureOperand(y) {
-		c.expr(y)
-		c.expr(x)
-		c.emit(bytecode.OpSwap, 0, 0, x.Pos())
-		return
-	}
 	c.expr(x)
 	c.expr(y)
-}
-
-// pureOperand reports whether an operand can defer its evaluation to the
-// operation point — gc reads pure operands (variables, fields, indexes,
-// literals) when the operator runs, not in operand order, so `c + inc()`
-// sees inc()'s side effects in c. Real calls, sends/receives and the
-// operations gc materializes eagerly at operand position — type
-// assertions, slice bounds checks, composite literals — disqualify.
-// A conversion is transparent here: `T(x)` defers its pure interior
-// reads like the index/arithmetic op it wraps (unlike a real call).
-func (c *compiler) pureOperand(x ast.Expr) bool {
-	switch x := x.(type) {
-	case *ast.Ident, *ast.BasicLit, *ast.FuncLit:
-		return true
-	case *ast.ParenExpr:
-		return c.pureOperand(x.X)
-	case *ast.StarExpr:
-		return c.pureOperand(x.X)
-	case *ast.UnaryExpr:
-		return x.Op != token.ARROW && c.pureOperand(x.X)
-	case *ast.BinaryExpr:
-		// a conditional op is an ordering point of its own — its
-		// operands run at its position, not at the enclosing op.
-		return x.Op != token.LAND && x.Op != token.LOR &&
-			c.pureOperand(x.X) && c.pureOperand(x.Y)
-	case *ast.SelectorExpr:
-		return c.pureOperand(x.X)
-	case *ast.IndexExpr:
-		return c.pureOperand(x.X) && c.pureOperand(x.Index)
-	case *ast.IndexListExpr:
-		if !c.pureOperand(x.X) {
-			return false
-		}
-		for _, i := range x.Indices {
-			if !c.pureOperand(i) {
-				return false
-			}
-		}
-		return true
-	case *ast.CallExpr:
-		if !c.conversionCall(x) {
-			return false
-		}
-		for _, a := range x.Args {
-			if !c.pureOperand(a) {
-				return false
-			}
-		}
-		return true
-	case *ast.SliceExpr:
-		return false // gc checks the bounds at operand position
-	case *ast.TypeAssertExpr:
-		return false // gc materializes the check at operand position
-	case *ast.CompositeLit:
-		// a map literal lowers to runtime makemap/mapassign calls —
-		// materialized eagerly at operand position; a struct, array
-		// or slice literal's interior reads defer like other pure
-		// reads (S{v: r[i]} == f(r[j]) panics on r[j]).
-		if c.mapLitType(x.Type, 8) {
-			return false
-		}
-		for _, e := range x.Elts {
-			if kv, ok := e.(*ast.KeyValueExpr); ok {
-				if !c.pureOperand(kv.Key) || !c.pureOperand(kv.Value) {
-					return false
-				}
-			} else if !c.pureOperand(e) {
-				return false
-			}
-		}
-		return true
-	default:
-		return false
-	}
 }
 
 // typeExprAt is typeExpr for a type expression spelled in the package

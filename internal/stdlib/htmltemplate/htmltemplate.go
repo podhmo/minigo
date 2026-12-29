@@ -10,9 +10,10 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 	"github.com/podhmo/minigo/internal/stdlib/texttemplate"
+	"github.com/podhmo/minigo/internal/templatefiles"
 )
 
-func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
+func Install(bind stdlib.Bind, h stdlib.Helpers, paths templatefiles.Paths, funcMap *runtime.TypeDef) {
 	// html/template is bound like text/template rather than interpreted:
 	// its source walks text/template's parse trees and FuncMap, which the
 	// bound text/template does not expose. Script data marshals through
@@ -33,7 +34,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 		"Must":       stdlib.TemplateMust("template.Must", ht.Must),
 		"FuncMap":    funcMap, // html/template.FuncMap aliases text/template's
 		"ParseFS":    &runtime.GoValue{V: ht.ParseFS},
-		"ParseFiles": &runtime.GoValue{V: ht.ParseFiles},
+		"ParseFiles": &runtime.GoValue{V: templatefiles.Files(paths, ht.ParseFiles)},
+		"ParseGlob":  &runtime.GoValue{V: templatefiles.Glob(paths, "html/template", ht.ParseFiles)},
+		"Error":      stdlib.HostType("html/template.Error", func() any { return &ht.Error{} }),
 		"HTML":       htmlContent("HTML", ht.HTML("")),
 		"HTMLAttr":   htmlContent("HTMLAttr", ht.HTMLAttr("")),
 		"JS":         htmlContent("JS", ht.JS("")),

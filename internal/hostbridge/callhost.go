@@ -391,6 +391,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 					handled = true
 					continue
 				}
+				var seen map[writeBackEdge]bool
 				for i := 0; i < rv.Len() && int64(i) < ss.Len(); i++ {
 					cur := ss.Elem(int64(i))
 					ev := rv.Index(i)
@@ -401,9 +402,15 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 						if k := ev.Elem().Kind(); k == reflect.Slice || k == reflect.Map {
 							// an `any` element holding a container is the
 							// marshaled copy of a script container, which
-							// may be this very slice: keep the script
-							// element rather than rebuilding (and looping
-							// on) the copy.
+							// may be this very slice, or one the callee
+							// put in its place.
+							if seen == nil {
+								seen = map[writeBackEdge]bool{}
+								if rv.Kind() == reflect.Slice {
+									seen[writeBackEdge{h: rv.Pointer(), s: ss}] = true
+								}
+							}
+							mb.elemWriteBack(h, vc, ss, i, ev, seen)
 							continue
 						}
 					}
@@ -494,7 +501,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 // script maps still writes back to each.
 type writeBackEdge struct {
 	h uintptr
-	s *runtime.Map
+	s runtime.Value
 }
 
 func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *runtime.Map, rv reflect.Value, seen map[writeBackEdge]bool) {
@@ -531,6 +538,28 @@ func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *run
 			continue
 		}
 		cur, has := sm.Get(sk)
+		if ev.Kind() == reflect.Interface && !ev.IsNil() {
+			ev = ev.Elem()
+			if had && unchangedScalar(sv, ev) && sameNumberType(sv, ev) {
+				continue
+			}
+			if mb.replaced(cur, ev) || has && !sameNumberType(cur, ev) {
+				sm.Insert(sk, GoSlotValueOf(ev))
+				continue
+			}
+		}
+		if has && stillNil(cur, ev) {
+			continue
+		}
+		if ev.Kind() == reflect.Slice && ev.Pointer() != 0 {
+			if mb.projectedUsed(ev.Pointer()) {
+				continue
+			}
+			if inner, ok := runtime.Unwrap(cur).(*runtime.Slice); ok && inner.Len() == int64(ev.Len()) {
+				mb.sliceWriteBack(h, vc, inner, ev, seen)
+				continue
+			}
+		}
 		if ev.Kind() == reflect.Map && ev.Pointer() != 0 {
 			if mb.projectedUsed(ev.Pointer()) {
 				// a callback holds the script map — it is
@@ -560,6 +589,105 @@ func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *run
 			sm.Delete(disps[i])
 		}
 	}
+}
+
+// replaced reports whether ev is another slice or map than the one cur, an
+// element of a script container, crossed as: the callee stored it there, and
+// the old one keeps its elements.
+func (mb *Marshal) replaced(cur runtime.Value, ev reflect.Value) bool {
+	if ev.Kind() != reflect.Slice && ev.Kind() != reflect.Map {
+		return false
+	}
+	e := mb.projectedForScript(cur)
+	if e == nil {
+		return false
+	}
+	old := e.rv
+	for old.Kind() == reflect.Interface {
+		old = old.Elem()
+	}
+	return old.Kind() != ev.Kind() || old.Pointer() != ev.Pointer() || ev.Kind() == reflect.Slice && old.Len() != ev.Len()
+}
+
+// sameNumberType reports whether ev, the value of an interface, is of the
+// type that the script value old crossed as, as far as numbers differ in it:
+// the script keeps the numbers of all integer types alike.
+func sameNumberType(old runtime.Value, ev reflect.Value) bool {
+	if ev.Type().PkgPath() != "" {
+		n, ok := old.(*runtime.Named)
+		return ok && n.Typ != nil && n.Typ.Name == ev.Type().String()
+	}
+	name := ""
+	switch x := old.(type) {
+	case int64:
+		name = "int"
+	case float64:
+		name = "float64"
+	case *runtime.Named:
+		name = runtime.BasicNameOf(x.Typ)
+	}
+	switch name {
+	case "byte":
+		name = "uint8"
+	case "rune":
+		name = "int32"
+	case "int", "int8", "int16", "int32", "int64", "uint", "uint8", "uint16", "uint32", "uint64", "uintptr", "float32", "float64":
+	default:
+		return true // no number, or one of a declared type
+	}
+	return ev.Type().String() == name
+}
+
+// stillNil reports whether the script value cur crossed as the nil ev, which
+// has lost its type.
+func stillNil(cur runtime.Value, ev reflect.Value) bool {
+	return nilishHost(cur) && (!ev.IsValid() || ev.Kind() == reflect.Interface && ev.IsNil())
+}
+
+// sliceWriteBack stores the elements the callee changed in rv, the host copy
+// of a script slice inside a map, in that slice. The other ones, and the
+// slice itself, stay the script's own values.
+func (mb *Marshal) sliceWriteBack(h *CallHooks, vc runtime.VMCaller, ss *runtime.Slice, rv reflect.Value, seen map[writeBackEdge]bool) {
+	edge := writeBackEdge{h: rv.Pointer(), s: ss}
+	if seen[edge] {
+		return
+	}
+	seen[edge] = true
+	for i := range rv.Len() {
+		mb.elemWriteBack(h, vc, ss, i, rv.Index(i), seen)
+	}
+}
+
+// elemWriteBack is sliceWriteBack for the element i, which the host has as ev.
+func (mb *Marshal) elemWriteBack(h *CallHooks, vc runtime.VMCaller, ss *runtime.Slice, i int, ev reflect.Value, seen map[writeBackEdge]bool) {
+	cur := ss.Elem(int64(i))
+	if ev.Kind() == reflect.Interface && !ev.IsNil() {
+		ev = ev.Elem()
+		if mb.replaced(cur, ev) || !sameNumberType(cur, ev) {
+			ss.SetElem(int64(i), GoSlotValueOf(ev))
+			return
+		}
+	}
+	if unchangedScalar(cur, ev) || stillNil(cur, ev) {
+		return
+	}
+	switch inner := runtime.Unwrap(cur).(type) {
+	case *runtime.Map:
+		if ev.Kind() == reflect.Map && ev.Pointer() != 0 {
+			if !mb.projectedUsed(ev.Pointer()) {
+				mb.mapWriteBack(h, vc, inner, inner.Clone(), ev, seen)
+			}
+			return
+		}
+	case *runtime.Slice:
+		if ev.Kind() == reflect.Slice && ev.Pointer() != 0 && inner.Len() == int64(ev.Len()) {
+			if !mb.projectedUsed(ev.Pointer()) {
+				mb.sliceWriteBack(h, vc, inner, ev, seen)
+			}
+			return
+		}
+	}
+	ss.SetElem(int64(i), retagElem(cur, GoSlotValueOf(ev)))
 }
 
 // goResults converts a host call's results to script values: no result

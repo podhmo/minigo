@@ -225,6 +225,13 @@ func (c *compiler) mapLitType(t ast.Expr, fuel int) bool {
 }
 
 func (c *compiler) compositeLit(x *ast.CompositeLit) {
+	if !c.mapLitType(x.Type, 8) {
+		if elts := c.valueList(x.Elts); len(elts) > 0 && &elts[0] != &x.Elts[0] {
+			lit := *x
+			lit.Elts = elts
+			x = &lit
+		}
+	}
 	c.compileLit(x, litTyp{expr: x.Type})
 }
 
@@ -340,7 +347,17 @@ func (c *compiler) compileLit(x *ast.CompositeLit, lt litTyp) {
 		}
 	}
 	for _, el := range x.Elts {
-		if kvel, isKV := el.(*ast.KeyValueExpr); kv && !isKV {
+		kvel, isKV := el.(*ast.KeyValueExpr)
+		if isKV && len(c.hoistedArgCalls(kvel.Value)) > 0 {
+			if _, isMap := ownType().(*ast.MapType); isMap {
+				// an entry is a statement of its own: m[key] = value
+				keysAreExprs = true // the key may be a variable from now on
+				if pair := c.valueList([]ast.Expr{kvel.Key, kvel.Value}); pair[1] != kvel.Value {
+					kvel = &ast.KeyValueExpr{Key: pair[0], Colon: kvel.Colon, Value: pair[1]}
+				}
+			}
+		}
+		if kv && !isKV {
 			// mixed keyed/positional elements — arrays allow it: the
 			// positional element takes the running index, resolved at
 			// run time since keys may be named constants.

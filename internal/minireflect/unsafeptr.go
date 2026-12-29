@@ -454,9 +454,7 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			if !ok {
 				return nil, false, nil
 			}
-			if sl, isSlice := x.(*runtime.Slice); data == nil && isSlice && sl.Cap() == 0 {
-				data = noElements
-			} else if data == nil {
+			if data == nil {
 				data = runtime.NIL
 			}
 			return cell(runtime.Tag(td, data))
@@ -502,9 +500,6 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 		}
 	}
 }
-
-// noElements is what an empty slice that is not nil points at.
-var noElements = &runtime.Cell{Elem: int64(0)}
 
 // bytesFrom finds the bytes that start at ref, a pointer to x of type td: x
 // is a byte array, or an element of a slice or array of bytes.
@@ -761,6 +756,9 @@ func (e *Env) sameFields(a, b *runtime.TypeDef) bool {
 func headerParts(x runtime.Value) (data runtime.Value, n, c int64, ok bool) {
 	if gv, isHost := x.(*runtime.GoValue); isHost {
 		if rv := reflect.ValueOf(gv.V); rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() == reflect.Uint8 {
+			if rv.IsNil() {
+				return nil, 0, 0, true
+			}
 			x = runtime.NewByteSlice(rv.Bytes(), nil) // a json.RawMessage
 		}
 	}
@@ -771,9 +769,7 @@ func headerParts(x runtime.Value) (data runtime.Value, n, c int64, ok bool) {
 		}
 		return &runtime.GoValue{V: &runtime.StringPtr{S: x}}, int64(len(x)), int64(len(x)), true
 	case *runtime.Slice:
-		if x.Cap() == 0 {
-			return nil, 0, 0, true
-		}
+		// one without capacity, which is not nil, points at no element
 		return &runtime.IndexRef{Base: x.Reslice(0, x.Cap(), x.Cap(), x.Typ, true), Key: int64(0)}, x.Len(), x.Cap(), true
 	case runtime.Nil, *runtime.TypedNil:
 		return nil, 0, 0, true

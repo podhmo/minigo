@@ -337,6 +337,16 @@ func wordOf(v runtime.Value) uint64 {
 	}
 }
 
+// setWord stores w in an element of a nat, which keeps its declared type:
+// reflect.DeepEqual and %#v tell a Word from an int.
+func setWord(z *runtime.Value, w uint64) {
+	if n, ok := (*z).(*runtime.Named); ok {
+		*z = &runtime.Named{Typ: n.Typ, V: int64(w)}
+		return
+	}
+	*z = int64(w)
+}
+
 // addVV/subVV stay unmerged on purpose: a shared helper taking the
 // limb op as a parameter measured ~24% slower — the indirect call
 // defeats inlining on this hot loop (see the dedupe TODO item).
@@ -346,7 +356,7 @@ func bigAddVV(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	for i := range x {
 		var zi uint64
 		zi, c = bits.Add64(wordOf(x[i]), wordOf(y[i]), c)
-		z[i] = int64(zi)
+		setWord(&z[i], zi)
 	}
 	return int64(c), nil
 }
@@ -357,7 +367,7 @@ func bigSubVV(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	for i := range x {
 		var zi uint64
 		zi, c = bits.Sub64(wordOf(x[i]), wordOf(y[i]), c)
-		z[i] = int64(zi)
+		setWord(&z[i], zi)
 	}
 	return int64(c), nil
 }
@@ -372,9 +382,9 @@ func bigLshVU(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	// with z ahead of x in one array.
 	c := wordOf(x[len(x)-1]) >> (64 - s)
 	for i := len(x) - 1; i > 0; i-- {
-		z[i] = int64(wordOf(x[i])<<s | wordOf(x[i-1])>>(64-s))
+		setWord(&z[i], wordOf(x[i])<<s|wordOf(x[i-1])>>(64-s))
 	}
-	z[0] = int64(wordOf(x[0]) << s)
+	setWord(&z[0], wordOf(x[0])<<s)
 	return int64(c), nil
 }
 
@@ -387,9 +397,9 @@ func bigRshVU(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	// From the low end up: nat.rsh shifts in place with z behind x.
 	c := wordOf(x[0]) << (64 - s)
 	for i := range len(x) - 1 {
-		z[i] = int64(wordOf(x[i])>>s | wordOf(x[i+1])<<(64-s))
+		setWord(&z[i], wordOf(x[i])>>s|wordOf(x[i+1])<<(64-s))
 	}
-	z[len(x)-1] = int64(wordOf(x[len(x)-1]) >> s)
+	setWord(&z[len(x)-1], wordOf(x[len(x)-1])>>s)
 	return int64(c), nil
 }
 
@@ -400,7 +410,7 @@ func bigMulAddVWW(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, erro
 		hi, lo := bits.Mul64(wordOf(x[i]), y)
 		var zi, cc uint64
 		zi, cc = bits.Add64(lo, c, 0)
-		z[i] = int64(zi)
+		setWord(&z[i], zi)
 		c = hi + cc
 	}
 	return int64(c), nil
@@ -415,7 +425,7 @@ func bigAddMulVVWW(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, err
 		lo, cc := bits.Add64(lo, c, 0)
 		var zi, c2 uint64
 		zi, c2 = bits.Add64(wordOf(x[i]), lo, 0)
-		z[i] = int64(zi)
+		setWord(&z[i], zi)
 		c = hi + cc + c2
 	}
 	return int64(c), nil

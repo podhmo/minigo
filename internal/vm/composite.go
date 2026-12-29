@@ -29,6 +29,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/podhmo/minigo/internal/templatefiles"
+
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/index"
@@ -506,15 +508,29 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	}
 	if sm, ok := hv.(runtime.ScriptMethoder); ok {
 		if fn, ok := sm.ScriptMethod(name); ok {
-			bf := &runtime.BuiltinFunc{Name: name, Fn: fn}
+			bf := &runtime.BuiltinFunc{Name: name}
 			if m.IsValid() {
 				bf.Target = m.Interface()
+			}
+			// only a call of a builtin that a package binds converts its
+			// constants on the way: `enc.Encode("a")` passes a string.
+			bf.Fn = func(c runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+				if v := vmOf(c); v != nil {
+					var err error
+					if args, err = v.matBuiltinArgs(args, bf.Target, false); err != nil {
+						return nil, fmt.Errorf("%s %w", name, err)
+					}
+				}
+				return fn(c, args)
 			}
 			return bf, nil
 		}
 	}
 	if fieldOK && !m.IsValid() {
 		return hostbridge.GoSlotValueOf(fv), nil
+	}
+	if fm := templatefiles.Method(hostbridge.RVOf(hv), name, v); fm.IsValid() {
+		return hostMethodBox(hv, name, fm, nil), nil
 	}
 	// a promoted field (Tree.Name through an embedded *parse.Tree) sits
 	// deeper than a declared method — gc's selector picks the shallower
@@ -593,7 +609,12 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 	}
 	if hostbridge.IsTemplateRun(hv, name) {
 		call = func(vc runtime.VMCaller, args []runtime.Value) (r runtime.Value, err error) {
-			marshalHost.RunTemplate(hv, templatePrint(vc), func() { r, err = callReflectFunc(name, m, vc, args) })
+			respell := marshalHost.RunTemplate(hv, templateHooks(vc), func() { r, err = callReflectFunc(name, m, vc, args) })
+			if gv, ok := r.(*runtime.GoValue); ok {
+				if e, ok := gv.V.(error); ok {
+					r = &runtime.GoValue{V: respell(e)}
+				}
+			}
 			return r, err
 		}
 	}

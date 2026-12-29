@@ -123,8 +123,8 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("crypto/sha256", func() { stdlibsha256.Install(e.bindBound) })
 	e.pending.Register("encoding/csv", func() { stdlibcsv.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
-	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, e.templateFuncMap()) })
-	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, e.templateFuncMap()) })
+	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, bindEnv{e}, e.templateFuncMap()) })
+	e.pending.Register("html/template", func() { stdlibhtmltemplate.Install(e.bindBound, h, bindEnv{e}, e.templateFuncMap()) })
 }
 
 // sourceMember returns a lookup of the functions and types that the Go
@@ -217,7 +217,7 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 // internals unsuitable for interpretation.
 func (e *Engine) registerStdlibMedia(h *hostHelpers) {
 	e.pending.Register("math", func() { stdlibmath.Install(e.bindBound, h) })
-	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound) })
+	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound, bindEnv{e}.MainLang()) })
 	e.pending.Register("hash/crc32", func() { stdlibcrc32.Install(e.bindBound) })
 	e.pending.Register("image/color", func() { stdlibcolor.Install(e.bindBound) })
 	e.pending.Register("image/png", func() { stdlibpng.Install(e.bindBound) })

@@ -29,6 +29,29 @@ func fillFastByteOperands(dst []byte, first, second []runtime.Value) (_ []byte, 
 	return dst, true
 }
 
+// unnamedContainer returns the type of a slice, map, channel or function,
+// and whether it is one that has no name.
+func unnamedContainer(x runtime.Value) (*runtime.TypeDef, bool) {
+	var td *runtime.TypeDef
+	switch x := x.(type) {
+	case *runtime.Slice:
+		td = x.Typ
+	case *runtime.Map:
+		td = x.Typ
+	case *runtime.Chan:
+		td = x.Typ
+	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod:
+	case *runtime.TypedNil:
+		td = x.Typ
+		if td == nil || td.Kind == runtime.KindPointer {
+			return td, false
+		}
+	default:
+		return nil, false
+	}
+	return td, td == nil || td.Spec == nil && td.HostNew == nil
+}
+
 func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	if _, plain := args[0].(*runtime.Slice); !plain {
 		if base, ok := hostSliceBase(args[0]); ok {
@@ -145,6 +168,20 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		}
 		return et
 	}
+	// namedElem is the element type when it is a named type other than an
+	// interface.
+	var named *runtime.TypeDef
+	namedDone := false
+	namedElem := func() *runtime.TypeDef {
+		if !namedDone && rtyp != nil {
+			if t, err := v.ElemOf(rtyp); err == nil && t != nil && t.Kind != runtime.KindInterface && !t.IfaceBase &&
+				(t.Spec != nil || t.HostNew != nil) {
+				named = t
+			}
+		}
+		namedDone = true
+		return named
+	}
 	// A compact byte append usually needs no element values at all: the
 	// operands are already byte-shaped constants or scalar values. Scan
 	// them without materializing the []runtime.Value conversion buffer;
@@ -220,6 +257,18 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 							return nil, err
 						}
 						a = cv
+					}
+				default:
+					// append(ips, b) stores the []byte b as a net.IP,
+					// whose methods a later ips[i] has
+					if td, ok := unnamedContainer(a); ok {
+						if et := namedElem(); et != nil && et != td {
+							cv, err := v.Convert(et, a)
+							if err != nil {
+								return nil, err
+							}
+							a = cv
+						}
 					}
 				}
 			}

@@ -140,6 +140,11 @@ func (c *compiler) stmt(s ast.Stmt) {
 					c.iotaVal = -1
 					continue
 				}
+				inits := vals
+				if !isConst {
+					vals = c.outerValues(vs.Names, vals)
+					inits = c.valueList(vals)
+				}
 				for i, name := range vs.Names {
 					typedConst := false
 					switch {
@@ -151,7 +156,7 @@ func (c *compiler) stmt(s ast.Stmt) {
 						if isConst {
 							c.constExpr(vals[i])
 						} else {
-							c.expr(vals[i])
+							c.expr(inits[i])
 						}
 						coerceTop()
 					}
@@ -238,8 +243,9 @@ func (c *compiler) stmt(s ast.Stmt) {
 	case *ast.GoStmt:
 		c.callStmt(st.Call, bytecode.OpGo, st.Pos())
 	case *ast.SendStmt:
-		c.expr(st.Chan)
-		c.expr(st.Value)
+		for _, e := range c.valueList([]ast.Expr{st.Chan, st.Value}) {
+			c.expr(e)
+		}
 		c.emit(bytecode.OpSend, 0, 0, st.Pos())
 	case *ast.SelectStmt:
 		c.selectStmt(st)
@@ -257,8 +263,7 @@ func (c *compiler) stmt(s ast.Stmt) {
 // callStmt compiles `defer f(x)` / `go f(x)`: callee and args are
 // evaluated immediately; op (OpDefer/OpGo) decides when the call runs.
 func (c *compiler) callStmt(call *ast.CallExpr, op bytecode.Op, pos token.Pos) {
-	c.calleeExpr(call.Fun)
-	c.callArgs(call.Args)
+	c.calleeAndArgs(call.Fun, call.Args)
 	c.emit3(op, len(call.Args), callSpread(call), c.callSiteArgs(c.argHints(call.Args), pos), pos)
 }
 
@@ -526,7 +531,8 @@ func (c *compiler) noteBindVar(e ast.Expr, te ast.Expr, teFile *syntax.File, def
 	// the iface check and for the coerce the stamp emits.
 	c.pkgScopeTyp = teFile
 	iface := c.isIfaceTypeExpr(te)
-	if iface {
+	at, isArray := ast.Unparen(te).(*ast.ArrayType)
+	if iface || (!isArray || at.Len == nil) && c.retyped(id.Name, opTyp{te: te}) {
 		if b := c.fs.lookupBinding(id.Name); b != nil && b.declDefer == nil {
 			c.typeExpr(te)
 			c.emit(bytecode.OpCoerce, b.slot, 0, e.Pos())
@@ -1050,7 +1056,8 @@ func (c *compiler) returnStmt(st *ast.ReturnStmt) {
 			}
 			return false
 		}()
-		for i, r := range st.Results {
+		// `return x, f(&x)` returns the x that f leaves behind
+		for i, r := range c.valueList(st.Results) {
 			if anyResult {
 				if _, isCall := ast.Unparen(r).(*ast.CallExpr); isCall {
 					c.spreadTuple = true

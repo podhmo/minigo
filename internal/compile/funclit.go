@@ -27,6 +27,7 @@ func (c *compiler) funcLit(x *ast.FuncLit) {
 		inner.LocalTypes = c.fs.localTypeDefs()
 	}
 	ic := &compiler{pkg: c.pkg, file: c.file, fs: newFScope(c.fs), ch: &bytecode.Chunk{Name: litName}, labels: map[string]*labelInfo{}, binds: c.binds, symName: litName, inLit: c.inLit || c.calledLit != x || !inlinable(x), iotaVal: -1}
+	ic.evalBody = x.Body
 	ic.fs.pushBlock()
 	nparams := 0
 	var coerces []paramCoerce

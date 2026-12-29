@@ -1,6 +1,7 @@
 package hostbridge
 
 import (
+	"maps"
 	"reflect"
 
 	"github.com/podhmo/minigo/internal/runtime"
@@ -57,6 +58,7 @@ func (m *Marshal) pullProjected(e *projEntry, vc runtime.VMCaller, seen map[runt
 		}
 		it := rv.MapRange()
 		nanSeen := 0
+		wrote := map[string]runtime.Value{}
 		for it.Next() {
 			hk, ev := it.Key(), it.Value()
 			sk := goSlotKeyValueOf(hk)
@@ -73,7 +75,10 @@ func (m *Marshal) pullProjected(e *projEntry, vc runtime.VMCaller, seen map[runt
 			cur, has := s.Get(sk)
 			if has {
 				if old, ok := e.snap[projKey(sk)]; ok && !sameSlot(cur, old) && !isContainerVal(cur) {
-					continue // the script rewrote this key — script wins
+					// the script rewrote this key — script wins, and
+					// stays ahead of the host until a sync
+					wrote[projKey(sk)] = old
+					continue
 				}
 			}
 			m.pullElem(cur, has, sk, s, ev, vc, seen)
@@ -95,13 +100,21 @@ func (m *Marshal) pullProjected(e *projEntry, vc runtime.VMCaller, seen map[runt
 				snap[projKey(dk)] = dv
 			}
 		}
+		maps.Copy(snap, wrote)
 		e.snap = snap
 	case *runtime.Slice:
 		if rv.Kind() != reflect.Slice {
 			return
 		}
 		for i := 0; i < rv.Len() && int64(i) < s.Len(); i++ {
-			m.pullElem(s.Elem(int64(i)), true, nil, s, rv.Index(i), vc, seen, i)
+			cur := s.Elem(int64(i))
+			if i < len(e.elems) && scriptWrote(cur, e.elems[i]) {
+				continue // script wins, as for a map key
+			}
+			m.pullElem(cur, true, nil, s, rv.Index(i), vc, seen, i)
+			if i < len(e.elems) {
+				e.elems[i] = s.Elem(int64(i))
+			}
 		}
 	}
 }
@@ -275,6 +288,7 @@ func (m *Marshal) syncProjectedSeen(e *projEntry, vc runtime.VMCaller, seen map[
 				m.registerProjected(s.Elem(int64(i)), el.Interface())
 			}
 		}
+		e.elems = elemSnap(s)
 	}
 }
 

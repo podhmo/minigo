@@ -367,8 +367,9 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		// ref time: ref, rhs, then read+op+store. The ref resolves
 		// to the variable's live storage, so a RHS that replaces
 		// the variable lands the result there.
-		c.refTarget(target, false, false)
-		c.expr(st.Rhs[0])
+		lhs, rhs := c.assignOperands([]ast.Expr{target}, st.Rhs)
+		c.refTarget(lhs[0], false, false)
+		c.expr(rhs[0])
 		c.emit(bytecode.OpSwap, 0, 0, target.Pos())
 		c.emit(bytecode.OpDup, 0, 0, target.Pos())
 		c.emitDerefSite(target.Pos())
@@ -384,20 +385,26 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 	}
 	n := len(st.Lhs)
 	// Go assigns in two phases: index/pointer/selector operands on the
-	// left resolve BEFORE the right side evaluates (`x[i], i = 100, 1`
-	// binds x[i] through the old i), then stores land left-to-right.
+	// left resolve before any store (`x[i], i = 100, 1` binds x[i] through
+	// the old i), then stores land left-to-right. The calls on both sides
+	// run before either phase (assignOperands).
 	// Push each target's reference first so `=` keeps that order; `:=`
 	// only allows identifier targets, so it keeps the value-stack path.
 	useRefs := !isDefine
+	rhs := st.Rhs
 	if useRefs {
 		// multi-assign pins deref/index operands like gc's ascompatee
 		// save pass — `p, *p = fp()` binds *p through the old p; a
 		// single `*p = f()` keeps the live-deref store (f reseating p
 		// redirects the write, matching OAS).
 		pin := len(st.Lhs) > 1
-		for _, l := range st.Lhs {
+		var targets []ast.Expr
+		targets, rhs = c.assignOperands(st.Lhs, st.Rhs)
+		for _, l := range targets {
 			c.refTarget(l, pin, false)
 		}
+	} else {
+		rhs = c.valueList(rhs)
 	}
 	if len(st.Rhs) == 1 && n > 1 {
 		// a two-target assign binds a comma-ok RHS — `v, ok := m[k]`,
@@ -413,11 +420,11 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 			// the targets — a legal spread.
 			c.spreadTuple = true
 		}
-		c.expr(st.Rhs[0])
+		c.expr(rhs[0])
 		c.spreadTuple = false
 		c.emit3(bytecode.OpUnpack, n, 0, 0, st.Pos())
 	} else {
-		for _, r := range st.Rhs {
+		for _, r := range rhs {
 			c.expr(r)
 		}
 	}
@@ -439,8 +446,9 @@ func (c *compiler) commaOkRhs(e ast.Expr) bool {
 		c.expr(x.X)
 		c.emit(bytecode.OpRecvOK, 0, 0, x.Pos())
 	case *ast.IndexExpr:
-		c.expr(x.X)
-		c.expr(x.Index)
+		for _, e := range c.valueList([]ast.Expr{x.X, x.Index}) {
+			c.expr(e)
+		}
 		c.emit(bytecode.OpIndexOK, 0, 0, x.Lbrack)
 	case *ast.TypeAssertExpr:
 		if x.Type == nil {
@@ -595,8 +603,75 @@ func (c *compiler) stampBinds(lhs, rhs []ast.Expr, coerce, keep bytecode.Op, ope
 		if len(rhs) == len(lhs) {
 			r, res = rhs[i], 0
 		}
-		c.keepTyp(keep, a, c.identOpTyp(id), r, res, id.Pos())
+		t := c.identOpTyp(id)
+		if c.retyped(id.Name, t) {
+			c.typeExprAt(t.te, t.teFile)
+			c.emit(coerce, a, 0, id.Pos())
+			continue
+		}
+		c.keepTyp(keep, a, t, r, res, id.Pos())
 	}
+}
+
+// retyped reports whether a variable of the unnamed container type t may be
+// assigned a value of a named one, which then takes the type of the
+// variable: after `y := make([]int, 1); y = named`, y still is a []int.
+func (c *compiler) retyped(name string, t opTyp) bool {
+	if t.iface || t.untyped || t.te == nil {
+		return false
+	}
+	switch ast.Unparen(t.te).(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType:
+	default:
+		return false
+	}
+	if c.evalBody == nil {
+		return true // a package variable, which is bound once
+	}
+	return c.reassignedNames()[name]
+}
+
+// reassignedNames returns the names that the function's body assigns
+// something else than a longer or shorter version of themselves.
+func (c *compiler) reassignedNames() map[string]bool {
+	if c.reassigned != nil {
+		return c.reassigned
+	}
+	c.reassigned = map[string]bool{}
+	ast.Inspect(c.evalBody, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for i, l := range x.Lhs {
+				id, ok := ast.Unparen(l).(*ast.Ident)
+				if !ok || len(x.Rhs) == len(x.Lhs) && x.Tok == token.ASSIGN && derivedFrom(x.Rhs[i], id.Name) {
+					continue
+				}
+				if x.Tok == token.ASSIGN || len(x.Lhs) > 1 {
+					c.reassigned[id.Name] = true
+				}
+			}
+		case *ast.UnaryExpr:
+			if id := rootIdent(x.X); id != nil && x.Op == token.AND {
+				c.reassigned[id.Name] = true
+			}
+		}
+		return true
+	})
+	return c.reassigned
+}
+
+// derivedFrom reports whether e is name, a slice of it or an append to it.
+func derivedFrom(e ast.Expr, name string) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		return x.Name == name || x.Name == "nil"
+	case *ast.SliceExpr:
+		return derivedFrom(x.X, name)
+	case *ast.CallExpr:
+		f, ok := ast.Unparen(x.Fun).(*ast.Ident)
+		return ok && f.Name == "append" && len(x.Args) > 0 && derivedFrom(x.Args[0], name)
+	}
+	return false
 }
 
 // keepTyp emits op, an OpKeepTyp, for a variable whose static type is t and

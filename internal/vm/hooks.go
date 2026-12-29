@@ -4,6 +4,8 @@ import (
 	"go/ast"
 	"go/constant"
 
+	"github.com/podhmo/minigo/internal/templatefiles"
+
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -16,6 +18,9 @@ import (
 type Hooks struct {
 	// Prof, when set, samples script call stacks (see Profiler).
 	Prof *Profiler
+	// FilePaths is the engine's file policy, for host methods that read
+	// files. Nil lets them read none.
+	FilePaths templatefiles.Paths
 	// Builtin resolves a predeclared name (len, append, int, ...).
 	Builtin func(name string) (runtime.Value, bool)
 	// BuiltinNames lists the predeclared names Builtin can resolve. It is
@@ -163,3 +168,6 @@ type Hooks struct {
 	TracebackAbs  func(string) string          // anchors traceback display paths; nil uses CwdAbs
 	TracebackMode func() runtime.TracebackMode // explicit traceback mode; empty inherits the environment
 }
+
+// FilePaths answers [templatefiles.Of].
+func (v *VM) FilePaths() templatefiles.Paths { return v.H.FilePaths }
