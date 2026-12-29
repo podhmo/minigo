@@ -348,6 +348,7 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 |---|---|---|
 | `var x any = "a"` のあとの `switch any(&x).(type)` | `case *any` に入る | `case *string` に入る |
 | `s := "a"` のあとの `any(&s).(*any)` | 失敗する | 成功する |
+| `error` で呼んだ generic な関数を、続けて `interface{ Error() string }` で呼ぶ | 別の型として動く | `error` として動く |
 | `reflect.ValueOf([]byte(nil)).Bytes() == nil` | `true` | `false` |
 | `type B []byte` の値の `reflect.Value.Bytes()` の `%T` | `[]uint8` | `main.B` |
 

@@ -40,7 +40,7 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 		if td := f.localTyp(int(ins.C)); td != nil {
 			return td
 		}
-		return anyResult // some interface, or it could not be switched on
+		return unknownIface // or it could not be switched on
 	}
 	td := v.namedContainerTyp(x)
 	if ins.B > 0 {
@@ -98,7 +98,7 @@ func (v *VM) elementTyp(x runtime.Value) *runtime.TypeDef {
 		switch t := hostbridge.TypeOf(c.V); t.Kind() {
 		case hostbridge.KindSlice, hostbridge.KindArray, hostbridge.KindMap, hostbridge.KindChan:
 			if t.Elem().Kind() == hostbridge.KindInterface {
-				return anyResult
+				return v.hostIfaceTyp(t.Elem())
 			}
 		}
 		return nil
@@ -236,7 +236,7 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 			return nil
 		}
 		if hostbridge.IfaceResult(ft, i) {
-			return anyResult
+			return v.hostIfaceTyp(ft.Out(i))
 		}
 		return hostResult
 	}
@@ -328,14 +328,45 @@ func fieldExpr(fl *ast.FieldList, i int) ast.Expr {
 	return nil
 }
 
-// pointerResult stands for any pointer type in the answer of declaredResult,
-// anyResult for any interface type a host function returns and hostResult for
-// any other one, since the caller only tells the two apart.
+// pointerResult stands for any pointer type in the answer of declaredResult
+// and hostResult for any host type that is no interface, since the caller only
+// tells those from an interface. unknownIface is an interface type of which
+// nothing else is known.
 var (
 	pointerResult = &runtime.TypeDef{Kind: runtime.KindPointer}
 	hostResult    = &runtime.TypeDef{Kind: runtime.KindNamedBasic}
 	anyResult     = &runtime.TypeDef{Kind: runtime.KindInterface}
+	unknownIface  = &runtime.TypeDef{Kind: runtime.KindInterface}
 )
+
+// hostIfaceTyp is the typedef of the host interface type rt: the one its
+// package binds or declares, or one made up under the same name when the
+// package is not loaded.
+func (v *VM) hostIfaceTyp(rt hostbridge.Type) *runtime.TypeDef {
+	switch {
+	case rt == hostbridge.ErrorType:
+		return v.builtinTypedef("error")
+	case rt.Name() == "" && rt.NumMethod() == 0:
+		return anyResult
+	case rt.Name() == "" || hostbridge.EngineType(rt):
+		return unknownIface
+	}
+	if td := v.hostIfaces[rt]; td != nil {
+		return td
+	}
+	var td *runtime.TypeDef
+	if v.H.HostTwin != nil {
+		td = v.H.HostTwin(rt)
+	}
+	if td == nil {
+		td = hostbridge.InterfaceTyp(rt.PkgPath()+"."+rt.Name(), rt)
+	}
+	if v.hostIfaces == nil {
+		v.hostIfaces = map[hostbridge.Type]*runtime.TypeDef{}
+	}
+	v.hostIfaces[rt] = td
+	return td
+}
 
 // fieldContainerTyp is the declared type of the field x.name selects, when
 // that is a named container type or an interface; nil for any other member.
@@ -395,7 +426,19 @@ func (v *VM) fieldDeclTyp(x runtime.Value, name string) *runtime.TypeDef {
 		return nil
 	}
 	if host.Kind() == hostbridge.KindInterface {
-		return anyResult
+		return v.hostIfaceTyp(host)
 	}
 	return v.hostContainerTyp(host)
+}
+
+// sameIface reports whether the interface typedefs a and b, no aliases, are
+// one type. One of them may be made up by hostIfaceTyp.
+func (v *VM) sameIface(a, b *runtime.TypeDef) bool {
+	if a.HostIface != nil && (a.HostIface == b.HostIface || v.hostTypedefIs(a.HostIface, b)) {
+		return true
+	}
+	if e := v.builtinTypedef("error"); (a == e) != (b == e) {
+		return false // interface{ Error() string } is another type
+	}
+	return v.sigTypEq(a, b)
 }

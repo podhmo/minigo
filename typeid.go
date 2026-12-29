@@ -101,6 +101,9 @@ func (e *Engine) typeIDOfSlow(td *runtime.TypeDef) runtime.TypeID {
 	if td.HostIdent != nil {
 		return hostTypeID(td.HostIdent, args)
 	}
+	if td.Kind == runtime.KindInterface && td.Name == "error" && td.Pkg == nil {
+		return "error" // a named type, unlike interface{ Error() string }
+	}
 	var rt0 reflect.Type
 	if td.HostScalar != nil {
 		rt0 = reflect.TypeOf(td.HostScalar)

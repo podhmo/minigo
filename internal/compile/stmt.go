@@ -1277,11 +1277,11 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 			slot := c.fs.declare(varName, clause.Pos())
 			c.emit(bytecode.OpNewLocal, slot, 0, clause.Pos())
 			switch narrowed := len(clause.List) == 1 && !isNilIdent(clause.List[0]); {
-			case narrowed && !c.isIfaceTypeExpr(clause.List[0]):
-				c.keepTyp(bytecode.OpKeepTyp, slot, opTyp{te: clause.List[0]}, nil, 0, clause.Pos())
 			case narrowed && stamp:
 				c.typeExpr(clause.List[0])
 				c.emit(bytecode.OpCoerce, slot, 0, clause.Pos())
+			case narrowed && !c.isIfaceTypeExpr(clause.List[0]):
+				c.keepTyp(bytecode.OpKeepTyp, slot, opTyp{te: clause.List[0]}, nil, 0, clause.Pos())
 			case stamp:
 				c.emit3(bytecode.OpKeepTyp, slot, bytecode.KeepSubject, tagSlot, clause.Pos())
 			}

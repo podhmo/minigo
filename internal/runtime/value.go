@@ -2425,6 +2425,10 @@ type TypeDef struct {
 	// recognized as the same type (see hostTwinOf).
 	HostIdent reflect.Type
 
+	// HostIface is the host interface type that a bound interface typedef
+	// stands for.
+	HostIface reflect.Type
+
 	// Local marks a typedef declared inside a function body: Go gives
 	// every such declaration its own identity, so same-named local types
 	// in two different functions are distinct types (unlike package-level
@@ -2540,7 +2544,8 @@ func CloneUncached(td *TypeDef) *TypeDef {
 		IEmbeds: td.IEmbeds, EmbedSpecs: td.EmbedSpecs, EmbedIdx: td.EmbedIdx,
 		Embeds: td.Embeds, LocalTypes: td.LocalTypes, Elem: td.Elem,
 		HostNew: td.HostNew, HostScalar: td.HostScalar, HostIdent: td.HostIdent,
-		Local: td.Local, Gen: td.Gen, inInstArgs: td.inInstArgs,
+		HostIface: td.HostIface,
+		Local:     td.Local, Gen: td.Gen, inInstArgs: td.inInstArgs,
 		OuterSpell: td.OuterSpell, reflectMode: td.reflectMode,
 		reflectIfaceSpell: td.reflectIfaceSpell,
 	}

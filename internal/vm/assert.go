@@ -567,13 +567,22 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 			// the variable's type decides, not the value in it: &x of an
 			// `x any` holding a string is *any and never *string, and &s
 			// of a string is never *any.
-			if ptIface := v.ifaceTyp(pt); ptIface || v.ifaceTyp(et) {
-				return ptIface && v.ifaceTyp(et) && v.sigTypEq(et, pt)
+			if pt == unknownIface {
+				dv, ok := runtime.Deref(x)
+				return ok && v.ifaceTyp(et) && v.typeMatches(f, et, dv)
 			}
-		} else if _, ok := x.(*runtime.Cell); ok && v.ifaceTyp(et) {
+			if ptIface := v.ifaceTyp(pt); ptIface || v.ifaceTyp(et) {
+				return ptIface && v.ifaceTyp(et) && v.sameIface(pt, v.peelAlias(et))
+			}
+		} else if c, ok := x.(*runtime.Cell); ok && v.ifaceTyp(et) {
 			// `p := &s` leaves its cell unstamped; a variable declared by :=
-			// is stamped when its type is an interface (see keepable).
-			return false
+			// is stamped when its type is an interface (see keepable), unless
+			// it holds the result of a builtin that declares no signature.
+			_, host := c.Elem.(*runtime.GoValue)
+			if len(et.MReqs)+len(et.IEmbeds) == 0 && !et.IfaceBase || !host && c.Elem != runtime.NIL {
+				return false
+			}
+			return !host || v.typeMatches(f, et, c.Elem)
 		}
 		if pt := v.pointeeTag(x); pt != nil && v.sameTypeDef(pt, et) {
 			// any ref's stamped pointee type settles the assert as a
