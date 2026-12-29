@@ -2,7 +2,6 @@ package integrationtest
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -111,11 +110,8 @@ func Handoff() int {
 }
 `
 	dir := t.TempDir()
-	for name, text := range map[string]string{"go.mod": "module locks\n\ngo 1.24\n", "locks.go": src} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	mustWriteFile(t, filepath.Join(dir, "go.mod"), "module locks\n\ngo 1.24\n")
+	mustWriteFile(t, filepath.Join(dir, "locks.go"), src)
 	for _, fn := range []string{"Window", "ReadWindow", "CondWait", "Contended", "Handoff"} {
 		t.Run(fn, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

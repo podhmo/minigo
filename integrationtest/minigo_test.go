@@ -4225,6 +4225,36 @@ func TestFuzzFixes(t *testing.T) {
 	}
 }
 
+// A function that a package implements in assembly cannot run. A call stops
+// with its name, also when it returns nothing: the caller would go on with
+// data that was never written.
+func TestAssemblyFuncTraps(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "lib"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWriteFile(t, filepath.Join(dir, "go.mod"), "module asm\n\ngo 1.24\n")
+	mustWriteFile(t, filepath.Join(dir, "lib", "lib.go"), "package lib\n\nfunc Fill(p []byte)\n")
+	mustWriteFile(t, filepath.Join(dir, "lib", "lib.s"), "")
+	mustWriteFile(t, filepath.Join(dir, "main.go"), `package asm
+
+import "asm/lib"
+
+func Call() byte { p := make([]byte, 1); lib.Fill(p); return p[0] }
+
+func Defer() { defer lib.Fill(nil) }
+
+func Value() { f := lib.Fill; f(nil) }
+`)
+	e := minigo.NewEngine(dir)
+	for _, fn := range []string{"Call", "Defer", "Value"} {
+		_, err := e.Run(context.Background(), "asm", fn)
+		if err == nil || !strings.Contains(err.Error(), "no implementation for bodiless decl lib.Fill") {
+			t.Errorf("%s: got error %v", fn, err)
+		}
+	}
+}
+
 // WithArgs makes `minigo run dir -- args` visible to the script as
 // os.Args (the script dir is argv[0], like a compiled program).
 func TestScriptArgs(t *testing.T) {
