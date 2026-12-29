@@ -1,0 +1,24 @@
+lit color.RGBA {1 2 3 4} true false
+ptr *color.RGBA &{1 2 3 4} false true
+pal0 color.RGBA {1 2 3 4} true false
+pal1 *color.RGBA &{1 2 3 4} false true
+conv color.RGBA {1 2 3 4} true false
+at color.RGBA {1 2 3 4} true false
+palette color.RGBA {1 2 3 4} true false
+gray color.Gray {3} false false
+uni color.RGBA {1 2 3 4} true false
+uniat color.RGBA {1 2 3 4} true false
+uni2 color.RGBA {1 2 3 4} true false
+rgat color.RGBA {1 2 3 4} true false
+rgba color.RGBA {1 2 3 4} true false
+model color.RGBA {1 2 3 4} true false
+modelg color.Gray {1} false false
+iface color.RGBA {1 2 3 4} true false
+cs color.RGBA {1 2 3 4} true false
+append color.RGBA {1 2 3 4} true false
+setidx color.RGBA {1 2 3 4} true false
+make color.RGBA {1 2 3 4} true false
+impal color.RGBA {1 2 3 4} true false
+true 0 true
+val 1
+copied color.RGBA {1 2 3 4} true false
