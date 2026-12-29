@@ -34,9 +34,24 @@ func (s *Slice) SetElem(i int64, v Value) {
 	if !dst.CanSet() {
 		return
 	}
+	if e, ok := aliasElemOf(dst); ok {
+		e.Store(v)
+		return
+	}
 	if ev, ok := hostScalarOf(v, dst.Type()); ok {
 		dst.Set(ev)
 	}
+}
+
+// AliasElem is an element of the Host of a slice that shows the elements of
+// another script slice as another type: Store stores into that one.
+type AliasElem struct{ Store func(Value) }
+
+func aliasElemOf(dst reflect.Value) (AliasElem, bool) {
+	if dst.Type() != reflect.TypeFor[AliasElem]() {
+		return AliasElem{}, false
+	}
+	return dst.Interface().(AliasElem), true
 }
 
 // CommitHost writes every element through to the host backing — the
@@ -60,6 +75,10 @@ func (s *Slice) CommitHostRange(hi int64) bool {
 		dst := s.Host.Index(int(i))
 		if !dst.CanSet() {
 			ok = false
+			continue
+		}
+		if e, isAlias := aliasElemOf(dst); isAlias {
+			e.Store(s.Elem(i))
 			continue
 		}
 		if ev, conv := hostScalarOf(s.Elem(i), dst.Type()); conv {

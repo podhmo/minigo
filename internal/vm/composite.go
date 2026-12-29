@@ -24,6 +24,7 @@ import (
 	"go/constant"
 	"go/token"
 	"io"
+	"iter"
 	"math"
 	"path/filepath"
 	"slices"
@@ -756,7 +757,7 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 		return v.selectMember(f, slot, name), res, true
 	case "host":
 		res.via = 2
-		return v.selectMember(f, runtime.Unwrap(slot), name), res, true
+		return v.selectMember(f, hostEmbedValue(slot), name), res, true
 	}
 	fn, ok := selGet(ms.Funcs, key)
 	if !ok {
@@ -764,6 +765,58 @@ func (v *VM) promotedViaMethodSet(f *frame, s *runtime.Struct, name string, fiel
 	}
 	res.m = fn
 	return v.promotedValue(f, name, &promoted{m: fn, recv: slot, mst: st, midx: ix}), res, true
+}
+
+// hostTypeZero is a value of the host type td is bound to, boxed as its
+// typedef boxes one, or nil for a type of the script.
+func hostTypeZero(td *runtime.TypeDef) any {
+	if td.HostNew != nil {
+		return td.HostNew()
+	}
+	return td.HostScalar
+}
+
+// peelEmbed is the type an embedded field of type td names, without an alias,
+// and the type under that; a bound scalar (time.Duration) stays itself, as it
+// has methods and int64 has none.
+func (v *VM) peelEmbed(td *runtime.TypeDef) (named, under *runtime.TypeDef) {
+	named = v.peelAlias(td)
+	if named != nil && named.HostScalar != nil {
+		return named, named
+	}
+	return named, v.peelNamed(named)
+}
+
+// embeds yields the types of the embedded fields of td as [VM.peelEmbed]
+// returns them, a pointer's as the type it points to.
+func (v *VM) embeds(td *runtime.TypeDef) iter.Seq2[*runtime.TypeDef, *runtime.TypeDef] {
+	return func(yield func(named, under *runtime.TypeDef) bool) {
+		for k, spec := range td.EmbedSpecs {
+			if sx, ok := spec.(*ast.StarExpr); ok {
+				spec = sx.X
+			}
+			if k >= len(td.EmbedIdx) {
+				continue
+			}
+			et, err := v.H.ResolveType(td, spec)
+			if err != nil || et == nil {
+				continue
+			}
+			if named, under := v.peelEmbed(et); under != nil && !yield(named, under) {
+				return
+			}
+		}
+	}
+}
+
+// hostEmbedValue is what an embedded host value selects its members on: the
+// box, or the tagged number of a bound scalar (time.Duration), whose tag is
+// all that says it has methods.
+func hostEmbedValue(slot runtime.Value) runtime.Value {
+	if n, ok := slot.(*runtime.Named); ok && n.Typ != nil && n.Typ.HostScalar != nil {
+		return slot
+	}
+	return runtime.Unwrap(slot)
 }
 
 // promotedValue binds the member promotedMember found: a field value,
@@ -1975,8 +2028,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 				if err != nil || embTd == nil {
 					continue
 				}
-				raw := embTd
-				embTd = v.peelNamed(embTd)
+				raw, embTd := v.peelEmbed(embTd)
 				if embTd == nil {
 					continue
 				}
@@ -1992,7 +2044,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 					}
 					continue
 				}
-				if embTd.HostNew != nil {
+				if hostZero := hostTypeZero(embTd); hostZero != nil {
 					// a host-typed embed is a leaf: name is promoted
 					// when the boxed type exposes it — checked at type
 					// level so a nil stored pointer still resolves (and
@@ -2005,12 +2057,12 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 					if idx >= len(st.Fields) {
 						continue
 					}
-					inner := hostbridge.HostMemberInner(hostbridge.HostRefView(embTd.HostNew(), true), name, embTd == raw)
+					inner := hostbridge.HostMemberInner(hostbridge.HostRefView(hostZero, true), name, embTd == raw)
 					if embTd != raw {
 						// a defined type over a host type keeps the methods
 						// promoted through the host's anonymous fields
 						// (gc: Wrap.M on `type Wrap Base` — M4-2c).
-						if pi := hostbridge.HostPromotedMethodInner(embTd.HostNew(), name); pi >= 0 && (inner < 0 || pi < inner) {
+						if pi := hostbridge.HostPromotedMethodInner(hostZero, name); pi >= 0 && (inner < 0 || pi < inner) {
 							inner = pi
 						}
 					}
@@ -2019,7 +2071,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 					}
 					abs := depth + 1 + inner
 					recv := st.Fields[idx]
-					if ptr && hostbridge.HostNilEmbed(recv) && !hostbridge.HostNilCallable(embTd.HostNew(), name) {
+					if ptr && hostbridge.HostNilEmbed(recv) && !hostbridge.HostNilCallable(hostZero, name) {
 						// reachable only through a nil embedded
 						// pointer — same accounting as a nil
 						// script-embed path.
@@ -2032,7 +2084,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 					}
 					ref := &runtime.FieldRef{Base: st, Name: st.Def.Fields[idx]}
 					if _, _, isView := hostbridge.SliceViewOf(recv); !isView {
-						recv = runtime.Unwrap(recv) // a view is a host value by its tag only
+						recv = hostEmbedValue(recv) // a view is a host value by its tag only
 					}
 					hostHits = append(hostHits, hostHit{abs, recv, ref})
 					continue
@@ -2261,29 +2313,13 @@ func (v *VM) embedTypeDepth(td *runtime.TypeDef, name string, selPkg *runtime.Pa
 	seen[td] = true
 	defer delete(seen, td)
 	best, cnt := 0, 0
-	for k, spec := range td.EmbedSpecs {
-		texpr := spec
-		if sx, ok := spec.(*ast.StarExpr); ok {
-			texpr = sx.X
-		}
-		if k >= len(td.EmbedIdx) {
-			continue
-		}
-		et, err := v.H.ResolveType(td, texpr)
-		if err != nil || et == nil {
-			continue
-		}
-		raw := et
-		et = v.peelNamed(et)
-		if et == nil {
-			continue
-		}
+	for raw, et := range v.embeds(td) {
 		d, c := 0, 1
-		if et.HostNew != nil {
+		if zero := hostTypeZero(et); zero != nil {
 			// a host-typed leaf resolves name on the boxed type's
 			// exported field/method surface — plus the host's own
 			// internal embed depth.
-			if inner := hostbridge.HostMemberInner(et.HostNew(), name, et == raw); inner >= 0 {
+			if inner := hostbridge.HostMemberInner(zero, name, et == raw); inner >= 0 {
 				d = 1 + inner
 			}
 		} else {
@@ -2327,24 +2363,9 @@ func (v *VM) embedTypeMethodDepth(td *runtime.TypeDef, name string, selPkg *runt
 	seen[td] = true
 	defer delete(seen, td)
 	best, cnt := 0, 0
-	for k, spec := range td.EmbedSpecs {
-		texpr := spec
-		if sx, ok := spec.(*ast.StarExpr); ok {
-			texpr = sx.X
-		}
-		if k >= len(td.EmbedIdx) {
-			continue
-		}
-		et, err := v.H.ResolveType(td, texpr)
-		if err != nil || et == nil {
-			continue
-		}
-		raw := et
-		et = v.peelNamed(et)
-		if et == nil {
-			continue
-		}
+	for raw, et := range v.embeds(td) {
 		d, c := 0, 1
+		zero := hostTypeZero(et)
 		switch {
 		case et.Kind == runtime.KindInterface:
 			// an embedded interface promises name through the
@@ -2352,13 +2373,13 @@ func (v *VM) embedTypeMethodDepth(td *runtime.TypeDef, name string, selPkg *runt
 			if reqs, err := v.H.IfaceReqs(et); err == nil && selHas(reqs, key) {
 				d = 1
 			}
-		case et.HostNew != nil:
-			if inner := hostbridge.HostMemberInner(et.HostNew(), name, et == raw); inner >= 0 {
+		case zero != nil:
+			if inner := hostbridge.HostMemberInner(zero, name, et == raw); inner >= 0 {
 				d = 1 + inner
 			} else if et != raw {
 				// defined type over a host type: promoted anonymous-field
 				// methods still answer (M4-2c).
-				if inner := hostbridge.HostPromotedMethodInner(et.HostNew(), name); inner >= 0 {
+				if inner := hostbridge.HostPromotedMethodInner(zero, name); inner >= 0 {
 					d = 1 + inner
 				}
 			}

@@ -1,0 +1,26 @@
+{"t":"1m0s"} <nil>
+<nil> 1h2m0s 62 {1h2m0s}
+3s 3s [3s] 3s 3
+3s 3s 3s {3000000000} main.Pl
+3s
+6s 8s 4s
+true 1h0m0.000000001s
+4ns 4ns
+no such file or directory true false
+Friday Friday May
+true
+10 10
+Abs func(main.Pl) time.Duration
+Hours func(main.Pl) float64
+Microseconds func(main.Pl) int64
+Milliseconds func(main.Pl) int64
+Minutes func(main.Pl) float64
+Nanoseconds func(main.Pl) int64
+Round func(main.Pl, time.Duration) time.Duration
+Seconds func(main.Pl) float64
+String func(main.Pl) string
+Truncate func(main.Pl, time.Duration) time.Duration
+6
+6 6s 0.1 6
+false
+stringer 6s
