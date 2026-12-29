@@ -83,6 +83,12 @@ type VM struct {
 	// profAllocs counts the interpreter allocations this VM made since
 	// its last safepoint; profCheck flushes it to the Profiler.
 	profAllocs int64
+	// profBodies are the range-over-func bodies running now, outermost
+	// first. profMovedAt is the lowest frame that one has moved and left
+	// since the Profiler last walked the stack, if profMoved.
+	profBodies  []profBody
+	profMovedAt int
+	profMoved   bool
 	// callMu guards callDepth/callGid: the goroutine id owning the
 	// in-flight Call(s). A foreign goroutine's Call spawns instead.
 	callMu    sync.Mutex
@@ -842,6 +848,9 @@ func (v *VM) zeroValue(f *frame, td *runtime.TypeDef) runtime.Value {
 func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]bool) runtime.Value {
 	if td == nil || seen[td] {
 		return runtime.NIL
+	}
+	if runtime.PredeclaredBasic(td) {
+		return v.wrapZero(td, runtime.Zero(td))
 	}
 	seen[td] = true
 	defer delete(seen, td) // sibling fields may share a type

@@ -9,10 +9,30 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
+// slotTIDs lists the TypeIDs of the slots site remembers, newest first.
+func slotTIDs(site *bytecode.GlobalSite) (tids []runtime.TypeID) {
+	slot, _ := site.Cache.Load().(*selectSlot)
+	for ; slot != nil; slot = slot.next {
+		tids = append(tids, slot.tid)
+	}
+	return tids
+}
+
+// checkSelectN selects N on st through site and compares the answer.
+func checkSelectN(t *testing.T, v *VM, site *bytecode.GlobalSite, st *runtime.Struct, want runtime.Value) {
+	t.Helper()
+	fn := &runtime.Function{Chunk: selectNChunk(site, st), Pkg: &runtime.Package{}}
+	if got, err := v.Call(fn, nil); err != nil {
+		t.Fatalf("%s.N: %v", st.Def.Name, err)
+	} else if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("%s.N (-want +got):\n%s", st.Def.Name, diff)
+	}
+}
+
 // TestSelectSiteCache exercises OpSelect's per-site cache: the slot keys
 // on the receiver typedef's TypeID, so one instruction resolving the
-// same member name on two struct types re-resolves on every swap and
-// still answers correctly — and parallel VMs share the slot safely.
+// same member name on two struct types keeps a slot for each and still
+// answers correctly — and parallel VMs share the slot safely.
 func TestSelectSiteCache(t *testing.T) {
 	defA := &runtime.TypeDef{Name: "A", Kind: runtime.KindStruct, Fields: []string{"Tag", "N"}}
 	defB := &runtime.TypeDef{Name: "B", Kind: runtime.KindStruct, Fields: []string{"N", "Tag"}}
@@ -37,25 +57,28 @@ func TestSelectSiteCache(t *testing.T) {
 		for i, tc := range []struct {
 			recv *runtime.Struct
 			want runtime.Value
-			tid  runtime.TypeID
+			tids []runtime.TypeID // the slots after the call, newest first
 		}{
-			{a, int64(7), "tidA"}, // miss: resolve, store A's slot
-			{b, int64(9), "tidB"}, // tid mismatch: resolve B (N at index 0)
-			{a, int64(7), "tidA"}, // mismatch again: back to A (index 1)
+			{a, int64(7), []runtime.TypeID{"tidA"}},         // miss: resolve, store A's slot
+			{b, int64(9), []runtime.TypeID{"tidB", "tidA"}}, // tid mismatch: resolve B (N at index 0)
+			{a, int64(7), []runtime.TypeID{"tidB", "tidA"}}, // A's slot is still there (index 1)
 		} {
-			got, err := call(v, tc.recv)
-			if err != nil {
-				t.Fatalf("call %d: %v", i, err)
+			checkSelectN(t, v, site, tc.recv, tc.want)
+			if diff := cmp.Diff(tc.tids, slotTIDs(site)); diff != "" {
+				t.Fatalf("call %d slot tids (-want +got):\n%s", i, diff)
 			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Fatalf("call %d result (-want +got):\n%s", i, diff)
-			}
-			slot, _ := site.Cache.Load().(*selectSlot)
-			if slot == nil {
-				t.Fatalf("call %d: no slot stored", i)
-			}
-			if diff := cmp.Diff(tc.tid, slot.tid); diff != "" {
-				t.Fatalf("call %d slot tid (-want +got):\n%s", i, diff)
+		}
+	})
+
+	t.Run("a site remembers a bounded number of typedefs", func(t *testing.T) {
+		v := &VM{}
+		v.H.TypeIDOf = func(td *runtime.TypeDef) runtime.TypeID { return runtime.TypeID(td.Name) }
+		site := &bytecode.GlobalSite{}
+		for i := range 2*maxSelectSlots + 1 {
+			def := &runtime.TypeDef{Name: string(rune('A' + i)), Kind: runtime.KindStruct, Fields: []string{"N"}}
+			checkSelectN(t, v, site, &runtime.Struct{Def: def, Fields: []runtime.Value{int64(i)}}, int64(i))
+			if n := len(slotTIDs(site)); n > maxSelectSlots {
+				t.Fatalf("call %d: %d slots, want at most %d", i, n, maxSelectSlots)
 			}
 		}
 	})

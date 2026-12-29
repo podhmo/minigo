@@ -36,11 +36,12 @@ type Profiler struct {
 	stopped atomic.Bool
 	done    chan struct{}
 
-	mu      sync.Mutex
-	samples map[string]*profSample
-	// fnIDs gives each sampled function a small id for sample keys; it
-	// lives and dies with the profiler.
-	fnIDs map[*runtime.Function]uint64
+	mu sync.Mutex
+	// nodes holds every stack the profile has charged and the stacks they
+	// extend, each once. order lists them as they were added, so a node
+	// comes after the one it extends.
+	nodes map[profKey]*profNode
+	order []*profNode
 	// counts holds exact per-function call counts — sampling cannot
 	// answer how often a function ran (a 21M-call helper looks like
 	// any other); the VMs count at frame entry. Keyed by chunk, not by
@@ -48,21 +49,22 @@ type Profiler struct {
 	// over the same cached chunk, and a wrapper-keyed map would grow
 	// with every eval.
 	counts sync.Map // *bytecode.Chunk -> *profCount
-	// allocs attributes interpreter allocations to the script stack that
-	// made them: each counted allocation site bumps the VM's profAllocs,
-	// and the next safepoint charges the total to the stack it sees.
-	allocs map[string]*profSample
 	end    time.Time
-	// frameScratch/keyScratch are scan buffers reused under mu. A repeated
-	// hot stack then costs a map lookup only; its frames and key bytes are
-	// copied out just once, when the stack is first seen.
-	frameScratch []profFrame
-	keyScratch   []byte
 }
 
-type profSample struct {
-	stack []profFrame // innermost first
-	n     int64
+// profNode is a script stack: the frame at its top and the stack below.
+type profNode struct {
+	profKey
+	// ticks is the time charged to the stack. allocs is the interpreter
+	// allocations made on it: each counted allocation site bumps the VM's
+	// profAllocs, and the next safepoint charges the total to the stack it
+	// sees.
+	ticks, allocs int64
+}
+
+type profKey struct {
+	up *profNode // nil for the outermost frame
+	profFrame
 }
 
 type profFrame struct {
@@ -77,13 +79,11 @@ func NewProfiler(period time.Duration) *Profiler {
 		period = 10 * time.Millisecond
 	}
 	p := &Profiler{
-		period:  period,
-		start:   time.Now(),
-		stop:    make(chan struct{}),
-		done:    make(chan struct{}),
-		samples: map[string]*profSample{},
-		fnIDs:   map[*runtime.Function]uint64{},
-		allocs:  map[string]*profSample{},
+		period: period,
+		start:  time.Now(),
+		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
+		nodes:  map[profKey]*profNode{},
 	}
 	p.tick.Store(1) // 0 marks a VM that has not checked in yet
 	go p.clock()
@@ -165,7 +165,7 @@ func (v *VM) profCheckFlushing(alloc bool) {
 	if last == 0 {
 		return // first check-in: no interval to attribute yet
 	}
-	p.record(v.frames, int64(t-last))
+	p.charge(v, int64(t-last), 0)
 }
 
 // profAllocFlush charges the counted allocations since the last
@@ -173,7 +173,7 @@ func (v *VM) profCheckFlushing(alloc bool) {
 func (v *VM) profAllocFlush() {
 	if n := v.profAllocs; n > 0 {
 		v.profAllocs = 0
-		v.H.Prof.recordAlloc(v.frames, n)
+		v.H.Prof.charge(v, 0, n)
 	}
 }
 
@@ -211,15 +211,35 @@ func (p *Profiler) countCall(fn *runtime.Function, ch *bytecode.Chunk) {
 	c.(*profCount).n.Add(1)
 }
 
-// scanStackLocked snapshots the script frames into the profiler's scratch
-// and folds them into the scratch sample key. The caller holds mu, so one
-// scan can reuse both buffers; charge copies them only for a stack the
-// profile has not seen before.
-func (p *Profiler) scanStackLocked(frames []*frame) {
-	p.frameScratch = p.frameScratch[:0]
-	p.keyScratch = p.keyScratch[:0]
-	for i := len(frames) - 1; i >= 0; i-- {
+// charge adds ticks and allocs to the stack v is running.
+func (p *Profiler) charge(v *VM, ticks, allocs int64) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if n := p.stackLocked(v); n != nil {
+		n.ticks += ticks
+		n.allocs += allocs
+	}
+}
+
+// stackLocked returns the node of v's script stack, nil when no script
+// frame is on it. Each frame remembers the node of the stack below it in
+// profUp, so only the frames pushed since the last charge are walked: a
+// safepoint costs the same at any recursion depth. The caller holds mu.
+func (p *Profiler) stackLocked(v *VM) *profNode {
+	frames := v.frames
+	known := v.profKnown()
+	i := len(frames) - 1
+	for i > 0 && (i > known || frames[i].profUp == nil) {
+		i--
+	}
+	var n *profNode
+	for ; i >= 0 && i < len(frames); i++ {
 		f := frames[i]
+		if i > 0 && i <= known && f.profUp != nil {
+			n = f.profUp
+		} else {
+			f.profUp = n
+		}
 		if f.sentinel || f.fn == nil {
 			continue
 		}
@@ -227,42 +247,60 @@ func (p *Profiler) scanStackLocked(frames []*frame) {
 		if !pf.pos.IsValid() && f.fn.Decl != nil {
 			pf.pos = f.fn.Decl.Pos() // sampled at entry, before any instruction
 		}
-		p.frameScratch = append(p.frameScratch, pf)
-		id, ok := p.fnIDs[pf.fn]
-		if !ok {
-			id = uint64(len(p.fnIDs) + 1)
-			p.fnIDs[pf.fn] = id
+		n = p.nodeLocked(profKey{up: n, profFrame: pf})
+	}
+	return n
+}
+
+func (p *Profiler) nodeLocked(k profKey) *profNode {
+	n := p.nodes[k]
+	if n == nil {
+		n = &profNode{profKey: k}
+		p.nodes[k] = n
+		p.order = append(p.order, n)
+	}
+	return n
+}
+
+// profBody is a frame running the body of its range-over-func loop. It
+// moves its ip below the producer's frames, which stay on the stack.
+type profBody struct {
+	frame int // index in v.frames
+	ip    int // when the stack was last walked
+}
+
+// profEnterBody notes that v.frames[i] starts a range-over-func body;
+// profLeaveBody ends the one entered last.
+func (v *VM) profEnterBody(i int) {
+	v.profBodies = append(v.profBodies, profBody{frame: i, ip: -1})
+}
+
+func (v *VM) profLeaveBody() {
+	last := len(v.profBodies) - 1
+	i := v.profBodies[last].frame
+	v.profBodies = v.profBodies[:last]
+	if !v.profMoved || i < v.profMovedAt {
+		v.profMoved, v.profMovedAt = true, i
+	}
+}
+
+// profKnown returns the index of the last frame whose profUp still holds:
+// above a frame that moved while it was not the innermost one, the
+// remembered stacks have its old position. It counts the moves as seen, so
+// the caller must walk every frame above.
+func (v *VM) profKnown() int {
+	known := len(v.frames)
+	if v.profMoved {
+		known, v.profMoved = min(known, v.profMovedAt), false
+	}
+	for i := range v.profBodies {
+		b := &v.profBodies[i]
+		if b.frame < len(v.frames) && v.frames[b.frame].ip != b.ip {
+			b.ip = v.frames[b.frame].ip
+			known = min(known, b.frame)
 		}
-		p.keyScratch = binary.LittleEndian.AppendUint64(p.keyScratch, id)
-		p.keyScratch = binary.LittleEndian.AppendUint64(p.keyScratch, uint64(pf.pos))
 	}
-}
-
-func (p *Profiler) record(frames []*frame, n int64) {
-	p.charge(p.samples, frames, n)
-}
-
-// recordAlloc charges n counted allocations to the script stack — the
-// VM's profAllocs since its last safepoint.
-func (p *Profiler) recordAlloc(frames []*frame, n int64) {
-	p.charge(p.allocs, frames, n)
-}
-
-// charge folds n into m keyed by the script stack, under the lock.
-func (p *Profiler) charge(m map[string]*profSample, frames []*frame, n int64) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	p.scanStackLocked(frames)
-	if len(p.frameScratch) == 0 {
-		return
-	}
-	if s := m[string(p.keyScratch)]; s != nil {
-		s.n += n
-	} else {
-		key := string(p.keyScratch)
-		stack := append([]profFrame(nil), p.frameScratch...)
-		m[key] = &profSample{stack: stack, n: n}
-	}
+	return known
 }
 
 // WriteTo writes the samples as a gzipped pprof profile with sample
@@ -286,19 +324,18 @@ func (p *Profiler) WriteTo(w io.Writer) (int64, error) {
 	b.valueType(1, "calls", "count")
 	b.valueType(1, "allocs", "count")
 	b.valueType(1, "time", "nanoseconds")
-	for _, s := range p.samples {
-		locs := make([]uint64, len(s.stack))
-		for i, f := range s.stack {
-			locs[i] = b.location(f)
+	locOf := make(map[*profNode]uint64, len(p.order))
+	var locs []uint64
+	for _, n := range p.order {
+		locOf[n] = b.location(n.profFrame)
+		if n.ticks == 0 && n.allocs == 0 {
+			continue
 		}
-		b.sample(locs, s.n, 0, 0, s.n*p.period.Nanoseconds())
-	}
-	for _, s := range p.allocs {
-		locs := make([]uint64, len(s.stack))
-		for i, f := range s.stack {
-			locs[i] = b.location(f)
+		locs = locs[:0]
+		for s := n; s != nil; s = s.up {
+			locs = append(locs, locOf[s])
 		}
-		b.sample(locs, 0, 0, s.n, 0)
+		b.sample(locs, n.ticks, 0, n.allocs, n.ticks*p.period.Nanoseconds())
 	}
 	// exact call counts land as one-frame samples at each function's
 	// declaration — `-calls` ranks them; the stack view is unchanged.

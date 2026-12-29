@@ -37,9 +37,8 @@ func appendElemSize(v runtime.VMCaller, rtyp *runtime.TypeDef, elemTyp func() *r
 	if etd == nil {
 		return 16, false
 	}
-	h := minireflect.CallerHooks(v)
-	if es := minireflect.SizeOf(h, etd); es > 0 {
-		return es, !minireflect.HasPointers(h, etd)
+	if l := minireflect.LayoutOf(minireflect.CallerHooks(v), etd); l.Size > 0 {
+		return l.Size, !l.Pointers
 	}
 	return 16, false
 }

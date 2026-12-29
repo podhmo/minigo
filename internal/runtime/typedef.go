@@ -176,8 +176,26 @@ var basicTypeNames = map[string]bool{
 
 // basicTypedefName reports whether name is a predeclared basic type —
 // the typedefs whose identity is the name itself.
+//
+// A switch over the names of [basicTypeNames] rather than a lookup in it:
+// every operation on a named value asks, often several times.
 func basicTypedefName(name string) bool {
-	return basicTypeNames[name]
+	switch name {
+	case "int", "int8", "int16", "int32", "int64",
+		"uint", "uint8", "uint16", "uint32", "uint64", "uintptr",
+		"float32", "float64", "complex64", "complex128",
+		"string", "bool", "byte", "rune":
+		return true
+	}
+	return false
+}
+
+// PredeclaredBasic reports whether td is a predeclared basic type itself
+// (int, byte, string, ...), not a type a script or a host package declares
+// over one or under the same name.
+func PredeclaredBasic(td *TypeDef) bool {
+	return td != nil && td.Kind == KindNamedBasic && td.Spec == nil && td.Anon == nil &&
+		td.Pkg == nil && td.HostNew == nil && td.HostScalar == nil && basicTypedefName(td.Name)
 }
 
 // basicTypedefs are the shared basic-type typedefs handed to values

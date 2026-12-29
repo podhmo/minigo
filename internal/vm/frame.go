@@ -155,6 +155,10 @@ type frame struct {
 	// Slots at or above bit 64 set publishedLocalHigh conservatively.
 	publishedLocalSlots uint64
 	publishedLocalHigh  bool
+
+	// profUp is the profiler's node for the stack below this frame, nil
+	// until a charge has walked it.
+	profUp *profNode
 }
 
 // freeFrame returns a frame to its chunk's shape-exact pool after clearing
@@ -226,6 +230,7 @@ func freeFrame(f *frame) {
 	f.cellsAligned = false
 	f.publishedLocalSlots = 0
 	f.publishedLocalHigh = false
+	f.profUp = nil
 	if pool != nil {
 		pool.Put(f)
 	}
@@ -453,7 +458,18 @@ func (f *frame) putLocal(i int, x runtime.Value) {
 // leftovers) is dropped, never written over.
 func (f *frame) push(x runtime.Value) {
 	v := f.v
-	v.vals = append(v.vals[:f.base+f.sp], x)
+	n := f.base + f.sp
+	if f.valsCap == cap(v.vals) && n < f.valsCap {
+		// the arena has room and f.stack already views it: only the
+		// lengths change, so neither slice pointer is stored again
+		// (each store costs a GC write barrier).
+		v.vals = v.vals[:n+1]
+		v.vals[n] = x
+		f.sp++
+		f.stack = f.stack[:f.sp]
+		return
+	}
+	v.vals = append(v.vals[:n], x)
 	f.sp++
 	f.stack = v.vals[f.base:]
 	f.valsCap = cap(v.vals)
@@ -547,6 +563,13 @@ func (v *VM) CallerFrames() iter.Seq[runtime.CallerFrame] {
 
 func (f *frame) trap(format string, args ...any) {
 	f.trapCode(runtime.TrapCodeRuntime, format, args...)
+}
+
+// pushFrame makes f the innermost frame. f may have been on the stack
+// before, above other frames.
+func (v *VM) pushFrame(f *frame) {
+	f.profUp = nil
+	v.frames = append(v.frames, f)
 }
 
 func (v *VM) framesPop() { v.frames = v.frames[:len(v.frames)-1] }

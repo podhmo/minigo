@@ -313,31 +313,10 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 	// a named-int value (V already int64) against an integer constant
 	// or a same-tag operand takes the scalar op directly — the general
 	// path pays adaptConst's materialize + Tag round trip and the
-	// constant-domain checks on every op (`type K int` hot loops).
-	if na, isN := a.(*runtime.Named); isN {
-		if ai, isInt := na.V.(int64); isInt {
-			if bn := runtime.BasicNameOf(v.peelNamed(na.Typ)); bn == "int" || bn == "int64" {
-				var bi int64
-				var ok bool
-				switch bv := b.(type) {
-				case *runtime.UConst:
-					// a wrapped UConst still owes its deferred runtime
-					// ops (non-constant shift) — V is not the result.
-					if !bv.Wrap && len(bv.WrapOps) == 0 {
-						bi, ok = constant.Int64Val(constant.ToInt(bv.V))
-					}
-				case *runtime.Named:
-					if iv, isInt := bv.V.(int64); isInt && v.sameTypeDef(v.peelAlias(na.Typ), v.peelAlias(bv.Typ)) {
-						bi, ok = iv, true
-					}
-				}
-				if ok {
-					if r, done := namedIntOp(f, op, na.Typ, ai, bi); done {
-						return r
-					}
-				}
-			}
-		}
+	// constant-domain checks on every op (`type K int` and `c == '"'`
+	// hot loops).
+	if r, ok := v.taggedIntOp(f, op, a, b); ok {
+		return r
 	}
 	// bare int64 against int64 or a small integer constant takes the
 	// scalar op directly: the const machinery below materializes an
@@ -1163,24 +1142,93 @@ func shiftUint(op bytecode.BinOp, a uint64, c uint64) uint64 {
 	return a >> c
 }
 
-// namedIntOp is the binaryOpFlags fast path for a named `int` value: the
-// arithmetic ops re-tag the int64 result with the operand's typedef, the
-// comparisons answer a bare bool. done=false for ops this path does not
-// cover (shifts, LAnd/LOr), which fall through to the general path.
-func namedIntOp(f *frame, op bytecode.BinOp, tag *runtime.TypeDef, a, b int64) (res runtime.Value, done bool) {
+// taggedIntOp runs op on two integers of one tagged type, or on one and
+// an untyped constant that the type can hold. It leaves shifts, the 64-bit
+// unsigned types (whose values do not fit the int64 domain) and everything
+// the general path has to reject to that path.
+func (v *VM) taggedIntOp(f *frame, op bytecode.BinOp, a, b runtime.Value) (res runtime.Value, done bool) {
 	switch op {
-	case bytecode.BinEql:
-		return a == b, true
-	case bytecode.BinNeq:
-		return a != b, true
 	case bytecode.BinShl, bytecode.BinShr, bytecode.BinLAnd, bytecode.BinLOr:
 		return nil, false
 	}
-	r := intBinOp(f, op, a, b)
+	na, aNamed := a.(*runtime.Named)
+	nb, bNamed := b.(*runtime.Named)
+	tagged := na
+	if !aNamed {
+		if !bNamed {
+			return nil, false
+		}
+		tagged = nb
+	}
+	ti, ok := tagged.V.(int64)
+	if !ok {
+		return nil, false
+	}
+	tag := tagged.Typ
+	name := runtime.BasicNameOf(v.peelNamed(tag))
+	lo, hi, ok := int64Range(name)
+	if !ok || name != "int" && name != "int64" && (tag.HostNew != nil || tag.HostScalar != nil) {
+		return nil, false
+	}
+	x, y := ti, ti
+	if aNamed && bNamed {
+		if y, ok = nb.V.(int64); !ok || tag != nb.Typ && !v.sameTypeDef(v.peelAlias(tag), v.peelAlias(nb.Typ)) {
+			return nil, false
+		}
+	} else {
+		other := b
+		if bNamed {
+			other = a
+		}
+		// a wrapped UConst still owes its deferred runtime ops
+		// (non-constant shift) — V is not the result.
+		u, isConst := other.(*runtime.UConst)
+		if !isConst || u.Wrap || len(u.WrapOps) != 0 {
+			return nil, false
+		}
+		c, exact := constant.Int64Val(constant.ToInt(u.V))
+		if !exact || c < lo || c > hi {
+			return nil, false
+		}
+		if aNamed {
+			y = c
+		} else {
+			x = c
+		}
+	}
+	switch op {
+	case bytecode.BinEql:
+		return x == y, true
+	case bytecode.BinNeq:
+		return x != y, true
+	}
+	r := intBinOp(f, op, x, y)
 	if iv, isInt := r.(int64); isInt {
-		return runtime.Tag(tag, iv), true
+		return runtime.Tag(tag, maskInt(iv, name)), true
 	}
 	return r, true
+}
+
+// int64Range returns the bounds of the integer type name, when int64 can
+// hold all its values.
+func int64Range(name string) (lo, hi int64, ok bool) {
+	switch name {
+	case "int", "int64":
+		return math.MinInt64, math.MaxInt64, true
+	case "int8":
+		return math.MinInt8, math.MaxInt8, true
+	case "int16":
+		return math.MinInt16, math.MaxInt16, true
+	case "int32", "rune":
+		return math.MinInt32, math.MaxInt32, true
+	case "uint8", "byte":
+		return 0, math.MaxUint8, true
+	case "uint16":
+		return 0, math.MaxUint16, true
+	case "uint32":
+		return 0, math.MaxUint32, true
+	}
+	return 0, 0, false
 }
 
 func intBinOp(f *frame, op bytecode.BinOp, a, b int64) runtime.Value {

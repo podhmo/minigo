@@ -1550,6 +1550,9 @@ func (v *VM) peelAlias(td *runtime.TypeDef) *runtime.TypeDef {
 // chains to the typedef that gives its storage shape — builtin or
 // composite — stopping on unresolvable references.
 func (v *VM) peelNamed(td *runtime.TypeDef) *runtime.TypeDef {
+	if runtime.PredeclaredBasic(td) {
+		return td
+	}
 	for i := 0; td != nil && (td.Kind == runtime.KindAlias || td.Kind == runtime.KindNamedBasic) && v.H.Underlying != nil && i < 32; i++ {
 		u, err := v.H.Underlying(td)
 		if err != nil || u == nil || u == td {

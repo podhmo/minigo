@@ -177,7 +177,7 @@ func (v *VM) unwind(f *frame, r any) {
 		v.inflight = p
 		v.unwindDepth = dpos
 	} else {
-		v.frames = append(v.frames, f)
+		v.pushFrame(f)
 		defer v.framesPop()
 	}
 	if _, isExit := r.(*ExitRequest); !isExit {
@@ -201,7 +201,7 @@ func (v *VM) unwind(f *frame, r any) {
 					v.dropUnwound(p)
 					v.dropUnwound(v.consumedPanic)
 					v.consumedPanic = nil
-					v.frames = append(v.frames, f)
+					v.pushFrame(f)
 					defer v.framesPop()
 					p = nil
 				}
@@ -519,7 +519,7 @@ func (v *VM) invokeDeferred(d deferredCall) {
 // a real frame: no chunk, no locals — it occupies the deferred call's
 // slot without counting as a frame between.
 func (v *VM) pushDeferredSentinel(name string) {
-	v.frames = append(v.frames, &frame{fn: &runtime.Function{Name: name}, sentinel: true, v: v, base: len(v.vals)})
+	v.pushFrame(&frame{fn: &runtime.Function{Name: name}, sentinel: true, v: v, base: len(v.vals)})
 }
 
 // gopanicCallSite is the fabricated frame Callers interposes between a

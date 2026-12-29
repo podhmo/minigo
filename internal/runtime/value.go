@@ -42,6 +42,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"unsafe"
 	"weak"
 
 	"github.com/podhmo/minigo/special"
@@ -2982,24 +2983,24 @@ type BuiltinFunc struct {
 	VarSlice *TypeDef
 }
 
-var builtinOwnerMu sync.RWMutex
+var builtinOwnerMu sync.Mutex
 
 // AdoptBuiltinOwner stamps a package-bound builtin. The first owner wins
 // across alias bindings; independent engines may share installer-owned
 // BuiltinFunc objects, so the check and write are one critical section.
+// The write is atomic for [BuiltinOwner], which does not lock.
 func AdoptBuiltinOwner(bf *BuiltinFunc, p *Package) {
 	builtinOwnerMu.Lock()
 	defer builtinOwnerMu.Unlock()
 	if bf.Pkg == nil || bf.Pkg.Path == p.Path {
-		bf.Pkg = p
+		atomic.StorePointer((*unsafe.Pointer)(unsafe.Pointer(&bf.Pkg)), unsafe.Pointer(p))
 	}
 }
 
-// BuiltinOwner reads the owner stamped by AdoptBuiltinOwner.
+// BuiltinOwner reads the owner stamped by AdoptBuiltinOwner. Every call of
+// a builtin asks, so it takes no lock.
 func BuiltinOwner(bf *BuiltinFunc) *Package {
-	builtinOwnerMu.RLock()
-	defer builtinOwnerMu.RUnlock()
-	return bf.Pkg
+	return (*Package)(atomic.LoadPointer((*unsafe.Pointer)(unsafe.Pointer(&bf.Pkg))))
 }
 
 // SeqSource is the native side of an intrinsic seq builtin.
