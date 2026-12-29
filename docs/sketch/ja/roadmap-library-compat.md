@@ -358,3 +358,38 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 
 - `go.mod` に go の版の指定がないか 1.17 以前のとき、パッケージの関数と同じ名前の引数や変数に添字をつけること（blackfriday）。
 - `testing.InternalTest`（古い testify の `suite`）。
+
+## 14. 7 回目の 10 ライブラリの結果
+
+終わりの条件を 7 度目に測った。最初の実行での一致は 1,378 件中 996 件（72.3%）で、90% には届かない。10 個のうち 7 個は最初から全部一致した。不一致 382 件のうち 369 件は、jsonparser が途中で時間切れになったこと（238 件）と、mergo で minigo ごと落ちたこと（131 件）による。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| robfig/cron v3.0.1 | 48 / 48 | 48 / 48 | |
+| imdario/mergo v1.1.0 | 18 / 149 | 149 / 149 | |
+| gofrs/uuid v5.5.1 | 16 / 29 | 28 / 29 | UUID を 1,000 万個作るテスト |
+| valyala/fastjson v1.6.10 | 41 / 41 | 41 / 41 | |
+| buger/jsonparser v1.8.0 | 781 / 1,019 | 1,015 / 1,019 | 数 MB から 100 MB の入力を 1 バイトずつ読むテスト |
+| mitchellh/go-wordwrap v1.0.1 | 1 / 1 | 1 / 1 | |
+| gosimple/slug v1.15.0 | 10 / 10 | 10 / 10 | |
+| jinzhu/inflection v1.0.0 | 14 / 14 | 14 / 14 | |
+| jinzhu/now v1.1.5 | 7 / 7 | 7 / 7 | |
+| mattn/go-shellwords v1.0.18 | 60 / 60 | 60 / 60 | |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。
+- 修正後の gofrs/uuid と jsonparser は、残る原因のテストを除いて測った。除かないと、1 つの遅いテストが同じパッケージの後ろのテストを時間切れにする。
+
+止まらずに違う答えを返していたのは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| 非公開フィールドの map の `reflect.Value.SetMapIndex` | panic | 書き換わる |
+| 非公開フィールドから取り出した値の `Call`、`Send`、`Recv`、`Close`、`reflect.Append`、`reflect.Copy` | panic | 動く |
+| 非公開フィールドの map の `MapIndex(k).CanInterface()` | `false` | `true` |
+| `for range map[complex128]int{complex(math.NaN(), 0): 1}` | 1 回まわる | 1 回もまわらない |
+
+ほかに、次のものが動くようになった。
+
+- `a = &a` のように自分を含む値の `reflect.TypeOf` と `reflect.ValueOf`。minigo ごと落ちていた。
+- map、チャネル、関数、スライスの `reflect.Value.UnsafePointer` の結果を、`unsafe.Pointer` の変数やフィールドに入れて比べること。map、チャネル、関数のものは見分けるためだけに使え、そこからメモリーを読もうとすると止まる。
+- `net.Interface{Index: 1}` と `template.ExecError{Name: "a"}` のリテラル。

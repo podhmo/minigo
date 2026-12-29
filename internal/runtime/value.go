@@ -1061,6 +1061,10 @@ func CanonicalKey(v Value) Value {
 		if !reflect.TypeOf(x.V).Comparable() {
 			panic(&Panic{Value: &RuntimeError{Msg: fmt.Sprintf("hash of unhashable type %T", x.V)}})
 		}
+		if again := x.V; again != x.V {
+			// a complex number or a struct with a NaN in it
+			return mapKey{typ: reflect.TypeOf(x.V).String(), repr: fmt.Sprintf("NaN#%d", nextKeyNonce())}
+		}
 		return x.V
 	case *TypedNil:
 		// a nil slice/map/func key is still unhashable — the TYPE

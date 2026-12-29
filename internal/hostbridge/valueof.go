@@ -580,7 +580,7 @@ func IfaceResult(ft Type, i int) bool {
 // yield the bare typed nil, which equals nil. Script channels also ride
 // on `chan any` but keep their element type, so they use GoValueOf.
 func GoSlotValueOf(rv reflect.Value) runtime.Value {
-	if rv.Kind() == reflect.Interface && !rv.IsNil() {
+	if rv.Kind() == reflect.Interface && rv.Type() != looseType && !rv.IsNil() {
 		e := rv.Elem()
 		switch e.Kind() {
 		case reflect.Chan, reflect.Func:
