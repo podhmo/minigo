@@ -290,6 +290,47 @@ type scriptReader struct {
 	recv runtime.Value
 }
 
+// AsByteSourceVM is AsReaderVM for a host function that reads one byte at
+// a time when the reader is an [io.ByteReader], so that it consumes nothing
+// past its input: the proxy has ReadByte when the script declares it.
+func (ad *Adapters) AsByteSourceVM(vc runtime.MemberCaller, v any) (io.Reader, error) {
+	r, err := ad.AsReaderVM(vc, v)
+	if err != nil {
+		return nil, err
+	}
+	var s *scriptReader
+	switch x := r.(type) {
+	case *scriptReader:
+		s = x
+	case *scriptReaderWriterTo:
+		s = &x.scriptReader
+	default:
+		return r, nil
+	}
+	if ad.MethodSetOf(s.recv)["ReadByte"] {
+		return &scriptByteReader{scriptReader: *s}, nil
+	}
+	return s, nil
+}
+
+// scriptByteReader adds a ReadByte proxy to scriptReader.
+type scriptByteReader struct {
+	scriptReader
+}
+
+func (s *scriptByteReader) ReadByte() (byte, error) {
+	m, ok := s.v.Member(s.recv, "ReadByte")
+	if !ok || m == nil || m == runtime.NIL {
+		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
+	}
+	r, err := s.v.Call(m, nil)
+	if err != nil {
+		panic(err) // like Read
+	}
+	c, err := readResult64(s.v, r)
+	return byte(c), err
+}
+
 // copyBackBytes mirrors a callee's writes to the script slice back into
 // the host caller's buffer — a []byte param crossed to the script as a
 // fresh element copy (see scriptVal), so writes the inner callReflectFunc
