@@ -945,7 +945,7 @@ type numOrd struct {
 // its bits as an int64 payload, and the typedef name, not the payload
 // sign, picks the unsigned domain.
 func scalarNum(v runtime.Value) (numOrd, bool) {
-	if n, ok := v.(*runtime.Named); ok && unsignedScalarName(runtime.BasicNameOf(n.Typ)) {
+	if n, ok := v.(*runtime.Named); ok && builtin.UnsignedName(runtime.BasicNameOf(n.Typ)) {
 		if i, ok := builtin.OrderScalar(n.V).(int64); ok {
 			return numOrd{cls: 1, u: uint64(i)}, true
 		}
@@ -981,16 +981,6 @@ func scalarNum(v runtime.Value) (numOrd, bool) {
 		return numOrd{cls: 2, f: rv.Float()}, true
 	}
 	return numOrd{}, false
-}
-
-// unsignedScalarName mirrors vm's unsignedName — the typedef spellings
-// whose int64 payloads mean unsigned bits.
-func unsignedScalarName(name string) bool {
-	switch name {
-	case "uint", "uint8", "byte", "uint16", "uint32", "uint64", "uintptr":
-		return true
-	}
-	return false
 }
 
 // cmpNum orders two numOrds: a float anywhere pulls the pair onto
