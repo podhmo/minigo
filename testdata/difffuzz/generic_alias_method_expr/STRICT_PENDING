@@ -1,0 +1,1 @@
+a method expression on an alias of a generic type finds no method

@@ -95,6 +95,14 @@ migration; history above that point lives in the source repository.
 
 ### Performance
 
+- [ ] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 5.0 seconds, and 1.2 milliseconds in go. Take the keys lazily instead of all at the start.
+
+- [ ] **`sort.SearchInts`, `SearchStrings` and `SearchFloat64s` copy the whole slice on every call** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): 10 ms for 100,000 elements, and 94 ns in go. `slices.BinarySearch` reads the script slice in place; do the same.
+
+- [ ] **bind `crypto/md5`, `crypto/sha1` and `crypto/sha512`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): hashing 1 MB takes 2 to 8 seconds interpreted. `crypto/sha256` is bound and takes 1.4 ms.
+
+- [ ] **bind `go/format`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `format.Source` of a 10 KB file takes 1.7 seconds interpreted, and `examples/minigo-generate` already binds it by hand. Decide what `format.Node` does with nodes of the interpreted `go/ast`.
+
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
 
 - [ ] **Data-structure / algorithm-level performance candidates** (from a code review of the VM; land each separately with before/after numbers). They keep heavy scripts far from the ~3 min pain threshold; a task that scans every file (grafana-openapi) can never beat go on run speed alone. The figures of the review predate [#1709](https://github.com/podhmo/minigo/issues/1709), so profile again first.
@@ -140,6 +148,24 @@ migration; history above that point lives in the source repository.
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] `debug.Stack` names the frame of a panic `runtime.gopanic` where go prints `panic` (chi `TestRecoverer`).
   - [ ] go-cmp's `internal/function` `TestNameOf`: 4 names differ; not isolated yet.
+
+- [ ] **what Go's own tests found** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4), one line for each cause; each is pinned as `PENDING` in `testdata/difffuzz` under the name in parentheses. The first four return a wrong value without a trap.
+  - [ ] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
+  - [ ] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
+  - [ ] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
+  - [ ] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
+  - [ ] `bits.Div64` and its relatives panic with a nil value instead of a runtime error (`bits_div_panic_value`).
+  - [ ] `reflect.Type.Bits` panics for `uintptr` (`reflect_uintptr_bits`).
+  - [ ] an explicit pointer type argument, `from[T, *T](...)`, does not satisfy `interface{ Set(string); *B }` (`generic_pointer_constraint_explicit`).
+  - [ ] `type C comparable` used as a constraint is satisfied by no type (`generic_named_comparable`).
+  - [ ] a constraint with `~struct{ Value T }` does not bind `T` in the function body (`generic_constraint_struct_param`).
+  - [ ] `U.M` for `type U = G[string]` finds no method (`generic_alias_method_expr`).
+  - [ ] a type may declare several methods named `_` (`lang_blank_methods`).
+  - [ ] `case x := (<-c):` in a `select` traps (`lang_select_paren_recv`).
+
+- [ ] **`minigo test -timeout` does not stop some deeply recursive tests** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `encoding/asn1` `TestUnmarshalNestingLimitSlice` and `fmt` `TestScanInts` were still running 20 seconds after the limit. Cause not isolated.
+
+- [ ] **`minigo test` binds only `SetGODEBUG` of `internal/testenv`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §3): tests of the standard library stop before they start, 95 in `bytes` alone. `--src internal/testenv,internal/race` gets past that; make it the default for packages below GOROOT, or bind the rest.
 
 - [-] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters.
   - [ ] a named method is called before the template runs, even when the action that names it is not reached.

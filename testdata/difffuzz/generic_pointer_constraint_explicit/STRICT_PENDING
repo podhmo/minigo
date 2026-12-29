@@ -1,0 +1,1 @@
+an explicit pointer type argument does not satisfy interface{ *B }

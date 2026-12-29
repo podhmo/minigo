@@ -1,0 +1,1 @@
+bits.Div64 panics with a nil value
