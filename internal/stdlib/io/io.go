@@ -5,9 +5,12 @@
 package io
 
 import (
+	"bytes"
 	"fmt"
 	"go/constant"
 	"io"
+	"os"
+	"strings"
 
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
@@ -20,8 +23,38 @@ import (
 type Adapters struct {
 	MethodSetOf func(any) map[string]bool
 	UnwrapArg   func(any) any
+	// Live is the caller to use for a script value that a host stream kept
+	// with vc: another one than vc when the process of vc has ended.
+	Live func(vc runtime.MemberCaller) runtime.MemberCaller
+	// Enter makes vc what Live answers on this goroutine until leave.
+	Enter func(vc runtime.VMCaller) (leave func())
 
 	readerFrom *runtime.TypeDef // io.ReaderFrom, set by Install
+}
+
+func (ad *Adapters) live(vc runtime.MemberCaller) runtime.MemberCaller {
+	if ad.Live == nil {
+		return vc
+	}
+	return ad.Live(vc)
+}
+
+func leaveNothing() {}
+
+// EnterFor is Enter for a bound function that is about to use stream, an
+// adapted reader or writer. Only a host stream that wraps another one can
+// hold a script value from an earlier call.
+func (ad *Adapters) EnterFor(vc runtime.VMCaller, stream any) (leave func()) {
+	switch stream.(type) {
+	case nil, *scriptReader, *scriptReaderWriterTo, *scriptByteReader,
+		*scriptWriter, *scriptWriterStringer, *scriptWriterReaderFrom, *scriptWriterStringerReaderFrom,
+		*bytes.Buffer, *bytes.Reader, *strings.Builder, *strings.Reader, *os.File, runtime.TaskOutputWriter:
+		return leaveNothing
+	}
+	if ad.Enter == nil {
+		return leaveNothing
+	}
+	return ad.Enter(vc)
 }
 
 // Install binds the io intrinsics: interface typedefs so script values
@@ -69,6 +102,15 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *Adapters) {
 					}
 				default:
 					a[i] = args[i]
+				}
+			}
+			for i := range a {
+				c := spec[0]
+				if spec[n-1] != '*' {
+					c = spec[i]
+				}
+				if c != 'v' {
+					defer ad.EnterFor(vc, a[i])()
 				}
 			}
 			return f(a)
@@ -224,7 +266,7 @@ func (ad *Adapters) AsWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error
 	}
 	if vc != nil && v != nil && v != runtime.NIL {
 		if runtime.HasIfaceMethod(vc, orig, "Write") {
-			w := &scriptWriter{v: vc, orig: orig}
+			w := &scriptWriter{ad: ad, v: vc, orig: orig}
 			ws, rf := hostbridge.HasWriteString(vc, orig), ad.hasReadFrom(vc, orig)
 			switch {
 			case ws && rf:
@@ -272,9 +314,9 @@ func (ad *Adapters) AsReaderVM(vc runtime.MemberCaller, v any) (io.Reader, error
 		set := ad.MethodSetOf(orig)
 		if set["Read"] {
 			if set["WriteTo"] {
-				return &scriptReaderWriterTo{scriptReader{v: vc, recv: orig}}, nil
+				return &scriptReaderWriterTo{scriptReader{ad: ad, v: vc, recv: orig}}, nil
 			}
-			return &scriptReader{v: vc, recv: orig}, nil
+			return &scriptReader{ad: ad, v: vc, recv: orig}, nil
 		}
 	}
 	return nil, fmt.Errorf("not an io.Reader: %T", v)
@@ -286,6 +328,7 @@ func (ad *Adapters) AsReaderVM(vc runtime.MemberCaller, v any) (io.Reader, error
 // method set without a selectable member (the embedded slot may be nil,
 // which then errors like a Go nil-interface dispatch).
 type scriptReader struct {
+	ad   *Adapters
 	v    runtime.MemberCaller
 	recv runtime.Value
 }
@@ -307,7 +350,7 @@ func (ad *Adapters) AsByteSourceVM(vc runtime.MemberCaller, v any) (io.Reader, e
 	default:
 		return r, nil
 	}
-	if ad.MethodSetOf(s.recv)["ReadByte"] {
+	if hostbridge.HasReadByte(vc, s.recv) {
 		return &scriptByteReader{scriptReader: *s}, nil
 	}
 	return s, nil
@@ -319,15 +362,16 @@ type scriptByteReader struct {
 }
 
 func (s *scriptByteReader) ReadByte() (byte, error) {
-	m, ok := s.v.Member(s.recv, "ReadByte")
+	vc := s.ad.live(s.v)
+	m, ok := runtime.StrictIfaceMember(vc, s.recv, "ReadByte")
 	if !ok || m == nil || m == runtime.NIL {
 		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
-	r, err := s.v.Call(m, nil)
+	r, err := vc.Call(m, nil)
 	if err != nil {
 		panic(err) // like Read
 	}
-	c, err := readResult64(s.v, r)
+	c, err := readResult64(vc, r)
 	return byte(c), err
 }
 
@@ -384,23 +428,24 @@ func readResult64(c runtime.MemberCaller, r runtime.Value) (int64, error) {
 }
 
 func (s *scriptReader) Read(p []byte) (int, error) {
-	m, ok := s.v.Member(s.recv, "Read")
+	vc := s.ad.live(s.v)
+	m, ok := runtime.StrictIfaceMember(vc, s.recv, "Read")
 	if !ok || m == nil || m == runtime.NIL {
 		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
 	pv := stdlib.ScriptVal(p)
-	r, err := s.v.Call(m, []runtime.Value{pv})
+	r, err := vc.Call(m, []runtime.Value{pv})
 	if err != nil {
 		// a panic inside the script Read propagates as a panic like
 		// callOrPanic — io.Copy's caller must not see "panic: boom"
 		// as an error return.
 		panic(err)
 	}
-	n, err2 := readResult(s.v, r)
+	n, err2 := readResult(vc, r)
 	copyBackBytes(p, pv, n)
 	return n, err2
 }
 
 func (s *scriptReaderWriterTo) WriteTo(w io.Writer) (int64, error) {
-	return callCopier(s.v, s.recv, "WriteTo", w)
+	return callCopier(s.ad.live(s.v), s.recv, "WriteTo", w)
 }

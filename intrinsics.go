@@ -25,6 +25,7 @@ import (
 	stdio "github.com/podhmo/minigo/internal/stdlib/io"
 	stdlibos "github.com/podhmo/minigo/internal/stdlib/os"
 	stdtime "github.com/podhmo/minigo/internal/stdlib/time"
+	"github.com/podhmo/minigo/internal/vm"
 )
 
 var ()
@@ -194,6 +195,8 @@ func (h *hostHelpers) ioAdapters() *stdio.Adapters {
 			return set
 		},
 		UnwrapArg: stdfmt.UnwrapFmtArg,
+		Live:      vm.LiveMember,
+		Enter:     vm.EnterHostCall,
 	}
 }
 
@@ -205,7 +208,7 @@ func asWriterVM(vc runtime.MemberCaller, v any) (io.Writer, error) {
 	return defaultIOAdapters.AsWriterVM(vc, v)
 }
 
-var defaultIOAdapters = &stdio.Adapters{UnwrapArg: stdfmt.UnwrapFmtArg}
+var defaultIOAdapters = &stdio.Adapters{UnwrapArg: stdfmt.UnwrapFmtArg, Live: vm.LiveMember, Enter: vm.EnterHostCall}
 
 // out returns the environment's output writer (io.Discard when unset).
 func (h *hostHelpers) out() io.Writer {

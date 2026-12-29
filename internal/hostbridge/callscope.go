@@ -208,8 +208,8 @@ func (m *Marshal) liveCaller(vc runtime.VMCaller) runtime.VMCaller {
 	return vc
 }
 
-// liveMember is liveCaller for a script value that the host kept.
-func (m *Marshal) liveMember(vc runtime.MemberCaller) runtime.MemberCaller {
+// LiveMember is liveCaller for a script value that the host kept.
+func (m *Marshal) LiveMember(vc runtime.MemberCaller) runtime.MemberCaller {
 	if live := m.successor(vc); live != nil {
 		return live
 	}

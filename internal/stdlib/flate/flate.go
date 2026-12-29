@@ -60,8 +60,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 // sinkOf adapts the writer of a constructor. A pool commonly creates its
 // writers over nil and calls Reset before the first use.
 func sinkOf(ad *stdio.Adapters, vc runtime.VMCaller, v runtime.Value) (io.Writer, error) {
-	switch runtime.Unwrap(v).(type) {
-	case nil, runtime.Nil, *runtime.TypedNil, *runtime.IfaceNil:
+	if v == nil || v == runtime.NIL || runtime.IsNilIface(v) {
 		return nil, nil
 	}
 	return ad.AsWriterVM(vc, v)
@@ -101,6 +100,10 @@ func (d *decompressor) ScriptMethod(name string) (func(runtime.VMCaller, []runti
 		if err != nil {
 			return nil, fmt.Errorf("Reset: %w", err)
 		}
-		return stdlib.ErrVal(d.Reset(r, stdlib.ByteSlice(runtime.Unwrap(args[1])))), nil
+		dict := runtime.Unwrap(args[1])
+		if g, ok := dict.(*runtime.GoValue); ok {
+			dict = g.V // a host's byte slice type, like json.RawMessage
+		}
+		return stdlib.ErrVal(d.Reset(r, stdlib.ByteSlice(dict))), nil
 	}, true
 }

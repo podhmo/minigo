@@ -56,7 +56,7 @@ func (c *scriptContext) ScriptValue() runtime.Value { return c.recv }
 // one: a derived context can still wait for this one on a goroutine of
 // package context, where a panic would end the host program.
 func (c *scriptContext) call(name string, args ...runtime.Value) []runtime.Value {
-	vc := c.m.AnchorMember(c.m.liveMember(c.vc))
+	vc := c.m.AnchorMember(c.m.LiveMember(c.vc))
 	m, ok := runtime.StrictIfaceMember(vc, c.recv, name)
 	if !ok || m == nil || m == runtime.NIL {
 		panic(errors.New("runtime error: invalid memory address or nil pointer dereference"))
@@ -155,7 +155,7 @@ func (c *scriptContext) Err() error {
 	if len(rs) != 0 {
 		var err error
 		if !isNilResult(rs[0]) {
-			err = HostErrOf(c.m.liveMember(c.vc), rs[0])
+			err = HostErrOf(c.m.LiveMember(c.vc), rs[0])
 		}
 		c.mu.Lock()
 		defer c.mu.Unlock()
