@@ -6,8 +6,12 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
-// skippableShim reports whether a call of the bodiless fn may do nothing.
+// skippableShim reports whether a call of the bodiless fn may do nothing,
+// which only some functions of the standard library may.
 func skippableShim(fn *runtime.Function) bool {
+	if fn.Pkg != nil && !fn.Pkg.Standard {
+		return false // written in assembly: the caller needs what it does
+	}
 	t := fn.Decl.Type
 	if t == nil {
 		return true

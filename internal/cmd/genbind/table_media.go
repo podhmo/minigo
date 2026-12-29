@@ -26,8 +26,8 @@ var mediaSpecs = []spec{
 		// the constructors adapt a script reader or writer.
 		Skip: map[string]bool{"NewReader": true, "NewWriter": true}},
 	{Path: "compress/flate", File: "compress_flate", Dir: "internal/stdlib/flate",
-		// Reader and Resetter are interfaces, the error types need their
-		// host scalar, and the constructors adapt a script reader or writer.
-		Skip: map[string]bool{"Reader": true, "Resetter": true, "CorruptInputError": true, "InternalError": true,
+		// Reader and Resetter are interfaces, and the constructors adapt a
+		// script reader or writer.
+		Skip: map[string]bool{"Reader": true, "Resetter": true,
 			"NewReader": true, "NewReaderDict": true, "NewWriter": true, "NewWriterDict": true}},
 }

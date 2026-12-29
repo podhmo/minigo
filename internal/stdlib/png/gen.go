@@ -4,6 +4,7 @@
 package png
 
 import (
+	"go/ast"
 	"image/png"
 
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -23,9 +24,9 @@ func imagePngGenEntries() map[string]runtime.Value {
 		"DefaultCompression": &runtime.GoValue{V: png.DefaultCompression},
 		"NoCompression":      &runtime.GoValue{V: png.NoCompression},
 		"Encoder":            stdlib.HostType("image/png.Encoder", func() any { return &png.Encoder{} }),
-		"CompressionLevel":   &runtime.TypeDef{Name: "image/png.CompressionLevel", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "image/png", Name: "png"}},
+		"CompressionLevel":   &runtime.TypeDef{Name: "image/png.CompressionLevel", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int"), HostScalar: png.CompressionLevel(0)},
 		"EncoderBuffer":      &runtime.TypeDef{Name: "image/png.EncoderBuffer", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "image/png", Name: "png"}},
-		"FormatError":        &runtime.TypeDef{Name: "image/png.FormatError", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "image/png", Name: "png"}},
-		"UnsupportedError":   &runtime.TypeDef{Name: "image/png.UnsupportedError", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "image/png", Name: "png"}},
+		"FormatError":        &runtime.TypeDef{Name: "image/png.FormatError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostScalar: png.FormatError("")},
+		"UnsupportedError":   &runtime.TypeDef{Name: "image/png.UnsupportedError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostScalar: png.UnsupportedError("")},
 	}
 }

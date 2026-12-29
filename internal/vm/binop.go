@@ -500,7 +500,9 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 	if op >= bytecode.BinEql && op <= bytecode.BinEqlIface && (isGoValue(a) || isGoValue(b)) {
 		// comparisons only: an arithmetic result keeps the host value's
 		// own type, whose host String prints it (Go sees one type)
-		a, b = runtime.TwinOperands(a, b)
+		// and a constant of that type, err == base64.CorruptInputError(1),
+		// is a value here
+		a, b = runtime.TwinOperands(v.materialize(f, a), v.materialize(f, b))
 	}
 	if n, ok := a.(*runtime.Named); ok {
 		tag = n.Typ

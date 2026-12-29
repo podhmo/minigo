@@ -5,6 +5,7 @@ package hex
 
 import (
 	"encoding/hex"
+	"go/ast"
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
@@ -23,6 +24,6 @@ func encodingHexGenEntries() map[string]runtime.Value {
 		"EncodeToString":   stdlib.WrapBind("hex.EncodeToString", hex.EncodeToString),
 		"EncodedLen":       stdlib.WrapBind("hex.EncodedLen", hex.EncodedLen),
 		"ErrLength":        &runtime.GoValue{V: hex.ErrLength},
-		"InvalidByteError": &runtime.TypeDef{Name: "encoding/hex.InvalidByteError", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "encoding/hex", Name: "hex"}},
+		"InvalidByteError": &runtime.TypeDef{Name: "encoding/hex.InvalidByteError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("byte"), HostScalar: hex.InvalidByteError(0)},
 	}
 }

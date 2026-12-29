@@ -52,6 +52,8 @@ type Proc struct {
 	// mints is the process-wide uintptr-mint table shared by the
 	// process's goroutine VMs (see UpsertUintptr).
 	mints *uintMint
+	// locks are the host locks the process's goroutines hold.
+	locks lockTable
 }
 
 // chanLive is one managed host channel's liveness record. rv pins the

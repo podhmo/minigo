@@ -1,0 +1,14 @@
+illegal base64 data at input byte 1 1 true
+true 1
+true false true
+true
+value
+type
+1
+illegal base64 data at input byte 3
+base64.CorruptInputError 1
+true encoding/hex: invalid byte: U+007A 'z' true
+encoding/hex: invalid byte: U+0071 'q'
+flate: corrupt input before offset 3 flate: internal error: x
+png: invalid format: not a PNG file true not a PNG file
+png: unsupported feature: y

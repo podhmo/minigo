@@ -5,6 +5,7 @@ package base64
 
 import (
 	"encoding/base64"
+	"go/ast"
 
 	"github.com/podhmo/minigo/internal/stdlib"
 
@@ -23,6 +24,6 @@ func encodingBase64GenEntries() map[string]runtime.Value {
 		"NoPadding":         &runtime.GoValue{V: base64.NoPadding},
 		"StdPadding":        &runtime.GoValue{V: base64.StdPadding},
 		"Encoding":          stdlib.HostType("encoding/base64.Encoding", func() any { return &base64.Encoding{} }),
-		"CorruptInputError": &runtime.TypeDef{Name: "encoding/base64.CorruptInputError", Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: "encoding/base64", Name: "base64"}},
+		"CorruptInputError": &runtime.TypeDef{Name: "encoding/base64.CorruptInputError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int64"), HostScalar: base64.CorruptInputError(0)},
 	}
 }

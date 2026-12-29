@@ -88,6 +88,7 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 	q := pkgName
 	fn := camel(sp.File)
 	var funcs, values, consts, structs, basics []string
+	scalars := map[string]string{} // the basic types in basics -> underlying type
 	for name, d := range ix.Funcs {
 		if !ast.IsExported(name) || sp.Skip[name] {
 			continue
@@ -119,6 +120,9 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 			structs = append(structs, name)
 		} else {
 			basics = append(basics, name)
+			if id, ok := ts.Type.(*ast.Ident); ok && !ts.Assign.IsValid() && rt.BasicTypedef(id.Name) != nil {
+				scalars[name] = id.Name
+			}
 		}
 	}
 	sort.Strings(funcs)
@@ -152,6 +156,9 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 	if needConst {
 		b.WriteString("\t\"go/constant\"\n")
 	}
+	if len(scalars) > 0 {
+		b.WriteString("\t\"go/ast\"\n")
+	}
 	if needToken {
 		b.WriteString("\t\"go/token\"\n")
 	}
@@ -174,6 +181,19 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 		fmt.Fprintf(&b, "\t\t%q: %s(%q, func() any { return &%s.%s{} }),\n", n, hostT, sp.Path+"."+n, q, n)
 	}
 	for _, n := range basics {
+		if under := scalars[n]; under != "" {
+			// HostScalar gives the type its methods and its identity
+			zero := "0"
+			switch under {
+			case "string":
+				zero = `""`
+			case "bool":
+				zero = "false"
+			}
+			fmt.Fprintf(&b, "\t\t%q: &runtime.TypeDef{Name: %q, Kind: runtime.KindNamedBasic, Anon: ast.NewIdent(%q), HostScalar: %s.%s(%s)},\n",
+				n, sp.Path+"."+n, under, q, n, zero)
+			continue
+		}
 		fmt.Fprintf(&b, "\t\t%q: &runtime.TypeDef{Name: %q, Kind: runtime.KindNamedBasic, Pkg: &runtime.Package{Path: %q, Name: %q}},\n",
 			n, sp.Path+"."+n, sp.Path, q)
 	}

@@ -105,14 +105,14 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 		}
 		return mkIter(runtime.Iterator{Kind: 's', Elems: elems})
 	case *runtime.Map:
-		// Snapshot the key ORDER only — Elems carries the display keys
+		// Hold the key ORDER only — Elems carries the display keys
 		// and Keys their canonical forms — while pairs resolve live in
 		// iterNext. Deleting the current or a reached key must not skip
 		// the next (Delete tombstones its slot, never shifts the
-		// snapshot), and an entry removed before its turn is not
+		// slots), and an entry removed before its turn is not
 		// produced, like Go.
-		display, canonical := c.SnapshotKeys()
-		return mkIter(runtime.Iterator{Kind: 'm', M: c, Elems: display, Keys: canonical})
+		display, canonical, first := c.RangeKeys()
+		return mkIter(runtime.Iterator{Kind: 'm', M: c, Elems: display, Keys: canonical, Idx: first})
 	case *runtime.Chan:
 		return mkIter(runtime.Iterator{Kind: 'c', ChRV: hostbridge.RVOf(c.C), ETyp: v.elemTypedef(f, c.Typ)})
 	case *runtime.GoValue:
@@ -247,6 +247,9 @@ func (v *VM) iterNext(f *frame, it *runtime.Iterator, nvars int, elemRead bool) 
 		for it.Idx < len(it.Keys) {
 			ck, key := it.Keys[it.Idx], it.Elems[it.Idx]
 			it.Idx++
+			if ck == nil {
+				continue // tombstoned slot
+			}
 			val, ok := it.M.LookupCanonical(ck)
 			if !ok {
 				continue // removed before being reached: not produced

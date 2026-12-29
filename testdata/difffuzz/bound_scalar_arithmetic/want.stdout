@@ -1,0 +1,18 @@
+true illegal base64 data at input byte 2 illegal base64 data at input byte 3 illegal base64 data at input byte -4 illegal base64 data at input byte 1 illegal base64 data at input byte 1 illegal base64 data at input byte -1 illegal base64 data at input byte 4 illegal base64 data at input byte 0 illegal base64 data at input byte 1 illegal base64 data at input byte 3 illegal base64 data at input byte 2 illegal base64 data at input byte -2
+true true true true
+6 true 7 6
+base64.CorruptInputError base64.CorruptInputError 9
+true true
+2 true true true illegal base64 data at input byte 8
+2 [2 3]
+encoding/hex: invalid byte: U+007B '{' true true encoding/hex: invalid byte: U+00F4 'ô' encoding/hex: invalid byte: U+0042 'B'
+222
+true -1 true 6
+png: invalid format: ab true 1 97 true ac
+png: invalid format: az png: invalid format: azaz
+xy
+8ns 14ns April June
+true true
+six
+2 2
+0 1 2 true
