@@ -212,7 +212,36 @@ const (
 	// is declared with that interface, however plain the value.
 	OpKeepTyp       // A: local slot; B: result index + 1, 0, or a KeepField...; C: call site, Sites index or iterator slot, or name const + 1, or 0
 	OpKeepGlobalTyp // A: const idx of name; B, C as in OpKeepTyp
+
+	// Fused instructions stand in the place of the first instruction of a
+	// sequence, with its A operand, and do the work of all of it. The rest
+	// of the sequence stays in the code: see fuse in internal/compile. After
+	// an OpBinary they also do the jump or the OpSetLocal that takes the
+	// result.
+	OpLocalBinary      // OpLocal, OpBinary
+	OpConstBinary      // OpConst, OpBinary; B: 1 when the constant is the integer C
+	OpLocalLocalBinary // OpLocal, OpLocal, OpBinary
+	OpLocalConstBinary // OpLocal, OpConst, OpBinary; B, C as in OpConstBinary
+	OpLocalIndex       // OpLocal, OpInstantiate with one operand
+	OpLocalLocalIndex  // OpLocal, OpLocal, OpInstantiate with one operand
+	OpLocalSelect      // OpLocal, OpSelect
+	OpConstCoerce      // OpConst, OpLocalType, OpCoerce or OpCoerceTop
+	OpGlobalCoerce     // OpGlobal, OpLocalType, OpCoerce or OpCoerceTop; B, C as in OpGlobal
 )
+
+// Unfused is the instruction that o replaced: what o does before the rest of
+// its sequence runs. It is o itself for an instruction that is not fused.
+func (o Op) Unfused() Op {
+	switch o {
+	case OpLocalBinary, OpLocalLocalBinary, OpLocalConstBinary, OpLocalIndex, OpLocalLocalIndex, OpLocalSelect:
+		return OpLocal
+	case OpConstBinary, OpConstCoerce:
+		return OpConst
+	case OpGlobalCoerce:
+		return OpGlobal
+	}
+	return o
+}
 
 // B operands of OpKeepTyp for a value that is no call's result.
 const (

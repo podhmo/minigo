@@ -1,5 +1,5 @@
 chunk RangeMap (params=1 locals=5 results=1)
-  0000  OpConst k0
+  0000  OpConstCoerce k0
   0001  OpLocalType
   0002  OpCoerce slot0
   0003  OpConst k1
@@ -7,29 +7,26 @@ chunk RangeMap (params=1 locals=5 results=1)
   0005  OpLocal slot0
   0006  OpIter
   0007  OpNewLocal slot2
-  0008  OpRangeNext ->25 slot2 6
+  0008  OpRangeNext ->22 slot2 6
   0009  OpNewLocal slot3
   0010  OpNewLocal slot4
-  0011  OpLocalRef slot1
-  0012  OpGlobal k2 site0
-  0013  OpLocal slot4
-  0014  OpLenCallFold ->16
-  0015  OpCall 1 csite0
-  0016  OpLocal slot3
-  0017  OpBinary +
+  0011  OpGlobal k2 site0
+  0012  OpLocal slot4
+  0013  OpLenCallFold ->15
+  0014  OpCall 1 csite0
+  0015  OpLocalBinary slot3
+  0016  OpBinary +
+  0017  OpLocal slot1
   0018  OpSwap
-  0019  OpDup
-  0020  OpDeref site1
-  0021  OpRot3
-  0022  OpBinary +
-  0023  OpSetRefs 1
-  0024  OpJump ->8
-  0025  OpLocal slot1
-  0026  OpGlobal k3 site2
-  0027  OpLocalType
-  0028  OpCoerceTop
-  0029  OpReturn 1
-  0030  OpReturn 1
+  0019  OpBinary +
+  0020  OpSetLocal slot1
+  0021  OpJump ->8
+  0022  OpLocal slot1
+  0023  OpGlobalCoerce k3 site1
+  0024  OpLocalType
+  0025  OpCoerceTop
+  0026  OpReturn 1
+  0027  OpReturn 1
 consts:
   k0: <*runtime.TypeDef>
   k1: <*runtime.UConst>

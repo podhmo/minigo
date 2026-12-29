@@ -1,0 +1,31 @@
+0 0 false false false true true 0 0 2
+0 1 true false true true false if if2 1 1 1
+0 2 false false false true true if2 0 2 2
+1 0 false true false true true 1 0 2
+1 1 false false false true true 1 1 2
+1 2 false false false true true if2 1 2 2
+2 0 false true true false true 2 0 2
+2 1 false true true false true if 2 1 2
+2 2 false false true false true if if2 2 2 2
+2 -128 127 true true true false
+9223372036854775813 true 268435455 true
+uint8 main.level uint32 main.level
+22
+244
+49
+102 102
+[7 8 9] [7 8 9] [0 8 9]
+{[0 4 0] g} {[0 5 0] g!} false
+4 héllo! 104 true false
+1.3333333333333333 true true true
+5 5 true 5 -128 1.5
+5 -17
+div runtime error: integer divide by zero
+rem runtime error: integer divide by zero
+index runtime error: index out of range [3] with length 3
+field runtime error: invalid memory address or nil pointer dereference
+shift runtime error: negative shift amount
+nil map assignment to entry in nil map
+kept runtime error: integer divide by zero
+2
+3

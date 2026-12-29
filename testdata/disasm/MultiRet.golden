@@ -1,15 +1,15 @@
 chunk MultiRet (params=1 locals=1 results=2)
-  0000  OpGlobal k0 site0
+  0000  OpGlobalCoerce k0 site0
   0001  OpLocalType
   0002  OpCoerce slot0
   0003  OpLocal slot0
-  0004  OpGlobal k1 site1
+  0004  OpGlobalCoerce k1 site1
   0005  OpLocalType
   0006  OpCoerceTop
-  0007  OpLocal slot0
+  0007  OpLocalConstBinary slot0
   0008  OpConst k2
   0009  OpBinary +
-  0010  OpGlobal k3 site2
+  0010  OpGlobalCoerce k3 site2
   0011  OpLocalType
   0012  OpCoerceTop
   0013  OpReturn 2

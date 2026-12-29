@@ -1155,13 +1155,8 @@ func (v *VM) coerce(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Valu
 	return v.coerceStore(f, x, td, true)
 }
 
-// coercePreCopied coerces an argument the call binder already copied. The
-// type conversion/retagging below still runs; only the duplicate assignment
-// copy is skipped.
-func (v *VM) coercePreCopied(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Value {
-	return v.coerceStore(f, x, td, false)
-}
-
+// coerceStore is coerce, which copies x first like an assignment does when
+// copyFirst is set. The call binder has copied the arguments it binds.
 func (v *VM) coerceStore(f *frame, x runtime.Value, td *runtime.TypeDef, copyFirst bool) runtime.Value {
 	if storedAsIs(x, td) {
 		return x

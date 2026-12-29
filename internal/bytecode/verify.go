@@ -46,6 +46,7 @@ func Verify(ch *Chunk) (int, error) {
 		}
 		depths[it.ip] = it.depth
 		ins := code[it.ip]
+		ins.Op = ins.Op.Unfused() // the rest of a fused sequence follows
 		if need := needed(ins); it.depth < need {
 			problems = append(problems,
 				fmt.Sprintf("ip %d (%s): stack underflow (needs %d, depth %d)", it.ip, ins.Op, need, it.depth))

@@ -146,6 +146,7 @@ func (c *compiler) finishChunk() *bytecode.Chunk {
 	c.ch.Upvals = c.fs.upvals
 	c.ch.Boxed = c.fs.boxedSlice()
 	c.keepSynthImports()
+	fuse(c.ch)
 	spike.NoteChunkClassified(c.ch.Boxed)
 	return c.ch
 }

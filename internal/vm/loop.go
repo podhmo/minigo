@@ -83,6 +83,10 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpNop:
 		case bytecode.OpConst:
 			f.push(consts[ins.A])
+		case bytecode.OpConstCoerce:
+			if !v.fusedCoerce(f, code, &code[f.ip-1]) {
+				f.push(consts[ins.A])
+			}
 		case bytecode.OpNil:
 			f.push(runtime.NIL)
 		case bytecode.OpDup:
@@ -256,7 +260,10 @@ func (v *VM) loop(f *frame) {
 			v.assignCell(f, f.upvals[ins.A], f.pop())
 		case bytecode.OpUpvalRef:
 			f.push(f.upvals[ins.A])
-		case bytecode.OpGlobal:
+		case bytecode.OpGlobalCoerce, bytecode.OpGlobal:
+			if ins.Op == bytecode.OpGlobalCoerce && v.fusedCoerce(f, code, &code[f.ip-1]) {
+				break
+			}
 			if ins.C >= 0 && int(ins.C) < len(f.ch.Sites) {
 				site := f.ch.Sites[ins.C]
 				if s, _ := site.Cache.Load().(*globalSlot); s != nil &&
@@ -583,21 +590,7 @@ func (v *VM) loop(f *frame) {
 			if td == nil {
 				f.trap("declared type is not a type")
 			}
-			if f.vpack != nil && f.localVal(int(ins.A)) == runtime.Value(f.vpack) {
-				v.coerceVarPack(f, f.vpack, td)
-				f.vpack = nil
-			}
-			coerce := v.coerce
-			if ins.B != 0 {
-				coerce = v.coercePreCopied
-			}
-			if c, boxed := f.boxedCell(int(ins.A)); boxed {
-				c.Elem = coerce(f, c.Elem, td)
-				c.Typ = td // future stores into this cell coerce the same way
-			} else {
-				f.locals[ins.A] = coerce(f, f.locals[ins.A], td)
-				f.ltyps[ins.A] = td
-			}
+			v.coerceLocal(f, &code[f.ip-1], td)
 		case bytecode.OpCoerceTop:
 			td := typedefOf(f.pop())
 			if td == nil {
@@ -886,6 +879,14 @@ func (v *VM) loop(f *frame) {
 			b := f.pop()
 			a := f.pop()
 			f.push(v.binaryOpFlags(f, bytecode.BinOp(ins.A), a, b, int(ins.B)))
+		case bytecode.OpLocalIndex, bytecode.OpLocalLocalIndex:
+			v.fusedIndex(f, code, &code[f.ip-1])
+		case bytecode.OpLocalSelect:
+			sel := code[f.ip]
+			f.ip++
+			f.push(v.selectMember(f, f.localVal(int(ins.A)), consts[sel.A].(string), v.selSite(f, sel)))
+		case bytecode.OpLocalLocalBinary, bytecode.OpLocalConstBinary, bytecode.OpLocalBinary, bytecode.OpConstBinary:
+			v.fusedBinary(f, code, &code[f.ip-1])
 		case bytecode.OpUnary:
 			a := f.pop()
 			f.push(v.unaryOp(f, bytecode.UnOp(ins.A), a))
