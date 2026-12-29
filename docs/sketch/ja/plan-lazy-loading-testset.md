@@ -62,7 +62,8 @@ symbol 側は次を見る。
 
 - 制御フロー: 短絡評価、`switch` の case、0 回の loop、早期 return、呼ばれない closure、`select`、panic の後ろ。到達しない実行で進まないことと、同じ Engine で到達させると進むことを対で見る。
 - 型だけの使用: literal、container、type assertion、generics、method value など。index まで進み、initialize しない。
-- 値の使用: const、関数値、method call、代入など。必ず initialize する。
+- const の参照: 値だけなら index まで進み、initialize しない。定数のメソッド呼び出しは、`fmt` などホスト側から呼ばれる場合も含めて initialize する（`lazypin_const_test.go`）。
+- 値の使用: 関数値、method call、代入など。必ず initialize する。
 - dot import、package-level 宣言、依存先の blank import と initializer、失敗した initializer が再実行されないこと、壊れた依存先が到達するまで無害なこと。
 
 normal compile は未到達の型参照でも compile 中に index することがあり、strict lazy では index もしない。この差も mode ごとに pin しているので、normal 側が改善したら期待値を下げる。

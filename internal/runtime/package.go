@@ -480,7 +480,7 @@ func Member(p *Package, name string, materialize func(*Package, IndexedDecl) (Va
 }
 
 // MemberV is [Package.Member] with an explicit init runner (see
-// [Package.EnsureReadyRun]). With a non-nil run, using a var or const
+// [Package.EnsureReadyRun]). With a non-nil run, using a var or func
 // member initializes the package fully first, as Go guarantees.
 func MemberV(p *Package, name string, materialize func(*Package, IndexedDecl) (Value, error), run func(*Function) error) (Value, error) {
 	return MemberIn(p, name, materialize, InitCaller{}, run)
@@ -507,19 +507,15 @@ func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (
 				return nil, err
 			}
 		}
-		// A cell bound by the const-only pass reads like an initialized
-		// global, but the package never ran its initializers — serving it
-		// to running VM code would break Go's guarantee that an imported
-		// package is fully initialized before its values serve. In-VM
-		// access to a value member completes the init first; host-side
-		// callers (run == nil) keep the lazy view they asked for. While
-		// the package initializes, its cells and the functions its own
-		// code already used are in Globals too: only that initializer may
-		// see them, so everyone else waits for it here.
+		// While the package initializes, its variables and the functions
+		// its own code already used are in Globals too: only that
+		// initializer may see them, so other running code waits for it
+		// here. Host-side callers (run == nil) keep the lazy view they
+		// asked for, and a constant is the same at any time.
 		if st := p.State(); run != nil && ix != nil && st < Ready {
 			d, ok := ix.Lookup(name)
-			value := ok && (d.Kind == index.ConstDecl || d.Kind == index.VarDecl)
-			if value || ok && st == Initializing && d.Kind == index.FuncDecl {
+			variable := ok && d.Kind == index.VarDecl
+			if variable || ok && st == Initializing && d.Kind == index.FuncDecl {
 				if err := EnsureReadyIn(p, by, run); err != nil {
 					return nil, err
 				}
@@ -552,14 +548,12 @@ func MemberIn(p *Package, name string, materialize func(*Package, IndexedDecl) (
 			return materialize(p, d)
 		}
 	}
-	// constants need no init — a const member binds through the const-only
-	// initializer first. That only holds for host-side lookups (run ==
-	// nil, e.g. inspect.Value): inside running VM code a const member is
-	// also a signal the caller treats the package as live — crypto/tls's
-	// init reads crypto.SHA256 and then calls its .Size(), which touches
-	// crypto's vars — so in-VM member access keeps Go's guarantee that an
-	// imported package is fully initialized.
-	if run == nil && ix != nil {
+	// A constant needs no init: it binds through the const-only
+	// initializer. The package initializes when one of its functions,
+	// methods or variables is used, which includes a method called on the
+	// constant (crypto.SHA256.Size()). When the constants cannot bind on
+	// their own, the full initializer below does it.
+	if ix != nil {
 		if d, ok := ix.Lookup(name); ok && d.Kind == index.ConstDecl {
 			if err := EnsureConstsRun(p, run); err == nil {
 				if v, ok := p.Globals.Get(name); ok {

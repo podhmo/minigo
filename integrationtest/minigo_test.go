@@ -1413,10 +1413,10 @@ func TestConstMemberVarFallback(t *testing.T) {
 }
 
 func TestConstMemberThenVMReadInits(t *testing.T) {
-	// A host-side const read binds the constant without init, but a
-	// cell in Globals must not masquerade as an initialized package:
-	// a later in-VM access (memberOf passes a non-nil run) still
-	// completes the initializer before serving the value.
+	// Reading a constant binds it without init, from the host and from
+	// running code alike, but its cell in Globals must not masquerade as
+	// an initialized package: in-VM access to a variable still completes
+	// the initializer before serving the value.
 	e := newEngine(t)
 	pkg, err := e.Package(context.Background(), "../testdata/consttheninit")
 	if err != nil {
@@ -1444,8 +1444,14 @@ func TestConstMemberThenVMReadInits(t *testing.T) {
 	if got := constScalar(v); got != int64(7) {
 		t.Fatalf("MemberV(C) = %#v, want 7", got)
 	}
+	if pkg.State() == runtime.Ready {
+		t.Fatal("in-VM const read must not initialize the package")
+	}
+	if _, err := runtime.MemberV(pkg, "Inited", stub, pkg.RunInit); err != nil {
+		t.Fatalf("MemberV(Inited): %v", err)
+	}
 	if pkg.State() != runtime.Ready {
-		t.Fatal("in-VM const access must complete the package initializer")
+		t.Fatal("in-VM variable access must complete the package initializer")
 	}
 	if iv, ok := pkg.Globals.Get("Inited"); !ok || iv.(*runtime.Cell).Elem != true {
 		t.Error("init() side effect did not run")

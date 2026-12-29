@@ -1860,6 +1860,13 @@ func (c *compiler) pkgImportRef(p *runtime.Package, sf *syntax.File, name string
 	if ref, ok := p.Scopes[sf][name]; ok {
 		return ref, true
 	}
+	// Go lets no file import a name its package declares, so such a name
+	// needs no probe of the imports.
+	if ix := runtime.ConcreteIndex(p.Index); ix != nil {
+		if _, declared := ix.Lookup(name); declared {
+			return nil, false
+		}
+	}
 	for _, ref := range p.Imports[sf] {
 		if ref.Alias != "" {
 			continue

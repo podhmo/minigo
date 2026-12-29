@@ -192,8 +192,9 @@ type InitMode int
 
 const (
 	// GoCompatibleInit runs a package's initializers on first member access
-	// (the default): importing or calling into a package behaves like Go —
-	// vars/consts and init() have run before the member is used.
+	// (the default): calling into a package or using its variables behaves
+	// like Go — vars and init() have run before the member is used. Reading
+	// a constant alone does not run them.
 	GoCompatibleInit InitMode = iota
 	// LazyInit answers member queries without running initializers: types
 	// and function signatures materialize while var/const/init side effects
@@ -1220,6 +1221,11 @@ func (e *Engine) packageNameFrom(ctx context.Context, fromDir, path string) (str
 	mode := e.pkgModes[path]
 	if ok && p != nil && p.Name != "" && (mode != ModeSource || (runtime.IndexReady(p) && p.Index != nil)) {
 		return p.Name, nil
+	}
+	// A bound package that is not installed yet has the name bindTable gives
+	// it. Locating its source instead would read every file of the package.
+	if mode != ModeSource && e.pending.Registered(path) {
+		return lastElem(path), nil
 	}
 	if e.resolver == nil {
 		return "", fmt.Errorf("minigo: %w; cannot locate %q", e.resolverUnavailableError(), path)
