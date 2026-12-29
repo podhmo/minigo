@@ -903,6 +903,16 @@ func (v *VM) loop(f *frame) {
 			if truthy(f.pop()) {
 				f.ip = int(ins.A)
 			}
+		case bytecode.OpSwitch:
+			v.switchJump(f, &code[f.ip-1])
+		case bytecode.OpCaseTrue:
+			if truthy(f.pop()) {
+				v.learnCase(f, &ins)
+				f.ip = int(ins.A)
+			}
+		case bytecode.OpCaseNone:
+			v.learnCase(f, &ins)
+			f.ip = int(ins.A)
 		case bytecode.OpLenIdxFold:
 			// len(x[i]) / cap(x[i]): when x's element typedef is an
 			// array the fold is a constant — Go never evaluates the

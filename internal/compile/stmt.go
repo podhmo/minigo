@@ -758,6 +758,13 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 	cc := &ctrlCtx{labels: c.takeLabels()}
 	c.ctrl = append(c.ctrl, cc)
 
+	memo := -1 // the OpSwitch, if any
+	caseTrue := bytecode.OpJumpTrue
+	if tagSlot >= 0 && mayBeIntSwitch(st) {
+		memo = c.emit(bytecode.OpSwitch, tagSlot, 0, st.Pos())
+		caseTrue = bytecode.OpCaseTrue
+	}
+
 	var jumpOuts []int
 	var pendingFalls []int // fallthrough sites in the previous clause body
 	defaultBody := -1      // body start of the default clause, if any
@@ -804,7 +811,7 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 			} else {
 				c.expr(e)
 			}
-			bodyJumps = append(bodyJumps, c.emit(bytecode.OpJumpTrue, 0, 0, e.Pos()))
+			bodyJumps = append(bodyJumps, c.emit(caseTrue, 0, max(memo, 0), e.Pos()))
 		}
 		// no test matched: continue to next clause's tests (emitted after
 		// this body). A final default clause just drops into its body —
@@ -836,8 +843,45 @@ func (c *compiler) switchStmt(st *ast.SwitchStmt) {
 	if defaultBody >= 0 && lastJNext >= 0 {
 		c.patchA(lastJNext, defaultBody)
 	}
+	if memo >= 0 {
+		last := &c.ch.Code[lastJNext]
+		last.Op, last.B = bytecode.OpCaseNone, int32(memo)
+	}
 	c.patchFallthroughTraps(st.Pos(), pendingFalls)
 	c.endCtrlBlock(cc, jumpOuts)
+}
+
+// mayBeIntSwitch reports whether remembering where a value leads may pay for
+// st: it has several cases, and they look like integer constants. The VM
+// checks that they are.
+func mayBeIntSwitch(st *ast.SwitchStmt) bool {
+	n := 0
+	for _, s := range st.Body.List {
+		for _, e := range s.(*ast.CaseClause).List {
+			if !mayBeIntConst(e) {
+				return false
+			}
+			n++
+		}
+	}
+	return n >= 4
+}
+
+func mayBeIntConst(e ast.Expr) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		return true
+	case *ast.BasicLit:
+		return x.Kind == token.INT || x.Kind == token.CHAR
+	case *ast.SelectorExpr:
+		_, ok := x.X.(*ast.Ident)
+		return ok
+	case *ast.UnaryExpr:
+		return x.Op != token.ARROW && x.Op != token.AND && mayBeIntConst(x.X)
+	case *ast.BinaryExpr:
+		return mayBeIntConst(x.X) && mayBeIntConst(x.Y)
+	}
+	return false
 }
 
 // selectStmt compiles a real blocking select. The Go spec evaluates every

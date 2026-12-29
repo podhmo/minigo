@@ -134,7 +134,9 @@ migration; history above that point lives in the source repository.
 - [-] **perf: slow public-library tests, second season** ([#1747](https://github.com/podhmo/minigo/issues/1747)): the causes that could be narrowed down are fixed: arithmetic on the 64-bit unsigned types, reads of another package's names, calls of small host functions, and calls of the `reflect` accessors.
   - [x] `compress/flate` is bound to the host implementation: a gzip of 320KB went from 7.0s to 11ms, and echo `TestDecompressDefaultLimitStreaming` from over 170s to 1.2s. x/mod zip `TestCreateSizeLimits` still takes 233s, 96% of it in the test's own reader.
   - [ ] a loop that fills a byte slice (`for i := range b { b[i] = 0 }`) runs one element at a time; x/mod zip `TestCreateSizeLimits` clears 500MB this way. gc compiles this shape to a memory clear.
-  - [ ] in the remaining tests the time is spread over all instructions. Measure them again after the changes to the instructions below.
+  - [x] a `switch` over integer constants jumps to its case once it has run for a value: regexp2, whose matcher is a `switch` of 67 cases, takes 14% to 28% less time.
+  - [ ] remember that a pointer to a struct type fits a declared type (`coerceStore`): a prototype took 3% to 6% off the goldmark tests.
+  - [ ] in the remaining tests the time is spread over all instructions ([measurements](https://github.com/podhmo/minigo/issues/1747#issuecomment-8176681034)). The two goldmark tests of deeply nested lists would take 420 and 700 seconds.
 
 - [ ] **a panic in a script `Write` or `Read` is lost after a host `Reset`** (found in #1747): `w := bufio.NewWriter(io.Discard); w.Reset(p); w.Flush()` returns the panic of `p.Write` as an error, where Go panics; `(*flate.Writer).Reset` and `(*bufio.Reader).Reset` do the same. The proxy that the constructors use panics; the one for the arguments of host methods (`scriptIface`) returns the error, because a host goroutine may be the caller. The arguments of host methods also lose the type of a typed nil: a nil `*T` whose `Write` accepts a nil receiver works in `flate.NewWriter(w, 1)` but not in `Reset(w)`.
 

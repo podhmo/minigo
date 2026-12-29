@@ -160,9 +160,9 @@ func kindSuccs(ch *Chunk, ip int, ins Instruction, st []SlotKind, problems *[]st
 	}
 
 	switch ins.Op {
-	case OpNop:
+	case OpNop, OpSwitch:
 		return one(st)
-	case OpJump:
+	case OpJump, OpCaseNone:
 		return []ksucc{{int(ins.A), st}}
 	case OpConst, OpEvalFragment, OpSpecialCall, OpNil:
 		// a pushed constant's kind is whatever the const holds — even
@@ -296,7 +296,7 @@ func kindSuccs(ch *Chunk, ip int, ins Instruction, st []SlotKind, problems *[]st
 		// result is the instantiated typedef or the instantiated
 		// function (`Id[int]`), so both sides stay Any.
 		return one(push(pop(int(ins.A)+1), KindAny))
-	case OpJumpFalse, OpJumpTrue, OpJumpIfTypedef:
+	case OpJumpFalse, OpJumpTrue, OpCaseTrue, OpJumpIfTypedef:
 		return pair(pop(1))
 	case OpRangeNext:
 		// fallthrough edge pushes C&3 values; the exit edge keeps st.

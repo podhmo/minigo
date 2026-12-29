@@ -110,7 +110,7 @@ func effect(ch *Chunk, ip int, ins Instruction, d int, problems *[]string) (int,
 		return post, []succ{{next, post}, {int(ins.A), post}}
 	}
 	switch ins.Op {
-	case OpNop, OpKeepTyp, OpKeepGlobalTyp:
+	case OpNop, OpSwitch, OpKeepTyp, OpKeepGlobalTyp:
 		return one(d)
 	case OpConst, OpNil, OpLocal, OpLocalTyp, OpLocalRef,
 		OpUpval, OpUpvalTyp, OpUpvalRef,
@@ -181,9 +181,9 @@ func effect(ch *Chunk, ip int, ins Instruction, d int, problems *[]string) (int,
 		return one(d - int(ins.A))
 	case OpInstantiate:
 		return one(d - int(ins.A))
-	case OpJump:
+	case OpJump, OpCaseNone:
 		return jump(int(ins.A), d)
-	case OpJumpFalse, OpJumpTrue, OpJumpIfTypedef:
+	case OpJumpFalse, OpJumpTrue, OpCaseTrue, OpJumpIfTypedef:
 		return pair(d - 1)
 	case OpRangeNext:
 		// exit edge keeps the depth; the body edge pushes C&3 values.
@@ -228,7 +228,7 @@ func effect(ch *Chunk, ip int, ins Instruction, d int, problems *[]string) (int,
 // an underflow even when the net change would stay non-negative.
 func needed(ins Instruction) int {
 	switch ins.Op {
-	case OpConst, OpNil, OpNop, OpJump, OpTrap,
+	case OpConst, OpNil, OpNop, OpSwitch, OpJump, OpCaseNone, OpTrap,
 		OpLocal, OpLocalTyp, OpLocalRef,
 		OpUpval, OpUpvalTyp, OpUpvalRef,
 		OpGlobal, OpGlobalTyp, OpGlobalRef,
@@ -291,7 +291,7 @@ func needed(ins Instruction) int {
 		// OpDerefRef, OpSelect, OpSelectCall, OpFieldRef, OpBox,
 		// OpUnary, OpRecv, OpRecvOK, OpElemType, OpElemTypeOrNil,
 		// OpLocalType, OpRenewVar, OpIter, OpUnpack, OpJumpFalse,
-		// OpJumpTrue, OpJumpIfTypedef, OpRangeNext, OpLenDerefFold,
+		// OpJumpTrue, OpCaseTrue, OpJumpIfTypedef, OpRangeNext, OpLenDerefFold,
 		// OpLitKey, OpPanic.
 		return 1
 	}

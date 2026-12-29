@@ -227,6 +227,13 @@ const (
 	OpLocalSelect      // OpLocal, OpSelect
 	OpConstCoerce      // OpConst, OpLocalType, OpCoerce or OpCoerceTop
 	OpGlobalCoerce     // OpGlobal, OpLocalType, OpCoerce or OpCoerceTop; B, C as in OpGlobal
+
+	// A switch over an integer whose cases may all be constants. The tests
+	// of the cases follow OpSwitch as they do without it; the VM remembers
+	// in Sites[C] where they lead for a value and jumps there the next time.
+	OpSwitch   // A: local slot of the tag; C indexes Chunk.Sites
+	OpCaseTrue // OpJumpTrue of a case; B: ip of the OpSwitch
+	OpCaseNone // OpJump of the last case, when no case matches; B: ip of the OpSwitch
 )
 
 // Unfused is the instruction that o replaced: what o does before the rest of
@@ -415,8 +422,8 @@ type Chunk struct {
 	NamedSlots []int // local slots of named results, for bare `return`; nil when none
 	Upvals     []UpvalDesc
 	IsVararg   bool
-	// Sites are the per-instruction caches of OpGlobal, OpSelect and
-	// OpSelectCall (indexed by the instruction's C operand).
+	// Sites are the per-instruction caches of OpGlobal, OpSelect,
+	// OpSelectCall and OpSwitch (indexed by the instruction's C operand).
 	Sites []*GlobalSite
 
 	// CallSites are the deferred-fact records of OpDeferredTyp (indexed

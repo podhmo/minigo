@@ -9,6 +9,9 @@ import (
 // Op constants so Disasm prints stable names.
 var opNames = [...]string{
 	OpNop:              "OpNop",
+	OpSwitch:           "OpSwitch",
+	OpCaseTrue:         "OpCaseTrue",
+	OpCaseNone:         "OpCaseNone",
 	OpConst:            "OpConst",
 	OpNil:              "OpNil",
 	OpDup:              "OpDup",
@@ -204,6 +207,9 @@ var opOperands = map[Op][3]operandKind{
 	OpLocalIndex:       {opdSlot, opdSkip, opdSkip},
 	OpConstCoerce:      {opdConst, opdSkip, opdSkip},
 	OpGlobalCoerce:     {opdConst, opdFlags, opdSite},
+	OpSwitch:           {opdSlot, opdSkip, opdSite},
+	OpCaseTrue:         {opdJump, opdSkip, opdSkip},
+	OpCaseNone:         {opdJump, opdSkip, opdSkip},
 }
 
 // Disasm renders a chunk's code to a stable, line-oriented text form for
