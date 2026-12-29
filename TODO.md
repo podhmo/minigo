@@ -15,10 +15,6 @@ migration; history above that point lives in the source repository.
 
 ### Correctness: language and types
 
-- [x] **comparing with another package's alias of `any` traps** (found by compiling minigo's own `internal/vm` with the trap prototype): with `type Value = any` in package `r`, `bf == v.get(1)` where `bf` is `*r.B` and `get` returns `r.Value` reports `mismatched types *r.B and r.Value`; go accepts it, and so does minigo when `get` returns `any`. The static comparison check should peel imported aliases.
-
-- [x] **`math/rand/v2`: `rand.IntN` can trap with `unsupported types: uint64 & int64`** (found by running `go-classic-mpa-sample`'s `internal/avatar` under `minigo test`): the operands of an `&` in `math/bits` get different types, although `rand.IntN` works in a small script. Reduce it and pin it.
-
 - [ ] **generic inference takes the dynamic type of a host function's result** (left over from inferring from the static interface type): with `func Name[T any](v T) string { return fmt.Sprintf("%T", new(T)) }`, `Name(context.Background())` prints `*context.backgroundCtx` where go prints `*context.Context`; `io.LimitReader` and `c := context.Background()` do the same. The argument hint and the declared type of the variable should come from the function's reflected signature.
 
 - [ ] **a constant shift by `^uint(0)>>63` is treated as non-constant** (found by generating bindings for target-dependent constants): with `const W = 1<<100 + 32<<(^uint(0)>>63)`, `W>>70` prints 0 where go prints 1073741824, because the shift result is kept modulo 2^64.
@@ -39,11 +35,7 @@ migration; history above that point lives in the source repository.
 
 - [ ] **preserve embedded alias field names in type identity** (found during [PR #1581](https://github.com/podhmo/minigo/pull/1581) review): distinct aliases to the same type can embed in different orders (`struct{A;B}` vs `struct{B;A}`) while interface type keys lose the alias names and compare equal. Investigate and fix independently of compact byte slices.
 
-- [x] **a method call can run while another goroutine initializes its package** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.1): four goroutines that first touch `math/big` through `new(big.Int).SetUint64(1).String()` trap with `unsupported types: int64 > runtime.Nil` under plain `minigo run`. Waiting for `Ready` alone hangs an initializer that joins a goroutine using its own package, so the initializing context has to pass to the goroutines it starts.
-
 ### Host boundary
-
-- [x] **`unsafe.StringData` from several goroutines crashes the host** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.2): the engine-wide `strDataBacks` map has no lock, so Go ends the program with `fatal error: concurrent map writes`.
 
 - [ ] **`unsafe.StringData` keeps every string it is given** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.2): the engine-wide `strDataBacks` table never drops an entry. Dropping one must keep `&view[0] == unsafe.StringData(s)` for a view that is still in use.
 
@@ -51,17 +43,11 @@ migration; history above that point lives in the source repository.
 
 - [ ] **a mutex held by another Call is reported as a deadlock** ([docs/sketch/ja/plan-interpreter-concurrency.md](./docs/sketch/ja/plan-interpreter-concurrency.md) §3.4): the detector counts one process only. After the false report, later Calls that lock the same mutex fail too, probably because the abandoned `Lock` still acquires it.
 
-- [x] **`gen-intrinsics` output does not build outside this module** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3): the generated files import `github.com/podhmo/minigo/internal/runtime` (also in v0.1.0) and must use the public `runtime`. Untyped constants that overflow `int`, such as `sqlite3.SIZE_MAX`, also break the build. Add a test that builds the output in a separate module.
-
-- [x] **bound `(T, error)` functions cannot return the error as a value** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §3, §8): `minigo.WrapFunc` turns a trailing `error` into a call failure, so a bound `x, err := f()` traps with `multi-assign from non-tuple`, although it is valid Go. `gen-intrinsics` emits this shape for every such function. `internal/stdlib.WrapBind` already keeps the error. Expose that behavior as a separate public function and use it in `gen-intrinsics`.
-
 - [ ] **SQL as a host-binding use case** (low priority, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): not a goal of `minigo test`, only a check of how far host bindings go. With `database/sql` and SQLite bound to the host, `rows.Scan(&v)` fails with `unsupported Scan, storing driver.Value type int64 into type *runtime.Cell`, because the host cannot write through a script pointer passed as `any`.
 
 - [-] **resolve named host interfaces without a twin at signature boundaries** ([#1585](https://github.com/podhmo/minigo/issues/1585)): interface signature matching compares exact type identity only when the host interface's twin resolves in the engine. For builtins like `error` and interfaces of packages the engine never loaded it falls back to a method-set cover, so two distinct named interfaces with the same methods can still conflate there. Spelling comparison over package path and name now decides plain source types and generic instantiations ahead of the twin lookup (#1586); bound, proxied and unspellable typedefs still fall back to the method-set cover.
 
 - [ ] **`%T` names minigo's wrapper for a failing `MarshalText`** (found while testing the position reported for an unencodable map key): `fmt.Printf("%T", err)` prints `*stdjson.jsonMarshalTextErr`; go prints `*json.MarshalerError`. `errors.As` and the message match go. The wrapper exists because `MarshalerError.sourceFunc` is unexported (`jsonMarshalerErr`, `internal/stdlib/json/json.go`).
-
-- [x] **`json.Number` is a string under `encoding/json/v2`** (found while making the options of `encoding/json` usable with v2): `jsonv2.Marshal(json.Number("12.50"))` gives `"12.50"` instead of `12.50`, and unmarshaling a number into one fails. v2 runs from source and looks for the `MarshalJSONTo` and `UnmarshalJSONFrom` methods, which the bound type lacks. Fixed: the bound type now has both methods, which run the source of `encoding/json` on the text of the number. Pinned as `testdata/difffuzz/jsonv2_v1_number`.
 
 - [ ] **a slice the host keeps from a view does not alias the script slice** (left over from sharing named host slices of slices and maps with script slices): a view hands each host call a copy, so a slice the host retains, or an inner slice a host method returns (`func (r *Rows) Next() []string`), is detached from the script slice. The other way round, a slice or map element that script code stores into a `[][]string` unboxed from a host-made `Rows` does not reach the host; bytes do.
 
@@ -134,14 +120,6 @@ migration; history above that point lives in the source repository.
   - [-] **later / larger**: a shared contiguous value stack for frames (args without `popArgs` slices, no `BoundMethod` receiver prepend copy); memoizing typedef-derived info — each typedef's TypeID is now memoized per engine (typeid.go: -28% alloc space on the ZZWork microbench; element typedef and the `Zero` name switch remain)'s name switch) kept separate from full typedef interning; a tagged `Value` instead of `any` (int64 boxing was only ~62 MB of the 1.46 GB above); `orderSpecs` (`compile/compile.go`) picks the next spec in O(V²) — a heap would help large packages' first init only.
 
 - [ ] **public-library performance follow-ups from #1709**: fix the underlying value, call, and frame representations first; do not paper over hot paths with broad or speculative caches. Use caching where the cached fact is stable, invalidation is clear, and measurement shows it is the right mechanism. The measured causes are split into sub-issues:
-  - [x] **share byte values for string indexing** (#1724): the string arm of `VM.index` mints a fresh tagged byte for every `s[i]` even though only 256 values exist; use the shared representation after auditing `byte`/`uint8` typedef identity.
-  - [x] **avoid fixed per-call overhead for simple builtins** (#1725): small builtins pay process-caller and arena-copy setup before doing their work; restructure call binding and capability fast paths rather than caching builtin results.
-  - [x] **reduce temporary allocations in compact byte-slice append** (#1726): byte appends pass through multiple temporary value slices; make the compact byte representation a first-class append path while preserving capacity, aliasing, spread, and named-type semantics.
-  - [x] **cache declared result type resolution** (#1727): returns rebuild a typedef-resolution context shell per call; prefer storing resolution metadata with the function or instantiation, using a cache only for signatures and contexts whose stability and invalidation are explicit.
-  - [x] **reduce composite copy and zero-value allocation** (#1728): goldmark-shaped workloads spend heavily in struct copies and zero construction; classify hot copy sites and reduce them at the representation/value-semantics level without dropping copies Go requires.
-  - [x] **investigate frame cell block allocation** (#1729): pooled frame cell blocks still allocate in goldmark-shaped calls; measure escape, sharing, shape, and depth causes, then improve frame layout or reuse without weakening variable identity.
-  - [x] **reduce promoted-member replay allocations** (#1730): cached selector hits still materialize fresh `FieldRef`/`BoundMethod` wrappers; lower the replay representation or reuse wrappers only where receiver identity, mutability, and addressability make it safe.
-  - [x] **reduce script profiler stack-sampling overhead** (#1731): script profiling can allocate more than the workload it measures; restructure stack-key construction, interning, or sampling so profiling does not distort the result.
 
 - [-] **residual per-byte costs at the host boundary** (perf, measured during the #951–#953 review): `sizedIntTyp` now returns the shared `runtime.BasicTypedef` — a sized scalar host result was paying a fresh TypeDef + Tag interning (GoValueOf(int8): 165ns/536B/2allocs → 29ns/24B/1alloc). Left: the reflect copy-back after a host `Read(buf)` rewrites the whole buffer rather than the n bytes read (`internal/hostbridge/callhost.go`, the `[]byte arg commits in one pass` block). The `[]any`/`namedSized` costs were removed by the ScriptBytes/ByteSlice one-pass reads.
 
@@ -151,8 +129,6 @@ migration; history above that point lives in the source repository.
 
 - [-] **`--src` template execution hot-path profiling** (perf): measured on a 3000x `Execute` bench — `vm.hostMember` was ~350MB cumulative of a ~984MB alloc_space profile (per-access `MethodByName` probing + `BuiltinFunc` minting per member read), and host member resolutions now ride the select-site cache (`selHostMember`/`selHostMiss`), cutting the bench to 20.5MB. The suspicion about per-node round-trips was right but the cost was the member probe, not the wrap. **remaining**: flat allocs are now `structDataHost`/`reflect.StructOf` (~10MB, the marshal-side struct projection) plus the residual `minireflect` round-trips in `evalPipeline` — re-profile before the next fast-path.
 
-- [x] **perf: declared field paths recompute type keys for transient typedefs** ([#1160](https://github.com/podhmo/minigo/pull/1160)): one oapi-codegen strict line went from ~5.9s to ~7.0s at that commit, and `declaredFieldPath` → `fieldPath` → `typeIDOf` is still ~10% of its CPU. Fresh typedef pointers miss `tidMemo` and rebuild the key in `typeIDOfSlow`. Find a cheaper key for clones of one declaration without letting instantiations or re-parsed files collide.
-
 - [ ] **perf: cache builtin typedefs on the VM** ([docs/sketch/ja/improvement-ideas.md](./docs/sketch/ja/improvement-ideas.md) P2): after the `retypeStore` fast path, cache builtin typedefs on the VM so remaining `typeOfValue` calls stop taking the environment lock.
 
 - [ ] **perf: use chunk `MaxStack` to pre-reserve contiguous operand-stack windows** ([docs/sketch/ja/improvement-ideas-review.md](./docs/sketch/ja/improvement-ideas-review.md) P3): frames already use `(base, sp)` windows into the goroutine-shared `v.vals` arena, and `bytecode.Verify` computes `MaxStack` only to discard it. After the `retypeStore` fast-path lands, re-measure `frame.push`/`pop` and test storing `MaxStack` on `bytecode.Chunk` to reserve each frame window; do not reintroduce per-frame stacks.
@@ -161,37 +137,16 @@ migration; history above that point lives in the source repository.
 
 - [ ] **investigate a CI performance gate or report** (docs/ja/open-questions.md perf-gate): no v0.1 release contract. First measure a representative benchmark suite and CI noise, then choose among a hard startup-time gate, informational benchstat PR reporting, or the current per-PR measurement practice.
 
-- [x] **Share type argument key encoding** ([normalization survey §1](./docs/sketch/ja/exploration-normalization-opportunities.md)). Extract the sorted binding traversal and output format used by `Engine.instKey` and `VM.instBindsKey`. Test that insertion order is irrelevant and that an unidentified type still keys by pointer in the engine and disables reuse in the VM.
-
-- [x] **Compare fully bound composite constraint terms in their declaration context** ([normalization survey §6](./docs/sketch/ja/exploration-normalization-opportunities.md)). Separate a definite mismatch from an unresolved comparison in `satisfiesTypeElem`. Test that `type S []N` with `type N int` satisfies `~[]N` but fails `[]N` and `~[]int`, and cover channel direction and partially inferred arguments.
-
-- [x] **Share read-only declared field paths with the VM** ([normalization survey §3](./docs/sketch/ja/exploration-normalization-opportunities.md)). Let selectors and field references reuse a resolved path without copying its indices on each lookup. Keep mutable results isolated and verify that unresolved paths still fall back to value lookup.
-
 - [ ] **Review further normalization after the three changes above**. Revisit the [normalization survey](./docs/sketch/ja/exploration-normalization-opportunities.md) with the test results and measurements for first use and repeated lookups. Decide whether any remaining proposal warrants a separate task.
 
 ### Validation and coverage
-
-- [x] **performance-stack review follow-ups** (execution reviews of [#1732](https://github.com/podhmo/minigo/pull/1732), [#1733](https://github.com/podhmo/minigo/pull/1733), [#1735](https://github.com/podhmo/minigo/pull/1735), [#1736](https://github.com/podhmo/minigo/pull/1736), [#1737](https://github.com/podhmo/minigo/pull/1737), [#1738](https://github.com/podhmo/minigo/pull/1738), [#1739](https://github.com/podhmo/minigo/pull/1739), and [#1740](https://github.com/podhmo/minigo/pull/1740)): pin these focused regression cases and measurement checks.
-  - [x] **shared byte values stay immutable**: `a, b := "a"[0], "a"[0]; a++; return int(a)+int(b)` must return 195, catching a future write through the shared byte representation ([#1732](https://github.com/podhmo/minigo/pull/1732)).
-  - [x] **process caller cache keys include initializer scope**: on one VM/process, switch only the initializer scope and verify `bindProc` does not return the pre-switch caller ([#1733](https://github.com/podhmo/minigo/pull/1733)).
-  - [x] **large spread append overlap**: pin `b := make([]byte, 3, 8); copy(b, "abc"); b = append(b[:1], b...); string(b) == "aabc"`, then measure whether a large in-capacity `spreadBytes` can go directly to `AppendByteSlice` without the over-32-byte temporary ([#1735](https://github.com/podhmo/minigo/pull/1735)).
-  - [x] **declared result slots are independent**: make a helper return `(a, b int, c string)`, resolve indexes 2→0→1→2, and expect types string→int→int→string with three total resolutions ([#1736](https://github.com/podhmo/minigo/pull/1736)).
-  - [x] **fixed parameter copy depth matches Go**: use a struct with both array and slice fields; array element writes stay local while slice element writes reach the caller ([#1737](https://github.com/podhmo/minigo/pull/1737)).
-  - [x] **frame-cell publication at slots 63/64**: cover the 63/64 boundary and publish only one of slots 64/65, rebind both, and verify old refs and new values stay independent ([#1738](https://github.com/podhmo/minigo/pull/1738)).
-  - [x] **typed nil normalization for direct receivers**: determine whether concrete-typed `*runtime.IfaceNil` can reach a direct call receiver and pin the normalization assumption behind the `DirectNilReceiver` mark ([#1739](https://github.com/podhmo/minigo/pull/1739)).
-  - [x] **profiler samples survive stack-depth changes**: alternate time and allocation samples through deep→shallow→deep stacks and verify both maps keep independent frame slices and counts ([#1740](https://github.com/podhmo/minigo/pull/1740)).
-
-- [x] **run the test suites of real libraries under `minigo test`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §5): compare per-test verdicts with `go test` on pinned modules and record them like the realworld tasks. A first try on five modules already found differences: `fmt.Sscanf("42", "%f", r)` with `r` a `*big.Rat` fails with `bad verb '%f' for string` (go-humanize), `json.Marshal(&test.nullUUID)` prints `{}` instead of `null` (google/uuid), and `os.Getuid`, `runtime.FuncForPC` and `syscall.SYS_UNLINKAT` are unbound. Pin each finding in `testdata/difffuzz`.
 
 - [ ] **differences left by the public library tests** ([libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests)): 8 tests of 522 still differ from `go test`. Remove each line below when its test agrees.
   - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
-  - [x] `runtime.FuncForPC` (toml `TestStateFnString`) and `os.Getuid` (uuid `TestDCE`) are unbound.
 
 - [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.5% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
-
-- [x] **members missing from bound packages stop whole libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.FuncForPC` (kong, go-cmp, logrus, testify), `os.ModeDevice` (every test of chi's `middleware`), `net.IPv6len` (gorilla/mux), `bytes.TrimFunc` (go-cmp), `bufio.MaxScanTokenSize` (logrus). `t.Setenv` stops 19 tests of kong.
 
 - [ ] **`reflect` differences found by popular libraries** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2). Remove each line below when it agrees.
   - [ ] mapstructure `TestWeakDecodeNamedBytesToString/named_elements_slice`: a `[]octet` (`type octet byte`) does not pass as `[]uint8` where `reflect.Value.Bytes` allows it.
@@ -207,19 +162,15 @@ migration; history above that point lives in the source repository.
 
 - [ ] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
 
-- [x] **decide how far `unsafe` and `golang.org/x/sys/unix` go** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): gjson reads a string header through `unsafe.Pointer` (84 tests), logrus reaches the bodiless `unix.Syscall` through its terminal check (every test), and go-cmp needs `reflect.NewAt`. Only the common forms are modelled, and no system call reaches the host except the terminal check.
-
 - [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `runtime.Frame` as a type (4 logrus tests), the file and line logrus reports for a caller (5), `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit (50,000), which go-cmp reaches before it detects a transformer that never ends.
 
 - [ ] **what ten more libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §7), one line for each cause.
   - [ ] `testing/synctest` traps: it needs a scheduler that knows when every goroutine of a bubble waits, and a fake clock (urfave/cli, 2 tests).
-  - [x] a type declared over a host struct, `type T time.Time`, has no fields in `reflect` (validator `TestNeFieldNamedTimeValidation`).
   - [ ] `json.RawMessage` is called `jsontext.Value` by `reflect` (validator `TestJSONValidation`).
   - [ ] `golang.org/x/sys/cpu.cpuid` has no body, so `golang.org/x/crypto/sha3` cannot initialize (validator `TestEthereumAddressChecksumValidation`).
   - [ ] validator `TestIsEqFieldValidationWithAliasTime`, `TestPrivateFieldsStruct` and `TestValuerInterface`, go-multierror `TestErrorUnwrap/with_errors`: not isolated yet.
   - [ ] the `go` line of `go.mod` sets no `GODEBUG` default: below 1.24, `rand.Seed` seeds the global source of `math/rand`, and here it never does (gorilla/websocket `TestPreparedMessage`).
   - [ ] `net.ListenUnixgram` is not bound (zerolog `TestMultiWrite`).
-  - [x] go-spew, which testify uses to print a difference, reads the flags of a `reflect.Value` through `unsafe` and traps, so a failing assertion ends the test with that trap instead of its message.
 - [ ] **what the next ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §8), one line for each cause.
   - [ ] calls nest at most 50,000 deep, where go stops at 1 GB of stack: three tests of expr nest deeper. More frames overflow the stack of the host when `fmt` or `sort` calls back into the script.
   - [ ] a script struct that embeds `reflect.StructField` cannot be read through `reflect` (participle `TestStructLexer`).
@@ -233,7 +184,6 @@ migration; history above that point lives in the source repository.
   - [ ] `ParseFiles` and `ParseGlob` of `html/template` and `text/template` open relative paths from the directory of the host process, not from that of the engine.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
   - [ ] a `sync.Pool` `Get` and `Put` pair takes 4 µs, and a test for one MIME type 10 µs: mimetype and go-runewidth run out of time.
-- [x] **generic pointers are instantiated again on every assignment** (measured with golang-lru): storing a `*entry[K, V]` spends a third of the time in `Resolver.InstantiateBinds`, which rebuilds the methods of the type before it looks for the one it made earlier. Look first.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.
@@ -254,27 +204,7 @@ migration; history above that point lives in the source repository.
 
 ### Tools and UX
 
-- [x] **`minigo test`: external test packages (`package foo_test`)** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4, design in [exploration-minigo-test.md](./docs/sketch/ja/exploration-minigo-test.md) §1): these files are reported as unsupported and skipped. In `santhosh-tekuri/jsonschema` 18 of 27 tests are external, in `golang.org/x/mod` 15 of 110. Load the test variant first and the external package after it.
-
-- [x] **`minigo test ./...`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): only one directory can be tested per run. Walk the packages that have tests, set each package's directory as its cwd, and print one trailer per package like `go test`.
-
-- [x] **`minigo test`: treat an import path as an empty package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): a blank import of `modernc.org/sqlite` anywhere in the dependencies traps in package init (`cannot use [1042]uint32 as struct{}`), even for tests that never run SQL. Binding the driver as an empty package through `x/testkit` makes all 5 `internal/export` tests of `go-classic-mpa-sample` pass. Add a CLI option for it. Tests that execute SQL are out of scope and stay with `go test`.
-
 - [-] **`minigo test`: run `go-classic-mpa-sample`'s `internal/web`** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): with the driver emptied and `golang.org/x/crypto/argon2` bound to the host through `x/testkit`, every test that does not open the database matches `go test` (144 of 154). Left: plain `minigo test` still stops at the bodiless `cpu.cpuid` of `golang.org/x/sys/cpu`, and interpreting argon2 at its production cost takes minutes, so the command needs a way to run such a package on the host.
-
-- [x] **`minigo test`: `*flag.FlagSet` parameters trap** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §4): the runner's `flag` facade makes `func f(fs *flag.FlagSet)` fail with `cannot use flag.FlagSet as *flag.FlagSet`; 15 tests of `go-classic-mpa-sample`'s `internal/cli` stop there.
-
-- [x] **`minigo test`: `t.Setenv`, and `net.IPv6len`** (found by running `go-classic-mpa-sample`): `t.Setenv` is not supported, which stops 5 tests of `internal/gitrepo`, and the bound `net` package has no `IPv6len`, which stops one of `internal/client`.
-
-- [x] **examples/test-detect: vendored dependencies and deleted packages** ([#907](https://github.com/podhmo/minigo/issues/907), [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): a dependency update that touches only `vendor/` selects no tests, and importers of a deleted package are not selected. The issue describes a working fix from a ~870-package repository.
-
-- [x] **`minigo test`: run only the packages a change affects** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): the selection of `examples/test-detect` is not connected to `minigo test`. Add it to `minigo test dir/...`, after the item above.
-
-- [x] **`minigo test`: reuse the last pass of an unchanged package** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): every run executes everything again; the second run of a 1.5s test takes 0.06s with `go test` and 1.5s with `minigo test`. Reusing a stale pass is the worst outcome, so compare the rules with `go test`'s (sources, dependencies, flags, environment variables, files the test reads, minigo's own version) and run again whenever something cannot be checked.
-
-- [x] **decide whether to keep parse results on disk** ([docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): `AssetCache` shares them within one process only. Measure on a large repository how much of a run they cost, and drop the idea if it does not pay.
-
-- [x] **report names that will not resolve before a script runs** (docs/ja/open-questions.md check-command, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): `minigo vet` exits 0 on a package whose unreached function calls `undefinedThing()` or `strings.NoSuch`. Listing `OpTrap` from a strict compile does not solve this: a prototype over 11 packages (~1,900 functions that compile with go) printed 38 traps, 37 of them `missing return` on functions `go build` accepts, and it missed both names above, because undefined names and missing bound members resolve at run time. Resolve identifiers and package members against the index and the bind tables instead, then choose the output shape. The current leaning is `minigo vet --deep` rather than a new public command.
 
 - [ ] **surface host-binding inventory and package-mode guidance in discovery output** ([docs/sketch/ja/experiment-selfish.md](./docs/sketch/ja/experiment-selfish.md)): missing members are discoverable one at a time through REPL `:ls`, but neither `minigo help` nor trap guidance explains which packages are host-bound, which members exist, or when `--src` will hit bodiless stdlib declarations. Add a machine-readable inventory or a focused help topic.
 
@@ -284,29 +214,13 @@ migration; history above that point lives in the source repository.
 
 - [ ] **field↔comment correspondence surface** (asked on [#741](https://github.com/podhmo/minigo/pull/741); bind path undecided — `inspect` vs elsewhere): `inspect.Comments` enumerates signature comments but go/parser never attaches them to param/result `*ast.Field` nodes (`Field.Doc`/`Field.Comment` stay nil — struct/interface fields do get `Field.Comment`), so `x int, // x is...` / `y /* is */ string` / result-list comments have no field link — positional same-line matching is the only route today (reachable via `inspect.AST`'s `Type.Params` once it lands). Struct/interface fields are partial too: a leading comment lands on `Field.Doc` and a trailing one on `Field.Comment` (the inspect `Field` view exposes `Doc` only), while a comment between name and type (`B /* c */ int`) stays free. A `Field.Comment`-shaped view or a pairing helper that applies the same-line convention would turn the correspondence into real metadata — params, results, and struct/interface fields alike.
 
-- [x] **`minigo inspect outline`, `def`, `doc` and `symbols`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): look up declarations by name, as text or `--json`. `doc` also says whether minigo binds the member. An ambiguous name fails with the candidates, and a truncated list reports the total.
-
-- [x] **`minigo inspect refs`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): find the uses of a symbol in the module from Go, without `go/types`, and list the places that cannot be decided separately.
-
-- [x] **`minigo inspect impl`, and references through an interface** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): list the module's types that implement an interface, and let `refs` on a method also list the calls through the interfaces its type implements, apart from the direct ones.
-
-- [x] **the reference search as `inspect` functions** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts call the search behind `minigo inspect refs` and `impl` through `inspect.SearchIn`.
-
-- [x] **`minigo inspect --in <package>`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): search inside a dependency, or one part of the module, without changing to its directory, resolving imports with the versions of the current module.
-
-- [x] **`minigo inspect` fixes from the cold-agent experiment** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): `refs` names the methods with the same name and signature it does not cover, `symbols` lists interface methods, notes show the `//go:build` expression, `(*T).Method` is read, and mistyped arguments get a usable suggestion.
-
 - [ ] **settle the shape of `inspect.SearchIn`** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): none of the five agents wrote a script with it, so the experiment says nothing about its API. Try it on a real task before calling it stable, and make its documentation reachable from a module that does not require minigo, where both `go doc` and `minigo inspect doc` fail.
 
 - [ ] **more answers for `minigo inspect`** (idea from the same experiment, wait for a second request): the interfaces a type does and does not implement (`impl` the other way round).
 
-- [x] **one `minigo inspect` answer over several build tags** ([docs/sketch/ja/experiment-inspect-cold-agent.md](./docs/sketch/ja/experiment-inspect-cold-agent.md) §5): `--also-tags`, for `def`, `symbols`, `refs` and `impl`.
-
 - [ ] **an index of dependencies for `minigo inspect`** (idea, deferred): searches parse the source on every run, so the slowest left are those inside a large dependency (`refs --in modernc.org/sqlite modernc.org/libc.TLS`: about 0.2 s). A module in the module cache does not change, so an index keyed by module version, build tags and GOOS/GOARCH would not need invalidation. The current module stays without one.
 
 - [ ] **`inspect`: the type of an expression in a body** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): let scripts ask which type an expression reported by `inspect.Nodes` has, so that they can write searches the commands do not offer.
-
-- [x] **experiment: `minigo inspect context`** ([docs/sketch/ja/exploration-code-navigation.md](./docs/sketch/ja/exploration-code-navigation.md) §5): compared with the separate commands on 44 past commits and dropped. It would save one call and hold a third of what small changes touch together.
 
 - [ ] **`minigo run --watch` and `minigo test --watch`** (low priority, [docs/sketch/ja/roadmap-post-v0.1.0.md](./docs/sketch/ja/roadmap-post-v0.1.0.md) §6): rerun on file changes. Start with a full rerun (a small script starts in ~12ms) and consider incremental invalidation later.
 
