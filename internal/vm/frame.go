@@ -302,6 +302,18 @@ func (f *frame) boxedCell(i int) (*runtime.Cell, bool) {
 // setLocalCell marks slot i boxed, pointing it at c.
 func (f *frame) setLocalCell(i int, c *runtime.Cell) { f.locals[i] = &localCell{c} }
 
+// rebindLocalCell stores x as slot i's new variable identity. A fresh
+// cell per bind keeps an earlier captured ref pointing at the previous
+// value, as Go's variable identity requires; an unpublished cell has no
+// such observer and is overwritten in place.
+func (f *frame) rebindLocalCell(i int, c *runtime.Cell, x runtime.Value) {
+	if f.cellsShared || f.localPublished(i) {
+		f.setLocalCell(i, &runtime.Cell{Elem: valueCopy(x)})
+	} else {
+		*c = runtime.Cell{Elem: valueCopy(x)}
+	}
+}
+
 // localVal reads slot i's value — a boxed slot's cell element or a
 // plain slot's stored value.
 func (f *frame) localVal(i int) runtime.Value {
