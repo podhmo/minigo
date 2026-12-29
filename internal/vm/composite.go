@@ -506,9 +506,20 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	}
 	if sm, ok := hv.(runtime.ScriptMethoder); ok {
 		if fn, ok := sm.ScriptMethod(name); ok {
-			bf := &runtime.BuiltinFunc{Name: name, Fn: fn}
+			bf := &runtime.BuiltinFunc{Name: name}
 			if m.IsValid() {
 				bf.Target = m.Interface()
+			}
+			// only a call of a builtin that a package binds converts its
+			// constants on the way: `enc.Encode("a")` passes a string.
+			bf.Fn = func(c runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+				if v := vmOf(c); v != nil {
+					var err error
+					if args, err = v.matBuiltinArgs(args, bf.Target, false); err != nil {
+						return nil, fmt.Errorf("%s %w", name, err)
+					}
+				}
+				return fn(c, args)
 			}
 			return bf, nil
 		}

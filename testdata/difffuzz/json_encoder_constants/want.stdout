@@ -1,0 +1,109 @@
+1 <nil>
+1 <nil>
+1
+<nil>
+"a" <nil>
+"a" <nil>
+"a"
+<nil>
+"\u003cb\u003e" <nil>
+"\u003cb\u003e" <nil>
+"\u003cb\u003e"
+<nil>
+1.5 <nil>
+1.5 <nil>
+1.5
+<nil>
+0.1 <nil>
+0.1 <nil>
+0.1
+<nil>
+3 <nil>
+3 <nil>
+3
+<nil>
+true <nil>
+true <nil>
+true
+<nil>
+114 <nil>
+114 <nil>
+114
+<nil>
+"s" <nil>
+"s" <nil>
+"s"
+<nil>
+4 <nil>
+4 <nil>
+4
+<nil>
+"f" <nil>
+"f" <nil>
+"f"
+<nil>
+null <nil>
+null <nil>
+null
+<nil>
+3 <nil>
+3 <nil>
+3
+<nil>
+"p" <nil>
+"p" <nil>
+"p"
+<nil>
+null <nil>
+null <nil>
+null
+<nil>
+12 <nil>
+12 <nil>
+12
+<nil>
+{"a":1} <nil>
+{
+ "a": 1
+} <nil>
+{"a":1}
+<nil>
+"aGk=" <nil>
+"aGk=" <nil>
+"aGk="
+<nil>
+null <nil>
+null <nil>
+null
+<nil>
+[1,2] <nil>
+[
+ 1,
+ 2
+] <nil>
+[1,2]
+<nil>
+{"1":"x"} <nil>
+{
+ "1": "x"
+} <nil>
+{"1":"x"}
+<nil>
+ json: unsupported type: complex128
+ json: unsupported type: complex128
+json: unsupported type: complex128
+1
+"a"
+1.5
+9223372036854775808
+true
+3
+"q"
+<nil> <nil> <nil> <nil> <nil> <nil> <nil>
+"a"
+2
+<nil> <nil>
+"a"
+2
+<nil> <nil>
+"a" <nil>
