@@ -563,6 +563,18 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 			}
 			return hostbridge.TypeOf(gv.V).String() == tdName(td)
 		}
+		if pt := v.peelAlias(v.pointeeTyp(x)); pt != nil {
+			// the variable's type decides, not the value in it: &x of an
+			// `x any` holding a string is *any and never *string, and &s
+			// of a string is never *any.
+			if ptIface := v.ifaceTyp(pt); ptIface || v.ifaceTyp(et) {
+				return ptIface && v.ifaceTyp(et) && v.sigTypEq(et, pt)
+			}
+		} else if _, ok := x.(*runtime.Cell); ok && v.ifaceTyp(et) {
+			// `p := &s` leaves its cell unstamped; a variable declared by :=
+			// is stamped when its type is an interface (see keepable).
+			return false
+		}
 		if pt := v.pointeeTag(x); pt != nil && v.sameTypeDef(pt, et) {
 			// any ref's stamped pointee type settles the assert as a
 			// tag compare — the same "stamped type first" contract as
@@ -652,6 +664,12 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 		// value of its bound typedef: x.(time.Duration) matches.
 		return td.HostScalar != nil && hostbridge.TypeOf(x) == hostbridge.TypeOf(td.HostScalar)
 	}
+}
+
+// ifaceTyp reports whether td is an interface type, declared or not.
+func (v *VM) ifaceTyp(td *runtime.TypeDef) bool {
+	td = v.peelAlias(td)
+	return td != nil && (td.Kind == runtime.KindInterface || td.IfaceBase)
 }
 
 // funcAssert implements x.(T) for a function value: an anonymous func

@@ -4365,6 +4365,11 @@ func TestLangGate(t *testing.T) {
 	if got := runLang("../testdata/langgate/sh117", "M"); got != int64(1) {
 		t.Fatalf("sh117/M: got %v", got)
 	}
+	// a parameter or local shadows a package-level function or type that it
+	// shares its name with, so indexing it is no instantiation.
+	if got := runLang("../testdata/langgate/ix117", "Local"); got != int64(7) {
+		t.Fatalf("ix117/Local: got %v", got)
+	}
 	// function-level declarations shadow them too, scoped to their
 	// block: locals `min`/`new`/`clear`, params, and local `type any`.
 	lo := []struct {

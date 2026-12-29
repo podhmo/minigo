@@ -562,6 +562,14 @@ func GoValueOf(rv reflect.Value) runtime.Value {
 	}
 }
 
+var looseType = reflect.TypeFor[minireflect.Loose]()
+
+// IfaceResult reports whether result i of the host function type ft is an
+// interface to the script.
+func IfaceResult(ft Type, i int) bool {
+	return ft.Out(i).Kind() == reflect.Interface && ft.Out(i) != looseType
+}
+
 // GoSlotValueOf is GoValueOf for a value read out of a host interface
 // slot — a host call's `any` result (sync.Map.Load, context.Value,
 // atomic.Value.Load), a callback's `any` param (sync.Map.Range), an

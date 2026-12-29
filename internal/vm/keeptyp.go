@@ -36,6 +36,12 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 		}
 		return nil
 	}
+	if ins.B == bytecode.KeepSubject {
+		if td := f.localTyp(int(ins.C)); td != nil {
+			return td
+		}
+		return anyResult // some interface, or it could not be switched on
+	}
 	td := v.namedContainerTyp(x)
 	if ins.B > 0 {
 		// the result may be an interface, which the variable then keeps
@@ -120,7 +126,12 @@ func (v *VM) pointeeTyp(x runtime.Value) *runtime.TypeDef {
 	case *runtime.IndexRef:
 		return v.elementTyp(p.Base)
 	case *runtime.FieldRef:
-		return v.fieldContainerTyp(p.Base, p.Name)
+		if st, i, ok := p.Find(); ok && st.Def != nil {
+			if fts := v.fieldTypedefs(st.Def); i < len(fts) {
+				return fts[i]
+			}
+		}
+		return v.fieldDeclTyp(p.Base, p.Name)
 	}
 	return nil
 }
@@ -224,7 +235,7 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 		if ft == nil || ft.Kind() != hostbridge.KindFunc || i >= ft.NumOut() {
 			return nil
 		}
-		if ft.Out(i).Kind() == hostbridge.KindInterface {
+		if hostbridge.IfaceResult(ft, i) {
 			return anyResult
 		}
 		return hostResult
@@ -326,11 +337,16 @@ var (
 	anyResult     = &runtime.TypeDef{Kind: runtime.KindInterface}
 )
 
-// fieldContainerTyp is the declared type of the field x.name selects,
-// when that is a named container type or an interface; nil for any other field and for a
-// method. As in Go, the shallowest member wins, and each embedded type
-// counts once.
+// fieldContainerTyp is the declared type of the field x.name selects, when
+// that is a named container type or an interface; nil for any other member.
 func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
+	return v.keepable(v.fieldDeclTyp(x, name))
+}
+
+// fieldDeclTyp is the declared type of the field x.name selects; nil for a
+// method and when it is not known. As in Go, the shallowest member wins, and
+// each embedded type counts once.
+func (v *VM) fieldDeclTyp(x runtime.Value, name string) *runtime.TypeDef {
 	level := []runtime.Value{x}
 	seen := map[*runtime.TypeDef]bool{}
 	var host hostbridge.Type // the shallowest field found below a host embed
@@ -356,7 +372,7 @@ func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
 			fts := v.fieldTypedefs(s.Def)
 			if i := slices.Index(s.Def.Fields, name); i >= 0 {
 				if i < len(fts) {
-					return v.keepable(fts[i])
+					return fts[i]
 				}
 				return nil
 			}

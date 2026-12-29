@@ -286,6 +286,9 @@ func (c *langChecker) node(n ast.Node) bool {
 		// only when the declared kind or a clearly-typed index settles it.
 		switch x := n.X.(type) {
 		case *ast.Ident:
+			if c.localAt(x.Name, x.Pos()) {
+				break // a local of that name is indexed
+			}
 			switch c.declared[x.Name] &^ DeclGeneric {
 			case DeclFunc:
 				c.fail(n.Pos(), "go1.18", "function instantiation")
