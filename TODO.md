@@ -189,6 +189,7 @@ migration; history above that point lives in the source repository.
   - [ ] `&s[0]` of a number slice viewed as another type through `unsafe.Slice` traps when the view may be written or kept. Only a view that is read is a copy.
   - [ ] a zero-size last field of a struct has no address that `reflect.NewAt` can turn back into a pointer.
   - [ ] `testing.RunTests` and `testing.InternalTest` are not bound (testify's `suite` tests of itself).
+  - [ ] **a background goroutine can crash the host process when its program ends** (seen once in about ten runs of regexp2 `TestBacktrack_CatastrophicTimeout`): the unwind of a stopped goroutine (`procExit`) runs its deferred calls, so one that sleeps between `mu.Unlock()` and `mu.Lock()` under a `defer mu.Unlock()` unlocks twice, a fatal error of the host. Go runs no defers there, but skipping them would leave a mutex that a package variable holds locked for the next `Engine.Call`.
   - [ ] bitset, regexp2 and testify run out of the 60 seconds of a package; see issue #1709.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
