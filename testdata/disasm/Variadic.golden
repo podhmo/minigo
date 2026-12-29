@@ -1,12 +1,12 @@
 chunk Variadic (params=1 locals=1 results=1 vararg)
-  0000  OpConst k0
+  0000  OpConstCoerce k0
   0001  OpLocalType
   0002  OpCoerce slot0
   0003  OpGlobal k1 site0
   0004  OpLocal slot0
   0005  OpLenCallFold ->7
   0006  OpCall 1 csite0
-  0007  OpGlobal k2 site1
+  0007  OpGlobalCoerce k2 site1
   0008  OpLocalType
   0009  OpCoerceTop
   0010  OpReturn 1

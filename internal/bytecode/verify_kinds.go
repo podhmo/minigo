@@ -88,6 +88,7 @@ func VerifyKinds(ch *Chunk) (int, error) {
 		visited[it.ip] = true
 		stacks[it.ip] = it.stack
 		ins := code[it.ip]
+		ins.Op = ins.Op.Unfused() // the rest of a fused sequence follows
 		if need := needed(ins); len(it.stack) < need {
 			problems = append(problems,
 				fmt.Sprintf("ip %d (%s): stack underflow (needs %d, depth %d)",

@@ -1146,6 +1146,35 @@ func shiftUint(op bytecode.BinOp, a uint64, c uint64) uint64 {
 	return a >> c
 }
 
+// intKind is what integer arithmetic has to know about a declared type.
+type intKind struct {
+	tag    *runtime.TypeDef
+	name   string // of the predeclared type below the tag
+	lo, hi int64  // its range, when int64 holds it
+	// wide marks a 64-bit unsigned type, whose value is carried as the int64
+	// of the same bits, or boxed when a conversion produced it past MaxInt64:
+	// the box is left to the general path.
+	wide bool
+	ok   bool // an integer type whose values taggedIntOp can compute
+}
+
+// intKindOf answers for the last few types from a cache: a loop computes with
+// one or two.
+func (v *VM) intKindOf(tag *runtime.TypeDef) *intKind {
+	for i := range v.intKinds {
+		if k := &v.intKinds[i]; k.tag == tag {
+			return k
+		}
+	}
+	name := runtime.BasicNameOf(v.peelNamed(tag))
+	k := &v.intKinds[v.nextIntKind]
+	v.nextIntKind = (v.nextIntKind + 1) % len(v.intKinds)
+	*k = intKind{tag: tag, name: name, wide: name == "uint64" || name == "uint" || name == "uintptr"}
+	k.lo, k.hi, k.ok = int64Range(name)
+	k.ok = (k.ok || k.wide) && (name == "int" || name == "int64" || tag.HostNew == nil && tag.HostScalar == nil)
+	return k
+}
+
 // taggedIntOp runs op on two integers of one tagged type, one of which may be
 // a constant of the type or an untyped one that the type can hold. It leaves
 // shifts and everything the general path has to reject to that path.
@@ -1180,15 +1209,11 @@ func (v *VM) taggedIntOp(f *frame, op bytecode.BinOp, a, b runtime.Value) (res r
 	if !aIsVar && !bIsVar {
 		return nil, false
 	}
-	name := runtime.BasicNameOf(v.peelNamed(tag))
-	// a 64-bit unsigned value is carried as the int64 of the same bits, or
-	// boxed when a conversion produced it past MaxInt64: the box is left to
-	// the general path.
-	wide := name == "uint64" || name == "uint" || name == "uintptr"
-	lo, hi, ok := int64Range(name)
-	if !ok && !wide || name != "int" && name != "int64" && (tag.HostNew != nil || tag.HostScalar != nil) {
+	kind := v.intKindOf(tag)
+	if !kind.ok {
 		return nil, false
 	}
+	name, wide, lo, hi, ok := kind.name, kind.wide, kind.lo, kind.hi, false
 	if !aIsVar {
 		x, ok = intConstBits(a, wide, lo, hi)
 	} else if !bIsVar {
@@ -1214,7 +1239,11 @@ func (v *VM) taggedIntOp(f *frame, op bytecode.BinOp, a, b runtime.Value) (res r
 	}
 	r := intBinOp(f, op, x, y)
 	if iv, isInt := r.(int64); isInt {
-		return runtime.Tag(tag, maskInt(iv, name)), true
+		iv = maskInt(iv, name)
+		if b := runtime.ByteValue(byte(iv)); b.Typ == tag {
+			return b, true
+		}
+		return runtime.Tag(tag, iv), true
 	}
 	return r, true
 }

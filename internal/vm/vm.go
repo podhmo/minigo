@@ -41,6 +41,10 @@ import (
 // host-retained callback firing off-VM (WaitGroup.Go, time.AfterFunc) — is
 // safe: it runs on a child VM of the same process.
 type VM struct {
+	// intKinds caches intKindOf; nextIntKind is the entry to replace next.
+	intKinds    [4]intKind
+	nextIntKind int
+
 	H Hooks
 
 	// ifaceMemo memoizes interface satisfaction for this VM (one per

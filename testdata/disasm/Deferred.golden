@@ -1,19 +1,18 @@
 chunk Deferred (params=0 locals=1 results=1)
   0000  OpNil
   0001  OpNewLocal slot0
-  0002  OpGlobal k0 site0
+  0002  OpGlobalCoerce k0 site0
   0003  OpLocalType
   0004  OpCoerce slot0
   0005  OpMakeClosure k1
   0006  OpDefer csite0
-  0007  OpLocalRef slot0
-  0008  OpConst k2
-  0009  OpSetRefs 1
-  0010  OpGlobal k3 site1
-  0011  OpLocalType
-  0012  OpCoerce slot0
-  0013  OpReturn -1
-  0014  OpReturn 1
+  0007  OpConst k2
+  0008  OpSetLocal slot0
+  0009  OpGlobalCoerce k3 site1
+  0010  OpLocalType
+  0011  OpCoerce slot0
+  0012  OpReturn -1
+  0013  OpReturn 1
 consts:
   k0: "int" (string)
   k1: <*runtime.Function>

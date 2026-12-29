@@ -1,6 +1,6 @@
 # VM の命令実行を速くする方法の検証
 
-- status: `measured`。試作で測っただけで、VM は変えていない。
+- status: `measured`。測った時点では試作だけで、VM は変えていない。その後 F と E の一部を実装した（下の「実装した結果」）。
 - issue [#1746](https://github.com/podhmo/minigo/issues/1746)。親は [#1709](https://github.com/podhmo/minigo/issues/1709)。
 
 #1709 に残った遅いテストは、時間が特定の関数ではなく VM の命令実行の全体に広がっている。命令実行そのものを速くする案を 6 つ試作し、実際のライブラリのテストで比べた。
@@ -158,3 +158,25 @@ CPU 時間の内訳（9 件の割合の平均）。
 オペランドスタックの出し入れは CPU の 8% なので、TODO にある「`MaxStack` でスタックを先に確保する」案の効果も最大でこの範囲になる。
 
 まだ遅いテストの一覧は [#1747](https://github.com/podhmo/minigo/issues/1747) にある。
+
+## 実装した結果
+
+F を、試作より広い範囲で実装した。同じ 9 件で平均 12.1% 速くなった（2 周の中央値、実装の直前の main と比較）。
+
+- まとめたのは、演算とその被演算数、`a[i]`、フィールドの読み出し、引数と戻り値の型合わせ。演算の後に続く分岐（`&&` と `||` を含む）と、ローカル変数への代入も一緒に済ませる。
+- `byte` などの型付きの整数も、比較は短い道を通す。型の範囲は VM ごとに直前の 4 つを覚えておく。
+- ローカル変数への代入（`x = e`、`x += e`）は、変数への参照を作らずに直接書く。以前は参照を作るたびに変数を箱に移していた。
+
+| テスト | 差 |
+|---|---:|
+| go-runewidth `TestTableChecksums` | -21.7% |
+| sjson `TestRandomData` | -16.8% |
+| gjson `TestRandomData` | -7.7% |
+| gjson `TestRandomValidStrings` | -16.8% |
+| gjson `TestRandomMany` | -7.0% |
+| go-diff `TestRuneToInt` | -7.6% |
+| mimetype `TestIndexOutOfRangePanic` | -10.1% |
+| x/mod tlog `TestTree` | -8.2% |
+| goldmark `TestManyDeclPerformance` | -11.6% |
+
+`s = (s + i*3) % 1000003` のループは 245 ms から 174 ms になった（100 万回、-29%）。

@@ -368,6 +368,20 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		// to the variable's live storage, so a RHS that replaces
 		// the variable lands the result there.
 		lhs, rhs := c.assignOperands([]ast.Expr{target}, st.Rhs)
+		if slot, ok := c.localTarget(lhs[0]); ok {
+			// a local variable needs no ref: nothing can replace it
+			if runsCode(rhs[0]) {
+				c.expr(rhs[0])
+				c.emit(bytecode.OpLocal, slot, 0, target.Pos())
+				c.emit(bytecode.OpSwap, 0, 0, target.Pos())
+			} else {
+				c.emit(bytecode.OpLocal, slot, 0, target.Pos())
+				c.expr(rhs[0])
+			}
+			c.emit(bytecode.OpBinary, int(op), 0, st.Pos())
+			c.emit(bytecode.OpSetLocal, slot, 0, st.Pos())
+			return
+		}
 		c.refTarget(lhs[0], false, false)
 		c.expr(rhs[0])
 		c.emit(bytecode.OpSwap, 0, 0, target.Pos())
@@ -400,6 +414,13 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		pin := len(st.Lhs) > 1
 		var targets []ast.Expr
 		targets, rhs = c.assignOperands(st.Lhs, st.Rhs)
+		if len(targets) == 1 {
+			if slot, ok := c.localTarget(targets[0]); ok {
+				c.expr(rhs[0])
+				c.emit(bytecode.OpSetLocal, slot, 0, st.Pos())
+				return
+			}
+		}
 		for _, l := range targets {
 			c.refTarget(l, pin, false)
 		}
@@ -430,6 +451,34 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 	}
 	c.storeAll(st.Lhs, isDefine, useRefs, st.Pos())
 	c.noteIfaceBinds(binds, st.Rhs)
+}
+
+// localTarget returns the slot of the assignment target e when it is a
+// variable of this function, which no evaluation of the right side changes
+// for another.
+func (c *compiler) localTarget(e ast.Expr) (slot int, ok bool) {
+	id, isIdent := ast.Unparen(e).(*ast.Ident)
+	if !isIdent || id.Name == "_" {
+		return 0, false
+	}
+	isUp, slot, found := c.fs.find(id.Name)
+	return slot, found && !isUp
+}
+
+// runsCode reports whether evaluating e may run other code, which may store
+// to a variable: a call, or a receive that waits for another goroutine.
+func runsCode(e ast.Expr) bool {
+	found := false
+	ast.Inspect(e, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.CallExpr:
+			found = true
+		case *ast.UnaryExpr:
+			found = found || x.Op == token.ARROW
+		}
+		return !found
+	})
+	return found
 }
 
 // commaOkRhs emits the two-valued form of a comma-ok RHS — `m[k]`,
