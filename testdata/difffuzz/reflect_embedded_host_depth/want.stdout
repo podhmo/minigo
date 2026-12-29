@@ -1,0 +1,64 @@
+main.A wall wall [0 0] true uint64 time
+main.A loc loc [0 2] true *time.Location time
+main.A Time Time [0] true time.Time 
+main.A Mutex  [] false <nil> 
+main.A A  [] false <nil> 
+main.A loc2  [] false <nil> 
+main.A ext ext [0 1] true int64 time
+main.A zz  [] false <nil> 
+main.B wall wall [0 0 0] true uint64 time
+main.B loc loc [0 0 2] true *time.Location time
+main.B Time Time [0 0] true time.Time 
+main.B Mutex Mutex [1] true sync.Mutex 
+main.B A A [0] true main.A 
+main.B loc2  [] false <nil> 
+main.B ext ext [0 0 1] true int64 time
+main.B zz  [] false <nil> 
+main.C wall wall [0 0 0] true uint64 time
+main.C loc loc [0 0 2] true *time.Location time
+main.C Time Time [0 0] true time.Time 
+main.C Mutex Mutex [1 1] true sync.Mutex 
+main.C A A [0] true main.A 
+main.C loc2 loc2 [2] true int main
+main.C ext ext [0 0 1] true int64 time
+main.C zz  [] false <nil> 
+main.D wall wall [0 0] true uint64 time
+main.D loc loc [0 2] true *time.Location time
+main.D Time Time [0] true time.Time 
+main.D Mutex  [] false <nil> 
+main.D A A [1] true main.A 
+main.D loc2  [] false <nil> 
+main.D ext ext [0 1] true int64 time
+main.D zz  [] false <nil> 
+main.E wall wall [0 0 0] true uint64 time
+main.E loc loc [0 0 2] true *time.Location time
+main.E Time Time [0 0] true time.Time 
+main.E Mutex  [] false <nil> 
+main.E A A [0 1] true main.A 
+main.E loc2  [] false <nil> 
+main.E ext ext [0 0 1] true int64 time
+main.E zz  [] false <nil> 
+main.H wall wall [0 0] true uint64 time
+main.H loc loc [0 2] true *time.Location time
+main.H Time  [] false <nil> 
+main.H Mutex  [] false <nil> 
+main.H A  [] false <nil> 
+main.H loc2  [] false <nil> 
+main.H ext ext [0 1] true int64 time
+main.H zz  [] false <nil> 
+main.I wall wall [1 0] true int main
+main.I loc loc [0 0 2] true *time.Location time
+main.I Time  [] false <nil> 
+main.I Mutex  [] false <nil> 
+main.I A  [] false <nil> 
+main.I loc2  [] false <nil> 
+main.I ext ext [0 0 1] true int64 time
+main.I zz  [] false <nil> 
+struct { main.B } wall wall [0 0 0 0] true uint64 time
+struct { main.B } loc loc [0 0 0 2] true *time.Location time
+struct { main.B } Time Time [0 0 0] true time.Time 
+struct { main.B } Mutex Mutex [0 1] true sync.Mutex 
+struct { main.B } A A [0 0] true main.A 
+struct { main.B } loc2  [] false <nil> 
+struct { main.B } ext ext [0 0 0 1] true int64 time
+struct { main.B } zz  [] false <nil> 
