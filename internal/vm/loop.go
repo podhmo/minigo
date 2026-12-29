@@ -208,7 +208,7 @@ func (v *VM) loop(f *frame) {
 				// pointing at the previous value, as Go's variable
 				// identity requires. An unpublished cell has no such
 				// observer — overwrite it in place.
-				if f.cellsLeaked || f.cellsShared {
+				if f.cellsShared || f.localPublished(int(ins.A)) {
 					f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x)})
 				} else {
 					*c = runtime.Cell{Elem: valueCopy(x)}
@@ -221,7 +221,7 @@ func (v *VM) loop(f *frame) {
 				// a renewed binding rebinds the variable identity — a
 				// captured ref must keep the old cell. Unpublished
 				// cells have no observer and renew in place.
-				if f.cellsLeaked || f.cellsShared {
+				if f.cellsShared || f.localPublished(int(ins.A)) {
 					f.setLocalCell(int(ins.A), &runtime.Cell{Elem: c.Elem})
 				}
 			}
