@@ -11,6 +11,8 @@ import (
 	"unicode"
 	"unsafe"
 
+	"github.com/podhmo/minigo/internal/templatefiles"
+
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -2887,7 +2889,7 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 			return nil, false
 		}
 	}
-	dm := r.rv.MethodByName(v.mexpr)
+	dm := hostMethod(v.vc, r.rv, v.mexpr)
 	if !dm.IsValid() {
 		return nil, false
 	}
@@ -3318,7 +3320,10 @@ func (v *RValue) Method(i int) *RValue {
 			// the facade's own table lists helpers gc has no names
 			// for (APIType &co), which would shift every index.
 			name := api.Method(i).Name
-			return v.e.wrapHost(v.vc, recv.MethodByName(name))
+			return v.e.wrapHost(v.vc, hostMethod(v.vc, recv, name))
+		}
+		if i >= 0 && i < v.rv.NumMethod() {
+			return v.e.wrapHost(v.vc, hostMethod(v.vc, v.rv, v.rv.Type().Method(i).Name))
 		}
 		return v.e.wrapHost(v.vc, v.rv.Method(i))
 	}
@@ -3356,6 +3361,14 @@ func (v *RValue) methodRecv() (recv reflect.Value, api reflect.Type, facade bool
 	return v.rv, nil, false
 }
 
+// hostMethod returns the method name of recv as a script may call it.
+func hostMethod(vc runtime.VMCaller, recv reflect.Value, name string) reflect.Value {
+	if m := templatefiles.Method(recv, name, vc); m.IsValid() {
+		return m
+	}
+	return recv.MethodByName(name)
+}
+
 func (v *RValue) NumMethod() int {
 	v.mustValid("NumMethod")
 	if v.host() {
@@ -3373,8 +3386,7 @@ func (v *RValue) MethodByName(name string) *RValue {
 	v.mustValid("MethodByName")
 	if v.host() {
 		recv, _, _ := v.methodRecv()
-		m := recv.MethodByName(name)
-		return v.e.wrapHost(v.vc, m)
+		return v.e.wrapHost(v.vc, hostMethod(v.vc, recv, name))
 	}
 	if !ast.IsExported(name) {
 		return &RValue{e: v.e, vc: v.vc}

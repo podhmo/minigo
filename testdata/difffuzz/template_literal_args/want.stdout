@@ -1,0 +1,128 @@
+template: t:1:2: executing "t" at <.Add>: wrong number of args for Add: want 1 got 2 0
+template: t:1:2: executing "t" at <.One>: wrong number of args for One: want 1 got 2 0
+(0+1i)
+<nil> 0
+template: t:1:8: executing "t" at <1>: expected complex; found 1 0
+18446744073709551615
+<nil> 0
+1000
+<nil> 0
+1.5
+<nil> 0
+template: t:1:5: executing "t" at <1.5>: expected unsigned integer; found 1.5 0
+97
+<nil> 0
+template: t:1:7: executing "t" at <1i>: expected integer; found 1i 0
+int 1
+<nil> 0
+1
+<nil> 0
+template: t:1:13: executing "t" at <1>: expected string; found 1 0
+template: t:1:8: executing "t" at <1>: expected bool; found 1 0
+falseq[1 1]
+<nil> 0
+template: t:1:7: executing "t" at <1>: can't handle 1 for arg of type error 0
+float64 1.5
+<nil> 0
+template: t:1:7: executing "t" at <1.5>: expected integer; found 1.5 0
+template: t:1:13: executing "t" at <1.5>: expected string; found 1.5 0
+template: t:1:8: executing "t" at <1.5>: expected bool; found 1.5 0
+template: t:1:20: executing "t" at <1.5>: expected integer; found 1.5 0
+template: t:1:7: executing "t" at <1.5>: can't handle 1.5 for arg of type error 0
+int 97
+<nil> 0
+97
+<nil> 0
+template: t:1:13: executing "t" at <'a'>: expected string; found 'a' 0
+template: t:1:8: executing "t" at <'a'>: expected bool; found 'a' 0
+falseq[1 97]
+<nil> 0
+template: t:1:7: executing "t" at <'a'>: can't handle 'a' for arg of type error 0
+int 16
+<nil> 0
+16
+<nil> 0
+template: t:1:13: executing "t" at <0x10>: expected string; found 0x10 0
+template: t:1:8: executing "t" at <0x10>: expected bool; found 0x10 0
+falseq[1 16]
+<nil> 0
+template: t:1:7: executing "t" at <0x10>: can't handle 0x10 for arg of type error 0
+float64 1000
+<nil> 0
+1000
+<nil> 0
+template: t:1:13: executing "t" at <1e3>: expected string; found 1e3 0
+template: t:1:8: executing "t" at <1e3>: expected bool; found 1e3 0
+falseq[1 -24]
+<nil> 0
+template: t:1:7: executing "t" at <1e3>: can't handle 1e3 for arg of type error 0
+complex128 (0+1i)
+<nil> 0
+template: t:1:7: executing "t" at <1i>: expected integer; found 1i 0
+template: t:1:13: executing "t" at <1i>: expected string; found 1i 0
+template: t:1:8: executing "t" at <1i>: expected bool; found 1i 0
+template: t:1:20: executing "t" at <1i>: expected integer; found 1i 0
+template: t:1:7: executing "t" at <1i>: can't handle 1i for arg of type error 0
+complex128 (0+0i)
+<nil> 0
+0
+<nil> 0
+template: t:1:13: executing "t" at <0i>: expected string; found 0i 0
+template: t:1:8: executing "t" at <0i>: expected bool; found 0i 0
+falseq[1 0]
+<nil> 0
+template: t:1:7: executing "t" at <0i>: can't handle 0i for arg of type error 0
+string s
+<nil> 0
+template: t:1:7: executing "t" at <"s">: expected integer; found "s" 0
+trues[]
+<nil> 0
+template: t:1:8: executing "t" at <"s">: expected bool; found "s" 0
+template: t:1:20: executing "t" at <"s">: expected integer; found "s" 0
+template: t:1:7: executing "t" at <"s">: can't handle "s" for arg of type error 0
+bool true
+<nil> 0
+template: t:1:7: executing "t" at <true>: expected integer; found true 0
+template: t:1:13: executing "t" at <true>: expected string; found true 0
+trueq[1]
+<nil> 0
+template: t:1:20: executing "t" at <true>: expected integer; found true 0
+template: t:1:7: executing "t" at <true>: can't handle true for arg of type error 0
+template: t:1:7: executing "t" at <18446744073709551615>: 18446744073709551615 overflows int 0
+template: t:1:7: executing "t" at <18446744073709551615>: expected integer; found 18446744073709551615 0
+template: t:1:13: executing "t" at <18446744073709551615>: expected string; found 18446744073709551615 0
+template: t:1:8: executing "t" at <18446744073709551615>: expected bool; found 18446744073709551615 0
+template: t:1:20: executing "t" at <18446744073709551615>: expected integer; found 18446744073709551615 0
+template: t:1:7: executing "t" at <18446744073709551615>: can't handle 18446744073709551615 for arg of type error 0
+<nil> <nil>
+<nil> 0
+template: t:1:7: executing "t" at <nil>: cannot assign nil to int 0
+template: t:1:13: executing "t" at <nil>: cannot assign nil to string 0
+template: t:1:8: executing "t" at <nil>: cannot assign nil to bool 0
+template: t:1:20: executing "t" at <nil>: cannot assign nil to int8 0
+<nil>
+<nil> 0
+int 300
+<nil> 0
+300
+<nil> 0
+template: t:1:13: executing "t" at <300>: expected string; found 300 0
+template: t:1:8: executing "t" at <300>: expected bool; found 300 0
+falseq[1 44]
+<nil> 0
+template: t:1:7: executing "t" at <300>: can't handle 300 for arg of type error 0
+1 template: t:1:34: executing "t" at <1>: wrong type for value; expected int8; got int 0
+template: t:1:2: executing "t" at <.Vals>: wrong number of args for Vals: want at least 2 got 1 0
+template: t:1:9: executing "t" at <.x>: wrong type for value; expected int; got string 0
+template: t:1:20: executing "t" at <.x>: wrong type for value; expected int8; got string 0
+template: t:1:10: executing "t" at <$.x>: wrong type for value; expected int; got string 0
+template: t:1:21: executing "t" at <$.x>: wrong type for value; expected int8; got string 0
+template: t:1:9: executing "t" at <.>: wrong type for value; expected int; got map[string]interface {} 0
+template: t:1:20: executing "t" at <.>: wrong type for value; expected string; got map[string]interface {} 0
+template: t:1:10: executing "t" at <.x>: wrong type for value; expected int; got string 0
+template: t:1:21: executing "t" at <.x>: wrong type for value; expected int8; got string 0
+template: t:1:11: executing "t" at <.m.x>: wrong type for value; expected int; got int8 0
+template: t:1:22: executing "t" at <.m.x>: wrong type for value; expected string; got int8 0
+template: t:1:9: executing "t" at <$>: wrong type for value; expected int; got map[string]interface {} 0
+template: t:1:20: executing "t" at <$>: wrong type for value; expected string; got map[string]interface {} 0
+template: t:1:9: executing "t" at <.One>: wrong number of args for One: want 1 got 2 1

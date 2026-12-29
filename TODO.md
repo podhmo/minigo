@@ -191,7 +191,7 @@ migration; history above that point lives in the source repository.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a script value that a host function wrapped and a package variable keeps, such as `var r = io.LimitReader(&myReader{}, n)`, traps with "process exited" from the second `Engine.Call` on. `sync.Pool.New` and `template.FuncMap` functions work.
-  - [ ] `ParseFiles` and `ParseGlob` of `html/template` and `text/template` open relative paths from the directory of the host process, not from that of the engine.
+  - [x] `ParseFiles` and `ParseGlob` of `html/template` and `text/template` open relative paths from the directory of the host process, not from that of the engine.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
   - [ ] a `sync.Pool` `Get` and `Put` pair takes 4 µs, and a test for one MIME type 10 µs: mimetype and go-runewidth run out of time.
 - [ ] **what the fourth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §10), one line for each cause.

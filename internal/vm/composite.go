@@ -29,6 +29,8 @@ import (
 	"time"
 	"unsafe"
 
+	"github.com/podhmo/minigo/internal/templatefiles"
+
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/index"
@@ -526,6 +528,9 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	}
 	if fieldOK && !m.IsValid() {
 		return hostbridge.GoSlotValueOf(fv), nil
+	}
+	if fm := templatefiles.Method(hostbridge.RVOf(hv), name, v); fm.IsValid() {
+		return hostMethodBox(hv, name, fm, nil), nil
 	}
 	// a promoted field (Tree.Name through an embedded *parse.Tree) sits
 	// deeper than a declared method — gc's selector picks the shallower

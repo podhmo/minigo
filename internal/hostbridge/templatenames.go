@@ -62,7 +62,7 @@ func (m *Marshal) RunTemplate(hv any, h TemplateHooks, call func()) func(error) 
 	names, calls := templateNames(hv)
 	funcs := texttemplate.FuncMap{TemplatePrint: h.Print}
 	for _, c := range calls {
-		funcs[c.fn] = c.function(m, h)
+		c.addTo(funcs, m, h)
 	}
 	switch t := hv.(type) {
 	case *texttemplate.Template:

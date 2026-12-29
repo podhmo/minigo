@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"go/ast"
-	"math"
 	"reflect"
 	"strconv"
 	"strings"
@@ -17,11 +16,16 @@ import (
 // A template calls a method with arguments, {{.Add 1 2}}, on the value it
 // finds at run time. The stand-in of a script value has no methods, so the
 // tree reader turns every such command into the call of a function that
-// looks at the receiver first: {{minigo_call_7 . 1 2}}.
+// calls the method that another one finds first:
+// {{minigo_call_7 (minigo_call_7_of .) 1 2}}. The engine evaluates no
+// argument of a call it refuses.
 
 // templateCallPrefix starts the names of those functions. The number after
 // it finds the call again in the text of an error.
 const templateCallPrefix = "minigo_call_"
+
+// templateFind ends the name of the function that finds the method.
+const templateFind = "_of"
 
 // templateFunc is the function that makes a script function callable:
 // {{call .F 1}} becomes {{call (minigo_func .F) 1}}.
@@ -32,9 +36,17 @@ type templateCall struct {
 	fn   string // the name of the function
 	text string // the command's function as the template spells it: .User.Add
 	name string // the method
-	// number marks the arguments that are number literals.
-	number map[int]bool
+	args int    // the number of arguments, with a piped one
+	tree *parse.Tree
+	// literals are the arguments that are literals. They take the type of
+	// the parameter, so they stay out of the pipeline.
+	literals map[int]parse.Node
+	// at are the nodes an error about an argument names, nil for the call.
+	at []parse.Node
 }
+
+// boundMethod is the method a rewritten command calls.
+type boundMethod struct{ fn reflect.Value }
 
 // TemplateHooks are the operations of the VM a running template needs.
 type TemplateHooks struct {
@@ -43,6 +55,8 @@ type TemplateHooks struct {
 	// Method finds method name of the script value x as a host function.
 	// found is false when x has no such method.
 	Method func(x runtime.Value, name string) (fn reflect.Value, found bool, err error)
+	// HostMethod is the method name of a host value.
+	HostMethod func(recv reflect.Value, name string) reflect.Value
 	// Func returns the host function that calls the script function x.
 	Func func(x runtime.Value) (reflect.Value, error)
 }
@@ -139,18 +153,48 @@ func (n *treeReader) rewriteCall(c *parse.CommandNode, piped bool) {
 	}
 	templateCalls++
 	call := templateCall{
-		fn:     templateCallPrefix + strconv.Itoa(templateCalls),
-		text:   c.Args[0].String(),
-		name:   name,
-		number: map[int]bool{},
+		fn:       templateCallPrefix + strconv.Itoa(templateCalls),
+		text:     c.Args[0].String(),
+		name:     name,
+		args:     len(c.Args) - 1,
+		tree:     n.tree,
+		literals: map[int]parse.Node{},
 	}
+	if piped {
+		call.args++
+	}
+	pos := c.Args[0].Position()
 	for i, a := range c.Args[1:] {
-		_, call.number[i] = a.(*parse.NumberNode)
+		call.at = append(call.at, errorNode(a))
+		switch a.(type) {
+		case *parse.NumberNode, *parse.StringNode, *parse.BoolNode, *parse.NilNode:
+			call.literals[i] = a
+			c.Args[i+1] = &parse.BoolNode{NodeType: parse.NodeBool, Pos: a.Position()}
+		}
 	}
-	id := parse.NewIdentifier(call.fn).SetPos(c.Args[0].Position()).SetTree(n.tree)
-	c.Pos = c.Args[0].Position()
-	c.Args = append([]parse.Node{id, recv}, c.Args[1:]...)
+	find := &parse.PipeNode{NodeType: parse.NodePipe, Pos: pos, Cmds: []*parse.CommandNode{{
+		NodeType: parse.NodeCommand, Pos: pos,
+		Args: []parse.Node{parse.NewIdentifier(call.fn + templateFind).SetPos(pos).SetTree(n.tree), recv},
+	}}}
+	id := parse.NewIdentifier(call.fn).SetPos(pos).SetTree(n.tree)
+	c.Pos = pos
+	c.Args = append([]parse.Node{id, find}, c.Args[1:]...)
 	n.calls = append(n.calls, call)
+}
+
+// errorNode returns the node that an error about the value of the argument n
+// names, nil when it depends on the run.
+func errorNode(n parse.Node) parse.Node {
+	switch x := n.(type) {
+	case *parse.PipeNode:
+		if len(x.Cmds) == 1 && len(x.Cmds[0].Args) == 1 {
+			return errorNode(x.Cmds[0].Args[0])
+		}
+		return nil
+	case *parse.ChainNode, *parse.IdentifierNode:
+		return nil
+	}
+	return n
 }
 
 // templateCalls numbers the calls. treeMu guards it.
@@ -166,27 +210,34 @@ func plainTemplateErrorf(format string, args ...any) error {
 	return plainTemplateError(fmt.Sprintf(format, args...))
 }
 
-// function is the host function the rewritten command calls. It evaluates
-// recv.name(args...) as text/template does.
-func (c templateCall) function(m *Marshal, h TemplateHooks) any {
+// addTo adds the functions the rewritten command calls to funcs. They
+// evaluate recv.name(args...) as text/template does.
+func (c templateCall) addTo(funcs texttemplate.FuncMap, m *Marshal, h TemplateHooks) {
 	if c.fn == templateFunc {
-		return h.callable
+		funcs[c.fn] = h.callable
+		return
 	}
-	return func(recv reflect.Value, args ...reflect.Value) (reflect.Value, error) {
-		if x, ok := m.ScriptOrig(recv); ok {
-			fn, found, err := h.Method(x, c.name)
-			if err != nil {
-				return reflect.Value{}, err
-			}
-			if found {
-				return c.call(fn, args)
-			}
+	funcs[c.fn+templateFind] = func(recv reflect.Value) (*boundMethod, error) {
+		fn, err := c.find(recv, m, h)
+		if err != nil {
+			return nil, err
 		}
-		return c.callHost(recv, args)
+		return &boundMethod{fn}, c.check(fn.Type())
 	}
+	funcs[c.fn] = func(b *boundMethod, args ...reflect.Value) (reflect.Value, error) { return c.call(b.fn, args) }
 }
 
-func (c templateCall) callHost(recv reflect.Value, args []reflect.Value) (reflect.Value, error) {
+// find returns the method of recv the command calls.
+func (c templateCall) find(recv reflect.Value, m *Marshal, h TemplateHooks) (reflect.Value, error) {
+	if x, ok := m.ScriptOrig(recv); ok {
+		if fn, found, err := h.Method(x, c.name); found || err != nil {
+			return fn, err
+		}
+	}
+	return c.findHost(recv, h)
+}
+
+func (c templateCall) findHost(recv reflect.Value, h TemplateHooks) (reflect.Value, error) {
 	if !recv.IsValid() {
 		return reflect.Value{}, plainTemplateErrorf("nil data; no entry for key %q", c.name)
 	}
@@ -208,7 +259,7 @@ func (c templateCall) callHost(recv reflect.Value, args []reflect.Value) (reflec
 		ptr = ptr.Addr()
 	}
 	if fn := ptr.MethodByName(c.name); fn.IsValid() {
-		return c.call(fn, args)
+		return h.HostMethod(ptr, c.name), nil
 	}
 	if isNil {
 		return reflect.Value{}, plainTemplateErrorf("nil pointer evaluating %s.%s", typ, c.name)
@@ -227,31 +278,45 @@ func (c templateCall) callHost(recv reflect.Value, args []reflect.Value) (reflec
 	return reflect.Value{}, plainTemplateErrorf("can't evaluate field %s in type %s", c.name, typ)
 }
 
-// call calls fn with args converted to its parameters.
-func (c templateCall) call(fn reflect.Value, args []reflect.Value) (reflect.Value, error) {
-	t := fn.Type()
+// check reports what text/template refuses about a call of a method of type t
+// before it evaluates the arguments.
+func (c templateCall) check(t reflect.Type) error {
 	fixed := t.NumIn()
 	if t.IsVariadic() {
-		if fixed--; len(args) < fixed {
-			return reflect.Value{}, plainTemplateErrorf("wrong number of args for %s: want at least %d got %d", c.name, fixed, len(args))
+		if fixed--; c.args < fixed {
+			return plainTemplateErrorf("wrong number of args for %s: want at least %d got %d", c.name, fixed, c.args)
 		}
-	} else if len(args) != fixed {
-		return reflect.Value{}, plainTemplateErrorf("wrong number of args for %s: want %d got %d", c.name, fixed, len(args))
+	} else if c.args != fixed {
+		return plainTemplateErrorf("wrong number of args for %s: want %d got %d", c.name, fixed, c.args)
 	}
 	if n := t.NumOut(); n != 1 && (n != 2 || t.Out(1) != ErrorType) {
-		return reflect.Value{}, plainTemplateErrorf("can't call method/function %q with %d results", c.name, n)
+		return plainTemplateErrorf("can't call method/function %q with %d results", c.name, n)
 	}
+	return nil
+}
+
+// call calls fn, which passed check, with args converted to its parameters.
+func (c templateCall) call(fn reflect.Value, args []reflect.Value) (reflect.Value, error) {
+	t := fn.Type()
 	in := make([]reflect.Value, len(args))
 	for i, a := range args {
 		pt := t.In(min(i, t.NumIn()-1))
-		if i >= fixed {
+		if t.IsVariadic() && i >= t.NumIn()-1 {
 			pt = pt.Elem()
 		}
-		v, err := templateArg(a, pt, c.number[i])
+		var err error
+		if lit := c.literals[i]; lit != nil {
+			in[i], err = c.literal(lit, pt)
+		} else {
+			in[i], err = templateArg(a, pt)
+			// the engine is still at the last argument when it takes the piped one
+			if n := min(i, len(c.at)-1); err != nil && n >= 0 && c.at[n] != nil {
+				err = &argumentError{tree: c.tree, node: c.at[n], text: err.Error()}
+			}
+		}
 		if err != nil {
 			return reflect.Value{}, err
 		}
-		in[i] = v
 	}
 	out := fn.Call(in)
 	if len(out) == 2 && !out[1].IsNil() {
@@ -260,10 +325,8 @@ func (c templateCall) call(fn reflect.Value, args []reflect.Value) (reflect.Valu
 	return out[0], nil
 }
 
-// templateArg converts the argument v to the parameter type t. A number
-// literal arrives as an int, a float64 or a complex128 and converts like a
-// constant.
-func templateArg(v reflect.Value, t reflect.Type, number bool) (reflect.Value, error) {
+// templateArg converts the argument v to the parameter type t.
+func templateArg(v reflect.Value, t reflect.Type) (reflect.Value, error) {
 	for v.IsValid() && v.Kind() == reflect.Interface && !v.IsNil() {
 		v = v.Elem()
 	}
@@ -273,11 +336,6 @@ func templateArg(v reflect.Value, t reflect.Type, number bool) (reflect.Value, e
 			return reflect.Zero(t), nil
 		}
 		return reflect.Value{}, plainTemplateErrorf("invalid value; expected %s", t)
-	}
-	if number {
-		if c, ok := numberArg(v, t); ok {
-			return c, nil
-		}
 	}
 	switch {
 	case v.Type().AssignableTo(t):
@@ -293,30 +351,124 @@ func templateArg(v reflect.Value, t reflect.Type, number bool) (reflect.Value, e
 	return reflect.Value{}, plainTemplateErrorf("wrong type for value; expected %s; got %s", t, v.Type())
 }
 
-// numberArg converts a number literal to the numeric type t.
-func numberArg(v reflect.Value, t reflect.Type) (reflect.Value, bool) {
+// argumentError is what the template engine says about an argument. It names
+// the argument, not the call.
+type argumentError struct {
+	tree *parse.Tree
+	node parse.Node
+	text string
+}
+
+func (e *argumentError) Error() string {
+	location, context := e.tree.ErrorContext(e.node)
+	return fmt.Sprintf("template: %s: executing %q at <%s>: %s", location, e.tree.Name, context, e.text)
+}
+
+// literal returns the value the literal n has as an argument of type t: a
+// number too large for t wraps around, as in the template engine.
+func (c templateCall) literal(n parse.Node, t reflect.Type) (reflect.Value, error) {
+	fail := func(format string, args ...any) (reflect.Value, error) {
+		return reflect.Value{}, &argumentError{tree: c.tree, node: n, text: fmt.Sprintf(format, args...)}
+	}
+	if _, isNil := n.(*parse.NilNode); isNil {
+		if zero, err := templateArg(reflect.Value{}, t); err == nil {
+			return zero, nil
+		}
+		return fail("cannot assign nil to %s", t)
+	}
+	num, _ := n.(*parse.NumberNode)
+	v := reflect.New(t).Elem()
+	ok, want := false, ""
 	switch t.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
-		reflect.Float32, reflect.Float64:
+	case reflect.Bool:
+		var b *parse.BoolNode
+		if b, ok = n.(*parse.BoolNode); ok {
+			v.SetBool(b.True)
+		}
+		want = "bool"
+	case reflect.String:
+		var s *parse.StringNode
+		if s, ok = n.(*parse.StringNode); ok {
+			v.SetString(s.Text)
+		}
+		want = "string"
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if ok = num != nil && num.IsInt; ok {
+			v.SetInt(num.Int64)
+		}
+		want = "integer"
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		if ok = num != nil && num.IsUint; ok {
+			v.SetUint(num.Uint64)
+		}
+		want = "unsigned integer"
+	case reflect.Float32, reflect.Float64:
+		if ok = num != nil && num.IsFloat; ok {
+			v.SetFloat(num.Float64)
+		}
+		want = "float"
+	case reflect.Complex64, reflect.Complex128:
+		if ok = num != nil && num.IsComplex; ok {
+			v.SetComplex(num.Complex128)
+		}
+		want = "complex"
+	case reflect.Interface:
+		if t.NumMethod() > 0 {
+			return fail("can't handle %s for arg of type %s", n, t)
+		}
+		x, problem := idealLiteral(n)
+		if problem != "" {
+			return fail("%s", problem)
+		}
+		v.Set(reflect.ValueOf(x))
+		return v, nil
+	case reflect.Struct:
+		if t != reflect.TypeFor[reflect.Value]() {
+			return fail("can't handle %s for arg of type %s", n, t)
+		}
+		x, problem := idealLiteral(n)
+		if problem != "" {
+			return fail("%s", problem)
+		}
+		return reflect.ValueOf(reflect.ValueOf(x)), nil
 	default:
-		return reflect.Value{}, false
+		return fail("can't handle %s for arg of type %s", n, t)
 	}
-	switch v.Kind() {
-	case reflect.Int, reflect.Float64:
-	default:
-		return reflect.Value{}, false
+	if !ok {
+		return fail("expected %s; found %s", want, n)
 	}
-	c := v.Convert(t)
-	if v.CanFloat() && !c.CanFloat() && v.Float() != math.Trunc(v.Float()) || v.CanInt() && v.Int() < 0 && c.CanUint() {
-		return reflect.Value{}, false
+	return v, nil
+}
+
+// idealLiteral returns the value of a literal that nothing gives a type.
+func idealLiteral(n parse.Node) (x any, problem string) {
+	switch n := n.(type) {
+	case *parse.BoolNode:
+		return n.True, ""
+	case *parse.StringNode:
+		return n.Text, ""
+	case *parse.NumberNode:
+		isRune := strings.HasPrefix(n.Text, "'")
+		isHex := len(n.Text) > 2 && n.Text[0] == '0' && (n.Text[1] == 'x' || n.Text[1] == 'X') && !strings.ContainsAny(n.Text, "pP")
+		switch {
+		case n.IsComplex:
+			return n.Complex128, ""
+		case n.IsFloat && !isHex && !isRune && strings.ContainsAny(n.Text, ".eEpP"):
+			return n.Float64, ""
+		case n.IsInt && int64(int(n.Int64)) == n.Int64:
+			return int(n.Int64), ""
+		}
+		return nil, n.Text + " overflows int"
 	}
-	return c, true // a literal too large for t wraps around, as in the template engine
+	return nil, "unexpected literal"
 }
 
 // templateError spells the error err of a run as the template would without
 // the rewritten calls.
 func templateError(err error, calls []templateCall) error {
+	if lit := (*argumentError)(nil); errors.As(err, &lit) {
+		return respelled(err, lit.Error())
+	}
 	text := err.Error()
 	if strings.Contains(text, templateFunc) {
 		for _, c := range calls {
@@ -329,10 +481,14 @@ func templateError(err error, calls []templateCall) error {
 		return err
 	}
 	for _, c := range calls {
-		if !strings.HasPrefix(text[at+1:], c.fn+" ") && !strings.HasPrefix(text[at+1:], c.fn+"...") {
+		fn := c.fn
+		if strings.HasPrefix(text[at+1:], fn+templateFind) {
+			fn += templateFind
+		}
+		if !strings.HasPrefix(text[at+1:], fn+" ") && !strings.HasPrefix(text[at+1:], fn+"...") {
 			continue
 		}
-		mark := ">: error calling " + c.fn + ": "
+		mark := ">: error calling " + fn + ": "
 		end := strings.Index(text[at:], mark)
 		if end < 0 {
 			return err

@@ -3,6 +3,7 @@ package vm
 import (
 	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
+	"github.com/podhmo/minigo/internal/templatefiles"
 )
 
 // templatePrinted is set by the engine's text/template binding: the host
@@ -43,6 +44,12 @@ func templateHooks(vc runtime.VMCaller) hostbridge.TemplateHooks {
 			}
 			f, err := fn(m)
 			return f, err == nil, err
+		},
+		HostMethod: func(recv hostbridge.Value, name string) hostbridge.Value {
+			if m := templatefiles.Method(recv, name, vmOf(vc)); m.IsValid() {
+				return m
+			}
+			return recv.MethodByName(name)
 		},
 		Func: fn,
 	}
