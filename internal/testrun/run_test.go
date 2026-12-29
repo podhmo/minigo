@@ -148,6 +148,14 @@ func TestSetenv(t *testing.T) {
 	}
 }
 
+func TestChdir(t *testing.T) {
+	for _, isolate := range []bool{false, true} {
+		if got, err := run(t, "testdata/chdir", func(o *testrun.Options) { o.Isolate = isolate }); err != nil {
+			t.Errorf("Run with isolate=%v: %v\n%s", isolate, err, got)
+		}
+	}
+}
+
 func TestHelperCallPosition(t *testing.T) {
 	got, err := run(t, "testdata/helper", func(o *testrun.Options) { o.Verbose = true })
 	if err != nil {
@@ -472,6 +480,14 @@ ok  	` + pkg + `	0.00s
 				t.Errorf("output mismatch (-want +got):\n%s", diff)
 			}
 		})
+	}
+}
+
+// TestExternalInitOrder: the external test package is initialized before
+// the first test, not when its own tests come.
+func TestExternalInitOrder(t *testing.T) {
+	if got, err := run(t, "testdata/initorder", nil); err != nil {
+		t.Errorf("Run: %v\n%s", err, got)
 	}
 }
 

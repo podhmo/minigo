@@ -828,6 +828,12 @@ func FuncSigOf(v Value) (*ast.FuncType, *Package, *syntax.File, map[string]Value
 // function typedef that resolves the names of its signature, or nil when
 // [FuncSigOf] finds no declared signature.
 func FuncTypeOf(v Value) *TypeDef {
+	if bf, ok := v.(*BuiltinFunc); ok && bf.Typ != nil {
+		return bf.Typ
+	}
+	if bf, ok := v.(*BuiltinFunc); ok && bf.NilEmbed != nil {
+		v = &BoundMethod{Fn: bf.NilEmbed}
+	}
 	sig, pkg, file, binds := FuncSigOf(v)
 	if sig == nil {
 		return nil

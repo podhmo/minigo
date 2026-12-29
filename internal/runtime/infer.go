@@ -230,7 +230,7 @@ func (i *Inferer) UnifyIndices(ctx *TypeDef, tset map[string]bool, binds map[str
 	sameDecl := bt.Spec != nil && conc.Spec == bt.Spec ||
 		bt.Spec == nil && conc.Spec == nil && bt.Name != "" &&
 			conc.Name == bt.Name && conc.Pkg == bt.Pkg
-	if !sameDecl && conc.Name != "" {
+	if !sameDecl && (conc.Name != "" || conc.Kind == KindPointer && bt.Kind == KindInterface) {
 		// a named arg of another decl cannot lend its binds — but an
 		// interface pattern still unifies through the method set:
 		// Getter[K,V] against M{} binds K,V from M.Get's signature,

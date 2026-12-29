@@ -626,9 +626,38 @@ func (v *VM) Member(base runtime.Value, name string) (m runtime.Value, ok bool) 
 	defer func() {
 		if r := recover(); r != nil {
 			m, ok = nil, false
+			if p, isPanic := r.(*runtime.Panic); isPanic && p.Error() == runtime.NilDerefPanic().Error() {
+				if bf := v.nilEmbedMethod(base, name); bf != nil {
+					m, ok = bf, true
+				}
+			}
 		}
 	}()
 	return v.selectMember(v.memberFrame(), base, name), true
+}
+
+// nilEmbedMethod is the method name that base promotes from an embedded nil,
+// or nil when it has no such method. go finds the method and panics in the
+// call.
+func (v *VM) nilEmbedMethod(base runtime.Value, name string) *runtime.BuiltinFunc {
+	x := base
+	if e, ok := runtime.Deref(x); ok {
+		x = e
+	}
+	if _, isStruct := runtime.Unwrap(x).(*runtime.Struct); !isStruct || v.H.MethodInfoOf == nil {
+		return nil
+	}
+	ms, err := v.H.MethodInfoOf(base)
+	if err != nil || ms == nil || !ms.Names[name] {
+		return nil
+	}
+	decl := ms.Funcs[name]
+	if decl == nil {
+		decl = &runtime.Function{Name: name}
+	}
+	return &runtime.BuiltinFunc{Name: name, NilEmbed: decl, Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		panic(runtime.NilDerefPanic())
+	}}
 }
 
 // memberFrame is a frame for running an operation outside script code.

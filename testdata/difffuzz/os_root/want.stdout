@@ -1,0 +1,47 @@
+TMP/d <nil> false
+TMP/d
+TMP/d/a.txt <nil>
+hello <nil>
+esc true openat esc: path escapes from parent false
+statat esc: path escapes from parent
+true openat esc: path escapes from parent
+../out.txt true openat ../out.txt: path escapes from parent false
+stat ../out.txt: invalid argument
+true openat ../out.txt: path escapes from parent
+no true openat no: no such file or directory true
+statat no: no such file or directory
+true openat no: no such file or directory
+a.txt false <nil> false
+<nil>
+false <nil>
+<nil>
+TMP/d/s <nil>
+a.txt 5 <nil>
+<nil> <nil> <nil>
+openat a: file already closed
+true *os.Root
+d <nil> false
+d
+d/a.txt <nil>
+hello <nil>
+esc true openat esc: path escapes from parent false
+statat esc: path escapes from parent
+true openat esc: path escapes from parent
+../out.txt true openat ../out.txt: path escapes from parent false
+stat ../out.txt: invalid argument
+true openat ../out.txt: path escapes from parent
+no true openat no: no such file or directory true
+statat no: no such file or directory
+true openat no: no such file or directory
+a.txt false <nil> false
+<nil>
+false <nil>
+<nil>
+d/s <nil>
+a.txt 5 <nil>
+<nil> <nil> <nil>
+openat a: file already closed
+true *os.Root
+none open none: no such file or directory true
+[]interface {} *interface {}
+[]interface {} *interface {}

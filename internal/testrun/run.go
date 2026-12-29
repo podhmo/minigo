@@ -424,12 +424,14 @@ func runPackage(ctx context.Context, o Options, inTree bool) error {
 	// is one.
 	newProcess := func(ctx context.Context, eng *minigo.Engine, testing *runtime.Package, pkgs []*runtime.Package) (*testProcess, error) {
 		p := &testProcess{engine: eng, testingPkg: testing}
+		suite.Getwd, _ = eng.Member(ctx, "os", "Getwd")
+		suite.Chdir, _ = eng.Member(ctx, "os", "Chdir")
 		if m := disc.Main; m != nil {
 			fn, err := eng.Member(ctx, refs[m.Pkg], m.Name)
 			if err != nil {
 				return nil, err
 			}
-			p.main = &mtesting.Main{Pkg: pkgs[m.Pkg], Fn: fn}
+			p.main = &mtesting.Main{Pkgs: pkgs, Fn: fn}
 		}
 		return p, nil
 	}
@@ -496,8 +498,7 @@ loop:
 				break loop
 			}
 			announce()
-			runPkg := runPkgs[ti.Pkg]
-			tt := &mtesting.TopTest{T: t, Pkg: runPkg}
+			tt := &mtesting.TopTest{T: t, Pkgs: runPkgs}
 			var cerr error
 			if tt.Fn, cerr = proc.engine.Member(testCtx, refs[ti.Pkg], ti.Name); cerr == nil {
 				cerr = proc.run(testCtx, tt)
@@ -523,7 +524,7 @@ loop:
 					cerr = err
 				}
 			}
-			if runPkg.State() == runtime.Failed && !(o.Isolate && errors.Is(cerr, context.DeadlineExceeded)) {
+			if slices.ContainsFunc(runPkgs, initFailed) && !(o.Isolate && errors.Is(cerr, context.DeadlineExceeded)) {
 				// init failed: the remaining tests would all die the
 				// same way — report once and stop scheduling.
 				rep.note("%s: package initialization failed: %v", ti.Pos, cerr)
@@ -580,6 +581,8 @@ loop:
 	}
 	return nil
 }
+
+func initFailed(p *runtime.Package) bool { return p.State() == runtime.Failed }
 
 // endedBetweenTests reports a process that a goroutine of a finished test ended.
 const endedBetweenTests = "a goroutine that a finished test left running ended the process: %v"

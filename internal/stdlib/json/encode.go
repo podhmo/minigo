@@ -61,8 +61,8 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	default:
 		if !jsonNilish(v) {
 			pv := jsonMarshalProbe(v, addr)
-			if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok {
-				if r, err := c.Call(m, nil); err == nil {
+			if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && !jsonOtherShape(m) {
+				if r, err := runtime.CallMethod(c, m, nil); err == nil {
 					if b, e, ok := jsonMarshalResult(r); ok {
 						if e != nil {
 							return &jsonScriptErr{sv: e, method: "MarshalJSON", operand: v}
@@ -80,8 +80,8 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 			// MarshalText fires only when MarshalJSON does not; its
 			// bytes are UTF-8 text re-emitted as a JSON string, not a
 			// raw literal like MarshalJSON's output.
-			if m, ok := runtime.IfaceMember(c, pv, "MarshalText"); ok {
-				if r, err := c.Call(m, nil); err == nil {
+			if m, ok := runtime.IfaceMember(c, pv, "MarshalText"); ok && !jsonOtherShape(m) {
+				if r, err := runtime.CallMethod(c, m, nil); err == nil {
 					if b, e, ok := jsonMarshalResult(r); ok {
 						if e != nil {
 							return &jsonScriptErr{sv: e, method: "MarshalText", operand: v}
@@ -366,6 +366,18 @@ func jsonElemMarshals(c runtime.MemberShapeCaller, elems []runtime.Value) bool {
 	return ok && jsonMarshalerMember(m)
 }
 
+// jsonOtherShape reports whether m is known to have another signature than
+// `func() ([]byte, error)`, so that its type is no marshaler.
+func jsonOtherShape(m runtime.Value) bool {
+	switch fn := m.(type) {
+	case *runtime.BoundMethod:
+		return fn.Fn != nil && fn.Fn.Decl != nil && !jsonMarshalerMember(m)
+	case *runtime.BuiltinFunc:
+		return (fn.Method != nil || fn.NilEmbed != nil) && !jsonMarshalerMember(m)
+	}
+	return false
+}
+
 // jsonMarshalerMember reports whether the member m is a method
 // callable as `func() ([]byte, error)` — gc's signature for both
 // json.Marshaler and encoding.TextMarshaler. A same-named method
@@ -380,6 +392,9 @@ func jsonMarshalerMember(m runtime.Value) bool {
 		}
 		return jsonMarshalerFuncType(fn.Fn, fn.Fn.Decl.Type)
 	case *runtime.BuiltinFunc:
+		if fn.NilEmbed != nil {
+			return fn.NilEmbed.Decl == nil || jsonMarshalerFuncType(fn.NilEmbed, fn.NilEmbed.Decl.Type)
+		}
 		// the reflected method's signature carries its receiver as
 		// In(0); the bound call must return ([]byte, error).
 		if fn.Method == nil {

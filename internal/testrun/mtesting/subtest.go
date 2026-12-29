@@ -239,8 +239,24 @@ type Queue struct {
 
 // Main is a TestMain.
 type Main struct {
-	Pkg *runtime.Package // declares Fn; initialized before the call
-	Fn  runtime.Value
+	Pkgs []*runtime.Package // the packages under test; initialized before the call
+	Fn   runtime.Value
+}
+
+// initPackages initializes the packages under test, both the package and
+// its external test package, before any code of a test runs: a test may
+// change what the init functions of the other one need.
+func initPackages(vc runtime.VMCaller, pkgs []*runtime.Package) error {
+	for _, p := range pkgs {
+		err := runtime.EnsureReadyRun(p, func(fn *runtime.Function) error {
+			_, err := vc.Call(fn, nil)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // runTests runs the tests of q until its Tests is closed or the process
@@ -270,14 +286,10 @@ func (q *Queue) runTests(vc runtime.VMCaller) (code int) {
 
 // runMain initializes the package of TestMain and calls it.
 func (q *Queue) runMain(vc runtime.VMCaller) error {
-	err := runtime.EnsureReadyRun(q.Main.Pkg, func(fn *runtime.Function) error {
-		_, err := vc.Call(fn, nil)
-		return err
-	})
-	if err != nil {
+	if err := initPackages(vc, q.Main.Pkgs); err != nil {
 		return err
 	}
-	_, err = vc.Call(q.Main.Fn, []runtime.Value{&runtime.GoValue{V: &M{queue: q}}})
+	_, err := vc.Call(q.Main.Fn, []runtime.Value{&runtime.GoValue{V: &M{queue: q}}})
 	return err
 }
 
@@ -293,14 +305,14 @@ var ErrExitZero = errors.New("unexpected call to os.Exit(0) during test")
 
 // TopTest is one top-level test for the bound __run to execute.
 type TopTest struct {
-	T   *T
-	Pkg *runtime.Package // declares Fn; initialized before the test runs
-	Fn  runtime.Value
+	T    *T
+	Pkgs []*runtime.Package // the packages under test; initialized before the test runs
+	Fn   runtime.Value
 
 	// Started is set once the process, still alive, takes the test.
 	Started bool
 
-	// InitErr is how initializing Pkg failed; the test then did not run.
+	// InitErr is how initializing Pkgs failed; the test then did not run.
 	InitErr error
 }
 
@@ -309,11 +321,7 @@ type TopTest struct {
 // closing an httptest.Server waits for its connection goroutines.
 func (tt *TopTest) run(vc runtime.VMCaller) {
 	t := tt.T
-	tt.InitErr = runtime.EnsureReadyRun(tt.Pkg, func(fn *runtime.Function) error {
-		_, err := vc.Call(fn, nil)
-		return err
-	})
-	if tt.InitErr != nil {
+	if tt.InitErr = initPackages(vc, tt.Pkgs); tt.InitErr != nil {
 		return
 	}
 	start := time.Now()

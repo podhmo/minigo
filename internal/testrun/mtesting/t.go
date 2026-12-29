@@ -7,6 +7,7 @@ package mtesting
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"go/token"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -95,6 +97,10 @@ type Suite struct {
 	// script values: their types, String methods and fields. Nil formats
 	// the host form of the values instead.
 	Sprintf, Sprintln runtime.Value
+
+	// Getwd and Chdir are the script's os functions, whose working
+	// directory is that of the engine and not of the process.
+	Getwd, Chdir runtime.Value
 }
 
 // Halt records a failure for -failfast; Stop reports whether further
@@ -442,9 +448,60 @@ func (t *T) Setenv(key, value string) {
 	})
 }
 
-// Chdir is not supported (host process state).
+// Chdir is chdir for a host caller, which has no engine to move.
 func (t *T) Chdir(dir string) {
-	panic(&runtime.Trap{Reason: "minigo test: t.Chdir is not supported (mutating host process state)"})
+	panic(&runtime.Trap{Reason: "minigo test: t.Chdir cannot be called from the host"})
+}
+
+// chdir changes the working directory of the script and restores it in a
+// cleanup. Like go, it sets PWD too.
+func (t *T) chdir(vc runtime.VMCaller, dir string) error {
+	t.checkParallel()
+	if t.suite == nil || t.suite.Getwd == nil || t.suite.Chdir == nil {
+		return errors.New("minigo test: t.Chdir needs os.Getwd and os.Chdir")
+	}
+	getwd := func() (string, error) {
+		r, err := vc.Call(t.suite.Getwd, nil)
+		if err != nil {
+			return "", err
+		}
+		if res, ok := r.(*runtime.Tuple); ok && len(res.Elems) == 2 {
+			return argString(res.Elems[0]), nil
+		}
+		return "", fmt.Errorf("os.Getwd returned %T", r)
+	}
+	old, err := getwd()
+	if err != nil {
+		return err
+	}
+	res, err := vc.Call(t.suite.Chdir, []runtime.Value{dir})
+	if err != nil {
+		return err
+	}
+	if err := hostbridge.HostErrOf(vc, res); err != nil {
+		t.markFailed()
+		t.logMsgAt(vc, err.Error())
+		panic(t.trapStop(false))
+	}
+	if !filepath.IsAbs(dir) {
+		if dir, err = getwd(); err != nil {
+			return err
+		}
+	}
+	if goruntime.GOOS != "windows" && goruntime.GOOS != "plan9" {
+		t.Setenv("PWD", dir)
+	}
+	t.addCleanup(&runtime.BuiltinFunc{Name: "testing.Chdir.restore", Fn: func(vc runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
+		res, err := vc.Call(t.suite.Chdir, []runtime.Value{old})
+		if err != nil {
+			return nil, err
+		}
+		if err := hostbridge.HostErrOf(vc, res); err != nil {
+			panic(&runtime.Panic{Value: "testing.Chdir: " + err.Error()})
+		}
+		return runtime.NIL, nil
+	}})
+	return nil
 }
 
 // Attr emits an === ATTR line in -v mode.
@@ -791,8 +848,11 @@ func (t *T) ScriptMethod(name string) (func(runtime.VMCaller, []runtime.Value) (
 			return runtime.NIL, nil
 		}, true
 	case "Chdir":
-		return func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
-			return nil, fmt.Errorf("minigo test: t.Chdir is not supported (mutating host process state)")
+		return func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if len(args) != 1 {
+				return nil, fmt.Errorf("t.Chdir: got %d argument(s), want 1", len(args))
+			}
+			return runtime.NIL, t.chdir(vc, argString(args[0]))
 		}, true
 	case "Attr":
 		return func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {

@@ -163,11 +163,11 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 	// gc prefers TextMarshaler to the key's kind: for a declared key
 	// type the resolved typedef supplies the method set, and for an
 	// interface-typed key the stored value's own tag does.
-	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok {
+	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok && !jsonOtherShape(m) {
 		if isNil {
 			return "" // a nil pointer names itself without a call
 		}
-		if r, err := c.Call(m, nil); err == nil {
+		if r, err := runtime.CallMethod(c, m, nil); err == nil {
 			if b, e, ok := jsonMarshalResult(r); ok {
 				if e != nil {
 					return &jsonScriptErr{sv: e, method: "MarshalText", operand: k}
