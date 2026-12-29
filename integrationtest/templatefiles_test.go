@@ -17,7 +17,6 @@ func TestTemplateFilesStayInAllowedRoots(t *testing.T) {
 
 import (
 	"bytes"
-	"fmt"
 	ht "html/template"
 	"reflect"
 	"strings"
@@ -93,7 +92,17 @@ func Run(name, glob string) string {
 		}
 		return "ok"
 	})
-	return strings.Join(out, " ") + fmt.Sprint()
+	for _, call := range []string{"(.t.ParseFiles .name).Name", "(.t.ParseGlob .glob).Name"} {
+		try(func() string {
+			var b bytes.Buffer
+			t := template.Must(template.New("x").Parse("{{" + call + "}}"))
+			if err := t.Execute(&b, map[string]any{"t": template.New("y"), "name": name, "glob": glob}); err != nil {
+				return "error"
+			}
+			return "ok"
+		})
+	}
+	return strings.Join(out, " ")
 }
 `
 	dir, outside := t.TempDir(), t.TempDir()
@@ -106,9 +115,9 @@ func Run(name, glob string) string {
 		}
 		return got
 	}
-	const all = "ok ok ok ok ok ok ok ok ok ok ok ok ok"
-	const none = "error error error error error error error error error error error error error"
-	const read = "secret secret secret secret secret secret secret secret secret secret secret secret ok"
+	const all = "ok ok ok ok ok ok ok ok ok ok ok ok ok ok ok"
+	const none = "error error error error error error error error error error error error error error error"
+	const read = "secret secret secret secret secret secret secret secret secret secret secret secret ok ok ok"
 	roots := minigo.WithAllowedRoots(dir)
 	for _, tt := range []struct {
 		name string
