@@ -1,0 +1,14 @@
+[]string [a]
+true
+[]main.W [{1}]
+map[string]int map[b:2]
+func() int 2
+[]string [z]
+[]string [h]
+[]string [w]
+[]string [x]
+[]main.Names main.Names
+[]string [s s]
+[]string [t] <nil>
+[]main.W [{1} {1}]
+[]main.W [{2}] <nil>

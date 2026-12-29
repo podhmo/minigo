@@ -6,7 +6,6 @@ package flate
 import (
 	"compress/flate"
 	"fmt"
-	"go/ast"
 	"io"
 	"reflect"
 
@@ -22,10 +21,6 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters) {
 	tbl := compressFlateGenEntries()
 	tbl["Reader"] = stdlib.InterfaceType[flate.Reader]("compress/flate.Reader")
 	tbl["Resetter"] = stdlib.InterfaceType[flate.Resetter]("compress/flate.Resetter")
-	tbl["CorruptInputError"] = &runtime.TypeDef{Name: "compress/flate.CorruptInputError", Kind: runtime.KindNamedBasic,
-		Anon: ast.NewIdent("int64"), HostScalar: flate.CorruptInputError(0)}
-	tbl["InternalError"] = &runtime.TypeDef{Name: "compress/flate.InternalError", Kind: runtime.KindNamedBasic,
-		Anon: ast.NewIdent("string"), HostScalar: flate.InternalError("")}
 	tbl["NewReader"] = h.FnvcRaw("flate.NewReader", 1, func(vc runtime.VMCaller, _ []any, raw []runtime.Value) (any, error) {
 		r, err := ad.AsByteSourceVM(vc, raw[0])
 		if err != nil {

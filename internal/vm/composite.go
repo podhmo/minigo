@@ -672,7 +672,9 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 			return callOpaqueStore(rt, name, m, vc, args)
 		}
 	}
-	if try := uncontendedLock(hv, name); try != nil {
+	if locked := hostLockMethod(hv, name, call); locked != nil {
+		call = locked
+	} else if try := uncontendedLock(hv, name); try != nil {
 		// Lock/RLock park on a helper goroutine watched against
 		// proc.done (see blockingHostMethods) — a goroutine spawn per
 		// call, which stdlib-internal mutexes (go/token's per-line

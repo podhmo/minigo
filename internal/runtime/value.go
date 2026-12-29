@@ -2085,6 +2085,9 @@ type mapStore struct {
 	// concurrent write and read is unsupported either way, like on a
 	// Go map.
 	mu sync.Mutex
+	// head is the first slot that may be live, so that a loop taking the
+	// entries out one by one does not pass all the dead slots each time.
+	head int
 	// dels counts removals (Delete, Clear) through any header, so a
 	// walker can tell that every slot it walks is still present without
 	// a lookup.
@@ -2129,7 +2132,7 @@ func (s *mapStore) compact() {
 		order = append(order, s.Order[i])
 		keys = append(keys, ck)
 	}
-	s.Order, s.Keys, s.pos, s.dead = order, keys, pos, 0
+	s.Order, s.Keys, s.pos, s.dead, s.head = order, keys, pos, 0, 0
 }
 
 // compactLocked compacts under s.mu — every compaction goes through it
@@ -2296,6 +2299,19 @@ func (m *Map) SnapshotKeys() (display, canonical []Value) {
 	return append([]Value(nil), s.Order...), append([]Value(nil), s.Keys...)
 }
 
+// RangeKeys returns the script keys and their canonical keys for a range
+// loop, which starts at slot first. It costs the same for a map of any size:
+// the slices are the map's own, so do not write to them. A slot is nil when
+// its entry was removed; one removed after the map was compacted is found
+// with [Map.LookupCanonical] only.
+func (m *Map) RangeKeys() (display, canonical []Value, first int) {
+	s := m.mapStore
+	if s == nil {
+		return nil, nil, 0
+	}
+	return s.Order, s.Keys, s.head
+}
+
 // LookupCanonical looks up a canonical key taken from Pairs or
 // [Map.SnapshotKeys]. Look up script keys with [Map.Get].
 func (m *Map) LookupCanonical(ck Value) (Value, bool) {
@@ -2368,6 +2384,9 @@ func (m *Map) Delete(k Value) bool {
 		s.Order[i] = nil
 		s.Keys[i] = nil
 		s.dead++
+		for s.head < len(s.Keys) && s.Keys[s.head] == nil {
+			s.head++
+		}
 		if s.dead >= 32 && s.dead*2 >= len(s.Order) {
 			s.compactLocked()
 		}
@@ -2383,6 +2402,7 @@ func (m *Map) Clear() {
 	s.Keys = nil
 	s.pos = nil
 	s.dead = 0
+	s.head = 0
 	s.dels++
 }
 
@@ -3591,8 +3611,8 @@ type Iterator struct {
 	Idx    int
 	Limit  int // for integer ranges
 	String string
-	// M is the map an 'm' iterator ranges over. Elems/Keys snapshot the
-	// display/canonical keys at iterator creation, but each pair is
+	// M is the map an 'm' iterator ranges over. Elems/Keys are the
+	// display/canonical keys at iterator creation ([Map.RangeKeys]), but each pair is
 	// looked up live — an entry deleted before it is reached is skipped
 	// (Go: "if a map entry that has not yet been reached is removed
 	// during iteration, the corresponding iteration value will not be

@@ -646,7 +646,7 @@ func (v *VM) prepFrameSeen(cf *frame, callee runtime.Value, args []runtime.Value
 			}
 		}
 		// An unresolved bodiless decl compiles to a zero-return shim,
-		// which is only acceptable for the result-free no-op class
+		// which is only acceptable for the standard library's result-free no-op class
 		// (registration hooks and memory primitives an interpreter
 		// needn't run). A decl with results would silently answer
 		// wrong — runtime_rand replying 0 looped maphash.MakeSeed —

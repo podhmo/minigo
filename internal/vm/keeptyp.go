@@ -50,6 +50,10 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 		if res == nil || v.peelNamed(res).Kind == runtime.KindInterface {
 			return res
 		}
+		if td == nil {
+			// an unnamed result, which a named value stored later becomes
+			return v.containerTyp(res)
+		}
 		return td
 	}
 	if td == nil {
@@ -65,15 +69,13 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 }
 
 // keepable is td when a variable must be told that it has this type: an
-// interface, which holds values of any type later, or a named container.
+// interface, which holds values of any type later, or a container, which a
+// value of another type with the same underlying one converts to.
 func (v *VM) keepable(td *runtime.TypeDef) *runtime.TypeDef {
 	if td == nil || v.peelNamed(td).Kind == runtime.KindInterface {
 		return td
 	}
-	if tagIsNamed(td) {
-		return v.containerTyp(td)
-	}
-	return nil
+	return v.containerTyp(td)
 }
 
 // elementTyp is the declared element type of the slice, array, map or

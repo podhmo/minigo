@@ -5,6 +5,7 @@ package flate
 
 import (
 	"compress/flate"
+	"go/ast"
 	"go/constant"
 
 	"github.com/podhmo/minigo/internal/stdlib"
@@ -24,5 +25,7 @@ func compressFlateGenEntries() map[string]runtime.Value {
 		"ReadError":          stdlib.HostType("compress/flate.ReadError", func() any { return &flate.ReadError{} }),
 		"WriteError":         stdlib.HostType("compress/flate.WriteError", func() any { return &flate.WriteError{} }),
 		"Writer":             stdlib.HostType("compress/flate.Writer", func() any { return &flate.Writer{} }),
+		"CorruptInputError":  &runtime.TypeDef{Name: "compress/flate.CorruptInputError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int64"), HostScalar: flate.CorruptInputError(0)},
+		"InternalError":      &runtime.TypeDef{Name: "compress/flate.InternalError", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostScalar: flate.InternalError("")},
 	}
 }
