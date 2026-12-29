@@ -2116,7 +2116,8 @@ func CallerHooks(v runtime.VMCaller) Hooks {
 func AlignOf(h Hooks, td *runtime.TypeDef) uintptr {
 	// The widest alignment among a struct's fields (empty struct → 1),
 	// an array's element, 8 for word-sized values and pointers.
-	return LayoutOf(h, td).Align
+	e := &Env{h: h}
+	return uintptr(e.newRType(td).alignOf())
 }
 
 // LayoutOf reports the amd64 layout of td.
@@ -2139,7 +2140,7 @@ func fieldOffset(t *RType, fts []*runtime.TypeDef, i int) uintptr {
 		off = roundUp(off, fl.Align) + fl.Size
 	}
 	if i < len(fts) && fts[i] != nil {
-		off = roundUp(off, t.e.newRType(fts[i]).layout().Align)
+		off = roundUp(off, uintptr(t.e.newRType(fts[i]).alignOf()))
 	}
 	return off
 }
@@ -2173,7 +2174,21 @@ func (t *RType) sizeOf() uintptr { return t.layout().Size }
 func (t *RType) hasPointers() bool { return t.layout().Pointers }
 
 // alignOf computes the amd64 alignment of a script type.
-func (t *RType) alignOf() int { return int(t.layout().Align) }
+// It does not go through layout: the alignment of an array does not depend
+// on its length, which may not be evaluated yet.
+func (t *RType) alignOf() int {
+	switch t.Kind() {
+	case reflect.Array:
+		return t.elemForLayout().alignOf()
+	case reflect.Struct:
+		n := 1
+		for _, ft := range t.fieldsForLayout() {
+			n = max(n, ft.alignOf())
+		}
+		return n
+	}
+	return int(t.layout().Align)
+}
 
 // Layout is the amd64 layout of a type.
 type Layout struct {
