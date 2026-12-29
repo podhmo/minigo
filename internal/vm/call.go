@@ -483,11 +483,14 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 	// (driveFuncIter); a retaining builtin keeps it past the call —
 	// task.F binds it into a taskCall — while the next OpCall rewrites
 	// the same slots. Both get a private copy like popArgs' buffer
-	// always produced.
-	if n := len(args); n > 0 && len(v.vals) >= n && &args[0] == &v.vals[len(v.vals)-n] {
-		args = append([]runtime.Value{}, args...)
-	} else if c.RetainsArgs {
-		args = append([]runtime.Value{}, args...)
+	// always produced. A leaf builtin does none of those, so it reads
+	// the window in place.
+	if !c.Leaf {
+		if n := len(args); n > 0 && len(v.vals) >= n && &args[0] == &v.vals[len(v.vals)-n] {
+			args = append([]runtime.Value{}, args...)
+		} else if c.RetainsArgs {
+			args = append([]runtime.Value{}, args...)
+		}
 	}
 	if slices.ContainsFunc(args, holdsArray) && !v.predeclared(c) {
 		// the host may keep an argument (context.WithValue, errors.Join).

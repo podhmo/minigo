@@ -199,10 +199,22 @@ type procBinder interface {
 }
 
 func (v *VM) bindProc() runtime.VMCaller {
-	if p := v.proc.Load(); p != nil {
-		return processCaller{VM: v, p: p, scope: v.initScope.Load().Active()}
+	p := v.proc.Load()
+	if p == nil {
+		v.procBinding = nil
+		v.procBindingProc = nil
+		v.procBindingScope = nil
+		return v
 	}
-	return v
+	scope := v.initScope.Load().Active()
+	if v.procBinding != nil && v.procBindingProc == p && v.procBindingScope == scope {
+		return v.procBinding
+	}
+	bound := runtime.VMCaller(processCaller{VM: v, p: p, scope: scope})
+	v.procBinding = bound
+	v.procBindingProc = p
+	v.procBindingScope = scope
+	return bound
 }
 
 // currentProcBearer answers the caller's current proc — *VM and
