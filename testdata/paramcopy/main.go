@@ -30,3 +30,25 @@ func MethodValueReceiverDoesNotAlias() int {
 	m()
 	return p.A[0]
 }
+
+type mixed struct {
+	A [1]int
+	S []int
+}
+
+func mutateMixed(m mixed) {
+	m.A[0] = 9
+	m.S[0] = 9
+}
+
+func ParamArraySliceCopyDepth() int {
+	m := mixed{A: [1]int{1}, S: []int{1}}
+	mutateMixed(m)
+	if m.A[0] != 1 {
+		return -1
+	}
+	if m.S[0] != 9 {
+		return -2
+	}
+	return 1
+}

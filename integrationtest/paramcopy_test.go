@@ -14,6 +14,7 @@ func TestParamCopyValueSemantics(t *testing.T) {
 		"ParamArrayDoesNotAlias",
 		"DirectReceiverDoesNotAlias",
 		"MethodValueReceiverDoesNotAlias",
+		"ParamArraySliceCopyDepth",
 	} {
 		t.Run(fn, func(t *testing.T) {
 			got := run(t, e, "../testdata/paramcopy", fn)
