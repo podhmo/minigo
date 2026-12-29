@@ -1,6 +1,7 @@
 package vm
 
 import (
+	"fmt"
 	"go/token"
 	"testing"
 	"time"
@@ -16,13 +17,11 @@ import (
 // slow machine adds no tick of its own.
 func testProfiler() *Profiler {
 	p := &Profiler{
-		period:  time.Hour,
-		start:   time.Now(),
-		stop:    make(chan struct{}),
-		done:    make(chan struct{}),
-		samples: map[string]*profSample{},
-		fnIDs:   map[*runtime.Function]uint64{},
-		allocs:  map[string]*profSample{},
+		period: time.Hour,
+		start:  time.Now(),
+		stop:   make(chan struct{}),
+		done:   make(chan struct{}),
+		nodes:  map[profKey]*profNode{},
 	}
 	p.tick.Store(1)
 	close(p.done)
@@ -36,8 +35,10 @@ func pass(p *Profiler, n int) {
 
 func sampledFuncs(p *Profiler) map[string]bool {
 	got := map[string]bool{}
-	for _, s := range p.samples {
-		got[s.stack[0].fn.Name] = true
+	for _, n := range p.order {
+		if n.ticks > 0 {
+			got[n.fn.Name] = true
+		}
 	}
 	return got
 }
@@ -74,111 +75,128 @@ func TestProfilerStopFreezesTick(t *testing.T) {
 	}
 }
 
+// profTestFrame has an instruction at pos and at each of the 3 positions
+// after it.
 func profTestFrame(name string, pos token.Pos) *frame {
-	return &frame{
-		fn: &runtime.Function{Name: name},
-		ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
-		ip: 1,
+	ch := &bytecode.Chunk{}
+	for i := range token.Pos(4) {
+		ch.Code = append(ch.Code, bytecode.Instruction{Pos: pos + i})
 	}
+	return &frame{fn: &runtime.Function{Name: name}, ch: ch, ip: 1}
 }
 
-// TestProfilerChargeCopiesNewStacks: scratch reuse must not let a later
-// scan rewrite the stack stored for an earlier key.
-func TestProfilerChargeCopiesNewStacks(t *testing.T) {
+type stackCharge struct {
+	Stack         string // function:position, outermost first
+	Ticks, Allocs int64
+}
+
+func charges(p *Profiler) []stackCharge {
+	var got []stackCharge
+	for _, n := range p.order {
+		if n.ticks == 0 && n.allocs == 0 {
+			continue
+		}
+		c := stackCharge{Ticks: n.ticks, Allocs: n.allocs}
+		for ; n != nil; n = n.up {
+			c.Stack = fmt.Sprintf(" %s:%d", n.fn.Name, n.pos) + c.Stack
+		}
+		c.Stack = c.Stack[1:]
+		got = append(got, c)
+	}
+	return got
+}
+
+// TestProfilerCharge: each charge lands on the stack of its moment, however
+// the frames below it were pushed, popped or moved since the last one.
+func TestProfilerCharge(t *testing.T) {
 	p := testProfiler()
+	v := &VM{H: Hooks{Prof: p}}
 	fr := profTestFrame
-	outerA, innerA := fr("outerA", 10), fr("innerA", 20)
-	outerB, innerB := fr("outerB", 30), fr("innerB", 40)
-	framesA := []*frame{outerA, innerA}
-	framesB := []*frame{outerB, innerB}
-	p.record(framesA, 1)
-	p.record(framesB, 1)
-	p.record(framesA, 2)
-	got := map[string]int64{}
-	for _, s := range p.samples {
-		got[s.stack[0].fn.Name] += s.n
+	root, mid, leaf := fr("root", 10), fr("mid", 20), fr("leaf", 30)
+	v.pushFrame(root)
+	v.pushFrame(mid)
+	v.pushFrame(leaf)
+	p.charge(v, 1, 0)
+	leaf.ip = 2
+	p.charge(v, 0, 2)
+	leaf.ip = 1
+	p.charge(v, 3, 4) // the first stack again
+
+	// the caller moves on and calls the same frame object again
+	v.framesPop()
+	mid.ip = 2
+	v.pushFrame(leaf)
+	p.charge(v, 5, 0)
+	v.framesPop()
+	v.framesPop()
+	p.charge(v, 6, 0)
+
+	// a deferred host call has no line of its own
+	v.pushFrame(&frame{fn: &runtime.Function{Name: "host"}, sentinel: true})
+	p.charge(v, 7, 0)
+	v.framesPop()
+
+	want := []stackCharge{
+		{Stack: "root:10", Ticks: 13},
+		{Stack: "root:10 mid:20 leaf:30", Ticks: 4, Allocs: 4},
+		{Stack: "root:10 mid:20 leaf:31", Allocs: 2},
+		{Stack: "root:10 mid:21 leaf:30", Ticks: 5},
 	}
-	want := map[string]int64{"innerA": 3, "innerB": 1}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("sample counts by innermost function (-want +got):\n%s", diff)
+	if diff := cmp.Diff(want, charges(p)); diff != "" {
+		t.Errorf("charged stacks (-want +got):\n%s", diff)
 	}
 }
 
-// TestProfilerRepeatedChargeAllocation: a hot repeated stack reuses the
-// profiler's scan scratch, so charging it does not allocate per safepoint.
+// TestProfilerChargeRangeFuncBody: the body of a range-over-func loop runs
+// in the loop's own frame while the producer's frames stay above it, so
+// they must not keep the position that the loop had before.
+func TestProfilerChargeRangeFuncBody(t *testing.T) {
+	p := testProfiler()
+	v := &VM{H: Hooks{Prof: p}}
+	fr := profTestFrame
+	loop, outer, inner, callee := fr("loop", 10), fr("outer", 20), fr("inner", 30), fr("callee", 40)
+	v.pushFrame(loop)
+	v.pushFrame(outer)
+	v.pushFrame(inner)
+	p.charge(v, 1, 0)
+
+	v.profEnterBody(0)
+	loop.ip = 2
+	p.charge(v, 2, 0)
+	v.pushFrame(callee)
+	p.charge(v, 3, 0)
+	v.framesPop()
+	loop.ip = 3
+	p.charge(v, 4, 0)
+	loop.ip = 4 // moved, and the body ends before the next charge
+	v.profLeaveBody()
+	p.charge(v, 5, 0)
+	p.charge(v, 6, 0)
+
+	want := []stackCharge{
+		{Stack: "loop:10 outer:20 inner:30", Ticks: 1},
+		{Stack: "loop:11 outer:20 inner:30", Ticks: 2},
+		{Stack: "loop:11 outer:20 inner:30 callee:40", Ticks: 3},
+		{Stack: "loop:12 outer:20 inner:30", Ticks: 4},
+		{Stack: "loop:13 outer:20 inner:30", Ticks: 11},
+	}
+	if diff := cmp.Diff(want, charges(p)); diff != "" {
+		t.Errorf("charged stacks (-want +got):\n%s", diff)
+	}
+}
+
+// TestProfilerRepeatedChargeAllocation: charging a stack the profile has
+// seen does not allocate.
 func TestProfilerRepeatedChargeAllocation(t *testing.T) {
 	p := testProfiler()
-	fr := &frame{
+	v := &VM{H: Hooks{Prof: p}}
+	v.pushFrame(&frame{
 		fn: &runtime.Function{Name: "hot"},
 		ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: 10}}},
 		ip: 1,
-	}
-	frames := []*frame{fr}
-	p.recordAlloc(frames, 1) // fill both scratch capacity and the map entry
-	if n := testing.AllocsPerRun(100, func() { p.recordAlloc(frames, 1) }); n != 0 {
+	})
+	p.charge(v, 0, 1)
+	if n := testing.AllocsPerRun(100, func() { p.charge(v, 0, 1) }); n != 0 {
 		t.Errorf("repeated stack charge allocations = %v, want 0", n)
-	}
-}
-
-func TestProfilerTimeAndAllocSamplesStayIndependent(t *testing.T) {
-	p := testProfiler()
-	fr := profTestFrame
-	root, mid, leaf := fr("root", 10), fr("mid", 20), fr("leaf", 30)
-	deep := []*frame{root, mid, leaf}
-	shallow := []*frame{root}
-
-	p.record(deep, 1)
-	p.recordAlloc(deep, 2)
-	p.record(shallow, 3)
-	p.recordAlloc(shallow, 4)
-	p.record(deep, 5)
-	p.recordAlloc(deep, 6)
-
-	byDepth := func(m map[string]*profSample, depth int) *profSample {
-		t.Helper()
-		var got *profSample
-		for _, s := range m {
-			if len(s.stack) == depth {
-				if got != nil {
-					t.Fatalf("duplicate samples at depth %d", depth)
-				}
-				got = s
-			}
-		}
-		if got == nil {
-			t.Fatalf("no sample at depth %d", depth)
-		}
-		return got
-	}
-	names := func(s *profSample) []string {
-		out := make([]string, len(s.stack))
-		for i, pf := range s.stack {
-			out[i] = pf.fn.Name
-		}
-		return out
-	}
-
-	timeDeep, timeShallow := byDepth(p.samples, 3), byDepth(p.samples, 1)
-	allocDeep, allocShallow := byDepth(p.allocs, 3), byDepth(p.allocs, 1)
-	if diff := cmp.Diff([]string{"leaf", "mid", "root"}, names(timeDeep)); diff != "" {
-		t.Errorf("time deep stack (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff([]string{"leaf", "mid", "root"}, names(allocDeep)); diff != "" {
-		t.Errorf("alloc deep stack (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(int64(6), timeDeep.n); diff != "" {
-		t.Errorf("time deep count (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(int64(8), allocDeep.n); diff != "" {
-		t.Errorf("alloc deep count (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(int64(3), timeShallow.n); diff != "" {
-		t.Errorf("time shallow count (-want +got):\n%s", diff)
-	}
-	if diff := cmp.Diff(int64(4), allocShallow.n); diff != "" {
-		t.Errorf("alloc shallow count (-want +got):\n%s", diff)
-	}
-	if &timeDeep.stack[0] == &allocDeep.stack[0] {
-		t.Error("time and allocation samples share one stack backing array")
 	}
 }

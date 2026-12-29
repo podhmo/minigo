@@ -1,0 +1,29 @@
+4 11 36 35 5 5 5 248
+127 -128 -128 0 0 -127 0
+0 1 -32768 1 1
+0 1 2147483647 2 4294967294
+123 true true true false y
+true 6148914691236517205 true true 9 true 0
+9223372036854775807 true -9223372036854775808 true
+main.level 255 main.off -50 true true 4611686018427387904
+true true true true true
+u8/0 panic: runtime error: integer divide by zero
+level%0 panic: runtime error: integer divide by zero
+true false
+main.level string float32 int64 bool int32 uintptr {l:0 s: f:0 n:0 b:false r:0 p:0}
+3 true false
+2 4 [3 4 9 5 2]
+[3 4] [1 2] 7 44
+three true 2 195 false true
+index panic: runtime error: index out of range [5] with length 2
+string index panic: runtime error: index out of range [50] with length 6
+12 32 8 16 24
+36 24 0 8 4
+inner 2 inner 4 inner 8 inner 16 inner 32 inner 64 
+outer 1 outer 2 outer 4 outer 8 outer 16 outer 32 outer 64 
+ptrs 1 ptrs 2 ptrs 4 ptrs 8 ptrs 16 ptrs 37 ptrs 74 
+nums 4 nums 8 nums 16 nums 32 nums 64 
+complex64 4 complex64 8 complex64 16 complex64 32 complex64 64 
+ptr 4 ptr 8 ptr 16 ptr 32 ptr 64 
+arr 5 arr 10 arr 21 arr 42 
+any 2 any 4 any 8 any 16 any 32 any 71 

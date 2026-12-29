@@ -43,7 +43,7 @@ func (v *VM) exec(f *frame) {
 	if v.H.Prof != nil {
 		v.profCheckNow()
 	}
-	v.frames = append(v.frames, f)
+	v.pushFrame(f)
 	if v.H.Prof != nil {
 		// the callee's setup allocations (its frame's cells, argbuf)
 		// belong to its stack, not the caller's call line.
@@ -454,39 +454,7 @@ func (v *VM) loop(f *frame) {
 		case bytecode.OpSetRefs:
 			// multi-assign phase 2: every LHS ref was resolved before the
 			// RHS evaluated (Go spec); stores land left-to-right.
-			n := int(ins.A)
-			vals := make([]runtime.Value, n)
-			refs := make([]runtime.Value, n)
-			v.profAllocs += 2
-			if ins.B == 1 {
-				// range-assign order: the iter pair is already pushed,
-				// the LHS refs (evaluated with pre-iteration operands)
-				// sit on top.
-				for i := n - 1; i >= 0; i-- {
-					refs[i] = f.pop()
-				}
-				for i := n - 1; i >= 0; i-- {
-					vals[i] = f.pop()
-				}
-			} else {
-				for i := n - 1; i >= 0; i-- {
-					vals[i] = f.pop()
-				}
-				for i := n - 1; i >= 0; i-- {
-					refs[i] = f.pop()
-				}
-			}
-			for i := 1; i < n; i++ {
-				// an earlier store overwrites arrays in place, and a
-				// later value may be read from the same one
-				// (`s.a, b = b, s.a`).
-				if holdsArray(vals[i]) {
-					vals[i] = valueCopy(vals[i])
-				}
-			}
-			for i := 0; i < n; i++ {
-				v.assignRef(f, refs[i], vals[i])
-			}
+			v.setRefs(f, int(ins.A), ins.B == 1)
 		case bytecode.OpAssert:
 			tdv := f.pop()
 			var static runtime.Value = runtime.NIL
@@ -501,6 +469,21 @@ func (v *VM) loop(f *frame) {
 			f.push(v.typeAssertOK(f, x, tdv))
 		case bytecode.OpInstantiate:
 			ntargs := int(ins.A)
+			if ntargs == 1 {
+				// `a[i]` with an identifier index compiles to this op
+				// too; a container base has nothing to instantiate.
+				base := f.stack[f.sp-2]
+				if dv, ok := runtime.Deref(base); ok {
+					base = dv
+				}
+				switch base.(type) {
+				case *runtime.Slice, *runtime.Map, *runtime.Named, string:
+					idx := f.pop()
+					f.pop()
+					f.push(v.index(f, base, idx))
+					continue
+				}
+			}
 			targs := make([]runtime.Value, ntargs)
 			v.profAllocs++
 			for i := ntargs - 1; i >= 0; i-- {
@@ -1139,6 +1122,50 @@ func (v *VM) loop(f *frame) {
 		default:
 			f.trap("unknown opcode %d", ins.Op)
 		}
+	}
+}
+
+// setRefs runs OpSetRefs over n targets; refsOnTop is the operand order of
+// a range assignment.
+func (v *VM) setRefs(f *frame, n int, refsOnTop bool) {
+	// `i, j = i+1, j-1` and `a, b := f()` dominate: up to three targets
+	// stay on the Go stack.
+	var valBuf, refBuf [3]runtime.Value
+	var vals, refs []runtime.Value
+	if n <= len(valBuf) {
+		vals, refs = valBuf[:n], refBuf[:n]
+	} else {
+		vals, refs = make([]runtime.Value, n), make([]runtime.Value, n)
+		v.profAllocs += 2
+	}
+	if refsOnTop {
+		// range-assign order: the iter pair is already pushed,
+		// the LHS refs (evaluated with pre-iteration operands)
+		// sit on top.
+		for i := n - 1; i >= 0; i-- {
+			refs[i] = f.pop()
+		}
+		for i := n - 1; i >= 0; i-- {
+			vals[i] = f.pop()
+		}
+	} else {
+		for i := n - 1; i >= 0; i-- {
+			vals[i] = f.pop()
+		}
+		for i := n - 1; i >= 0; i-- {
+			refs[i] = f.pop()
+		}
+	}
+	for i := 1; i < n; i++ {
+		// an earlier store overwrites arrays in place, and a
+		// later value may be read from the same one
+		// (`s.a, b = b, s.a`).
+		if holdsArray(vals[i]) {
+			vals[i] = valueCopy(vals[i])
+		}
+	}
+	for i := 0; i < n; i++ {
+		v.assignRef(f, refs[i], vals[i])
 	}
 }
 
