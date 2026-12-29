@@ -1,0 +1,18 @@
+*main.plain 0 false false
+ elem main.plain 0 *main.plain 0
+  false false true
+  k:"a"
+main.plain 0 false false
+main.pl 0 false false
+*main.pl 0 false false
+ elem main.pl 0 *main.pl 0
+  false false true
+*main.tagged 0 false false
+ elem main.tagged 0 *main.tagged 0
+  false false true
+  k:"b"
+5
+main.plain false
+main.plain false 9
+*main.plain false
+k:"b"

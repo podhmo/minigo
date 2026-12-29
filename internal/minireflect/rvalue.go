@@ -230,7 +230,34 @@ func (v *RValue) ifaceVal() any {
 		}
 		return &runtime.IfaceNil{Typ: td}
 	}
+	if tag == nil && v.ref == nil && v.td != nil && v.td.Kind == runtime.KindPointer && otherType(v.td.Elem, deref(x)) ||
+		tag == nil && otherType(v.td, x) {
+		return runtime.Copy(runtime.TagShared(v.td, x))
+	}
 	return runtime.Copy(v.get())
+}
+
+// otherType reports whether x is a struct, slice or map that keeps another
+// declared type than td, as the variable behind a converted pointer (*T)(p)
+// does: the views that Elem and Addr make of it have the type td.
+func otherType(td *runtime.TypeDef, x runtime.Value) bool {
+	var own *runtime.TypeDef
+	switch x := x.(type) {
+	case *runtime.Struct:
+		own = x.Def
+	case *runtime.Slice:
+		own = x.Typ
+	case *runtime.Map:
+		own = x.Typ
+	}
+	return own != nil && own.Spec != nil && td != nil && td.Spec != nil && own.Spec != td.Spec &&
+		td.Kind != runtime.KindInterface && !td.IfaceBase && td.Kind != runtime.KindAlias && td.HostNew == nil
+}
+
+// deref returns what the pointer x points to, or nil.
+func deref(x runtime.Value) runtime.Value {
+	v, _ := runtime.Deref(x)
+	return v
 }
 
 // mustValid traps on a zero/invalid Value like reflect does —
@@ -1049,6 +1076,10 @@ func (v *RValue) Field(i int) *RValue {
 	s := structOf(v.get())
 	if s == nil {
 		if rv, ok := v.hostStruct(); ok {
+			if x, ok := v.atomicValue(); ok && i == 0 {
+				td := &runtime.TypeDef{Name: "any", Kind: runtime.KindInterface}
+				return &RValue{e: v.e, vc: v.vc, val: x, td: td, ro: true}
+			}
 			f := v.e.wrapHost(v.vc, rv).Field(i)
 			f.ro = f.ro || v.ro
 			return f
@@ -1126,6 +1157,9 @@ func hostPointee(x any) (reflect.Value, bool) {
 func (v *RValue) hostStruct() (reflect.Value, bool) {
 	x := v.get()
 	if gv, ok := runtime.Unwrap(x).(*runtime.GoValue); ok {
+		if box, ok := gv.V.(atomicBox); ok && v.Kind() == reflect.Struct {
+			return atomicStruct(box), true
+		}
 		if inner, ok := gv.V.(*RValue); ok {
 			// a variable of type reflect.Value, viewed as ValueOf views it
 			if !inner.IsValid() {

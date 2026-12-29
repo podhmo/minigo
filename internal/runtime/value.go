@@ -183,6 +183,26 @@ func Tag(td *TypeDef, v Value) *Named {
 	return &Named{Typ: td, V: sv}
 }
 
+// TagShared is [Tag] for a value that may be a container of another declared
+// type, as in T(m) or T{...} for `type T M`. The container gets td for its own
+// type when M has methods: a host function (fmt, json) looks inside the tag and
+// would find them, and T has none of them.
+func TagShared(td *TypeDef, v Value) *Named {
+	switch c := v.(type) {
+	case *Slice:
+		if c.Typ != nil && c.Typ != td && len(c.Typ.Methods) > 0 {
+			v = ReheaderSlice(c, td)
+		}
+	case *Map:
+		if c.Typ != nil && c.Typ != td && len(c.Typ.Methods) > 0 {
+			h := c.Header()
+			h.Typ = td
+			v = h
+		}
+	}
+	return Tag(td, v)
+}
+
 // byteValues holds one shared byte-tagged value per byte.
 var byteValues = func() (vs [256]*Named) {
 	for i := range vs {
@@ -3246,10 +3266,7 @@ func ellipsisPos(x Value) (int64, bool) {
 	case int64:
 		return v, true
 	case *UConst:
-		if iv, ok := constant.Int64Val(constant.ToInt(v.V)); ok {
-			return iv, true
-		}
-		return 0, false
+		return ConstInt64(v)
 	case *GoValue:
 		// a host scalar key (`reflect.Bool` in gob's decOpTable) arrives
 		// boxed — read its integer kind like litKeyIndex's HostInt64.

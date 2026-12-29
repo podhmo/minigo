@@ -50,10 +50,16 @@ func scanFn(name string, heads int, headFn func(runtime.MemberCaller, []runtime.
 		}
 		ptrs := make([]any, len(args)-heads)
 		tds := make([]*runtime.TypeDef, len(args)-heads)
+		scanners := make([]bool, len(args)-heads)
 		for i, ref := range args[heads:] {
+			if m, ok := scanMethod(v, ref); ok {
+				ptrs[i], scanners[i] = &scriptScanner{c: v, scan: m}, true
+				continue
+			}
 			cur, ok := runtime.Deref(ref)
 			if !ok {
-				return stdlib.RetErr(0, fmt.Errorf("%s: argument %d is not a pointer", name, i+heads+1))
+				ptrs[i], scanners[i] = unscannable("type not a pointer: "+ScriptTypeString(ref)), true
+				continue
 			}
 			// the host mirror erases the pointee's declared tag —
 			// `var m MyInt; Sscan("5", &m)` — so capture it for the
@@ -74,6 +80,12 @@ func scanFn(name string, heads int, headFn func(runtime.MemberCaller, []runtime.
 			}
 			if bn := runtime.BasicNameOf(scanTd); bn != "" {
 				t = runtime.HostBasicType(runtime.BasicTypedef(bn))
+			} else if runtime.ByteSliceTyp(scanTd) {
+				t = reflect.TypeFor[[]byte]()
+			}
+			if t == nil && !scalarNative(cur) {
+				ptrs[i], scanners[i] = unscannable("can't scan type: "+ScriptTypeString(ref)), true
+				continue
 			}
 			if t == nil && tds[i] != nil {
 				t = runtime.HostReflectType(tds[i])
@@ -103,6 +115,9 @@ func scanFn(name string, heads int, headFn func(runtime.MemberCaller, []runtime.
 		// gc stores whatever it managed to scan even on error, so the
 		// write-back runs unconditionally.
 		for i, ref := range args[heads:] {
+			if scanners[i] {
+				continue
+			}
 			out := stdlib.ScriptVal(reflect.ValueOf(ptrs[i]).Elem().Interface())
 			if tds[i] != nil {
 				out = runtime.Tag(tds[i], out)
@@ -111,6 +126,55 @@ func scanFn(name string, heads int, headFn func(runtime.MemberCaller, []runtime.
 		}
 		return stdlib.RetErr(n, err)
 	}}
+}
+
+// unscannable is an operand that fmt's scan functions cannot fill: it fails
+// with their message when it is its turn.
+type unscannable string
+
+func (u unscannable) Scan(fmt.ScanState, rune) error { return errors.New(string(u)) }
+
+// scalarNative reports whether x holds a number, string or bool, or a value
+// of the host's.
+func scalarNative(x runtime.Value) bool {
+	switch runtime.Unwrap(x).(type) {
+	case int64, float64, string, bool, *runtime.UConst, *runtime.GoValue:
+		return true
+	}
+	return false
+}
+
+// scriptScanner is the fmt.Scanner of a script value.
+type scriptScanner struct {
+	c    runtime.MemberCaller
+	scan runtime.Value
+}
+
+func (s *scriptScanner) Scan(state fmt.ScanState, verb rune) error {
+	r, err := runtime.CallMethod(s.c, s.scan, []runtime.Value{
+		&runtime.GoValue{V: state},
+		runtime.Tag(runtime.BasicTypedef("rune"), int64(verb)),
+	})
+	if err != nil {
+		return err
+	}
+	return hostbridge.HostErrOf(s.c, r)
+}
+
+// scanMethod returns the Scan method of x if x is a fmt.Scanner.
+func scanMethod(v runtime.VMCaller, x runtime.Value) (runtime.Value, bool) {
+	if _, ok := hostbridge.GoNative(x).(fmt.Scanner); ok {
+		return nil, false // the host's own
+	}
+	m, ok := runtime.IfaceMember(v, x, "Scan")
+	if !ok {
+		return nil, false
+	}
+	if bm, ok := m.(*runtime.BoundMethod); ok && bm.Fn != nil && bm.Fn.Decl != nil &&
+		(bm.Fn.Decl.Type.Params.NumFields() != 2 || bm.Fn.Decl.Type.Results.NumFields() != 1) {
+		return nil, false // the Scan of a database/sql.Scanner
+	}
+	return m, true
 }
 
 // scanReader converts an Fscan family's leading reader arg, accepting
@@ -2316,6 +2380,38 @@ func (s *fmtValue) render(verb rune, f fmt.State) string {
 	return s.renderValue(s.x, verb, f)
 }
 
+// convertedPointee returns the struct, slice or map that the pointer p points
+// to as a value of the type p's tag names: in (*T)(q) the variable of q keeps
+// its own type, whose methods T does not have. ok is false when p does not
+// point to such a value or its type is the one the tag names.
+func (s *fmtValue) convertedPointee(p *runtime.Named) (v runtime.Value, ok bool) {
+	c, ok := s.c.(runtime.ElemTyper)
+	if !ok || p.Typ.Kind != runtime.KindPointer {
+		return nil, false
+	}
+	td, err := c.ElemOf(p.Typ)
+	if err != nil || td == nil || td.Name == "" || td.HostNew != nil {
+		return nil, false
+	}
+	x, ok := runtime.Deref(p.V)
+	if !ok {
+		return nil, false
+	}
+	switch x := runtime.Unwrap(x).(type) {
+	case *runtime.Struct:
+		return runtime.Tag(td, x), x.Def != td
+	case *runtime.Slice:
+		c := *x
+		c.Typ = td
+		return &c, x.Typ != td
+	case *runtime.Map:
+		c := x.Header()
+		c.Typ = td
+		return c, x.Typ != td
+	}
+	return nil, false
+}
+
 func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 	// Go's fmt has no render-depth cap — a deeply nested composite
 	// prints every level (issue29264), and a cyclic one overflows the
@@ -2410,7 +2506,29 @@ func (s *fmtValue) renderValue(x runtime.Value, verb rune, f fmt.State) string {
 				depth = s.depth // type P *T prints as *T does: &{...}
 			}
 		}
-		return (&fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: depth, hide: s.hide}).render(verb, f)
+		inner := &fmtValue{c: s.c, nilSyntax: s.nilSyntax, x: v.V, et: v.Typ, depth: depth, hide: s.hide}
+		if verb == 'p' || v.Typ == nil || v.Typ.Kind == runtime.KindInterface || v.Typ.IfaceBase {
+			return inner.render(verb, f)
+		}
+		switch p := v.V.(type) {
+		case *runtime.Struct:
+			if p.Def != nil && p.Def != v.Typ && len(p.Def.Methods) > 0 {
+				def := runtime.StructShape(p.Def)
+				def.Name, def.Pkg = v.Typ.Name, v.Typ.Pkg // for %#v
+				inner.x = &runtime.Struct{Def: def, Fields: p.Fields}
+			}
+		case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
+			if pv, ok := s.convertedPointee(v); ok {
+				if s.depth > 0 {
+					return inner.renderValue(p, verb, f)
+				}
+				return "&" + s.child(pv, nil).render(verb, nested(f))
+			}
+			if v.Typ.Name != "" && v.Typ.File != nil {
+				return inner.renderValue(p, verb, f) // type P *T has no methods
+			}
+		}
+		return inner.render(verb, f)
 	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
 		dv, ok := runtime.Deref(v)
 		if !ok {

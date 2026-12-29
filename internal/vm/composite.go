@@ -3367,7 +3367,7 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			// is the underlying composite built through the same kind
 			// switch, tagged with the declared type — the struct fill
 			// below would produce a bogus empty *Struct.
-			return &runtime.Named{Typ: td, V: v.compositeOf(f, etd, n, kv, raw)}
+			return runtime.TagShared(td, v.compositeOf(f, etd, n, kv, raw))
 		}
 		z := v.zeroValue(f, td)
 		wrap, _ := z.(*runtime.Named)
@@ -3650,14 +3650,7 @@ func lenConstInt(x runtime.Value) (int64, bool) {
 	case int64:
 		return v, true
 	case *runtime.UConst:
-		iv := v.V
-		if iv.Kind() != constant.Int {
-			var ok bool
-			if iv, ok = toIntConst(iv); !ok {
-				return 0, false
-			}
-		}
-		return constant.Int64Val(iv)
+		return runtime.ConstInt64(v)
 	case *runtime.GoValue:
 		// a constant of a bound package's type, such as reflect.Bool
 		switch rv := hostbridge.RVOf(v.V); {

@@ -291,6 +291,11 @@ func (e *Env) keyOf(td *runtime.TypeDef) string {
 			return e.keyOf(t)
 		}
 	}
+	if rt := hostSliceType(td); rt != nil && td.Name != "" {
+		// json.RawMessage is jsontext.Value under another name, the one that
+		// its values give
+		return hostTypeKey(rt)
+	}
 	if td.Name != "" {
 		name := td.Name
 		if td.Spec == nil && td.Pkg == nil && name == "any" {
@@ -1038,6 +1043,9 @@ func (t *RType) hostStruct() *RType {
 		return nil
 	}
 	rt := t.e.hostRTOf(td)
+	if at := atomicType(td, rt); at != nil {
+		return &RType{e: t.e, rt: at}
+	}
 	if rt == nil || rt.Kind() != reflect.Struct || isFacade(rt) {
 		return nil
 	}

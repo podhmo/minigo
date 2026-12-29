@@ -107,3 +107,32 @@ func WrapReplayAtKind(u *UConst, k reflect.Kind) (int64, bool) {
 		return WrapReplay(u, func(x int64) int64 { return int64(uint64(x)) })
 	}
 }
+
+// ConstInt64 is the value of an integer constant as an int, false when u is
+// not one or does not fit. Readers that need no other type use it instead
+// of u.V, which lacks the operations still deferred on a Wrap constant.
+func ConstInt64(u *UConst) (int64, bool) {
+	if u.Wrap && u.V.Kind() == constant.Int {
+		return WrapReplay(u, nil)
+	}
+	iv := constant.ToInt(u.V)
+	if iv.Kind() != constant.Int {
+		return 0, false
+	}
+	return constant.Int64Val(iv)
+}
+
+// ConstDeclared returns the value of a constant declaration. A constant is
+// never the result of a non-constant shift: Wrap is only left on one when
+// the shift count's type hid from the compiler that it is constant.
+func ConstDeclared(v Value) Value {
+	u, ok := v.(*UConst)
+	if !ok || !u.Wrap || u.V.Kind() != constant.Int {
+		return v
+	}
+	n, ok := WrapReplay(u, nil)
+	if !ok || n < 0 { // 1<<63, for one, which a uint64 can hold
+		return v
+	}
+	return &UConst{V: constant.MakeInt64(n), Rune: u.Rune}
+}

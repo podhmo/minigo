@@ -314,6 +314,14 @@ func anonShell(td *TypeDef) *TypeDef {
 		LocalTypes: td.LocalTypes, Fields: td.Fields, FTags: td.FTags, EmbedIdx: td.EmbedIdx}
 }
 
+// StructShape returns the unnamed struct type that td, a struct type, is
+// declared as: the fields of td without its methods.
+func StructShape(td *TypeDef) *TypeDef {
+	return &TypeDef{Kind: KindStruct, Anon: TypeExpr(td), Pkg: td.Pkg, File: td.File, Binds: td.Binds,
+		LocalTypes: td.LocalTypes, Fields: td.Fields, FTags: td.FTags,
+		EmbedIdx: td.EmbedIdx, EmbedSpecs: td.EmbedSpecs, Embeds: td.Embeds}
+}
+
 // convStructTagBlind compares two struct shapes field by field: names
 // must match exactly while each field's type compares tag-blind. The
 // field type exprs come from the struct's own AST; a typedef without

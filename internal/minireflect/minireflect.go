@@ -664,9 +664,9 @@ func (e *Env) new_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 		return nil, fmt.Errorf("reflect.New: arg is %T, not a reflect.Type", args[0])
 	}
 	if t.rt != nil && hostSliceType(t.td) == nil {
-		// a struct type that scripts can name gets the variable new(T)
+		// a struct or number type that scripts can name gets the variable new(T)
 		// gives, whose values compare like those of any other variable
-		twin := e.structTwin(t.rt)
+		twin := e.variableTwin(t.rt)
 		if twin == nil {
 			return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.New(t.rt)}), nil
 		}
@@ -681,14 +681,20 @@ func (e *Env) new_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.Cell{Elem: e.zeroOf(vc, t.td), Typ: t.td}, td: ptd}), nil
 }
 
-// structTwin returns the typedef that scripts use for the host struct type
-// rt, or nil when they have none.
-func (e *Env) structTwin(rt reflect.Type) *runtime.TypeDef {
-	if e.h.HostTwin == nil || rt.Kind() != reflect.Struct || rt.Name() == "" {
+// variableTwin returns the typedef that scripts use for the host struct or
+// basic type rt, or nil when they have none.
+func (e *Env) variableTwin(rt reflect.Type) *runtime.TypeDef {
+	if e.h.HostTwin == nil || rt.Name() == "" || rt.PkgPath() == "" {
 		return nil
 	}
 	td := e.h.HostTwin(rt)
-	if td == nil || td.HostNew == nil {
+	if td == nil {
+		return nil
+	}
+	if td.Kind == runtime.KindNamedBasic && (rt.Kind() <= reflect.Complex128 || rt.Kind() == reflect.String) {
+		return td // time.Duration
+	}
+	if rt.Kind() != reflect.Struct || td.HostNew == nil {
 		return nil
 	}
 	if t := reflect.TypeOf(td.HostNew()); t != rt && t != reflect.PointerTo(rt) {

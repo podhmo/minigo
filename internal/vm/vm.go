@@ -481,6 +481,12 @@ func (v *VM) readConverted(f *frame, ptrTd *runtime.TypeDef, dv runtime.Value) r
 		}
 		return runtime.Tag(et, dv) // Tag unwraps internally
 	}
+	if _, isStruct := runtime.Unwrap(dv).(*runtime.Struct); isStruct && tagIsNamed(et) {
+		// only the field tags differ, which a conversion ignores
+		if cv, err := v.convertFrom(et, runtime.Unwrap(dv), nil); err == nil {
+			return cv
+		}
+	}
 	return v.coerce(f, dv, et)
 }
 
@@ -1004,7 +1010,7 @@ func (v *VM) wrapZero(td *runtime.TypeDef, z runtime.Value) runtime.Value {
 	if _, ok := z.(runtime.Nil); ok {
 		return z
 	}
-	return runtime.Tag(td, z)
+	return runtime.TagShared(td, z)
 }
 
 // Zero implements [runtime.VMCaller].
