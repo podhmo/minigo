@@ -74,17 +74,19 @@ func TestProfilerStopFreezesTick(t *testing.T) {
 	}
 }
 
+func profTestFrame(name string, pos token.Pos) *frame {
+	return &frame{
+		fn: &runtime.Function{Name: name},
+		ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
+		ip: 1,
+	}
+}
+
 // TestProfilerChargeCopiesNewStacks: scratch reuse must not let a later
 // scan rewrite the stack stored for an earlier key.
 func TestProfilerChargeCopiesNewStacks(t *testing.T) {
 	p := testProfiler()
-	fr := func(name string, pos token.Pos) *frame {
-		return &frame{
-			fn: &runtime.Function{Name: name},
-			ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
-			ip: 1,
-		}
-	}
+	fr := profTestFrame
 	outerA, innerA := fr("outerA", 10), fr("innerA", 20)
 	outerB, innerB := fr("outerB", 30), fr("innerB", 40)
 	framesA := []*frame{outerA, innerA}
@@ -120,13 +122,7 @@ func TestProfilerRepeatedChargeAllocation(t *testing.T) {
 
 func TestProfilerTimeAndAllocSamplesStayIndependent(t *testing.T) {
 	p := testProfiler()
-	fr := func(name string, pos token.Pos) *frame {
-		return &frame{
-			fn: &runtime.Function{Name: name},
-			ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
-			ip: 1,
-		}
-	}
+	fr := profTestFrame
 	root, mid, leaf := fr("root", 10), fr("mid", 20), fr("leaf", 30)
 	deep := []*frame{root, mid, leaf}
 	shallow := []*frame{root}
