@@ -223,6 +223,9 @@ func TestLazySizeofCall(t *testing.T) {
 
 // TestLazyValueForms is the other side of TestLazyTypeOnlyForms: a form that
 // uses a value of another package, or calls into it, initializes it first.
+// That holds even for a constant and for a function that reads no package
+// variable. Answering those from the index would make http.StatusOK cheaper,
+// but would run an init later than now, or not at all; it was decided against.
 func TestLazyValueForms(t *testing.T) {
 	const dir = "./testdata/lazypin/forms"
 	for _, mode := range lazyModes() {
