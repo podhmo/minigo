@@ -49,9 +49,15 @@ func wrapFuncWithMode(name string, fn any, box func(any) runtime.Value, keepErr 
 	}
 	ft := rv.Type()
 	nin := ft.NumIn()
+	direct := directCall(fn)
 	return &runtime.BuiltinFunc{Name: name, Target: fn, WrapsTarget: true, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		// no recover(): a stdlib panic must reach the VM so a script
 		// recover() sees it — the same contract h.fn bindings keep.
+		if direct != nil {
+			if res, ok := direct(args); ok {
+				return box(res), nil
+			}
+		}
 		variadic := ft.IsVariadic()
 		if (!variadic && len(args) != nin) || (variadic && len(args) < nin-1) {
 			return nil, fmt.Errorf("%s: got %d argument(s)", name, len(args))

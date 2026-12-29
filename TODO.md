@@ -131,7 +131,9 @@ migration; history above that point lives in the source repository.
 
 - [ ] **perf: cache builtin typedefs on the VM** ([docs/sketch/ja/improvement-ideas.md](./docs/sketch/ja/improvement-ideas.md) P2): after the `retypeStore` fast path, cache builtin typedefs on the VM so remaining `typeOfValue` calls stop taking the environment lock.
 
-- [ ] **perf: slow public-library tests, second season** ([#1747](https://github.com/podhmo/minigo/issues/1747)): arithmetic on `uint64` and the other 64-bit unsigned types takes over twice as long as on `int`, and `pkg.Name` of another package is resolved on every read, without the site cache that `OpGlobal` has.
+- [-] **perf: slow public-library tests, second season** ([#1747](https://github.com/podhmo/minigo/issues/1747)): the causes that could be narrowed down are fixed: arithmetic on the 64-bit unsigned types, reads of another package's names, calls of small host functions, and calls of the `reflect` accessors.
+  - [ ] `compress/flate` still runs interpreted, which x/mod zip `TestCreateSizeLimits` and echo `TestDecompressDefaultLimitStreaming` spend 80% and 99% of their time in. Decide whether to bind it: bytes in, bytes out, and the only callbacks are `io.Reader` and `io.Writer`.
+  - [ ] in the remaining tests the time is spread over all instructions. Measure them again after the changes to the instructions below.
 
 - [ ] **perf: run frequent instruction sequences as one** ([docs/sketch/ja/investigation-vm-instruction-cost.md](./docs/sketch/ja/investigation-vm-instruction-cost.md) F): local/constant operands with their `OpBinary` and the `OpJumpFalse` after it, and the `OpGlobal`, `OpLocalType`, `OpCoerce` that type every parameter and result. A prototype took 7% off nine library tests. Replace only the first instruction of a sequence, so jumps into it and error positions keep working. Let `byte` and other tagged integers take the short path too, and write results over the operands in place (E in the report).
 

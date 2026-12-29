@@ -162,7 +162,7 @@ func (v *VM) resolveGlobalKindMode(f *frame, name string, qualifier bool) (val r
 			return c.Value(), nil, false, nil
 		}
 		if _, cached := imported.Globals.Get(name); !cached {
-			imported.Globals.Set(name, mv) // see selectMember's ImportRef case
+			imported.Globals.Set(name, mv) // see importMember
 		}
 		return mv, nil, false, nil
 	}
