@@ -72,10 +72,10 @@ _, err = p.WriteTo(f)
   safepoint costs one nil check, which is not measurable.
 - **When on, it adds measurable but bounded overhead.** On the pinned
   goldmark `TestManyCDATAPerformance` workload used for interpreter
-  performance work, a representative run was 34.57s without `--scriptprofile`
-  and 37.25s with it (about 8%). The allocation profile total stayed at the
-  unprofiled workload's size (about 5.0GB); the profiler's repeated stack keys
-  reuse scratch storage rather than allocating a key per safepoint.
+  performance work, a representative run was 20.6s without `--scriptprofile`
+  and 22.1s with it (about 7%). A safepoint walks only the frames that were
+  pushed since the last charge, so the overhead does not grow with recursion
+  depth, and each distinct stack is stored once.
 
 ### Interpreter profiles
 

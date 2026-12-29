@@ -43,7 +43,7 @@ func (v *VM) exec(f *frame) {
 	if v.H.Prof != nil {
 		v.profCheckNow()
 	}
-	v.frames = append(v.frames, f)
+	v.pushFrame(f)
 	if v.H.Prof != nil {
 		// the callee's setup allocations (its frame's cells, argbuf)
 		// belong to its stack, not the caller's call line.

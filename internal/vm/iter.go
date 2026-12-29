@@ -408,6 +408,10 @@ func (v *VM) driveFuncIter(f *frame, it *runtime.Iterator, nvars, top, end int) 
 					it.Exited = true // body died on panic — loop is over
 				}
 			}()
+			if v.H.Prof != nil && fIdx >= 0 {
+				v.profEnterBody(fIdx)
+				defer v.profLeaveBody()
+			}
 			f.ip = bodyStart
 			v.runBounded(f, top, end)
 			completed = true
