@@ -1,0 +1,5 @@
+*interface { Error() string }
+*error
+*struct { X error } *struct { X interface { Error() string } }
+2
+true true true false true false false

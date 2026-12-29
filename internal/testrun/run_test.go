@@ -116,6 +116,12 @@ ok  	github.com/podhmo/minigo/internal/testrun/testdata/pass	0.00s
 	}
 }
 
+func TestInternalTest(t *testing.T) {
+	if got, err := run(t, "testdata/internaltest", nil); err != nil {
+		t.Fatalf("Run: %v\n%s", err, got)
+	}
+}
+
 func TestOwnT(t *testing.T) {
 	got, err := run(t, "testdata/ownt", func(o *testrun.Options) { o.Verbose = true })
 	if err != nil {

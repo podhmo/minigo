@@ -221,6 +221,7 @@ const (
 	KeepPointee   = -3 // the variable the OpDeref of Sites[C] read
 	KeepRangeKey  = -4 // the first variable of the range over local C's iterator
 	KeepRangeElem = -5 // the second one
+	KeepSubject   = -6 // the type switch subject in local C, whose variable has its type
 )
 
 // KeepBase as the B operand of an OpInstantiate, OpIndexOK, OpRecv, OpRecvOK

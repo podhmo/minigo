@@ -6,6 +6,7 @@ import (
 	"math"
 	"reflect"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -129,7 +130,7 @@ func InterfaceTyp(name string, rt reflect.Type) *runtime.TypeDef {
 			Type:  typeExprOf(m.Type, named),
 		})
 	}
-	td := &runtime.TypeDef{Name: name, Anon: it}
+	td := &runtime.TypeDef{Name: name, Anon: it, HostIface: rt}
 	runtime.SetInterfaceShape(td, it)
 	return td
 }
@@ -562,6 +563,14 @@ func GoValueOf(rv reflect.Value) runtime.Value {
 	}
 }
 
+var looseType = reflect.TypeFor[minireflect.Loose]()
+
+// IfaceResult reports whether result i of the host function type ft is an
+// interface to the script.
+func IfaceResult(ft Type, i int) bool {
+	return ft.Out(i).Kind() == reflect.Interface && ft.Out(i) != looseType
+}
+
 // GoSlotValueOf is GoValueOf for a value read out of a host interface
 // slot — a host call's `any` result (sync.Map.Load, context.Value,
 // atomic.Value.Load), a callback's `any` param (sync.Map.Range), an
@@ -603,3 +612,11 @@ func GoSlotValueOf(rv reflect.Value) runtime.Value {
 	}
 	return GoValueOf(rv)
 }
+
+// EngineType reports whether rt is declared by minigo itself: a facade that
+// stands for a type of the package it is bound in, under another name.
+func EngineType(rt Type) bool {
+	return strings.HasPrefix(rt.PkgPath(), enginePrefix)
+}
+
+var enginePrefix = strings.TrimSuffix(reflect.TypeFor[sliceReg]().PkgPath(), "hostbridge") // .../internal/

@@ -3,6 +3,7 @@ package mtesting
 import (
 	"errors"
 	"fmt"
+	"go/ast"
 	"reflect"
 	"testing"
 
@@ -62,17 +63,37 @@ var testingTB = &runtime.TypeDef{
 	},
 }
 
+// internalTest is testing.InternalTest, a struct that holds a test of the
+// script, whose *testing.T is td. testify's suite builds one per method.
+func internalTest(td *runtime.TypeDef) *runtime.TypeDef {
+	return &runtime.TypeDef{
+		Name:   "testing.InternalTest",
+		Kind:   runtime.KindStruct,
+		Fields: []string{"Name", "F"},
+		Binds:  map[string]runtime.Value{"T": td},
+		Anon: &ast.StructType{Fields: &ast.FieldList{List: []*ast.Field{
+			{Names: []*ast.Ident{ast.NewIdent("Name")}, Type: ast.NewIdent("string")},
+			{Names: []*ast.Ident{ast.NewIdent("F")}, Type: &ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{
+				{Type: &ast.StarExpr{X: ast.NewIdent("T")}},
+			}}}},
+		}}},
+	}
+}
+
 // Symbols returns the bind map the runner installs as "testing" on its
 // dedicated engine: the *testing.T typedef for test signatures,
 // testing.M, placeholder B/F/TB typedefs for detection, testing.Short/Verbose,
 // and the __run entry the runner calls to run top-level tests.
 func Symbols(s *Suite) map[string]runtime.Value {
+	testT := stdlib.HostType("testing.T", func() any { return &T{} })
 	return map[string]runtime.Value{
-		"T":  stdlib.HostType("testing.T", func() any { return &T{} }),
+		"T":  testT,
 		"B":  stdlib.HostType("testing.B", func() any { return &B{} }),
 		"F":  stdlib.HostType("testing.F", func() any { return &F{} }),
 		"M":  stdlib.HostType("testing.M", func() any { return &M{} }),
 		"TB": testingTB,
+
+		"InternalTest": internalTest(testT),
 		"Short": &runtime.BuiltinFunc{Name: "testing.Short", Fn: func(_ runtime.VMCaller, _ []runtime.Value) (runtime.Value, error) {
 			return s.Short, nil
 		}},

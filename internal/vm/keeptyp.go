@@ -36,6 +36,12 @@ func (v *VM) keepTyp(f *frame, x runtime.Value, ins bytecode.Instruction) *runti
 		}
 		return nil
 	}
+	if ins.B == bytecode.KeepSubject {
+		if td := f.localTyp(int(ins.C)); td != nil {
+			return td
+		}
+		return unknownIface // or it could not be switched on
+	}
 	td := v.namedContainerTyp(x)
 	if ins.B > 0 {
 		// the result may be an interface, which the variable then keeps
@@ -92,7 +98,7 @@ func (v *VM) elementTyp(x runtime.Value) *runtime.TypeDef {
 		switch t := hostbridge.TypeOf(c.V); t.Kind() {
 		case hostbridge.KindSlice, hostbridge.KindArray, hostbridge.KindMap, hostbridge.KindChan:
 			if t.Elem().Kind() == hostbridge.KindInterface {
-				return anyResult
+				return v.hostIfaceTyp(t.Elem())
 			}
 		}
 		return nil
@@ -120,7 +126,12 @@ func (v *VM) pointeeTyp(x runtime.Value) *runtime.TypeDef {
 	case *runtime.IndexRef:
 		return v.elementTyp(p.Base)
 	case *runtime.FieldRef:
-		return v.fieldContainerTyp(p.Base, p.Name)
+		if st, i, ok := p.Find(); ok && st.Def != nil {
+			if fts := v.fieldTypedefs(st.Def); i < len(fts) {
+				return fts[i]
+			}
+		}
+		return v.fieldDeclTyp(p.Base, p.Name)
 	}
 	return nil
 }
@@ -224,8 +235,8 @@ func (v *VM) declaredResult(fn runtime.Value, i int) *runtime.TypeDef {
 		if ft == nil || ft.Kind() != hostbridge.KindFunc || i >= ft.NumOut() {
 			return nil
 		}
-		if ft.Out(i).Kind() == hostbridge.KindInterface {
-			return anyResult
+		if hostbridge.IfaceResult(ft, i) {
+			return v.hostIfaceTyp(ft.Out(i))
 		}
 		return hostResult
 	}
@@ -317,20 +328,56 @@ func fieldExpr(fl *ast.FieldList, i int) ast.Expr {
 	return nil
 }
 
-// pointerResult stands for any pointer type in the answer of declaredResult,
-// anyResult for any interface type a host function returns and hostResult for
-// any other one, since the caller only tells the two apart.
+// pointerResult stands for any pointer type in the answer of declaredResult
+// and hostResult for any host type that is no interface, since the caller only
+// tells those from an interface. unknownIface is an interface type of which
+// nothing else is known.
 var (
 	pointerResult = &runtime.TypeDef{Kind: runtime.KindPointer}
 	hostResult    = &runtime.TypeDef{Kind: runtime.KindNamedBasic}
 	anyResult     = &runtime.TypeDef{Kind: runtime.KindInterface}
+	unknownIface  = &runtime.TypeDef{Kind: runtime.KindInterface}
 )
 
-// fieldContainerTyp is the declared type of the field x.name selects,
-// when that is a named container type or an interface; nil for any other field and for a
-// method. As in Go, the shallowest member wins, and each embedded type
-// counts once.
+// hostIfaceTyp is the typedef of the host interface type rt: the one its
+// package binds or declares, or one made up under the same name when the
+// package is not loaded.
+func (v *VM) hostIfaceTyp(rt hostbridge.Type) *runtime.TypeDef {
+	switch {
+	case rt == hostbridge.ErrorType:
+		return v.builtinTypedef("error")
+	case rt.Name() == "" && rt.NumMethod() == 0:
+		return anyResult
+	case rt.Name() == "" || hostbridge.EngineType(rt):
+		return unknownIface
+	}
+	if td := v.hostIfaces[rt]; td != nil {
+		return td
+	}
+	var td *runtime.TypeDef
+	if v.H.HostTwin != nil {
+		td = v.H.HostTwin(rt)
+	}
+	if td == nil {
+		td = hostbridge.InterfaceTyp(rt.PkgPath()+"."+rt.Name(), rt)
+	}
+	if v.hostIfaces == nil {
+		v.hostIfaces = map[hostbridge.Type]*runtime.TypeDef{}
+	}
+	v.hostIfaces[rt] = td
+	return td
+}
+
+// fieldContainerTyp is the declared type of the field x.name selects, when
+// that is a named container type or an interface; nil for any other member.
 func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
+	return v.keepable(v.fieldDeclTyp(x, name))
+}
+
+// fieldDeclTyp is the declared type of the field x.name selects; nil for a
+// method and when it is not known. As in Go, the shallowest member wins, and
+// each embedded type counts once.
+func (v *VM) fieldDeclTyp(x runtime.Value, name string) *runtime.TypeDef {
 	level := []runtime.Value{x}
 	seen := map[*runtime.TypeDef]bool{}
 	var host hostbridge.Type // the shallowest field found below a host embed
@@ -356,7 +403,7 @@ func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
 			fts := v.fieldTypedefs(s.Def)
 			if i := slices.Index(s.Def.Fields, name); i >= 0 {
 				if i < len(fts) {
-					return v.keepable(fts[i])
+					return fts[i]
 				}
 				return nil
 			}
@@ -379,7 +426,19 @@ func (v *VM) fieldContainerTyp(x runtime.Value, name string) *runtime.TypeDef {
 		return nil
 	}
 	if host.Kind() == hostbridge.KindInterface {
-		return anyResult
+		return v.hostIfaceTyp(host)
 	}
 	return v.hostContainerTyp(host)
+}
+
+// sameIface reports whether the interface typedefs a and b, no aliases, are
+// one type. One of them may be made up by hostIfaceTyp.
+func (v *VM) sameIface(a, b *runtime.TypeDef) bool {
+	if a.HostIface != nil && (a.HostIface == b.HostIface || v.hostTypedefIs(a.HostIface, b)) {
+		return true
+	}
+	if e := v.builtinTypedef("error"); (a == e) != (b == e) {
+		return false // interface{ Error() string } is another type
+	}
+	return v.sigTypEq(a, b)
 }

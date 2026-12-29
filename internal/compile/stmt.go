@@ -1222,8 +1222,17 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		return
 	}
 	c.expr(subj)
-	tagSlot := c.fs.declare(c.fresh("$tsubj"), token.NoPos)
+	tagName := c.fresh("$tsubj")
+	tagSlot := c.fs.declare(tagName, token.NoPos)
 	c.emit(bytecode.OpNewLocal, tagSlot, 0, subj.Pos())
+	// the type of an interface-typed v shows only through &v and a store
+	stamp := varName != "" && varName != "_" && c.evalBody != nil && c.reassignedNames()[varName]
+	if stamp {
+		tag := &ast.Ident{NamePos: subj.Pos(), Name: tagName}
+		c.stampBinds([]ast.Expr{tag}, []ast.Expr{subj}, bytecode.OpCoerce, bytecode.OpKeepTyp, func(*ast.Ident) (int, bool) {
+			return tagSlot, true
+		})
+	}
 	cc := &ctrlCtx{labels: c.takeLabels()}
 	c.ctrl = append(c.ctrl, cc)
 
@@ -1267,8 +1276,14 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 		if varName != "" && varName != "_" {
 			slot := c.fs.declare(varName, clause.Pos())
 			c.emit(bytecode.OpNewLocal, slot, 0, clause.Pos())
-			if len(clause.List) == 1 && !c.isIfaceTypeExpr(clause.List[0]) {
+			switch narrowed := len(clause.List) == 1 && !isNilIdent(clause.List[0]); {
+			case narrowed && stamp:
+				c.typeExpr(clause.List[0])
+				c.emit(bytecode.OpCoerce, slot, 0, clause.Pos())
+			case narrowed && !c.isIfaceTypeExpr(clause.List[0]):
 				c.keepTyp(bytecode.OpKeepTyp, slot, opTyp{te: clause.List[0]}, nil, 0, clause.Pos())
+			case stamp:
+				c.emit3(bytecode.OpKeepTyp, slot, bytecode.KeepSubject, tagSlot, clause.Pos())
 			}
 		} else {
 			c.emit(bytecode.OpPop, 0, 0, clause.Pos())
@@ -1289,6 +1304,9 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 			slot := c.fs.declare(varName, st.Pos())
 			c.emit(bytecode.OpLocal, tagSlot, 0, st.Pos())
 			c.emit(bytecode.OpNewLocal, slot, 0, st.Pos())
+			if stamp {
+				c.emit3(bytecode.OpKeepTyp, slot, bytecode.KeepSubject, tagSlot, st.Pos())
+			}
 		}
 		for _, bs := range defaultBody {
 			c.stmt(bs)
@@ -1297,4 +1315,9 @@ func (c *compiler) typeSwitchStmt(st *ast.TypeSwitchStmt) {
 	}
 	c.patchFallthroughTraps(st.Pos(), pendingFalls)
 	c.endCtrlBlock(cc, jumpOuts)
+}
+
+func isNilIdent(e ast.Expr) bool {
+	id, ok := ast.Unparen(e).(*ast.Ident)
+	return ok && id.Name == "nil"
 }

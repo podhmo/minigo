@@ -69,6 +69,8 @@ type VM struct {
 	// hostTds holds the named host types hostTypedefOf is walking the
 	// element of.
 	hostTds map[hostbridge.Type]*runtime.TypeDef
+	// hostIfaces memoizes hostIfaceTyp.
+	hostIfaces map[hostbridge.Type]*runtime.TypeDef
 
 	// frames is the live call stack (innermost last); recover() consults it.
 	frames []*frame

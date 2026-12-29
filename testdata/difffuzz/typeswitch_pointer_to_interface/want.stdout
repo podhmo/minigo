@@ -1,0 +1,31 @@
+iface 2 R stringer E string **string **any iface
+iface string true false false true true false
+iface iface string false
+iface iface iface [0 1 2]
+iface iface [p 7]
+iface iface true iface iface true
+iface iface ifacetrue iface iface iface iface iface string **string **any
+iface
+iface iface iface iface ? *main.S
+iface
+*interface {} 2.5
+*error true
+*error true false
+*interface {}
+1
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*any *any *any *any false true
+*interface {} *interface {} *interface {} *interface {}
+*error
+other

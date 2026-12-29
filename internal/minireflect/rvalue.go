@@ -2454,10 +2454,16 @@ func (v *RValue) Bool() bool {
 	return false
 }
 
+// Loose is the result type of a facade method whose value has one type in Go
+// and several here: Bytes of a reflect.Value answers a host []byte or a script
+// slice. Unlike a result of type any, it does not make a variable bound to it
+// an interface.
+type Loose any
+
 // Bytes returns a []byte for a host value and a *[runtime.Slice] for a
 // script value. Like reflect, the result shares the original's elements,
 // so writes through it reach the original.
-func (v *RValue) Bytes() any {
+func (v *RValue) Bytes() Loose {
 	// This holds even for an unexported field's slice: Go's Bytes ignores
 	// the read-only flag.
 	v.mustValid("Bytes")
@@ -2490,9 +2496,14 @@ func (v *RValue) Bytes() any {
 		plain("reflect.Value.Bytes of unaddressable byte array")
 	}
 	st := s.Typ
-	if st == nil {
-		st = v.e.compositeTd(runtime.KindSlice, &runtime.TypeDef{Name: "byte"})
+	if st == nil || et == nil || runtime.ByteTyp(v.e.peelAlias(et)) {
+		// Go returns a []byte whatever the type of v is
+		st = v.e.compositeTd(runtime.KindSlice, runtime.BasicTypedef("byte"))
 	}
+	if kind == reflect.Slice && v.IsNil() {
+		return []byte(nil)
+	}
+	// elements of a named byte type keep it, and with it their slice does
 	return runtime.ReheaderSlice(s, st)
 }
 
@@ -3742,7 +3753,7 @@ func (v *RValue) Pointer() uintptr {
 
 // UnsafePointer returns, for a script value, the value itself instead of
 // an address, or nil for a nil pointer (or empty string).
-func (v *RValue) UnsafePointer() any {
+func (v *RValue) UnsafePointer() Loose {
 	v.mustValid("UnsafePointer")
 	if v.host() {
 		return v.rv.UnsafePointer()
