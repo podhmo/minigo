@@ -22,6 +22,9 @@ var mediaSpecs = []spec{
 		// EncoderBufferPool is an interface; the installer adds its
 		// method-requirement facade beside the generated entries.
 		Skip: map[string]bool{"EncoderBufferPool": true}},
+	{Path: "encoding/csv", File: "encoding_csv", Dir: "internal/stdlib/csv",
+		// the constructors adapt a script reader or writer.
+		Skip: map[string]bool{"NewReader": true, "NewWriter": true}},
 	{Path: "compress/flate", File: "compress_flate", Dir: "internal/stdlib/flate",
 		// Reader and Resetter are interfaces, the error types need their
 		// host scalar, and the constructors adapt a script reader or writer.

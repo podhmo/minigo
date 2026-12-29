@@ -1,0 +1,48 @@
+Mid [0] *main.Mid  true true
+In [0 0] main.In  true true
+Z [0 0 2] string k:"v" false true
+Y [0 1] string  false true
+w [0 2] int  false false
+X [1] string  false true
+In2 [2] main.In  false true
+E [3] error  false true
+3 wall
+[]reflect.StructField 0
+vf panic reflect.VisibleFields of non-struct type
+[{3 c} {2 b} {1 a}] {3 c}
+<nil> 1 x
+cba
+[q p]
+true 1
+[2ns 1ns]
+sw panic reflect: call of Swapper on int Value
+sw panic reflect: slice index out of range
+M func(main.S, int) string 0 true
+N func(main.S) 1 true
+true 7
+true 0
+M reflect.Method
+bb
+hi
+true
+interrupt 0
+[interrupt killed]
+{h 1} &{t 2 0 0} unknown network x {n}
+true <nil>
+true interface conversion: interface {} is int, not string
+true runtime error: panic called with nil argument
+false
+%v|%+v|%#x|%-5.2f
+&lt;a&gt;\" \'x\'&lt;b&gt;
+&lt;a b&gt; 1 2 a1b {1 &lt;} {1 x} [a&amp; b] &lt;lv&gt; &lt;no value&gt; &lt;lv&gt; &lt;e&gt; 
+\u003Ca b\u003E 1 2 a1b {1 \u003C} {1 x} [a\u0026 b] \u003Clv\u003E \u003Cno value\u003E \u003Clv\u003E \u003Ce\u003E 
+%3Ca+b%3E 1+2 a1b %7B1+%3C%7D %7B1+x%7D %5Ba%26+b%5D+%3Clv%3E %3Cno+value%3E %3Clv%3E %3Ce%3E 
+&lt;a b&gt; 1 2 a1b {1 &lt;} {1 x} [a&amp; b] &lt;lv&gt; &lt;no value&gt; &lt;lv&gt; &lt;e&gt; 
+\u003Ca b\u003E 1 2 a1b {1 \u003C} {1 x} [a\u0026 b] \u003Clv\u003E \u003Cno value\u003E \u003Clv\u003E \u003Ce\u003E 
+%3Ca+b%3E 1+2 a1b %7B1+%3C%7D %7B1+x%7D %5Ba%26+b%5D+%3Clv%3E %3Cno+value%3E %3Clv%3E %3Ce%3E 
+false true false true true true true true false true false true true true true true false true false true false true false true true true true true false true false true true true true true true true true true false true false true false true false true true true true true false true false true true true true true true true true true true 0 10
+true true html/template:x: ends in a non-text context: {stateURL delimSingleQuote urlPartNone jsCtxRegexp [] attrURL elementNone <nil>}
+end
+template.ErrorCode 4
+malformed time zone information
+true

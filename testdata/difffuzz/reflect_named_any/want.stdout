@@ -1,0 +1,30 @@
+interface main.NA true 0
+[]uint8 [1]
+[]uint8 slice false
+string a
+true true true
+uint64 3
+true true
+int 3
+string x
+[]main.NA [x <nil>]
+true interface string string
+map[main.NA]interface {} map[k:1]
+true
+string k
+interface main.NA string k
+[]int [1]
+false
+main.X 1
+main.X 1
+main.X 2
+main.X 2
+main.X
+int 5
+string x
+[]int [1]
+ints
+true true int
+interface main.NA int
+int 7
+runtime error: hash of unhashable type []int

@@ -23,6 +23,8 @@ import (
 type memberNames struct {
 	set map[string]bool
 	key string // the names, sorted and joined: equal sets have equal keys
+	// slots are the slots of the script types met so far (see [scriptScalar]).
+	slots map[*runtime.TypeDef]int
 }
 
 func (n *memberNames) wants(name string) bool { return n == nil || n.set[name] }
@@ -79,6 +81,7 @@ func (m *Marshal) RunTemplate(hv any, h TemplateHooks, call func()) func(error) 
 	s.mu.Lock()
 	s.next = names
 	s.mu.Unlock()
+	defer names.release()
 	call()
 	return func(err error) error { return templateError(err, calls) }
 }
@@ -92,11 +95,20 @@ func (m *Marshal) ScriptOrig(x reflect.Value) (runtime.Value, bool) {
 	if !x.IsValid() || !x.CanInterface() {
 		return nil, false
 	}
+	if v, ok := scriptNil(x); ok {
+		return v, true
+	}
 	if v, ok := StructOrig(x.Interface()); ok {
 		return v, true
 	}
 	if e := m.projectedVal(x); e != nil {
 		return e.sv, true
+	}
+	switch p := x.Interface().(type) {
+	case scriptScalar:
+		return p.script(), true
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+		return p, true
 	}
 	return nil, false
 }

@@ -190,9 +190,9 @@ migration; history above that point lives in the source repository.
   - [ ] calls nest at most 50,000 deep, where go stops at 1 GB of stack: three tests of expr nest deeper. More frames overflow the stack of the host when `fmt` or `sort` calls back into the script.
   - [ ] a script struct that embeds `reflect.StructField` cannot be read through `reflect` (participle `TestStructLexer`).
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
-  - [ ] `reflect` traps on `VisibleFields`, `Swapper`, `Select`, `MakeChan` and `StructOf`. The first two are small.
+  - [ ] `reflect` traps on `Select` and `StructOf`.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last eight rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72% and 77%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last nine rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77% and 65%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
@@ -222,6 +222,13 @@ migration; history above that point lives in the source repository.
   - [ ] tests that compare a duration with a limit: gomarkdown parses adversarial input within 2 seconds, and pongo2 does so in 3 tests.
   - [ ] `json.Unmarshal` into a time, `(*time.Time).UnmarshalText` and `FileInfo.ModTime` use the zone of the host after the script assigned `time.Local`.
   - [ ] an error whose `Error` method panics prints as its fields inside `errors.Join`.
+- [ ] **what the ninth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §16), one line for each cause.
+  - [ ] a template cannot call a method without `String` or `Error` on a field of a type such as `type V int` (`{{.V.Label}}`): it stops with an error.
+  - [ ] the address of a field in `reflect` (`UnsafeAddr`, `Pointer`) is not the address of its struct plus the offset (ozzo-validation, 1 test).
+  - [ ] a signaling NaN of 32 bits becomes a quiet one: `math.Float32bits(math.Float32frombits(0xff800001))` gives `ffc00001` (cbor `TestNaNConvert`), because a float32 is kept as a float64.
+  - [ ] `signal.Notify` traps. Decide whether a script may receive the signals of the process.
+  - [ ] names of bound packages that are still undefined: `exec.Cmd`, `os.Process`, `os.FindProcess`, `reflect.Select` and its types, `reflect.ValueError`, `bytes.FieldsFuncSeq`, `os.CopyFS`, and the constants of `syscall`. `os` and `os/exec` need a decision on what a script may start or stop.
+  - [ ] cbor's inputs of 65,535 levels and of millions of elements, etree's 100,000 random inputs and two tests of gqlparser that count steps on large queries run out of time or depth.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.

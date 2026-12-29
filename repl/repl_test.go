@@ -826,13 +826,13 @@ func TestREPLImportNameRefs(t *testing.T) {
 		"host CallMethodsWithLegacySemantics", "host Compact", "host Decoder", "host DefaultOptionsV1",
 		"host Delim", "host Encoder", "host FormatByteArrayAsArray",
 		"host FormatBytesWithLegacySemantics", "host FormatDurationAsNano", "host HTMLEscape",
-		"host Indent", "host InvalidUnmarshalError", "host Marshal", "host MarshalIndent",
+		"host Indent", "host InvalidUTF8Error", "host InvalidUnmarshalError", "host Marshal", "host MarshalIndent",
 		"host Marshaler", "host MarshalerError", "host MatchCaseSensitiveDelimiter",
 		"host MergeWithLegacySemantics", "host NewDecoder", "host NewEncoder", "host Number",
 		"host OmitEmptyWithLegacySemantics", "host Options", "host ParseBytesWithLooseRFC4648",
 		"host ParseTimeWithLooseRFC3339", "host RawMessage", "host ReportErrorsWithLegacySemantics",
 		"host StringifyWithLegacySemantics", "host SyntaxError", "host Token", "host Unmarshal",
-		"host UnmarshalArrayFromAnyLength", "host UnmarshalTypeError", "host Unmarshaler",
+		"host UnmarshalArrayFromAnyLength", "host UnmarshalFieldError", "host UnmarshalTypeError", "host Unmarshaler",
 		"host UnsupportedTypeError", "host UnsupportedValueError", "host Valid",
 	}
 	for _, ref := range []string{"foo", `"encoding/json"`} {

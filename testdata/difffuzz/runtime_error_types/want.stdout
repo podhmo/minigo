@@ -1,0 +1,13 @@
+*runtime.TypeAssertionError TA
+interface conversion: interface {} is int, not string
+*runtime.PanicNilError NIL
+runtime error: panic called with nil argument
+RT
+assignment to entry in nil map
+*runtime.TypeAssertionError TA
+interface conversion: int is not fmt.Stringer: missing method String
+p
+true unknown network q q 1
+dial foo: unknown network foo true unknown network foo
+z true
+unknown network zz true

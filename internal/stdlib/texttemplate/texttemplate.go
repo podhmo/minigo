@@ -34,21 +34,20 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, paths templatefiles.Paths, func
 		// callReflectFunc's fs.FS adaptation, so a script embed.FS (or
 		// any script type declaring Open) works as stdtemplate.ParseFS's
 		// filesystem.
-		"ParseFS":    &runtime.GoValue{V: stdtemplate.ParseFS},
-		"ParseFiles": &runtime.GoValue{V: templatefiles.Files(paths, stdtemplate.ParseFiles)},
+		"ParseFS":     &runtime.GoValue{V: stdtemplate.ParseFS},
+		"ParseFiles":  &runtime.GoValue{V: templatefiles.Files(paths, stdtemplate.ParseFiles)},
+		"HTMLEscape":  &runtime.GoValue{V: stdtemplate.HTMLEscape},
+		"JSEscape":    &runtime.GoValue{V: stdtemplate.JSEscape},
+		"JSEscaper":   Escaper("template.JSEscaper", stdtemplate.JSEscaper),
+		"IsTrue":      &runtime.GoValue{V: stdtemplate.IsTrue},
+		"HTMLEscaper": Escaper("template.HTMLEscaper", stdtemplate.HTMLEscaper),
 		"HTMLEscapeString": h.Fn1("template.HTMLEscapeString", func(a []any) (any, error) {
 			return stdtemplate.HTMLEscapeString(stdlib.Str(a[0])), nil
 		}, stdtemplate.HTMLEscapeString),
 		"JSEscapeString": h.Fn1("template.JSEscapeString", func(a []any) (any, error) {
 			return stdtemplate.JSEscapeString(stdlib.Str(a[0])), nil
 		}, stdtemplate.JSEscapeString),
-		"URLQueryEscaper": h.Fn("template.URLQueryEscaper", func(a []any) (any, error) {
-			ss := make([]any, len(a))
-			for i, x := range a {
-				ss[i] = stdlib.Str(x)
-			}
-			return stdtemplate.URLQueryEscaper(ss...), nil
-		}, stdtemplate.URLQueryEscaper),
+		"URLQueryEscaper": Escaper("template.URLQueryEscaper", stdtemplate.URLQueryEscaper),
 	})
 }
 

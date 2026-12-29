@@ -46,7 +46,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, ts func(run
 		"Marshaler": stdlib.InterfaceType[json.Marshaler]("encoding/json.Marshaler"),
 		// *json.SyntaxError: the bound decoder returns the host error for
 		// malformed input, so `err.(*json.SyntaxError)` asserts on it.
-		"SyntaxError": stdlib.HostType("encoding/json.SyntaxError", func() any { return &json.SyntaxError{} }),
+		//lint:ignore SA1019 a script can still name it
+		"InvalidUTF8Error": stdlib.HostType("encoding/json.InvalidUTF8Error", func() any { return &json.InvalidUTF8Error{} }),
+		//lint:ignore SA1019 a script can still name it
+		"UnmarshalFieldError": stdlib.HostType("encoding/json.UnmarshalFieldError", func() any { return &json.UnmarshalFieldError{} }),
+		"SyntaxError":         stdlib.HostType("encoding/json.SyntaxError", func() any { return &json.SyntaxError{} }),
 		// *json.UnsupportedTypeError: Marshal's unsupported-type failure
 		// surfaces the host error, so `err.(*json.UnsupportedTypeError)`
 		// and errors.As assert on it.
@@ -262,6 +266,21 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			ectx.strct = jsonBareName(std)
 		}
 		sv := jsonShape(v, node, decTyp, prior, ectx)
+		if n, ok := target.(*runtime.Named); ok && !jsonSameStorage(sv, prior) {
+			// a converted pointer: the variable keeps its own type
+			st := derefTyp(v.TypeOf(n.V))
+			if cell, ok := n.V.(*runtime.Cell); ok && cell.DeclaredTyp() != nil {
+				st = cell.DeclaredTyp() // a nil map or slice may have no type of its own
+			}
+			if st != nil {
+				if m, ok := runtime.Unwrap(sv).(*runtime.Map); ok {
+					m.Typ = st // the storage has the type st, also when the map is new
+					sv = m
+				} else if cv, err := v.Convert(st, sv); err == nil {
+					sv = cv
+				}
+			}
+		}
 		if !jsonSameStorage(sv, prior) && !runtime.SetRef(target, sv) {
 			return nil, fmt.Errorf("json: cannot assign to %T", target)
 		}
@@ -820,6 +839,23 @@ func unmarshalRecv(prior runtime.Value, c runtime.Zeroer, td *runtime.TypeDef) (
 	}
 }
 
+// jsonConvertedView returns recv as a pointer to td when prior carries another
+// defined type. The target is then a converted pointer, as in
+// `type plain T; json.Unmarshal(b, (*plain)(t))`, which has the methods of
+// *plain and not those of *T.
+func jsonConvertedView(c runtime.TypeMemberCaller, recv, prior runtime.Value, td *runtime.TypeDef) runtime.Value {
+	switch prior.(type) {
+	case *runtime.Struct, *runtime.Named, *runtime.Slice, *runtime.Map, *runtime.TypedNil:
+	default:
+		return recv
+	}
+	pt := c.TypeOf(prior)
+	if pt == nil || pt.Name == "" || pt == td || runtime.TypIdentical(pt, td) || runtime.TypeTag(pt) == runtime.TypeTag(td) {
+		return recv
+	}
+	return &runtime.Named{Typ: &runtime.TypeDef{Kind: runtime.KindPointer, Elem: td}, V: recv}
+}
+
 func priorOr(prior runtime.Value, c runtime.Zeroer, td *runtime.TypeDef) runtime.Value {
 	if prior != nil {
 		return prior
@@ -1070,7 +1106,7 @@ func jsonStructFields(c runtime.SeqTyper, td *runtime.TypeDef) []jsonFieldEntry 
 				if !jsonEmbedded(st, i) {
 					continue
 				}
-				et := jsonPeelPtr(c, jsonEmbedTyp(c, st, i))
+				et := jsonEmbedShape(c, jsonEmbedTyp(c, st, i))
 				if et == nil {
 					continue
 				}
@@ -1080,7 +1116,7 @@ func jsonStructFields(c runtime.SeqTyper, td *runtime.TypeDef) []jsonFieldEntry 
 			}
 			p := append(append(make([]int, 0, len(prefix)+1), prefix...), i)
 			if jsonEmbedded(st, i) && !named {
-				if et := jsonPeelPtr(c, jsonEmbedTyp(c, st, i)); et != nil {
+				if et := jsonEmbedShape(c, jsonEmbedTyp(c, st, i)); et != nil {
 					if _, ok := runtime.TypeExpr(et).(*ast.StructType); ok {
 						walk(et, p, depth+1)
 						continue
@@ -1198,6 +1234,23 @@ func jsonPeelPtr(c runtime.ElemTyper, td *runtime.TypeDef) *runtime.TypeDef {
 	return nil
 }
 
+// jsonEmbedShape is the typedef that lists the fields of an embedded field of
+// type td or *td: for `type plain T` it is the struct T is declared as.
+func jsonEmbedShape(c runtime.SeqTyper, td *runtime.TypeDef) *runtime.TypeDef {
+	td = jsonPeelPtr(c, td)
+	for t, i := td, 0; t != nil && i < 16; i++ {
+		if _, ok := runtime.TypeExpr(t).(*ast.StructType); ok {
+			return t
+		}
+		next := jsonNextTyp(c, t)
+		if next == t {
+			break
+		}
+		t = next
+	}
+	return td
+}
+
 // jsonEmbedStruct steps into the embedded field at index idx of s —
 // following a live embedded struct, or allocating a nil pointer
 // embed's pointee the way gc allocates on decode. ok=false when the
@@ -1228,7 +1281,7 @@ func jsonEmbedStruct(c runtime.ZeroElemTyper, s *runtime.Struct, idx int, ftd *r
 func jsonPathTyp(c runtime.ShapeTyper, td *runtime.TypeDef, path []int) *runtime.TypeDef {
 	cur := td
 	for h := 0; h < len(path)-1; h++ {
-		cur = jsonPeelPtr(c, jsonEmbedTyp(c, cur, path[h]))
+		cur = jsonEmbedShape(c, jsonEmbedTyp(c, cur, path[h]))
 		if cur == nil {
 			return nil
 		}
@@ -1246,7 +1299,7 @@ func jsonPathTyp(c runtime.ShapeTyper, td *runtime.TypeDef, path []int) *runtime
 func jsonPathIsIface(c runtime.ShapeTyper, td *runtime.TypeDef, path []int) bool {
 	cur := td
 	for h := 0; h < len(path)-1; h++ {
-		cur = jsonPeelPtr(c, jsonEmbedTyp(c, cur, path[h]))
+		cur = jsonEmbedShape(c, jsonEmbedTyp(c, cur, path[h]))
 		if cur == nil {
 			return false
 		}
@@ -1334,7 +1387,8 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 	// "null" literal. UnmarshalText fires on string literals only.
 	if td != nil && node != nil && td.Name != "" {
 		recv, cell := unmarshalRecv(prior, c, td)
-		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
+		view := jsonConvertedView(c, recv, prior, td)
+		if m, ok := runtime.IfaceMember(c, view, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
 			if !jsonCallMethod(c, m, node.raw, ectx) {
 				return prior
 			}
@@ -1362,7 +1416,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return rc.Value()
 			}
 		}
-		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(c, view, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(m) {
 			// UnmarshalJSON wins when both exist; UnmarshalText decodes
 			// string literals only — gc hands the method the unquoted
 			// text, and a non-string literal reports the value failing
@@ -1532,7 +1586,7 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 					reach = false
 					break
 				}
-				cur, curTd = next, jsonPeelPtr(c, etd)
+				cur, curTd = next, jsonEmbedShape(c, etd)
 			}
 			if reach {
 				leaf := e.path[len(e.path)-1]

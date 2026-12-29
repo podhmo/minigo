@@ -80,7 +80,11 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 		}
 		return v.itFrom(f, dv, true)
 	case *runtime.Named:
-		return v.itFrom(f, c.V, viaPtr)
+		it := v.itFrom(f, c.V, viaPtr)
+		if _, ok := c.V.(int64); ok {
+			it.ETyp = c.Typ // the variable has the type of the operand
+		}
+		return it
 	case *runtime.Slice:
 		if c.Virtual() {
 			// a virtual zero-size slice iterates its logical length,
@@ -137,6 +141,9 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 			// func value; driveFuncIter calls it with the loop's yield.
 			return mkIter(runtime.Iterator{Kind: 'f', Fn: c})
 		}
+		if rv, n, ok := hostbridge.IntLimit(c); ok {
+			return mkIter(runtime.Iterator{Kind: 'n', HostRV: rv, Limit: n})
+		}
 		f.trap("range over %T", coll)
 		return nil
 	case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
@@ -172,6 +179,9 @@ func (v *VM) itFrom(f *frame, coll runtime.Value, viaPtr bool) *runtime.Iterator
 	case nil, runtime.Nil:
 		return mkIter(runtime.Iterator{Kind: 's'})
 	default:
+		if rv, n, ok := hostbridge.IntLimit(coll); ok {
+			return mkIter(runtime.Iterator{Kind: 'n', HostRV: rv, Limit: n})
+		}
 		f.trap("range over %T", coll)
 		return nil
 	}
@@ -275,7 +285,20 @@ func (v *VM) iterNext(f *frame, it *runtime.Iterator, nvars int, elemRead bool) 
 			// binds nothing and iterates the static indices like Go.
 			panic(runtime.NilDerefPanic())
 		}
-		push(int64(it.Idx), int64(it.Idx))
+		if it.ETyp != nil {
+			i := runtime.Tag(it.ETyp, int64(it.Idx))
+			push(i, i)
+		} else {
+			push(int64(it.Idx), int64(it.Idx))
+		}
+		it.Idx++
+		return true
+	case 'n':
+		if it.Idx >= it.Limit {
+			return false
+		}
+		i := hostbridge.IntOfType(it.HostRV, it.Idx)
+		push(i, i)
 		it.Idx++
 		return true
 	case 'x':

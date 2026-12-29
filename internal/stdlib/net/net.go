@@ -1,6 +1,7 @@
 package net
 
 import (
+	"go/ast"
 	"go/constant"
 	"net"
 	"net/netip"
@@ -26,44 +27,51 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, unwrapFile func(any) *os.File) 
 	// through reflection, and script pointers (e.g. &net.TCPAddr{...})
 	// unbox via hostbridge.GoNative at call boundaries.
 	tbl := map[string]runtime.Value{
-		"Addr":             stdlib.InterfaceType[net.Addr]("net.Addr"),
-		"Conn":             stdlib.InterfaceType[net.Conn]("net.Conn"),
-		"Listener":         stdlib.InterfaceType[net.Listener]("net.Listener"),
-		"PacketConn":       stdlib.InterfaceType[net.PacketConn]("net.PacketConn"),
-		"Error":            stdlib.InterfaceType[net.Error]("net.Error"),
-		"Buffers":          stdlib.HostType("net.Buffers", func() any { return net.Buffers(nil) }),
-		"Dialer":           stdlib.HostType("net.Dialer", func() any { return &net.Dialer{} }),
-		"ListenConfig":     stdlib.HostType("net.ListenConfig", func() any { return &net.ListenConfig{} }),
-		"Resolver":         stdlib.HostType("net.Resolver", func() any { return &net.Resolver{} }),
-		"Interface":        stdlib.HostType("net.Interface", func() any { return net.Interface{} }),
-		"HardwareAddr":     stdlib.HostType("net.HardwareAddr", func() any { return net.HardwareAddr{} }),
-		"IPv4len":          &runtime.UConst{V: constant.MakeInt64(net.IPv4len)},
-		"IPv6len":          &runtime.UConst{V: constant.MakeInt64(net.IPv6len)},
-		"Flags":            stdlib.HostType("net.Flags", func() any { return net.Flags(0) }),
-		"FlagUp":           &runtime.GoValue{V: net.FlagUp},
-		"FlagBroadcast":    &runtime.GoValue{V: net.FlagBroadcast},
-		"FlagLoopback":     &runtime.GoValue{V: net.FlagLoopback},
-		"FlagPointToPoint": &runtime.GoValue{V: net.FlagPointToPoint},
-		"FlagMulticast":    &runtime.GoValue{V: net.FlagMulticast},
-		"FlagRunning":      &runtime.GoValue{V: net.FlagRunning},
-		"IP":               stdlib.HostType("net.IP", func() any { return net.IP{} }),
-		"IPMask":           stdlib.HostType("net.IPMask", func() any { return net.IPMask{} }),
-		"IPAddr":           stdlib.HostType("net.IPAddr", func() any { return &net.IPAddr{} }),
-		"IPNet":            stdlib.HostType("net.IPNet", func() any { return &net.IPNet{} }),
-		"TCPAddr":          stdlib.HostType("net.TCPAddr", func() any { return &net.TCPAddr{} }),
-		"TCPConn":          stdlib.HostType("net.TCPConn", func() any { return &net.TCPConn{} }),
-		"TCPListener":      stdlib.HostType("net.TCPListener", func() any { return &net.TCPListener{} }),
-		"UDPAddr":          stdlib.HostType("net.UDPAddr", func() any { return &net.UDPAddr{} }),
-		"UDPConn":          stdlib.HostType("net.UDPConn", func() any { return &net.UDPConn{} }),
-		"UnixAddr":         stdlib.HostType("net.UnixAddr", func() any { return &net.UnixAddr{} }),
-		"UnixConn":         stdlib.HostType("net.UnixConn", func() any { return &net.UnixConn{} }),
-		"UnixListener":     stdlib.HostType("net.UnixListener", func() any { return &net.UnixListener{} }),
-		"OpError":          stdlib.HostType("net.OpError", func() any { return &net.OpError{} }),
-		"DNSError":         stdlib.HostType("net.DNSError", func() any { return &net.DNSError{} }),
-		"AddrError":        stdlib.HostType("net.AddrError", func() any { return &net.AddrError{} }),
-		"ParseError":       stdlib.HostType("net.ParseError", func() any { return &net.ParseError{} }),
-		"InvalidAddrError": stdlib.HostType("net.InvalidAddrError", func() any { return net.InvalidAddrError("") }),
-		"Dial":             h.Fn("net.Dial", func(a []any) (any, error) { return stdlib.RetErr2(net.Dial(stdlib.Str(a[0]), stdlib.Str(a[1]))) }, net.Dial),
+		"Addr":                stdlib.InterfaceType[net.Addr]("net.Addr"),
+		"Conn":                stdlib.InterfaceType[net.Conn]("net.Conn"),
+		"Listener":            stdlib.InterfaceType[net.Listener]("net.Listener"),
+		"PacketConn":          stdlib.InterfaceType[net.PacketConn]("net.PacketConn"),
+		"Error":               stdlib.InterfaceType[net.Error]("net.Error"),
+		"Buffers":             stdlib.HostType("net.Buffers", func() any { return net.Buffers(nil) }),
+		"Dialer":              stdlib.HostType("net.Dialer", func() any { return &net.Dialer{} }),
+		"ListenConfig":        stdlib.HostType("net.ListenConfig", func() any { return &net.ListenConfig{} }),
+		"Resolver":            stdlib.HostType("net.Resolver", func() any { return &net.Resolver{} }),
+		"Interface":           stdlib.HostType("net.Interface", func() any { return net.Interface{} }),
+		"HardwareAddr":        stdlib.HostType("net.HardwareAddr", func() any { return net.HardwareAddr{} }),
+		"IPv4len":             &runtime.UConst{V: constant.MakeInt64(net.IPv4len)},
+		"IPv6len":             &runtime.UConst{V: constant.MakeInt64(net.IPv6len)},
+		"Flags":               stdlib.HostType("net.Flags", func() any { return net.Flags(0) }),
+		"FlagUp":              &runtime.GoValue{V: net.FlagUp},
+		"FlagBroadcast":       &runtime.GoValue{V: net.FlagBroadcast},
+		"FlagLoopback":        &runtime.GoValue{V: net.FlagLoopback},
+		"FlagPointToPoint":    &runtime.GoValue{V: net.FlagPointToPoint},
+		"FlagMulticast":       &runtime.GoValue{V: net.FlagMulticast},
+		"FlagRunning":         &runtime.GoValue{V: net.FlagRunning},
+		"IP":                  stdlib.HostType("net.IP", func() any { return net.IP{} }),
+		"IPMask":              stdlib.HostType("net.IPMask", func() any { return net.IPMask{} }),
+		"IPAddr":              stdlib.HostType("net.IPAddr", func() any { return &net.IPAddr{} }),
+		"IPNet":               stdlib.HostType("net.IPNet", func() any { return &net.IPNet{} }),
+		"TCPAddr":             stdlib.HostType("net.TCPAddr", func() any { return &net.TCPAddr{} }),
+		"TCPConn":             stdlib.HostType("net.TCPConn", func() any { return &net.TCPConn{} }),
+		"TCPListener":         stdlib.HostType("net.TCPListener", func() any { return &net.TCPListener{} }),
+		"UDPAddr":             stdlib.HostType("net.UDPAddr", func() any { return &net.UDPAddr{} }),
+		"UDPConn":             stdlib.HostType("net.UDPConn", func() any { return &net.UDPConn{} }),
+		"UnixAddr":            stdlib.HostType("net.UnixAddr", func() any { return &net.UnixAddr{} }),
+		"UnixConn":            stdlib.HostType("net.UnixConn", func() any { return &net.UnixConn{} }),
+		"UnixListener":        stdlib.HostType("net.UnixListener", func() any { return &net.UnixListener{} }),
+		"OpError":             stdlib.HostType("net.OpError", func() any { return &net.OpError{} }),
+		"DNSConfigError":      stdlib.HostType("net.DNSConfigError", func() any { return &net.DNSConfigError{} }),
+		"KeepAliveConfig":     stdlib.HostType("net.KeepAliveConfig", func() any { return &net.KeepAliveConfig{} }),
+		"IPConn":              stdlib.HostType("net.IPConn", func() any { return &net.IPConn{} }),
+		"MX":                  stdlib.HostType("net.MX", func() any { return &net.MX{} }),
+		"NS":                  stdlib.HostType("net.NS", func() any { return &net.NS{} }),
+		"SRV":                 stdlib.HostType("net.SRV", func() any { return &net.SRV{} }),
+		"UnknownNetworkError": hostString("UnknownNetworkError", net.UnknownNetworkError("")),
+		"DNSError":            stdlib.HostType("net.DNSError", func() any { return &net.DNSError{} }),
+		"AddrError":           stdlib.HostType("net.AddrError", func() any { return &net.AddrError{} }),
+		"ParseError":          stdlib.HostType("net.ParseError", func() any { return &net.ParseError{} }),
+		"InvalidAddrError":    hostString("InvalidAddrError", net.InvalidAddrError("")),
+		"Dial":                h.Fn("net.Dial", func(a []any) (any, error) { return stdlib.RetErr2(net.Dial(stdlib.Str(a[0]), stdlib.Str(a[1]))) }, net.Dial),
 		"DialIP": h.Fn("net.DialIP", func(a []any) (any, error) {
 			return stdlib.RetErr2(net.DialIP(stdlib.Str(a[0]), ipAddrOf(a[1]), ipAddrOf(a[2])))
 		}, net.DialIP),
@@ -218,3 +226,7 @@ func netFileOf(unwrapFile func(any) *os.File, v any) *os.File {
 }
 
 func addrPortOf(v any) netip.AddrPort { t, _ := v.(netip.AddrPort); return t }
+
+func hostString(name string, zero any) *runtime.TypeDef {
+	return &runtime.TypeDef{Name: "net." + name, Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("string"), HostScalar: zero}
+}

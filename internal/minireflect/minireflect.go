@@ -174,13 +174,13 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		"MakeMap":         e.fn("reflect.MakeMap", e.makeMap),
 		"MakeMapWithSize": e.fn("reflect.MakeMapWithSize", e.makeMapWithSize),
 		"MakeFunc":        e.fn("reflect.MakeFunc", e.makeFunc),
-		"MakeChan":        e.fn("reflect.MakeChan", e.unsupported("reflect.MakeChan")),
+		"MakeChan":        e.fn("reflect.MakeChan", e.makeChan),
 		"Append":          e.fn("reflect.Append", e.append_),
 		"AppendSlice":     e.fn("reflect.AppendSlice", e.appendSlice),
 		"Copy":            e.fn("reflect.Copy", e.copy_),
 		"Select":          e.fn("reflect.Select", e.unsupported("reflect.Select")),
-		"Swapper":         e.fn("reflect.Swapper", e.unsupported("reflect.Swapper")),
-		"VisibleFields":   e.fn("reflect.VisibleFields", e.unsupported("reflect.VisibleFields")),
+		"Swapper":         e.fn("reflect.Swapper", e.swapper),
+		"VisibleFields":   e.fn("reflect.VisibleFields", e.visibleFields),
 		"TypeAssert":      e.typeAssert(),
 		"TypeFor":         e.typeFor(),
 		// The two public shell types. `var v reflect.Value` produces a
@@ -224,6 +224,11 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 			Kind:    runtime.KindStruct,
 			HostNew: func() any { return &StructField{} },
 		},
+		"Method": &runtime.TypeDef{
+			Name:    "reflect.Method",
+			Kind:    runtime.KindStruct,
+			HostNew: func() any { return &Method{} },
+		},
 		"MapIter": &runtime.TypeDef{
 			Name:    "reflect.MapIter",
 			Kind:    runtime.KindStruct,
@@ -256,6 +261,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		reflect.TypeOf(reflect.Value{}):       "Value",
 		reflect.TypeOf(reflect.MapIter{}):     "MapIter",
 		reflect.TypeOf(reflect.StructField{}): "StructField",
+		reflect.TypeOf(reflect.Method{}):      "Method",
 	} {
 		if td, ok := syms[name].(*runtime.TypeDef); ok {
 			e.facadeTyp[pub] = td
@@ -278,6 +284,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		"Type":        reflect.TypeOf((*reflect.Type)(nil)).Elem(),
 		"MapIter":     reflect.TypeOf(reflect.MapIter{}),
 		"StructField": reflect.TypeOf(reflect.StructField{}),
+		"Method":      reflect.TypeOf(reflect.Method{}),
 		"StructTag":   reflect.TypeOf(reflect.StructTag("")),
 		"Kind":        reflect.TypeOf(reflect.Invalid),
 		"ChanDir":     reflect.TypeOf(reflect.ChanDir(0)),
@@ -1191,11 +1198,12 @@ func (e *Env) makeSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Valu
 	if runtime.ByteTyp(e.peelAlias(et)) {
 		return e.boxValue(&RValue{e: e, vc: vc, val: runtime.NewByteSlice(make([]byte, l, c), t.td), td: t.td}), nil
 	}
-	elems := make([]runtime.Value, l, c)
+	// the elements between len and cap are zeros too: SetLen reaches them
+	elems := make([]runtime.Value, c)
 	for i := range elems {
 		elems[i] = e.zeroOf(vc, et)
 	}
-	return e.boxValue(&RValue{e: e, vc: vc, val: runtime.NewSlice(elems, t.td), td: t.td}), nil
+	return e.boxValue(&RValue{e: e, vc: vc, val: runtime.NewSlice(elems[:l], t.td), td: t.td}), nil
 }
 
 func (e *Env) makeMap(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -1229,6 +1237,28 @@ func (e *Env) makeMapN(vc runtime.VMCaller, arg runtime.Value, n int) (runtime.V
 	return e.boxValue(&RValue{e: e, vc: vc, val: vc.NewMap(t.td), td: t.td}), nil
 }
 
+func (e *Env) makeChan(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	if len(args) != 2 {
+		return nil, fmt.Errorf("reflect.MakeChan needs 2 args, got %d", len(args))
+	}
+	t, n := asRType(args[0]), int(intOf(args[1]))
+	if t == nil {
+		return nil, fmt.Errorf("reflect.MakeChan: arg 0 is %T, not a reflect.Type", args[0])
+	}
+	switch {
+	case t.Kind() != reflect.Chan:
+		panic(&runtime.Panic{Value: "reflect.MakeChan of non-chan type"})
+	case n < 0:
+		panic(&runtime.Panic{Value: "reflect.MakeChan: negative buffer size"})
+	case t.ChanDir() != reflect.BothDir:
+		panic(&runtime.Panic{Value: "reflect.MakeChan: unidirectional channel type"})
+	}
+	if t.rt != nil {
+		return e.boxValue(&RValue{e: e, vc: vc, rv: reflect.MakeChan(t.rt, n)}), nil
+	}
+	return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.Chan{C: make(chan runtime.Value, n), Typ: t.td}, td: t.td}), nil
+}
+
 func byteAppendBase(sl *runtime.Slice, elem *runtime.TypeDef) ([]byte, bool) {
 	if bs, ok := sl.Bytes(); ok {
 		return bs, true
@@ -1249,6 +1279,21 @@ func (e *Env) boxSliceResult(vc runtime.VMCaller, s *RValue, out *runtime.Slice)
 		val = &runtime.Named{Typ: n.Typ, V: out}
 	}
 	return e.boxValue(&RValue{e: e, vc: vc, val: val, td: s.td})
+}
+
+// appended is append(sl, elems...). A fresh backing array holds zeros past
+// its length, which a later reslice reaches.
+func (e *Env) appended(vc runtime.VMCaller, sl *runtime.Slice, elems []runtime.Value) *runtime.Slice {
+	old := sl.Elems()
+	out := append(old, elems...)
+	if cap(out) != cap(old) {
+		et := e.elemOf(sl.Typ)
+		spare := out[len(out):cap(out)]
+		for i := range spare {
+			spare[i] = e.zeroOf(vc, et)
+		}
+	}
+	return runtime.NewSlice(out, sl.Typ)
 }
 
 func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
@@ -1329,7 +1374,7 @@ func (e *Env) append_(vc runtime.VMCaller, args []runtime.Value) (runtime.Value,
 		}
 		out = runtime.AppendByteSlice(bs, extra, sl.Typ, false)
 	} else {
-		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+		out = e.appended(vc, sl, elems)
 	}
 	return e.boxSliceResult(vc, s, out), nil
 }
@@ -1395,7 +1440,7 @@ func (e *Env) appendSlice(vc runtime.VMCaller, args []runtime.Value) (runtime.Va
 		for i, el := range tl.Elems() {
 			elems[i] = runtime.Copy(el)
 		}
-		out = runtime.NewSlice(append(sl.Elems(), elems...), sl.Typ)
+		out = e.appended(vc, sl, elems)
 	}
 	return e.boxSliceResult(vc, s, out), nil
 }

@@ -50,6 +50,12 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Version":  h.Fn("runtime.Version", func(a []any) (any, error) { return goruntime.Version(), nil }, goruntime.Version),
 		"GC":       h.Fn("runtime.GC", func(a []any) (any, error) { return nil, nil }, goruntime.GC),
 		"Compiler": "gc",
+		// A goroutine of the script has no thread that it could be tied to.
+		"LockOSThread":       h.Fn("runtime.LockOSThread", func(a []any) (any, error) { return nil, nil }, goruntime.LockOSThread),
+		"UnlockOSThread":     h.Fn("runtime.UnlockOSThread", func(a []any) (any, error) { return nil, nil }, goruntime.UnlockOSThread),
+		"NumCgoCall":         h.Fn("runtime.NumCgoCall", func(a []any) (any, error) { return int64(0), nil }, goruntime.NumCgoCall),
+		"TypeAssertionError": stdlib.HostType("runtime.TypeAssertionError", func() any { return &runtime.TypeAssertionError{} }),
+		"PanicNilError":      stdlib.HostType("runtime.PanicNilError", func() any { return &runtime.PanicNilError{} }),
 		// //go:linkname targets other packages wire to (maphash's
 		// runtime_rand/runtime_memhash): unexported, so only reachable
 		// through the linkname hook. rand feeds seed generation;

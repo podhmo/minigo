@@ -387,6 +387,9 @@ func GoValueOf(rv reflect.Value) runtime.Value {
 			// pointer-ish host values read as plain nil — boxing them
 			// would make `v == nil` comparisons lie.
 			if rv.Kind() != reflect.Interface {
+				if tn, ok := scriptNil(rv); ok {
+					return tn
+				}
 				if tn := HostNil(rv.Type()); tn != nil {
 					return tn
 				}
@@ -411,6 +414,8 @@ func GoValueOf(rv reflect.Value) runtime.Value {
 	switch v := x.(type) {
 	case nil:
 		return runtime.NIL
+	case scriptScalar:
+		return v.script()
 	case int:
 		return int64(v)
 	case int64:

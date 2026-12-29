@@ -1047,6 +1047,9 @@ func (v *VM) shiftOp(f *frame, op bytecode.BinOp, a, b runtime.Value, flags int)
 			return &runtime.GoValue{V: r}
 		}
 	}
+	if r, ok := hostbridge.Shift(a, count, op == bytecode.BinShl); ok {
+		return r
+	}
 	f.trapCode(runtime.TrapCodeUnsupported, "unsupported types: %T %s %T", a, op, b)
 	return nil
 }
@@ -1093,6 +1096,7 @@ func shiftCount(b runtime.Value) (uint64, bool) {
 		case complex128:
 			return complexShiftCount(u)
 		}
+		ux = x.V // a signed integer of a defined type, as time.Month
 	}
 	// a raw host integer scalar (time.Duration) counts by its int64
 	// value — `1 << d` on a Duration is legal like any named int.

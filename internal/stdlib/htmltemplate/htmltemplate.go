@@ -31,38 +31,45 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, paths templatefiles.Paths, func
 			}
 			return &runtime.GoValue{V: ht.New(stdlib.Str(a[0])).Funcs(texttemplate.PrintFuncs(vc))}, nil
 		}, ht.New),
-		"Must":       stdlib.TemplateMust("template.Must", ht.Must),
-		"FuncMap":    funcMap, // html/template.FuncMap aliases text/template's
-		"ParseFS":    &runtime.GoValue{V: ht.ParseFS},
-		"ParseFiles": &runtime.GoValue{V: templatefiles.Files(paths, ht.ParseFiles)},
-		"ParseGlob":  &runtime.GoValue{V: templatefiles.Glob(paths, "html/template", ht.ParseFiles)},
-		"Error":      stdlib.HostType("html/template.Error", func() any { return &ht.Error{} }),
-		"HTML":       htmlContent("HTML", ht.HTML("")),
-		"HTMLAttr":   htmlContent("HTMLAttr", ht.HTMLAttr("")),
-		"JS":         htmlContent("JS", ht.JS("")),
-		"JSStr":      htmlContent("JSStr", ht.JSStr("")),
-		"CSS":        htmlContent("CSS", ht.CSS("")),
-		"URL":        htmlContent("URL", ht.URL("")),
-		"Srcset":     htmlContent("Srcset", ht.Srcset("")),
+		"Must":            stdlib.TemplateMust("template.Must", ht.Must),
+		"FuncMap":         funcMap, // html/template.FuncMap aliases text/template's
+		"ParseFS":         &runtime.GoValue{V: ht.ParseFS},
+		"ParseFiles":      &runtime.GoValue{V: templatefiles.Files(paths, ht.ParseFiles)},
+		"ParseGlob":       &runtime.GoValue{V: templatefiles.Glob(paths, "html/template", ht.ParseFiles)},
+		"Error":           stdlib.HostType("html/template.Error", func() any { return &ht.Error{} }),
+		"ErrorCode":       &runtime.TypeDef{Name: "html/template.ErrorCode", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int"), HostScalar: ht.OK},
+		"OK":              &runtime.GoValue{V: ht.OK},
+		"ErrAmbigContext": &runtime.GoValue{V: ht.ErrAmbigContext},
+		"ErrBadHTML":      &runtime.GoValue{V: ht.ErrBadHTML},
+		"ErrBranchEnd":    &runtime.GoValue{V: ht.ErrBranchEnd},
+		"ErrEndContext":   &runtime.GoValue{V: ht.ErrEndContext},
+		//lint:ignore SA1019 a script can still name it
+		"ErrJSTemplate":        &runtime.GoValue{V: ht.ErrJSTemplate},
+		"ErrNoSuchTemplate":    &runtime.GoValue{V: ht.ErrNoSuchTemplate},
+		"ErrOutputContext":     &runtime.GoValue{V: ht.ErrOutputContext},
+		"ErrPartialCharset":    &runtime.GoValue{V: ht.ErrPartialCharset},
+		"ErrPartialEscape":     &runtime.GoValue{V: ht.ErrPartialEscape},
+		"ErrPredefinedEscaper": &runtime.GoValue{V: ht.ErrPredefinedEscaper},
+		"ErrRangeLoopReentry":  &runtime.GoValue{V: ht.ErrRangeLoopReentry},
+		"ErrSlashAmbig":        &runtime.GoValue{V: ht.ErrSlashAmbig},
+		"HTML":                 htmlContent("HTML", ht.HTML("")),
+		"HTMLAttr":             htmlContent("HTMLAttr", ht.HTMLAttr("")),
+		"JS":                   htmlContent("JS", ht.JS("")),
+		"JSStr":                htmlContent("JSStr", ht.JSStr("")),
+		"CSS":                  htmlContent("CSS", ht.CSS("")),
+		"URL":                  htmlContent("URL", ht.URL("")),
+		"Srcset":               htmlContent("Srcset", ht.Srcset("")),
+		"HTMLEscape":           &runtime.GoValue{V: ht.HTMLEscape},
+		"JSEscape":             &runtime.GoValue{V: ht.JSEscape},
+		"JSEscaper":            texttemplate.Escaper("template.JSEscaper", ht.JSEscaper),
+		"IsTrue":               &runtime.GoValue{V: ht.IsTrue},
 		"HTMLEscapeString": h.Fn1("template.HTMLEscapeString", func(a []any) (any, error) {
 			return ht.HTMLEscapeString(stdlib.Str(a[0])), nil
 		}, ht.HTMLEscapeString),
 		"JSEscapeString": h.Fn1("template.JSEscapeString", func(a []any) (any, error) {
 			return ht.JSEscapeString(stdlib.Str(a[0])), nil
 		}, ht.JSEscapeString),
-		"HTMLEscaper": h.Fn("template.HTMLEscaper", func(a []any) (any, error) {
-			ss := make([]any, len(a))
-			for i, x := range a {
-				ss[i] = stdlib.Str(x)
-			}
-			return ht.HTMLEscaper(ss...), nil
-		}, ht.HTMLEscaper),
-		"URLQueryEscaper": h.Fn("template.URLQueryEscaper", func(a []any) (any, error) {
-			ss := make([]any, len(a))
-			for i, x := range a {
-				ss[i] = stdlib.Str(x)
-			}
-			return ht.URLQueryEscaper(ss...), nil
-		}, ht.URLQueryEscaper),
+		"HTMLEscaper":     texttemplate.Escaper("template.HTMLEscaper", ht.HTMLEscaper),
+		"URLQueryEscaper": texttemplate.Escaper("template.URLQueryEscaper", ht.URLQueryEscaper),
 	})
 }

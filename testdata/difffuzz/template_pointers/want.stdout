@@ -1,0 +1,12 @@
+4 <s> [1 2] map[a:1] 3 4
+4 &lt;s&gt; [1 2] map[a:1] 3 4
+[1][2] 1 2 1
+[1][2] 1 2 1
+no no 4
+no no 4
+<nil> <nil>
+&lt;nil&gt; &lt;nil&gt;
+error
+error
+4 <s><s>
+4 &lt;s&gt;&lt;s&gt;

@@ -3474,7 +3474,7 @@ type Closure struct {
 
 // Iterator is the state of a range loop in progress.
 type Iterator struct {
-	Kind byte // 's' slice, 'm' map, 'i' int, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
+	Kind byte // 's' slice, 'm' map, 'i' int, 'n' int of a host type, 'x' string, 'c' chan, 'f' func, 'h' host map/slice
 	// Coll is the operand of the range clause.
 	Coll  Value
 	Elems []Value

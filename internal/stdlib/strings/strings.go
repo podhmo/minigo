@@ -50,6 +50,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 		// Reader likewise: `strings.Reader{}` and `(*strings.Reader)(nil)`
 		// resolve to the named host type (Elem of *T reads strings.Reader).
 		"Reader":      stdlib.HostType("strings.Reader", func() any { return &strings.Reader{} }),
+		"Replacer":    stdlib.HostType("strings.Replacer", func() any { return &strings.Replacer{} }),
 		"NewReplacer": h.Fn("strings.NewReplacer", func(a []any) (any, error) { return strings.NewReplacer(stdlib.StrArgs(a)...), nil }, strings.NewReplacer),
 		"Fields":      h.Fn("strings.Fields", func(a []any) (any, error) { return stdlib.StrsSlice(strings.Fields(stdlib.Str(a[0]))), nil }, strings.Fields),
 		"EqualFold":   h.Fn2("strings.EqualFold", func(a []any) (any, error) { return strings.EqualFold(stdlib.Str(a[0]), stdlib.Str(a[1])), nil }, strings.EqualFold),

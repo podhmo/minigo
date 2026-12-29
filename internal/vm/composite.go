@@ -24,6 +24,7 @@ import (
 	"go/constant"
 	"go/token"
 	"io"
+	"math"
 	"path/filepath"
 	"slices"
 	"time"
@@ -3070,7 +3071,18 @@ func (v *VM) boundOperand(f *frame, x runtime.Value, def int64) boundOperand {
 			i = int64(uv)
 			u = uv
 			unsigned = true
+		} else if iv, ok := runtime.SmallIntOf(g.V); ok {
+			// a host integer of a defined type, as time.Month
+			i = iv
+			u = uint64(iv)
+		} else {
+			f.trap("slice bound is %T", g.V)
 		}
+	} else if fv, ok := ux.(float64); ok && fv == math.Trunc(fv) {
+		i = int64(fv) // an integral constant, `s[1.0:]`
+		u = uint64(i)
+	} else if ux != nil && ux != runtime.NIL {
+		f.trap("slice bound is %T", ux)
 	}
 	return hostbridge.BoundOperandOf(i, u, unsigned)
 }
