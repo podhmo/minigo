@@ -39,6 +39,9 @@ func TestImportMemberSite(t *testing.T) {
 		read(t, site, ref, int64(2))
 		cell.Elem = int64(3) // an assignment changes no binding
 		read(t, site, ref, int64(3))
+		if slot := site.Cache.Load().(*selectSlot); slot.member.cell != cell || slot.member.val != nil {
+			t.Fatalf("slot = %+v, want the cell of the variable without a value", slot.member)
+		}
 	})
 
 	t.Run("one site, two packages", func(t *testing.T) {
