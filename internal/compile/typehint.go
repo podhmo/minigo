@@ -1551,6 +1551,14 @@ func (c *compiler) scopeSpecTypeNames(p *runtime.Package, sf *syntax.File, e ast
 			}
 			return &ast.SelectorExpr{X: &ast.Ident{Name: name}, Sel: &ast.Ident{Name: t.Name}}
 		}
+		if p != c.pkg && predeclaredTypeNames[t.Name] && c.pkgDeclares(t.Name) {
+			// the caller's own func any or type string does not rename
+			// p's use of the predeclared type
+			if t.Name == "any" {
+				return &ast.InterfaceType{Interface: t.Pos(), Methods: &ast.FieldList{}}
+			}
+			return &ast.Ident{Name: t.Name}
+		}
 		return t
 	case *ast.SelectorExpr:
 		if id, ok := t.X.(*ast.Ident); ok {

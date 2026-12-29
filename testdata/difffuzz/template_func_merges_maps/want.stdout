@@ -1,0 +1,10 @@
+map[a:one b:2 d:map[e:four f:5] g:[8 9] h:10]
+<nil> map[dst:map[a:one b:2 d:map[e:four f:5] g:[8 9] h:10] s1:map[b:2 d:map[e:four] h:[1]] s2:map[h:10]]
+true
+map[foo:map[bar:baz2] q:false] map[foo:map[bar:baz2] q:true] map[foo:map[bar:baz2] q:false]
+<nil>
+map[a:one b:2 d:map[e:four f:5] g:[8 9] h:10]
+<nil> map[dst:map[a:one b:2 d:map[e:four f:5] g:[8 9] h:10] s1:map[b:2 d:map[e:four] h:[1]] s2:map[h:10]]
+true
+map[foo:map[bar:baz2] q:false] map[foo:map[bar:baz2] q:true] map[foo:map[bar:baz2] q:false]
+<nil>

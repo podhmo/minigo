@@ -217,7 +217,7 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 // internals unsuitable for interpretation.
 func (e *Engine) registerStdlibMedia(h *hostHelpers) {
 	e.pending.Register("math", func() { stdlibmath.Install(e.bindBound, h) })
-	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound) })
+	e.pending.Register("math/rand", func() { stdlibmrand.Install(e.bindBound, bindEnv{e}.MainLang()) })
 	e.pending.Register("hash/crc32", func() { stdlibcrc32.Install(e.bindBound) })
 	e.pending.Register("image/color", func() { stdlibcolor.Install(e.bindBound) })
 	e.pending.Register("image/png", func() { stdlibpng.Install(e.bindBound) })

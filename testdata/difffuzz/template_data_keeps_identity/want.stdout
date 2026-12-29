@@ -1,0 +1,8 @@
+{{.dst}} true true true map[dst:map[a:1 q:1] l:[map[a:1 q:1]]]
+{{m .dst}} true true true map[dst:map[a:1 q:1] l:[map[a:1 q:1]]]
+{{range .l}}{{m .}}{{end}} true true true map[dst:map[a:1 q:1] l:[map[a:1 q:1]]]
+x true true true map[dst:map[a:1 q:1] l:[map[a:1 q:1]]]
+true {2 z map[]} true {3 w map[]} true [<nil> 1.5 s]
+true true q r 1 true true [1]
+{"dst":{"a":1}}
+map[dst:map[a:1 q:1]]

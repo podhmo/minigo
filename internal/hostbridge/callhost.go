@@ -494,7 +494,7 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 // script maps still writes back to each.
 type writeBackEdge struct {
 	h uintptr
-	s *runtime.Map
+	s runtime.Value
 }
 
 func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *runtime.Map, rv reflect.Value, seen map[writeBackEdge]bool) {
@@ -531,6 +531,24 @@ func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *run
 			continue
 		}
 		cur, has := sm.Get(sk)
+		if ev.Kind() == reflect.Interface && !ev.IsNil() {
+			ev = ev.Elem()
+			if had && unchangedScalar(sv, ev) {
+				continue
+			}
+		}
+		if has && stillNil(cur, ev) {
+			continue
+		}
+		if ev.Kind() == reflect.Slice && ev.Pointer() != 0 {
+			if mb.projectedUsed(ev.Pointer()) {
+				continue
+			}
+			if inner, ok := runtime.Unwrap(cur).(*runtime.Slice); ok && inner.Len() == int64(ev.Len()) {
+				mb.sliceWriteBack(h, vc, inner, ev, seen)
+				continue
+			}
+		}
 		if ev.Kind() == reflect.Map && ev.Pointer() != 0 {
 			if mb.projectedUsed(ev.Pointer()) {
 				// a callback holds the script map — it is
@@ -559,6 +577,49 @@ func (mb *Marshal) mapWriteBack(h *CallHooks, vc runtime.VMCaller, sm, snap *run
 		if !alive[ck] {
 			sm.Delete(disps[i])
 		}
+	}
+}
+
+// stillNil reports whether the script value cur crossed as the nil ev, which
+// has lost its type.
+func stillNil(cur runtime.Value, ev reflect.Value) bool {
+	return nilishHost(cur) && (!ev.IsValid() || ev.Kind() == reflect.Interface && ev.IsNil())
+}
+
+// sliceWriteBack stores the elements the callee changed in rv, the host copy
+// of a script slice inside a map, in that slice. The other ones, and the
+// slice itself, stay the script's own values.
+func (mb *Marshal) sliceWriteBack(h *CallHooks, vc runtime.VMCaller, ss *runtime.Slice, rv reflect.Value, seen map[writeBackEdge]bool) {
+	edge := writeBackEdge{h: rv.Pointer(), s: ss}
+	if seen[edge] {
+		return
+	}
+	seen[edge] = true
+	for i := range rv.Len() {
+		cur, ev := ss.Elem(int64(i)), rv.Index(i)
+		if ev.Kind() == reflect.Interface && !ev.IsNil() {
+			ev = ev.Elem()
+		}
+		if unchangedScalar(cur, ev) || stillNil(cur, ev) {
+			continue
+		}
+		switch inner := runtime.Unwrap(cur).(type) {
+		case *runtime.Map:
+			if ev.Kind() == reflect.Map && ev.Pointer() != 0 {
+				if !mb.projectedUsed(ev.Pointer()) {
+					mb.mapWriteBack(h, vc, inner, inner.Clone(), ev, seen)
+				}
+				continue
+			}
+		case *runtime.Slice:
+			if ev.Kind() == reflect.Slice && ev.Pointer() != 0 && inner.Len() == int64(ev.Len()) {
+				if !mb.projectedUsed(ev.Pointer()) {
+					mb.sliceWriteBack(h, vc, inner, ev, seen)
+				}
+				continue
+			}
+		}
+		ss.SetElem(int64(i), retagElem(cur, GoSlotValueOf(ev)))
 	}
 }
 
