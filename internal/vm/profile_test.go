@@ -117,3 +117,72 @@ func TestProfilerRepeatedChargeAllocation(t *testing.T) {
 		t.Errorf("repeated stack charge allocations = %v, want 0", n)
 	}
 }
+
+func TestProfilerTimeAndAllocSamplesStayIndependent(t *testing.T) {
+	p := testProfiler()
+	fr := func(name string, pos token.Pos) *frame {
+		return &frame{
+			fn: &runtime.Function{Name: name},
+			ch: &bytecode.Chunk{Code: []bytecode.Instruction{{Pos: pos}}},
+			ip: 1,
+		}
+	}
+	root, mid, leaf := fr("root", 10), fr("mid", 20), fr("leaf", 30)
+	deep := []*frame{root, mid, leaf}
+	shallow := []*frame{root}
+
+	p.record(deep, 1)
+	p.recordAlloc(deep, 2)
+	p.record(shallow, 3)
+	p.recordAlloc(shallow, 4)
+	p.record(deep, 5)
+	p.recordAlloc(deep, 6)
+
+	byDepth := func(m map[string]*profSample, depth int) *profSample {
+		t.Helper()
+		var got *profSample
+		for _, s := range m {
+			if len(s.stack) == depth {
+				if got != nil {
+					t.Fatalf("duplicate samples at depth %d", depth)
+				}
+				got = s
+			}
+		}
+		if got == nil {
+			t.Fatalf("no sample at depth %d", depth)
+		}
+		return got
+	}
+	names := func(s *profSample) []string {
+		out := make([]string, len(s.stack))
+		for i, pf := range s.stack {
+			out[i] = pf.fn.Name
+		}
+		return out
+	}
+
+	timeDeep, timeShallow := byDepth(p.samples, 3), byDepth(p.samples, 1)
+	allocDeep, allocShallow := byDepth(p.allocs, 3), byDepth(p.allocs, 1)
+	if diff := cmp.Diff([]string{"leaf", "mid", "root"}, names(timeDeep)); diff != "" {
+		t.Errorf("time deep stack (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff([]string{"leaf", "mid", "root"}, names(allocDeep)); diff != "" {
+		t.Errorf("alloc deep stack (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(int64(6), timeDeep.n); diff != "" {
+		t.Errorf("time deep count (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(int64(8), allocDeep.n); diff != "" {
+		t.Errorf("alloc deep count (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(int64(3), timeShallow.n); diff != "" {
+		t.Errorf("time shallow count (-want +got):\n%s", diff)
+	}
+	if diff := cmp.Diff(int64(4), allocShallow.n); diff != "" {
+		t.Errorf("alloc shallow count (-want +got):\n%s", diff)
+	}
+	if &timeDeep.stack[0] == &allocDeep.stack[0] {
+		t.Error("time and allocation samples share one stack backing array")
+	}
+}
