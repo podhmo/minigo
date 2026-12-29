@@ -1,7 +1,6 @@
 package vm
 
 import (
-	"fmt"
 	"sync"
 	"testing"
 
@@ -19,10 +18,21 @@ func slotTIDs(site *bytecode.GlobalSite) (tids []runtime.TypeID) {
 	return tids
 }
 
+// checkSelectN selects N on st through site and compares the answer.
+func checkSelectN(t *testing.T, v *VM, site *bytecode.GlobalSite, st *runtime.Struct, want runtime.Value) {
+	t.Helper()
+	fn := &runtime.Function{Chunk: selectNChunk(site, st), Pkg: &runtime.Package{}}
+	if got, err := v.Call(fn, nil); err != nil {
+		t.Fatalf("%s.N: %v", st.Def.Name, err)
+	} else if diff := cmp.Diff(want, got); diff != "" {
+		t.Fatalf("%s.N (-want +got):\n%s", st.Def.Name, diff)
+	}
+}
+
 // TestSelectSiteCache exercises OpSelect's per-site cache: the slot keys
 // on the receiver typedef's TypeID, so one instruction resolving the
-// same member name on two struct types re-resolves on every swap and
-// still answers correctly — and parallel VMs share the slot safely.
+// same member name on two struct types keeps a slot for each and still
+// answers correctly — and parallel VMs share the slot safely.
 func TestSelectSiteCache(t *testing.T) {
 	defA := &runtime.TypeDef{Name: "A", Kind: runtime.KindStruct, Fields: []string{"Tag", "N"}}
 	defB := &runtime.TypeDef{Name: "B", Kind: runtime.KindStruct, Fields: []string{"N", "Tag"}}
@@ -53,13 +63,7 @@ func TestSelectSiteCache(t *testing.T) {
 			{b, int64(9), []runtime.TypeID{"tidB", "tidA"}}, // tid mismatch: resolve B (N at index 0)
 			{a, int64(7), []runtime.TypeID{"tidB", "tidA"}}, // A's slot is still there (index 1)
 		} {
-			got, err := call(v, tc.recv)
-			if err != nil {
-				t.Fatalf("call %d: %v", i, err)
-			}
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Fatalf("call %d result (-want +got):\n%s", i, diff)
-			}
+			checkSelectN(t, v, site, tc.recv, tc.want)
 			if diff := cmp.Diff(tc.tids, slotTIDs(site)); diff != "" {
 				t.Fatalf("call %d slot tids (-want +got):\n%s", i, diff)
 			}
@@ -71,14 +75,8 @@ func TestSelectSiteCache(t *testing.T) {
 		v.H.TypeIDOf = func(td *runtime.TypeDef) runtime.TypeID { return runtime.TypeID(td.Name) }
 		site := &bytecode.GlobalSite{}
 		for i := range 2*maxSelectSlots + 1 {
-			def := &runtime.TypeDef{Name: fmt.Sprint("T", i), Kind: runtime.KindStruct, Fields: []string{"N"}}
-			got, err := v.Call(&runtime.Function{Chunk: selectNChunk(site, &runtime.Struct{Def: def, Fields: []runtime.Value{int64(i)}}), Pkg: &runtime.Package{}}, nil)
-			if err != nil {
-				t.Fatalf("call %d: %v", i, err)
-			}
-			if diff := cmp.Diff(runtime.Value(int64(i)), got); diff != "" {
-				t.Fatalf("call %d result (-want +got):\n%s", i, diff)
-			}
+			def := &runtime.TypeDef{Name: string(rune('A' + i)), Kind: runtime.KindStruct, Fields: []string{"N"}}
+			checkSelectN(t, v, site, &runtime.Struct{Def: def, Fields: []runtime.Value{int64(i)}}, int64(i))
 			if n := len(slotTIDs(site)); n > maxSelectSlots {
 				t.Fatalf("call %d: %d slots, want at most %d", i, n, maxSelectSlots)
 			}
