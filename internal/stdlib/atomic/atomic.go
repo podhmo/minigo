@@ -151,8 +151,8 @@ var atomicMu sync.Mutex
 // atomicOp builds one of the bound sync/atomic *T-pointer functions.
 // A script &x has no host address, so the builtins load and store the
 // pointed-to cell through Deref/SetRef; arithmetic happens in the int64
-// domain. Load* returns the cell content verbatim — a Named uint32
-// keeps its tag, LoadPointer hands the stored pointer back untyped.
+// domain. The variable keeps its own type, and the results have the type
+// that the name spells; LoadPointer hands the stored pointer back untyped.
 func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 	// the operand type the function's name spells (AddInt32 works on
 	// int32): untyped constant and non-constant-shift operands convert
@@ -196,6 +196,14 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 		if !ok {
 			return nil, fmt.Errorf("%s needs a pointer operand, got %T", name, args[0])
 		}
+		old := cur
+		if wordTd != nil {
+			w, err := vc.Convert(wordTd, cur)
+			if err != nil {
+				return nil, err
+			}
+			old = w
+		}
 		set := func(v runtime.Value) error {
 			// the cell keeps its declared type: a *int32 store into
 			// `var c C` (C int32) must not retype c to int32. Retag
@@ -204,6 +212,14 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 			if c := stdlib.AsCell(args[0]); c != nil && c.DeclaredTyp() != nil {
 				v = &runtime.Named{Typ: c.DeclaredTyp(), V: runtime.Unwrap(v)}
 			}
+			if wordTd != nil {
+				// (*int64)(&d) of a defined type D
+				if n, ok := cur.(*runtime.Named); ok {
+					v = runtime.Tag(n.Typ, v)
+				} else if sv, ok := runtime.LikeNamedScalar(cur, v); ok {
+					v = sv
+				}
+			}
 			if !runtime.SetRef(args[0], v) {
 				return fmt.Errorf("%s needs a pointer operand, got %T", name, args[0])
 			}
@@ -211,17 +227,17 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 		}
 		switch op {
 		case atomicOpLoad:
-			return cur, nil
+			return old, nil
 		case atomicOpStore:
 			return runtime.NIL, set(args[1])
 		case atomicOpSwap:
 			if err := set(args[1]); err != nil {
 				return nil, err
 			}
-			return cur, nil
+			return old, nil
 		case atomicOpCAS:
 			// two pointers to one field or element are different values here
-			if !atomicCellEq(cur, args[1]) &&
+			if !atomicCellEq(old, args[1]) &&
 				(wordTd != nil || isNil(runtime.Unwrap(cur)) || isNil(runtime.Unwrap(args[1])) || !vc.Equal(nil, runtime.Unwrap(cur), runtime.Unwrap(args[1]))) {
 				return false, nil
 			}
@@ -266,7 +282,7 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 			return nil, err
 		}
 		// And/Or return the OLD value.
-		return cur, nil
+		return old, nil
 	}}
 }
 

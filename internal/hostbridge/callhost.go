@@ -464,14 +464,19 @@ func (mb *Marshal) CallReflectFunc(h *CallHooks, name string, m reflect.Value, v
 			}
 		}
 		val := GoValueOf(wb.rv.Elem())
-		if cell, ok := ref.(*runtime.Cell); ok {
-			if n, ok := cell.Value().(*runtime.Named); ok {
-				// a declared cell keeps its tag through the round trip
+		_, isCell := ref.(*runtime.Cell)
+		if cur, ok := runtime.Deref(ref); ok && (isCell || wb.rv.Elem().Kind() != reflect.Interface) {
+			if n, ok := cur.(*runtime.Named); ok {
+				// a declared variable keeps its tag through the round trip
 				vv := runtime.Unwrap(val)
 				if iv, ok := vv.(int64); ok {
 					vv = h.MaskInt(iv, n.Typ)
 				}
 				val = runtime.Tag(n.Typ, vv)
+			} else if wb.rv.Elem().Kind() != reflect.Interface {
+				if sv, ok := runtime.LikeNamedScalar(cur, val); ok {
+					val = sv // `(*int64)(&d)` of a time.Duration
+				}
 			}
 		}
 		runtime.SetRef(ref, val)

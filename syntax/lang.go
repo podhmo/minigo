@@ -179,17 +179,18 @@ func (c *langChecker) localAt(name string, pos token.Pos) bool {
 	return c.locals.At(name, pos)
 }
 
-// typeishIndex reports whether an index expression's argument is
-// unambiguously a type — used to gate pkg.F[T] instantiation without
-// mistaking package-level indexing (pkg.V[k]) for it. A bare Ident index
-// (pkg.F[T] vs pkg.V[k]) is undecidable without imports and is skipped.
+// typeishIndex reports whether an index expression's argument can only be
+// a type — used to gate pkg.F[T] instantiation without mistaking
+// package-level indexing (pkg.V[k]) for it. An index that may be a value,
+// such as pkg.V[k], pkg.V[*p], pkg.V[x.f] or pkg.V[b>>4], is undecidable
+// without imports and is skipped.
 func typeishIndex(e ast.Expr) bool {
-	switch e.(type) {
-	case *ast.SelectorExpr, *ast.IndexExpr, *ast.IndexListExpr, *ast.StarExpr,
-		*ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.Ellipsis,
-		*ast.StructType, *ast.InterfaceType, *ast.FuncType,
-		*ast.UnaryExpr, *ast.BinaryExpr:
+	switch e := ast.Unparen(e).(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType,
+		*ast.StructType, *ast.InterfaceType, *ast.FuncType:
 		return true
+	case *ast.StarExpr:
+		return typeishIndex(e.X)
 	}
 	return false
 }

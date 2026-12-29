@@ -1,0 +1,21 @@
+"abcd"
+"bcd"
+[0 1 2 3] 4
+[1 2 3] 4
+[0 1 2 3] 4
+""
+"abc"
+""
+"abc"
+[1 2]
+"bcde"
+4 3 5 5
+10 12 13
+[3]
+[1 2 3]
+[9 9] 0
+get [2 3 4]
+[1 2 3] [3 4 5]
+runtime error: invalid memory address or nil pointer dereference 1
+runtime error: index out of range [9] with length 1 1
+[1 2 3 4] bcde

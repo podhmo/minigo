@@ -267,13 +267,25 @@ func (r *Resolver) MethodInfoOfValue(v runtime.Value) (*runtime.MethodSet, error
 // refOpaque reports whether the ref `&x` is a pointer whose own method
 // set is empty: the pointee's declared type is an unnamed pointer (`&p`
 // on a *T slot is a **T) or an interface (`&i` is a *interface{}), or —
-// for an unstamped `p := host(...)` slot — the stored value is itself a
-// host pointer box with no named twin. A host struct bound behind a
+// for an unstamped `p := ptr` slot — the stored value is itself a pointer,
+// if a host one then with no named twin. A host struct bound behind a
 // pointer (reflect.Value lives as *RValue) names a td, so `&v` is a
 // *Named that keeps its methods. A Named payload likewise keeps its own
 // declared walk, and a field/index ref only counts when the stored
 // value carries an interface tag.
 func (r *Resolver) refOpaque(ref, dv runtime.Value) bool {
+	switch dv := dv.(type) {
+	case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef:
+		return true // a **T
+	case *runtime.TypedNil:
+		if dv.Typ != nil && dv.Typ.Kind == runtime.KindPointer && dv.Typ.Spec == nil {
+			return true
+		}
+	case *runtime.Named:
+		if dv.Typ != nil && dv.Typ.Kind == runtime.KindPointer && dv.Typ.Spec == nil {
+			return true
+		}
+	}
 	if c, ok := ref.(*runtime.Cell); ok {
 		if td := c.DeclaredTyp(); td != nil {
 			if td.Kind == runtime.KindAlias {

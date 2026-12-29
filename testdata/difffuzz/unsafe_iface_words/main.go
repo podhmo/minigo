@@ -1,49 +1,40 @@
 package main
 
 import (
+	"errors"
 	"fmt"
-	"reflect"
+	"time"
 	"unsafe"
 )
 
-type ifaceHeader struct {
-	_    [0]any
-	Type unsafe.Pointer
-	Data unsafe.Pointer
-}
-type unsafeIntf struct{ typ, ptr unsafe.Pointer }
-type P struct{ A, B int }
-type My string
+type S struct{ A int }
+type I interface{ Error() string }
+type E struct{ tab, data uintptr }
+type D struct{}
 
-func typeOf(t any) unsafe.Pointer { return (*ifaceHeader)(unsafe.Pointer(&t)).Type }
-
-var intType = typeOf(0)
-
-type value struct{ typ, ptr unsafe.Pointer }
-
-func of(v any) value {
-	p := (*ifaceHeader)(unsafe.Pointer(&v))
-	return value{p.Type, p.Data}
-}
-func (v value) get() (x any) {
-	*(*ifaceHeader)(unsafe.Pointer(&x)) = ifaceHeader{Type: v.typ, Data: v.ptr}
-	return x
-}
-func id(t reflect.Type) unsafe.Pointer { return (*[2]unsafe.Pointer)(unsafe.Pointer(&t))[1] }
-func id2(t reflect.Type) uintptr       { return uintptr((*unsafeIntf)(unsafe.Pointer(&t)).ptr) }
-
+func (*D) Error() string  { return "d" }
+func isNil(v any) bool    { return (*[2]uintptr)(unsafe.Pointer(&v))[1] == 0 }
+func isNil2(v any) bool   { return (*E)(unsafe.Pointer(&v)).data == 0 }
+func isNil3(v any) bool   { e := (*E)(unsafe.Pointer(&v)); return e.tab == 0 || e.data == 0 }
+func isNil4(v any) bool   { return (*[2]unsafe.Pointer)(unsafe.Pointer(&v))[1] == nil }
+func isNilE(v error) bool { return (*[2]uintptr)(unsafe.Pointer(&v))[1] == 0 }
+func typ(v any) uintptr   { return (*[2]uintptr)(unsafe.Pointer(&v))[0] }
 func main() {
-	fmt.Println(typeOf(nil) == nil, typeOf(1) == intType, typeOf("a") == intType, typeOf("a") == typeOf("b"), typeOf(My("a")) == typeOf("a"))
-	fmt.Println(typeOf(P{}) == typeOf(P{1, 2}), typeOf(&P{}) == typeOf(P{}), typeOf([]int{}) == typeOf([]int(nil)))
-	p := &P{1, 2}
-	q := (*P)(of(p).ptr)
-	q.A = 9
-	fmt.Println(*p, q == p, *(*int)(of(p).ptr), *(*P)(of(*p).ptr), *(*string)(of("xyz").ptr))
-	for _, x := range []any{nil, 1, "s", My("m"), P{3, 4}, []int{1}, map[string]int{"a": 1}, (*P)(nil), 2.5, true, error(nil), fmt.Errorf("e"), reflect.TypeOf(1), [2]int{1, 2}} {
-		y := of(x).get()
-		fmt.Printf("%T %v\n", y, y)
+	var p *S
+	var m map[string]int
+	var c chan int
+	var f func()
+	var s []int
+	var e error
+	var d *D
+	var t *time.Time
+	var up unsafe.Pointer
+	for i, v := range []any{nil, p, m, c, f, s, e, d, t, up, 0, "", 1, "a", S{}, &S{}, map[string]int{}, make(chan int), func() {}, []int{}, errors.New("x"), time.Now(), &time.Time{}, struct{}{}, false, 0.0, [0]int{}, time.Second} {
+		fmt.Println(i, isNil(v), isNil2(v), isNil3(v), isNil4(v), typ(v) == 0)
 	}
-	fmt.Println(of(p).get().(*P) == p)
-	m := map[unsafe.Pointer]string{id(reflect.TypeOf(1)): "int", id(reflect.TypeOf("")): "string"}
-	fmt.Println(m[id(reflect.TypeOf(5))], m[id(reflect.TypeOf("z"))], len(m), id2(reflect.TypeOf(1)) == id2(reflect.TypeOf(7)), id2(reflect.TypeOf(1)) == id2(reflect.TypeOf("")))
+	fmt.Println(isNilE(nil), isNilE(d), isNilE(&D{}), isNilE(errors.New("x")))
+	fmt.Println(typ(1) == typ(2), typ(1) == typ("a"), typ(S{}) == typ(&S{}), typ(p) == typ(&S{}))
+	x := &S{3}
+	var a any = x
+	fmt.Println((*[2]uintptr)(unsafe.Pointer(&a))[1] == uintptr(unsafe.Pointer(x)))
 }

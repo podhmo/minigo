@@ -224,6 +224,11 @@ func hostScalarValue(td *TypeDef, v Value) Value {
 	}
 	rt := reflect.TypeOf(td.HostScalar)
 	rv := reflect.ValueOf(v)
+	if rt.Kind() == reflect.String && rv.Kind() == reflect.String {
+		// a template.HTML stays a script string, for the reasons that
+		// hostStringValue gives; HostScalarOf makes the host value
+		return rv.String()
+	}
 	if !rv.IsValid() || rv.Type() == rt {
 		return v
 	}
@@ -1107,7 +1112,7 @@ func CanonicalKey(v Value) Value {
 		}
 		return x
 	case *FieldRef, *IndexRef, *DerefRef:
-		if e, ok := Deref(x); ok && IsZeroSizeValue(e) {
+		if e, ok := Deref(x); ok && IsZeroSizeValue(e) && holdsItself(x, e) {
 			if tag := zeroSizePointeeTag(&Cell{Elem: e}); tag != "" {
 				return mapKey{typ: tag, repr: "zerobase"}
 			}
@@ -1903,6 +1908,79 @@ func IsZeroSizeValue(v Value) bool {
 		return arrayTypedef(td)
 	}
 	return false
+}
+
+// holdsItself reports whether the field or element ref points at is declared
+// with the type of e, the zero-size value in it. Otherwise it is of an
+// interface type, and has an address of its own: v[0] = struct{}{} in a
+// []any does not move v[0].
+func holdsItself(ref, e Value) bool {
+	var decl ast.Expr
+	switch r := ref.(type) {
+	case *FieldRef:
+		st, i, ok := r.Find()
+		if !ok || st.Def == nil {
+			return false
+		}
+		t, ok := TypeExpr(st.Def).(*ast.StructType)
+		if !ok {
+			return false
+		}
+		for _, f := range t.Fields.List {
+			if i -= max(1, len(f.Names)); i < 0 {
+				decl = f.Type
+				break
+			}
+		}
+	case *IndexRef:
+		s := r.Slice()
+		if s == nil || s.Typ == nil {
+			return false
+		}
+		if et := s.Typ.Elem; et != nil {
+			return et.Kind != KindInterface && !et.IfaceBase
+		}
+		t, ok := TypeExpr(s.Typ).(*ast.ArrayType)
+		if !ok {
+			return false
+		}
+		decl = t.Elt
+	case *DerefRef:
+		loc, ok := r.loc()
+		return ok && loc != ref && holdsItself(loc, e)
+	default:
+		return true
+	}
+	var td *TypeDef
+	switch x := e.(type) {
+	case *Named:
+		td = x.Typ
+	case *Struct:
+		td = x.Def
+	case *Slice:
+		td = x.Typ
+	}
+	for {
+		switch d := decl.(type) {
+		case *ast.ParenExpr:
+			decl = d.X
+			continue
+		case *ast.IndexExpr:
+			decl = d.X
+			continue
+		case *ast.IndexListExpr:
+			decl = d.X
+			continue
+		case *ast.SelectorExpr:
+			decl = d.Sel
+			continue
+		case *ast.Ident:
+			return td != nil && td.Name[strings.LastIndexByte(td.Name, '.')+1:] == d.Name
+		case *ast.StructType, *ast.ArrayType:
+			return true
+		}
+		return false
+	}
 }
 
 // zeroSizePointeeTag renders the canonical key tag for a cell holding

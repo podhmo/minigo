@@ -1,0 +1,16 @@
+0 time.Time true false stringer
+1 *time.Time true false stringer
+2 **time.Time false false 
+3 ***time.Time false false 
+4 time.Duration true false stringer
+5 *time.Duration true false stringer
+6 **time.Duration false false 
+7 main.S true false stringer
+8 *main.S true true stringer
+9 **main.S false false 
+10 *bytes.Buffer true true stringer
+11 **bytes.Buffer false false 
+12 *bytes.Buffer true true stringer
+13 **bytes.Buffer false false 
+14 *time.Location true false stringer
+15 **time.Location false false 

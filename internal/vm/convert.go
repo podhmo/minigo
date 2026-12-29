@@ -1112,6 +1112,10 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			// `type SV string`'s underlying).
 			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && declaredType(et) {
 				dv, _ := runtime.Deref(x)
+				if rt, ok := runtime.NamedScalar(dv); ok {
+					// a bare time.Duration has the shape of an int64
+					dv = runtime.Tag(v.builtinTypedef(rt.Kind().String()), runtime.PlainScalar(dv))
+				}
 				if !v.pointeeIsHostType(x, et) && !v.pointeeShapeEq(dv, et) {
 					return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 				}
@@ -1136,6 +1140,17 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 		return runtime.Tag(td, x), nil
 	}
 	if v.H.ElemOf != nil {
+		if ptag == nil {
+			// `d := 3 * time.Second` holds a bare time.Duration
+			if dv, ok := runtime.Deref(x); ok {
+				if _, ok := runtime.NamedScalar(dv); ok {
+					return runtime.Tag(td, x), nil
+				}
+			}
+			if srcUnsafe {
+				ptag = v.pointeeTag(x)
+			}
+		}
 		if et, err := v.H.ElemOf(td); err == nil && et != nil &&
 			(declaredType(et) || (ptag != nil && !v.sameTypeDef(ptag, et) && !v.sameTypeDef(ptag, v.peelAlias(et)))) {
 			return runtime.Tag(td, x), nil

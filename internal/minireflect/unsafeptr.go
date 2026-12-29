@@ -366,6 +366,7 @@ func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
 //     or a struct of numbers
 //   - a struct as one with the same field types under other names
 //   - a struct or an array as its first field or element
+//   - a slice or a map of interface values as one of another interface type
 //
 // ok is false when the two have the same layout or p is none of these.
 func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value) (view runtime.Value, ok bool, err error) {
@@ -481,6 +482,20 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 				return nil, false, err
 			}
 			return cell(v)
+		case (sk == reflect.Slice || sk == reflect.Map) && sk == tk && e.ifaceElems(s, t):
+			switch x := x.(type) {
+			case *runtime.TypedNil:
+				return cell(&runtime.TypedNil{Typ: td})
+			case *runtime.Slice:
+				h := *x
+				h.Typ = td
+				return cell(&h)
+			case *runtime.Map:
+				h := x.Header()
+				h.Typ = td
+				return cell(h)
+			}
+			return nil, false, nil
 		case sk == reflect.Struct && tk == reflect.Struct && e.sameFields(src, td):
 			st, isStruct := x.(*runtime.Struct)
 			out, zeroed := runtime.Unwrap(vc.Zero(td)).(*runtime.Struct)
@@ -499,6 +514,14 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			return nil, false, nil
 		}
 	}
+}
+
+// ifaceElems reports whether s and t, both slice or both map types, hold
+// interface values, of one key type for a map. Code overwrites a []any with
+// the elements of a []Node in place this way.
+func (e *Env) ifaceElems(s, t *RType) bool {
+	return s.Elem().Kind() == reflect.Interface && t.Elem().Kind() == reflect.Interface &&
+		(s.Kind() != reflect.Map || s.Key() == t.Key())
 }
 
 // bytesFrom finds the bytes that start at ref, a pointer to x of type td: x

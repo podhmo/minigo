@@ -4376,6 +4376,11 @@ func TestLangGate(t *testing.T) {
 	if got := runLang("../testdata/langgate/ix117", "Local"); got != int64(7) {
 		t.Fatalf("ix117/Local: got %v", got)
 	}
+	// so is indexing a table of another package with a selector, a
+	// dereference or an operation.
+	if got := runLang("../testdata/langgate/ix117", "Table"); got != int64(1) {
+		t.Fatalf("ix117/Table: got %v", got)
+	}
 	// function-level declarations shadow them too, scoped to their
 	// block: locals `min`/`new`/`clear`, params, and local `type any`.
 	lo := []struct {

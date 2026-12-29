@@ -1,0 +1,14 @@
+0 **bytes.Buffer false
+1 *bytes.Buffer true
+2 **main.In false
+3 *main.In true
+4 **main.In false
+5 **main.In false
+6 *main.In true
+7 **bytes.Buffer false
+8 *bytes.Buffer true
+9 **main.In false
+10 *main.In true
+true E
+false E
+E

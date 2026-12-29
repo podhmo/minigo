@@ -1284,13 +1284,19 @@ func declaredTag(x runtime.Value) *runtime.TypeDef {
 }
 
 // pointeeTag returns the declared type of a pointer value's pointee: the
-// cell's stamped type first, else the stored value's own tag. The cell
+// one a converted pointer or the cell is stamped with first, else the stored value's own tag. The cell
 // type may be anonymous (`var pw *uval` stamps a `*uval` typedef) — a
 // pointer conversion still needs it to compare pointee identities. Nil
 // only when the pointee carries no declared type.
 func (v *VM) pointeeTag(x runtime.Value) *runtime.TypeDef {
 	if c, ok := x.(*runtime.Cell); ok && c.DeclaredTyp() != nil {
 		return c.DeclaredTyp()
+	}
+	if n, ok := x.(*runtime.Named); ok && n.Typ != nil && n.Typ.Kind == runtime.KindPointer && !v.unsafePtrTd(n.Typ) {
+		// a converted pointer, whose variable has another type
+		if et := v.elemTypedef(v.topFrame(), n.Typ); et != nil {
+			return et
+		}
 	}
 	dv, ok := runtime.Deref(x)
 	if !ok {
@@ -1301,7 +1307,33 @@ func (v *VM) pointeeTag(x runtime.Value) *runtime.TypeDef {
 		}
 		return nil
 	}
-	return declaredTag(dv)
+	tag := declaredTag(dv)
+	if tag != nil {
+		// the value may be in a field or an element of an interface type:
+		// `&s[0]` of a []any is a *any whatever s[0] holds
+		if st := v.slotTypedef(x); v.ifaceTypedef(st) {
+			return st
+		}
+	}
+	return tag
+}
+
+// slotTypedef returns the declared type of the field or slice element that
+// ref points at, or nil.
+func (v *VM) slotTypedef(ref runtime.Value) *runtime.TypeDef {
+	switch r := ref.(type) {
+	case *runtime.FieldRef:
+		if st, i, ok := r.Find(); ok {
+			if fts := v.fieldTypedefs(st.Def); i < len(fts) {
+				return fts[i]
+			}
+		}
+	case *runtime.IndexRef:
+		if s := r.Slice(); s != nil && s.Typ != nil {
+			return v.elemTypedef(v.topFrame(), s.Typ)
+		}
+	}
+	return nil
 }
 
 // internalTypedef synthesizes the typedef an engine-internal handle

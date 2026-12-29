@@ -1545,7 +1545,10 @@ func (c *compiler) unsafeName() string {
 // takes the added and the subtracted bytes apart, and returns nil for any
 // other call. The unsafe rules only allow the arithmetic inside the one
 // expression, so this is where the pointer and the offset are both known;
-// the sum alone does not say which variable it points into.
+// the sum alone does not say which variable it points into. A sum that
+// starts with an integer is rewritten too, since code does keep the address
+// of a struct, as reflect.Value.UnsafeAddr returns it, and adds the offsets
+// of its fields later.
 func (c *compiler) pointerArith(fun ast.Expr, x *ast.CallExpr) *ast.CallExpr {
 	if len(x.Args) != 1 || !c.unsafeFunc(fun, "Pointer") {
 		return nil
@@ -1568,27 +1571,24 @@ func (c *compiler) pointerArith(fun ast.Expr, x *ast.CallExpr) *ast.CallExpr {
 // splitPointerSum finds the conversion uintptr(p) a sum starts with, and
 // returns its operand p with the sum of the terms added to it and the sum
 // of the terms subtracted from it, both starting from zero. They stay
-// apart because uintptr(0) - 4 is not a valid constant. The pointer is
-// nil when the sum starts with anything else.
+// apart because uintptr(0) - 4 is not a valid constant. When the sum starts
+// with another expression x, the pointer is uintptr(x). It is nil when the
+// program redeclares uintptr.
 func (c *compiler) splitPointerSum(e, zero ast.Expr) (p, plus, minus ast.Expr) {
-	switch x := ast.Unparen(e).(type) {
+	if r, ok := c.resolveName("uintptr"); ok && !r.predecl {
+		return nil, nil, nil
+	}
+	e = ast.Unparen(e)
+	switch x := e.(type) {
 	case *ast.CallExpr:
-		id, ok := ast.Unparen(x.Fun).(*ast.Ident)
-		if !ok || id.Name != "uintptr" || len(x.Args) != 1 {
-			return nil, nil, nil
+		if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok && id.Name == "uintptr" && len(x.Args) == 1 {
+			return x.Args[0], zero, zero
 		}
-		if r, ok := c.resolveName(id.Name); ok && !r.predecl {
-			return nil, nil, nil
-		}
-		return x.Args[0], zero, zero
 	case *ast.BinaryExpr:
 		if x.Op != token.ADD && x.Op != token.SUB {
-			return nil, nil, nil
+			break
 		}
 		p, plus, minus := c.splitPointerSum(x.X, zero)
-		if p == nil {
-			return nil, nil, nil
-		}
 		into := &plus
 		if x.Op == token.SUB {
 			into = &minus
@@ -1596,5 +1596,8 @@ func (c *compiler) splitPointerSum(e, zero ast.Expr) (p, plus, minus ast.Expr) {
 		*into = &ast.BinaryExpr{X: *into, OpPos: x.OpPos, Op: token.ADD, Y: x.Y}
 		return p, plus, minus
 	}
-	return nil, nil, nil
+	return &ast.CallExpr{
+		Fun:    &ast.Ident{Name: "uintptr", NamePos: e.Pos()},
+		Lparen: e.Pos(), Args: []ast.Expr{e}, Rparen: e.End(),
+	}, zero, zero
 }

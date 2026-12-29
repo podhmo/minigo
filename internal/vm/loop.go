@@ -405,28 +405,12 @@ func (v *VM) loop(f *frame) {
 				// a pointer value typed *Declared dereferences to the
 				// declared pointee type — `*s` on `(*T)(p)` reads as T,
 				// so method calls and `:=`-inferred vars keep the tag.
-				if n, isN := x.(*runtime.Named); isN && n.Typ != nil && n.Typ.Kind == runtime.KindPointer {
-					if v.unsafePtrTd(n.Typ) {
-						// gc rejects `*u` ("cannot indirect u") —
-						// converting back to *T is the only dereference.
-						f.trap("cannot indirect %s", tdName(n.Typ))
-					}
-					if et := v.elemTypedef(f, n.Typ); et != nil {
-						// A converted pointer re-types the storage on
-						// read: `(*uval)(&u)` reads the uint as uval.
-						// The conversion already proved the pointee
-						// shapes identical, so re-tag rather than coerce
-						// — assignability would reject two named types.
-						if dtd := v.typeOfValue(dv); dtd != nil && tagIsNamed(et) && v.tdShapeEq(dtd, et) {
-							if _, isNil := asTypedNil(dv); isNil {
-								dv = &runtime.TypedNil{Typ: et}
-							} else {
-								dv = runtime.Tag(et, dv) // Tag unwraps internally
-							}
-						} else {
-							dv = v.coerce(f, dv, et)
-						}
-					}
+				ptr := x
+				if dr, isDR := x.(*runtime.DerefRef); isDR {
+					ptr, _ = runtime.Deref(dr.Ptr)
+				}
+				if n, isN := ptr.(*runtime.Named); isN && n.Typ != nil && n.Typ.Kind == runtime.KindPointer {
+					dv = v.readConverted(f, n.Typ, dv)
 				}
 				f.push(dv)
 			} else if tn, ok := asTypedNil(x); ok {

@@ -2520,11 +2520,11 @@ func (v *VM) mapKeyOperand(f *frame, td *runtime.TypeDef, idx runtime.Value) run
 			return k
 		}
 		u := runtime.Unwrap(k)
-		if n, ok := k.(*runtime.Named); ok && hostbridge.BasicKeyPayload(u) {
-			// a named basic key (`map[K]V`, map[time.Month]V) keeps its
-			// tag: the map hashes the payload (runtime.CanonicalKey
+		if n, ok := k.(*runtime.Named); ok && (hostbridge.BasicKeyPayload(u) || !isGoValue(u)) {
+			// a key of a defined type (`map[K]V`, map[time.Month]V) keeps
+			// its tag: the map hashes the payload (runtime.CanonicalKey
 			// unwraps), while range, fmt and every reader of the
-			// stored key see a K, not the bare int.
+			// stored key see a K, not the bare int or struct.
 			return n
 		}
 		// a boxed host named basic under its twin's key type keys like
@@ -2926,7 +2926,16 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 		if _, _, isView := hostbridge.SliceViewOf(n); isView {
 			return runtime.Tag(n.Typ, part) // part of a net.Buffers is one
 		}
+		if _, isStr := part.(string); isStr && n.Typ != nil && n.Typ.Kind != runtime.KindInterface && !n.Typ.IfaceBase {
+			return runtime.Tag(n.Typ, part) // a substring keeps the type of the string
+		}
 		return part
+	}
+	if rt, ok := runtime.NamedScalar(base); ok && rt.Kind() == hostbridge.KindString {
+		// a bare template.HTML
+		if part, ok := runtime.LikeNamedScalar(base, v.slice(f, runtime.PlainScalar(base), lo, hi, max)); ok {
+			return part
+		}
 	}
 	three := max != runtime.NIL && max != nil
 	switch b := base.(type) {

@@ -3842,6 +3842,14 @@ func (v *RValue) Pointer() uintptr {
 		if v.symbol != "" {
 			return uintptr(runtime.WrapperAddr(v.method, v.symbol))
 		}
+		if v.Kind() == reflect.Pointer {
+			// the address converts back, as one from UnsafeAddr does
+			if pt, ok := v.vc.(pointerTable); ok {
+				if addr, ok := pt.PointerAddr(v.get()); ok {
+					return uintptr(addr)
+				}
+			}
+		}
 		return addrOf(v.get())
 	}
 	trap("call of reflect.Value.Pointer on %s Value", v.kindStr())
@@ -3875,6 +3883,12 @@ func (v *RValue) UnsafePointer() Loose {
 			if v.IsNil() {
 				x = nil
 			} else if s, ok := x.(*runtime.Slice); ok {
+				if _, ok := runtime.AddrOf(s); ok && s.Len() == 0 {
+					s = s.Reslice(0, 1, 0, s.Typ, false) // the element in its capacity
+				} else if !ok && s.Len() == 0 {
+					x = host(unsafe.Pointer(&unknownAddr))
+					break
+				}
 				x = &runtime.IndexRef{Base: s, Key: int64(0)}
 			}
 		case reflect.Chan, reflect.Func, reflect.Map:

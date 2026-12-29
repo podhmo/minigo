@@ -36,14 +36,18 @@ type ifaceType struct{ t *RType }
 
 // ViewIface returns what (*T)(p) points at when p is a pointer to an
 // interface variable and T is laid out like one: two words, each an
-// unsafe.Pointer. The first identifies the dynamic type, the second points
+// unsafe.Pointer or a uintptr. The first identifies the dynamic type, the second points
 // at the value or is the value when that is a pointer. The result points at
 // a copy of the two words, so it only serves a read. ok is false when p or
 // T is something else.
 func ViewIface(h Hooks, words *IfaceWords, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value) (view runtime.Value, ok bool, err error) {
 	e := &Env{h: h}
 	td := e.elemOf(ptd)
-	word := e.ifaceWordType(td)
+	word := e.ifaceWordType(td, reflect.UnsafePointer)
+	number := word == nil // the words are numbers
+	if number {
+		word = e.ifaceWordType(td, reflect.Uintptr)
+	}
 	if word == nil {
 		return nil, false, nil
 	}
@@ -67,6 +71,7 @@ func ViewIface(h Hooks, words *IfaceWords, vc runtime.VMCaller, ptd *runtime.Typ
 			if !rv.IsNil() {
 				data = x
 			}
+		case (t.Kind() == reflect.Map || t.Kind() == reflect.Chan || t.Kind() == reflect.Func) && rv.IsNil():
 		case isBox && t.rt != nil && t.rt.Kind() == reflect.Pointer:
 			data = x
 		default:
@@ -74,7 +79,21 @@ func ViewIface(h Hooks, words *IfaceWords, vc runtime.VMCaller, ptd *runtime.Typ
 		}
 	}
 	out := vc.Zero(td)
-	parts := []runtime.Value{runtime.Tag(word, typ), runtime.Tag(word, data)}
+	parts := []runtime.Value{typ, data}
+	for i, part := range parts {
+		switch pt, _ := p.(*runtime.Named); {
+		case !number:
+			parts[i] = runtime.Tag(word, part)
+		case isNilWord(part):
+			parts[i] = runtime.Tag(word, int64(0))
+		case pt == nil:
+			return nil, false, nil
+		default:
+			if parts[i], err = vc.Convert(word, runtime.Tag(pt.Typ, part)); err != nil {
+				return nil, false, err
+			}
+		}
+	}
 	switch o := runtime.Unwrap(out).(type) {
 	case *runtime.Struct:
 		copy(o.Fields[len(o.Fields)-2:], parts)
@@ -92,7 +111,7 @@ func ViewIface(h Hooks, words *IfaceWords, vc runtime.VMCaller, ptd *runtime.Typ
 // point at an interface variable or T is not laid out like one.
 func StoreIface(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p, x runtime.Value) (ok bool, err error) {
 	e := &Env{h: h}
-	word := e.ifaceWordType(e.elemOf(ptd))
+	word := e.ifaceWordType(e.elemOf(ptd), reflect.UnsafePointer)
 	if word == nil {
 		return false, nil
 	}
@@ -174,15 +193,15 @@ func (e *Env) ifaceVar(vc runtime.VMCaller, p runtime.Value) (ref runtime.Value,
 	return ref, td != nil && e.rtypeOf(td).Kind() == reflect.Interface
 }
 
-// ifaceWordType returns the type of a word of td, unsafe.Pointer, when td is
+// ifaceWordType returns the type of a word of td, of the given kind, when td is
 // laid out like an interface value: a struct whose last two fields have that
 // type and whose others take no space, or an array of two.
-func (e *Env) ifaceWordType(td *runtime.TypeDef) *runtime.TypeDef {
+func (e *Env) ifaceWordType(td *runtime.TypeDef, kind reflect.Kind) *runtime.TypeDef {
 	if td == nil {
 		return nil
 	}
 	isWord := func(td *runtime.TypeDef) bool {
-		return td != nil && e.rtypeOf(td).Kind() == reflect.UnsafePointer
+		return td != nil && e.rtypeOf(td).Kind() == kind
 	}
 	t := e.rtypeOf(td)
 	switch t.Kind() {
