@@ -54,6 +54,7 @@ func seedable(tbl map[string]runtime.Value) {
 			defer mu.Unlock()
 			return r.Read(p)
 		}
+		//lint:ignore SA1019 mirrors the deprecated stdlib symbol for script parity
 		return rand.Read(p)
 	})
 }

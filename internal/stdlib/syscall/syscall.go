@@ -26,6 +26,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"SIGPIPE": &runtime.GoValue{V: syscall.SIGPIPE},
 		"Signal":  signalTyp(),
 		"Errno":   errnoTyp(),
+		// a RawConn only lends out a descriptor; the calls that would use
+		// it stay unavailable
+		"Conn":    stdlib.InterfaceType[syscall.Conn]("syscall.Conn"),
+		"RawConn": stdlib.InterfaceType[syscall.RawConn]("syscall.RawConn"),
 		"ENOENT":  &runtime.GoValue{V: syscall.ENOENT},
 		"EEXIST":  &runtime.GoValue{V: syscall.EEXIST},
 		"EINTR":   &runtime.GoValue{V: syscall.EINTR},
