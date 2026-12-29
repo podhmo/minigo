@@ -1257,7 +1257,7 @@ func (c *compiler) nthResultOpTyp(e ast.Expr, i int) opTyp {
 		}
 		if i < pos+arity {
 			te := res.Type
-			if id, ok := ast.Unparen(te).(*ast.Ident); ok && funcTypeHasParam(ft, id.Name) {
+			if exprMentionsTypeParam(te, ft) {
 				return opTyp{}
 			}
 			iface := c.isIfaceTypeExpr(te)

@@ -1,0 +1,8 @@
+["" ""] <nil> []string
+["" "" "x"] []string
+[0 3] <nil>
+[b] [1] map[a:{a 1}] []string map[string]main.P[string,int]
+1.5 1.5 1.5 chan float64 func() float64 *float64
+2
+[1] []int map[a:1] map[string]int {[1]}
+[[z]] []string
