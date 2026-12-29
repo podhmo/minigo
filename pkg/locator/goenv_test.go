@@ -36,7 +36,7 @@ func fakeGo(t *testing.T, script string) func() []string {
 }
 
 func TestLookupGoPathsUsesOneCall(t *testing.T) {
-	calls := fakeGo(t, `echo '{"GOROOT": "/fake/root", "GOMODCACHE": "/fake/mod"}'`)
+	calls := fakeGo(t, `printf '%s\n' '/fake/root' '/fake/mod'`)
 
 	got := lookupGoPaths()
 	if got.goRootErr != nil || got.goModCacheErr != nil {
@@ -45,8 +45,16 @@ func TestLookupGoPathsUsesOneCall(t *testing.T) {
 	if diff := cmp.Diff([]string{"/fake/root", "/fake/mod"}, []string{got.goRoot, got.goModCache}); diff != "" {
 		t.Errorf("paths mismatch (-want +got):\n%s", diff)
 	}
-	if diff := cmp.Diff([]string{"env -json GOROOT GOMODCACHE"}, calls()); diff != "" {
+	if diff := cmp.Diff([]string{"env GOROOT GOMODCACHE"}, calls()); diff != "" {
 		t.Errorf("go calls mismatch (-want +got):\n%s", diff)
+	}
+}
+
+func TestLookupGoPathsKeepsNonUTF8Path(t *testing.T) {
+	fakeGo(t, `printf '/fake/root\n/caf\351/mod\n'`)
+
+	if got, want := lookupGoPaths().goModCache, "/caf\xe9/mod"; got != want {
+		t.Errorf("module cache = %q, want %q", got, want)
 	}
 }
 
@@ -54,9 +62,9 @@ func TestLookupGoPathsUsesOneCall(t *testing.T) {
 // answer is kept.
 func TestLookupGoPathsRetriesEmptyValue(t *testing.T) {
 	calls := fakeGo(t, `if [ "$GO111MODULE" = off ]; then
-  echo '{"GOROOT": "/retry/root", "GOMODCACHE": "/retry/mod"}'
+  printf '%s\n' '/retry/root' '/retry/mod'
 else
-  echo '{"GOROOT": "/first/root", "GOMODCACHE": ""}'
+  printf '%s\n' '/first/root' ''
 fi`)
 
 	got := lookupGoPaths()

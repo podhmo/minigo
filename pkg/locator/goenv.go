@@ -1,13 +1,13 @@
 package locator
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"go/build"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 )
 
@@ -73,7 +73,7 @@ func fallbackGoModCache() string {
 	return ""
 }
 
-// goEnvValues is the part of `go env -json` that goEnv requests.
+// goEnvValues holds the variables goEnv requests.
 type goEnvValues struct {
 	GOROOT     string
 	GOMODCACHE string
@@ -108,10 +108,12 @@ func goEnv() (goEnvValues, error) {
 }
 
 // runGoEnv makes one `go env` call. An incomplete answer is an error, but
-// the values it did contain are still returned.
+// the values it did contain are still returned. It reads the plain output,
+// one value per line, because -json replaces the bytes of a path that is not
+// valid UTF-8.
 func runGoEnv(env []string) (goEnvValues, error) {
 	var values goEnvValues
-	cmd := exec.Command("go", "env", "-json", "GOROOT", "GOMODCACHE")
+	cmd := exec.Command("go", "env", "GOROOT", "GOMODCACHE")
 	if env != nil {
 		cmd.Env = env
 	}
@@ -119,9 +121,11 @@ func runGoEnv(env []string) (goEnvValues, error) {
 	if err != nil {
 		return values, err
 	}
-	if err := json.Unmarshal(output, &values); err != nil {
-		return goEnvValues{}, err
+	lines := strings.Split(strings.TrimSuffix(string(output), "\n"), "\n")
+	if len(lines) != 2 {
+		return values, fmt.Errorf("got %d lines, want 2", len(lines))
 	}
+	values.GOROOT, values.GOMODCACHE = strings.TrimSpace(lines[0]), strings.TrimSpace(lines[1])
 	if !values.complete() {
 		return values, errors.New("empty value")
 	}
