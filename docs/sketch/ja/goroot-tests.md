@@ -81,11 +81,35 @@
 - ジェネリクス: `from[T, *T](...)` のようなポインタ型引数の明示、`type C comparable` の制約、`~struct{ Value T }` を持つ制約、別名 `type U = G[string]` のメソッド式
 - `reflect.TypeOf(uintptr(1)).Bits()`、`_` という名前のメソッドを 2 つ持つ型、`select` の `case x := (<-c):`
 
-計算量: map の `range` は、始めるたびに map の大きさに比例した時間がかかる。`for len(m) > 0 { for k := range m { delete(m, k); break } }` は、1 万要素で minigo が 6.3 秒、go が 1.6 ミリ秒だった。
+計算量: map の `range` は、始めるたびに map の大きさに比例した時間がかかる。`for len(m) > 0 { for k := range m { delete(m, k); break } }` は、1 万要素で minigo が 5.0 秒、go が 1.2 ミリ秒だった（§5）。
 
 まだ小さくしていないもの: `map.go` の `cannot use nil *T as *T`、`fmt` の `TestSprintf` の `index out of range [1] with length 17`、`go/doc` のテストで minigo 自体がスタックを使い切る件、`crypto/internal/fips140/bigmod` の `TestRightShift`。
 
-## 5. 再現手順
+## 5. 遅さはチューニングの要る領域か
+
+判断の基準は 2 つ。**普段のスクリプトが踏む操作か**と、**VM 全体ではなく、その操作だけを直して済むか**。
+
+時間切れは 122 件と、`crypto/x509` の 143 件（全件が同じ初期化を待つ）だった。122 件のうち 54 件は暗号で、残りのうち 60 件を 1 件ずつプロファイルした（上限 45 秒）。ほとんどは、テスト対象のパッケージ自身の計算（ビット演算、多倍長整数、画素や要素ごとのループ）を VM が大量に実行している時間だった。これは [investigation-vm-instruction-cost.md](./investigation-vm-instruction-cost.md) で調べたとおり、VM の小さな改良では 2 割ほどしか縮まない。
+
+時間切れのテストだけでは普段の使い方が分からないので、標準ライブラリの主な処理を約 45 種、普通のスクリプトとして go と比べた。要素数を 2 倍にして時間の伸びを見る確認も、約 30 種の操作で行った。
+
+| 判断 | 対象 | go | minigo | 理由 |
+|---|---|---|---|---|
+| やる | `sort.SearchInts`（10 万要素で 1 回） | 94 ns | 10 ms | 呼ぶたびにスライス全体を写している。`SearchStrings` と `SearchFloat64s` も同じ。`slices.BinarySearch` は 2 µs で済む |
+| やる | map から 1 件ずつ取り出して消すループ（1 万要素） | 1.2 ms | 5.0 秒 | `range` を始めるたびに全部のキーを写している |
+| やる | `md5`、`sha1`、`sha512`（1 MB） | 0.7〜2.1 ms | 2.2〜8.1 秒 | ファイルのハッシュは普段使う。束縛済みの `sha256` は 1.4 ms なので、同じ方法で束縛できる |
+| やる | `go/format.Source`（10 KB、関数 400 個） | 3.7 ms | 1.7 秒 | コード生成で必ず通る。`examples/minigo-generate` は自分で束縛している。`format.Node` の扱いを決める必要がある |
+| 様子見 | `encoding/xml`（1,000 件） | 1.1 ms | 770 ms | 使う例が出てから決める |
+| 様子見 | `encoding/gob`（1,000 件の往復） | 0.5 ms | 375 ms | 同上 |
+| 様子見 | `compress/zlib` の書き込み（1 MB） | 4.7 ms | 710 ms | 束縛していない `hash/adler32` が主。同上 |
+| 様子見 | `image/png` の往復（500×500） | 5.9 ms | 3.5 秒 | 画素ごとに解釈した `image` を呼ぶ。同上 |
+| やらない | AES などの暗号、`math/big` の内部、大きなデータのテスト | | | スクリプトで大量に計算する使い方は想定しない |
+
+`strings`、`bytes`、`strconv`、`append`、map の読み書き、`sort.Slice`、`bufio.Scanner` などは、要素数に比例した時間に収まっていて、直す必要のあるものは見つからなかった。
+
+遅さとは別に、深い再帰を使う 5 件（`encoding/asn1` の `TestUnmarshalNestingLimitSlice` など）は、`minigo test` の `-timeout` を過ぎても止まらなかった。原因は調べていない。
+
+## 6. 再現手順
 
 ```
 go build -o /tmp/minigo ./cmd/minigo

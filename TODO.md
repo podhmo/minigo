@@ -95,7 +95,13 @@ migration; history above that point lives in the source repository.
 
 ### Performance
 
-- [ ] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 6.3 seconds, and 1.6 milliseconds in go. Take the keys lazily instead of all at the start.
+- [ ] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 5.0 seconds, and 1.2 milliseconds in go. Take the keys lazily instead of all at the start.
+
+- [ ] **`sort.SearchInts`, `SearchStrings` and `SearchFloat64s` copy the whole slice on every call** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): 10 ms for 100,000 elements, and 94 ns in go. `slices.BinarySearch` reads the script slice in place; do the same.
+
+- [ ] **bind `crypto/md5`, `crypto/sha1` and `crypto/sha512`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): hashing 1 MB takes 2 to 8 seconds interpreted. `crypto/sha256` is bound and takes 1.4 ms.
+
+- [ ] **bind `go/format`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `format.Source` of a 10 KB file takes 1.7 seconds interpreted, and `examples/minigo-generate` already binds it by hand. Decide what `format.Node` does with nodes of the interpreted `go/ast`.
 
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
 
@@ -156,6 +162,8 @@ migration; history above that point lives in the source repository.
   - [ ] `U.M` for `type U = G[string]` finds no method (`generic_alias_method_expr`).
   - [ ] a type may declare several methods named `_` (`lang_blank_methods`).
   - [ ] `case x := (<-c):` in a `select` traps (`lang_select_paren_recv`).
+
+- [ ] **`minigo test -timeout` does not stop some deeply recursive tests** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `encoding/asn1` `TestUnmarshalNestingLimitSlice` and `fmt` `TestScanInts` were still running 20 seconds after the limit. Cause not isolated.
 
 - [ ] **`minigo test` binds only `SetGODEBUG` of `internal/testenv`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §3): tests of the standard library stop before they start, 95 in `bytes` alone. `--src internal/testenv,internal/race` gets past that; make it the default for packages below GOROOT, or bind the rest.
 
