@@ -365,7 +365,7 @@ func errKids(err error) []error {
 // `Unwrap() error` is the single cause.
 func (e *ScriptError) errKids() []error {
 	m, ok := runtime.IfaceMember(e.C, e.V, "Unwrap")
-	if !ok || !implements(e.C, e.V, "Unwrap", unwrapIfaceExpr) && !implements(e.C, e.V, "Unwrap", unwrapAllIfaceExpr) {
+	if !ok || !implements(e.C, e.V, "Unwrap", unwrapType) && !implements(e.C, e.V, "Unwrap", unwrapAllType) {
 		return nil
 	}
 	r, err := runtime.CallMethod(e.C, m, nil)
@@ -459,7 +459,7 @@ func (e *ScriptError) Timeout() bool {
 // `Timeout() bool` interface — gc ignores it too.
 func (e *ScriptError) callBool(name string, args []runtime.Value) bool {
 	m, ok := runtime.IfaceMember(e.C, e.V, name)
-	if !ok || !implements(e.C, e.V, name, errorIfaceExprs[name]) {
+	if !ok || !implements(e.C, e.V, name, methodTypes[name]) {
 		return false
 	}
 	r, err := runtime.CallMethod(e.C, m, args)

@@ -1,0 +1,16 @@
+0 true false
+3 20
+4 30 true
+5
+6 true
+x h true new
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+runtime error: invalid memory address or nil pointer dereference
+1 2

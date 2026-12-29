@@ -41,7 +41,7 @@ func jsonMapKey(c runtime.VMCaller, k string, kt *runtime.TypeDef, ectx *jsonErr
 	// pointer-receiver methods fire. UnmarshalJSON is never probed
 	// on keys.
 	kr := &runtime.Cell{Elem: c.Zero(kt)}
-	if m, ok := runtime.IfaceMember(c, kr, "UnmarshalText"); ok && jsonUnmarshalShape(m) {
+	if m, ok := runtime.IfaceMember(c, kr, "UnmarshalText"); ok && jsonUnmarshalShape(c, kr, "UnmarshalText", m) {
 		if !jsonCallMethod(c, m, []byte(k), ectx) {
 			return nil, false
 		}
@@ -163,7 +163,7 @@ func jsonMapKeyName(c runtime.MemberCaller, k runtime.Value, kt *runtime.TypeDef
 	// gc prefers TextMarshaler to the key's kind: for a declared key
 	// type the resolved typedef supplies the method set, and for an
 	// interface-typed key the stored value's own tag does.
-	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok && !jsonOtherShape(m) {
+	if m, ok := runtime.IfaceMember(c, probe, "MarshalText"); ok && !jsonOtherShape(c, probe, "MarshalText", m) {
 		if isNil {
 			return "" // a nil pointer names itself without a call
 		}

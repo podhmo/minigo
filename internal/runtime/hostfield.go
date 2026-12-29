@@ -46,29 +46,76 @@ func fieldOfHost(rv reflect.Value, name string) reflect.Value {
 // promotedHostField is the field name that st gets from a host struct
 // embedded at any depth. The shallowest one wins.
 func promotedHostField(st *Struct, name string) reflect.Value {
-	level := []*Struct{st}
+	f, _, _ := findPromotedHostField(st, name)
+	return f
+}
+
+// findPromotedHostField is [promotedHostField] that also returns the embedded
+// host struct or the pointer to one, when a pointer has to be followed on the
+// way from st to the field, and nil otherwise. isNil reports a nil embedded
+// pointer among those that were looked at.
+func findPromotedHostField(st *Struct, name string) (f reflect.Value, via Value, isNil bool) {
+	type embedded struct {
+		st  *Struct
+		ptr bool // reached through a pointer
+	}
+	level := []embedded{{st, false}}
 	for range 32 { // embedded pointers may be cyclic
-		var next []*Struct
-		for _, s := range level {
-			if s.Def == nil {
+		var next []embedded
+		for _, e := range level {
+			if e.st.Def == nil {
 				continue
 			}
-			for _, i := range s.Def.EmbedIdx {
-				if i >= len(s.Fields) {
+			for _, i := range e.st.Def.EmbedIdx {
+				if i >= len(e.st.Fields) {
 					continue
 				}
-				if emb := StructOf(s.Fields[i]); emb != nil {
-					next = append(next, emb)
-				} else if f := HostField(&FieldRef{Base: s.Fields[i], Name: name}); f.IsValid() {
-					return f
+				slot := e.st.Fields[i]
+				if emb := StructOf(slot); emb != nil {
+					_, inline := Unwrap(slot).(*Struct)
+					next = append(next, embedded{emb, e.ptr || !inline})
+					continue
 				}
+				f := HostField(&FieldRef{Base: slot, Name: name})
+				switch {
+				case !f.IsValid():
+					switch Unwrap(slot).(type) {
+					case nil, Nil, *TypedNil:
+						isNil = true
+					}
+					continue
+				case !HostStructTagged(slot):
+					return f, slot, false
+				case e.ptr:
+					return f, &FieldRef{Base: e.st, Name: e.st.Def.Fields[i], Path: NewFieldPath(i)}, false
+				}
+				return f, nil, false
 			}
 		}
 		if level = next; len(level) == 0 {
 			break
 		}
 	}
-	return reflect.Value{}
+	return reflect.Value{}, nil, isNil
+}
+
+// PinHostField returns the base of &base.name, where name may be a field of a
+// host struct embedded in base. The address follows the embedded pointers when
+// it is taken, so that the pointer stays where it is when one of them is
+// assigned anew. A nil one panics.
+func PinHostField(base Value, name string) Value {
+	st := StructOf(base)
+	if st == nil {
+		return base
+	}
+	f, via, isNil := findPromotedHostField(st, name)
+	if !f.IsValid() && isNil {
+		panic(NilDerefPanic())
+	}
+	if via != nil {
+		base = via
+	}
+	return base
 }
 
 // hostScalar is the field r refers to when that is a number, string or bool
