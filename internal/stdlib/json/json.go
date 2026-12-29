@@ -196,7 +196,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 				}
 			}
 		}
-		if m, ok := runtime.IfaceMember(v, target, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(v, target, "UnmarshalJSON"); ok && jsonUnmarshalShape(v, target, "UnmarshalJSON", m) {
 			r, cerr := runtime.CallMethod(v, m, []runtime.Value{stdlib.ScriptVal(data)})
 			if cerr != nil {
 				return nil, cerr
@@ -711,7 +711,7 @@ func jsonUnmarshalHostVal(v runtime.VMCaller, data []byte, pointee, held, dst ru
 	pv := reflect.New(rv.Type())
 	pv.Elem().Set(rv)
 	m, ok := runtime.IfaceMember(v, &runtime.GoValue{V: pv.Interface()}, "UnmarshalJSON")
-	if !ok || !jsonUnmarshalShape(m) {
+	if !ok || !jsonUnmarshalShape(v, &runtime.GoValue{V: pv.Interface()}, "UnmarshalJSON", m) {
 		return nil, false, nil
 	}
 	r, cerr := runtime.CallMethod(v, m, []runtime.Value{stdlib.ScriptVal(data)})
@@ -726,21 +726,13 @@ func jsonUnmarshalHostVal(v runtime.VMCaller, data []byte, pointee, held, dst ru
 	return jsonErrResult(r), true, nil
 }
 
-// jsonUnmarshalShape reports whether m spells func([]byte) error —
-// the loose arity check applied before calling a script UnmarshalJSON:
-// a same-named method with a different signature does not implement
-// json.Unmarshaler, so its value decodes by shape. Host-callable
-// methods carry no Decl and are assumed conforming.
-func jsonUnmarshalShape(m runtime.Value) bool {
-	b, ok := m.(*runtime.BoundMethod)
-	if !ok {
-		return true
-	}
-	if b.Fn == nil || b.Fn.Decl == nil || b.Fn.Decl.Type == nil {
-		return false
-	}
-	ft := b.Fn.Decl.Type
-	return runtime.FieldListLen(ft.Params) == 1 && ft.Results != nil && len(ft.Results.List) == 1
+// jsonUnmarshalShape reports whether m, the method name of v, is a
+// `func([]byte) error`: a same-named method with a different signature does
+// not implement json.Unmarshaler or encoding.TextUnmarshaler, so the value
+// decodes by shape. Methods of host types are assumed conforming.
+func jsonUnmarshalShape(c runtime.MemberCaller, v runtime.Value, name string, m runtime.Value) bool {
+	_, script := m.(*runtime.BoundMethod)
+	return !script || hostbridge.MarshalsBy(c, v, name)
 }
 
 // jsonAllocPointee builds the pointee gc's indirect() allocates for a
@@ -1388,7 +1380,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 	if td != nil && node != nil && td.Name != "" {
 		recv, cell := unmarshalRecv(prior, c, td)
 		view := jsonConvertedView(c, recv, prior, td)
-		if m, ok := runtime.IfaceMember(c, view, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(c, view, "UnmarshalJSON"); ok && jsonUnmarshalShape(c, view, "UnmarshalJSON", m) {
 			if !jsonCallMethod(c, m, node.raw, ectx) {
 				return prior
 			}
@@ -1416,7 +1408,7 @@ func jsonShape(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior run
 				return rc.Value()
 			}
 		}
-		if m, ok := runtime.IfaceMember(c, view, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(c, view, "UnmarshalText"); ok && dec != nil && jsonUnmarshalShape(c, view, "UnmarshalText", m) {
 			// UnmarshalJSON wins when both exist; UnmarshalText decodes
 			// string literals only — gc hands the method the unquoted
 			// text, and a non-string literal reports the value failing
@@ -1727,12 +1719,12 @@ func jsonShapeWalk(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 		pointee, _ := runtime.Deref(pc)
 		// *T implementing json.Unmarshaler decodes itself — gc
 		// allocates a nil pointer first, then calls the method on it.
-		if m, ok := runtime.IfaceMember(c, pc, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(c, pc, "UnmarshalJSON"); ok && jsonUnmarshalShape(c, pc, "UnmarshalJSON", m) {
 			if !jsonCallMethod(c, m, node.raw, ectx) {
 				return pc
 			}
 			return pc
-		} else if m, ok := runtime.IfaceMember(c, pc, "UnmarshalText"); ok && jsonUnmarshalShape(m) {
+		} else if m, ok := runtime.IfaceMember(c, pc, "UnmarshalText"); ok && jsonUnmarshalShape(c, pc, "UnmarshalText", m) {
 			s, isStr := dec.(string)
 			if !isStr {
 				// the pointee is already allocated, so the fresh cell

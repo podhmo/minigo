@@ -259,8 +259,20 @@ func (e *Env) newAt(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 	if rv, ok := e.hostAddrs.find(args[1], t); ok {
 		return e.boxValue(e.wrapHost(vc, rv.Addr())), nil
 	}
-	if t.td != nil && isNilWord(runtime.Unwrap(args[1])) {
-		pt := e.pointerTd(t.td)
+	if isNilWord(runtime.Unwrap(args[1])) {
+		td := t.td
+		if td == nil {
+			td = e.variableTwin(t.rt)
+		}
+		if td == nil && t.rt.Kind() == reflect.Pointer {
+			if et := e.variableTwin(t.rt.Elem()); et != nil {
+				td = e.pointerTd(et)
+			}
+		}
+		if td == nil {
+			return e.boxValue(e.wrapHost(vc, reflect.Zero(reflect.PointerTo(t.rt)))), nil
+		}
+		pt := e.pointerTd(td)
 		return e.boxValue(&RValue{e: e, vc: vc, val: &runtime.TypedNil{Typ: pt}, td: pt}), nil
 	}
 	ref, ok := scriptPointer(vc, args[1])

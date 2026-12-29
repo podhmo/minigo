@@ -552,6 +552,13 @@ func (e *Env) valueOfValue(vc runtime.VMCaller, v runtime.Value) *RValue {
 		return &RValue{e: e, vc: vc}
 	}
 	switch x := v.(type) {
+	case *runtime.FieldRef:
+		if _, ok := runtime.Deref(x); !ok {
+			// &e.Offset of a host struct
+			if f := runtime.HostField(x); f.CanAddr() && f.CanInterface() {
+				return &RValue{e: e, vc: vc, rv: f.Addr()}
+			}
+		}
 	case *runtime.IfaceNil:
 		// an interface holding nil has no dynamic type — but a typed
 		// nil boxed into one keeps its concrete type: ValueOf sees a

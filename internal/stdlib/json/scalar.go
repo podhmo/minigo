@@ -297,7 +297,7 @@ func jsonStringOpt(c runtime.VMCaller, node *jsonDom, td *runtime.TypeDef, prior
 	// without re-parsing them as JSON.
 	if !isNumber && td.Name != "" {
 		recv, cell := unmarshalRecv(prior, c, td)
-		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalText"); ok && jsonUnmarshalShape(m) {
+		if m, ok := runtime.IfaceMember(c, recv, "UnmarshalText"); ok && jsonUnmarshalShape(c, recv, "UnmarshalText", m) {
 			if !jsonCallMethod(c, m, []byte(s), ectx) {
 				return prior
 			}

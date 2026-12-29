@@ -1408,8 +1408,11 @@ func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path runtime
 	if path.Len() == 0 {
 		// The declaration does not decide a name that two packages declare
 		// at one depth. The package of this selector does.
-		if ast.IsExported(name) || slices.Contains(st.Def.Fields, name) {
+		if slices.Contains(st.Def.Fields, name) {
 			return base, path
+		}
+		if ast.IsExported(name) {
+			return pinHostField(base, name), path
 		}
 		pr, ok := v.promotedMember(f, st, name, true)
 		if !ok || pr.st == nil {
@@ -1436,6 +1439,15 @@ func (v *VM) pinPromoted(f *frame, base runtime.Value, name string, path runtime
 		}
 	}
 	return base, path
+}
+
+// pinHostField is pinPromoted for a field that base has from an embedded host
+// struct.
+func pinHostField(base runtime.Value, name string) runtime.Value {
+	if _, _, ok := (&runtime.FieldRef{Base: base, Name: name}).Find(); ok {
+		return base
+	}
+	return runtime.PinHostField(base, name)
 }
 
 // embedPath is the index path from s to the struct target embedded in it,
@@ -2130,7 +2142,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 						// is still open: a decided field path's own
 						// nil links panic in fieldAtPath instead.
 						if scanFields {
-							if d, c := v.embedTypeDepth(embTd, name, sp, map[*runtime.TypeDef]bool{}); d > 0 {
+							if d, c := v.embedTypeDepth(embTd, name, sp); d > 0 {
 								abs := depth + 1 + d
 								if nilDepth == 0 || abs < nilDepth {
 									nilDepth, nilPaths = abs, c
@@ -2139,7 +2151,7 @@ func (v *VM) promotedMemberEx(f *frame, s *runtime.Struct, name string, allowPtr
 								}
 							}
 						}
-						if d, c := v.embedTypeMethodDepth(embTd, name, sp, map[*runtime.TypeDef]bool{}); d > 0 {
+						if d, c := v.embedTypeMethodDepth(embTd, name, sp); d > 0 {
 							abs := depth + 1 + d
 							if nilDepth == 0 || abs < nilDepth {
 								nilDepth, nilPaths = abs, c
@@ -2306,41 +2318,40 @@ type hostHit struct {
 // embedded fields, the shallowest relative depth at which it resolves
 // (1 = a direct field of a type embedded in td), and how many distinct
 // paths reach it at that depth. Depth 0 means unreachable.
-func (v *VM) embedTypeDepth(td *runtime.TypeDef, name string, selPkg *runtime.Package, seen map[*runtime.TypeDef]bool) (int, int) {
-	if td == nil || seen[td] || v.H.ResolveType == nil {
+func (v *VM) embedTypeDepth(td *runtime.TypeDef, name string, selPkg *runtime.Package) (int, int) {
+	if v.H.ResolveType == nil {
+		return 0, 0
+	}
+	return v.embedDepth(td, map[*runtime.TypeDef]bool{}, func(_, et *runtime.TypeDef) int {
+		// embedTypeMethodDepth counts the fields of a host type too
+		if hostTypeZero(et) == nil && selVisible(selPkg, et.Pkg, name) && slices.Contains(et.Fields, name) {
+			return 1
+		}
+		return 0
+	})
+}
+
+// embedDepth is the shallowest depth below td at which own finds a member in
+// the type of an embedded field, and how many fields have it there. own
+// returns the depth of the member in the type, or 0.
+func (v *VM) embedDepth(td *runtime.TypeDef, seen map[*runtime.TypeDef]bool, own func(named, under *runtime.TypeDef) int) (best, cnt int) {
+	if td == nil || seen[td] {
 		return 0, 0
 	}
 	seen[td] = true
 	defer delete(seen, td)
-	best, cnt := 0, 0
-	for raw, et := range v.embeds(td) {
-		d, c := 0, 1
-		if zero := hostTypeZero(et); zero != nil {
-			// a host-typed leaf resolves name on the boxed type's
-			// exported field/method surface — plus the host's own
-			// internal embed depth.
-			if inner := hostbridge.HostMemberInner(zero, name, et == raw); inner >= 0 {
-				d = 1 + inner
-			}
-		} else {
-			for _, fn := range et.Fields {
-				if fn == name && selVisible(selPkg, et.Pkg, fn) {
-					d = 1
-					break
-				}
-			}
-			if d == 0 {
-				if sd, sc := v.embedTypeDepth(et, name, selPkg, seen); sd > 0 {
-					d, c = 1+sd, sc
-				}
-			}
-		}
+	for named, under := range v.embeds(td) {
+		d, c := own(named, under), 1
 		if d == 0 {
-			continue
+			if d, c = v.embedDepth(under, seen, own); d > 0 {
+				d++
+			}
 		}
-		if best == 0 || d < best {
+		switch {
+		case d == 0:
+		case best == 0 || d < best:
 			best, cnt = d, c
-		} else if d == best {
+		case d == best:
 			cnt += c
 		}
 	}
@@ -2355,32 +2366,29 @@ func (v *VM) embedTypeDepth(td *runtime.TypeDef, name string, selPkg *runtime.Pa
 // type-level walk — reaching its receiver dereferences the nil, so the
 // hit is never bindable: it counts for depth and ambiguity and panics
 // on use. Depth 0 means unreachable.
-func (v *VM) embedTypeMethodDepth(td *runtime.TypeDef, name string, selPkg *runtime.Package, seen map[*runtime.TypeDef]bool) (int, int) {
-	if td == nil || seen[td] || v.H.ResolveType == nil || v.H.IfaceReqs == nil {
+func (v *VM) embedTypeMethodDepth(td *runtime.TypeDef, name string, selPkg *runtime.Package) (int, int) {
+	if v.H.ResolveType == nil || v.H.IfaceReqs == nil {
 		return 0, 0
 	}
 	key := selKey(selPkg, name)
-	seen[td] = true
-	defer delete(seen, td)
-	best, cnt := 0, 0
-	for raw, et := range v.embeds(td) {
-		d, c := 0, 1
+	return v.embedDepth(td, map[*runtime.TypeDef]bool{}, func(raw, et *runtime.TypeDef) int {
 		zero := hostTypeZero(et)
 		switch {
 		case et.Kind == runtime.KindInterface:
 			// an embedded interface promises name through the
 			// stored value — it exists at this depth.
 			if reqs, err := v.H.IfaceReqs(et); err == nil && selHas(reqs, key) {
-				d = 1
+				return 1
 			}
 		case zero != nil:
 			if inner := hostbridge.HostMemberInner(zero, name, et == raw); inner >= 0 {
-				d = 1 + inner
-			} else if et != raw {
+				return 1 + inner
+			}
+			if et != raw {
 				// defined type over a host type: promoted anonymous-field
 				// methods still answer (M4-2c).
 				if inner := hostbridge.HostPromotedMethodInner(zero, name); inner >= 0 {
-					d = 1 + inner
+					return 1 + inner
 				}
 			}
 		default:
@@ -2392,24 +2400,11 @@ func (v *VM) embedTypeMethodDepth(td *runtime.TypeDef, name string, selPkg *runt
 				mtd = et
 			}
 			if _, ok := mtd.Methods[name]; ok && selVisible(selPkg, mtd.Pkg, name) {
-				d = 1
+				return 1
 			}
 		}
-		if d == 0 {
-			if sd, sc := v.embedTypeMethodDepth(et, name, selPkg, seen); sd > 0 {
-				d, c = 1+sd, sc
-			}
-		}
-		if d == 0 {
-			continue
-		}
-		if best == 0 || d < best {
-			best, cnt = d, c
-		} else if d == best {
-			cnt += c
-		}
-	}
-	return best, cnt
+		return 0
+	})
 }
 
 // embedValue returns the struct value stored in an embedded field,

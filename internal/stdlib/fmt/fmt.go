@@ -170,12 +170,17 @@ func scanMethod(v runtime.VMCaller, x runtime.Value) (runtime.Value, bool) {
 	if !ok {
 		return nil, false
 	}
-	if bm, ok := m.(*runtime.BoundMethod); ok && bm.Fn != nil && bm.Fn.Decl != nil &&
-		(bm.Fn.Decl.Type.Params.NumFields() != 2 || bm.Fn.Decl.Type.Results.NumFields() != 1) {
-		return nil, false // the Scan of a database/sql.Scanner
+	// it may be another Scan, such as that of a database/sql.Scanner
+	if _, err := v.Convert(scannerType, x); err != nil {
+		return nil, false
 	}
 	return m, true
 }
+
+var (
+	scannerType   = stdlib.InterfaceType[fmt.Scanner]("fmt.Scanner")
+	formatterType = stdlib.InterfaceType[fmt.Formatter]("fmt.Formatter")
+)
 
 // scanReader converts an Fscan family's leading reader arg, accepting
 // both host io.Reader values and script-defined readers.
@@ -194,8 +199,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 		// math/big's compile-time fmt.Scanner assertion).
 		"Stringer":     stdlib.InterfaceType[fmt.Stringer]("fmt.Stringer"),
 		"GoStringer":   stdlib.InterfaceType[fmt.GoStringer]("fmt.GoStringer"),
-		"Formatter":    stdlib.InterfaceType[fmt.Formatter]("fmt.Formatter"),
-		"Scanner":      stdlib.InterfaceType[fmt.Scanner]("fmt.Scanner"),
+		"Formatter":    formatterType,
+		"Scanner":      scannerType,
 		"ScanState":    stdlib.InterfaceType[fmt.ScanState]("fmt.ScanState"),
 		"FormatString": &runtime.GoValue{V: fmt.FormatString},
 		"State":        stdlib.InterfaceType[fmt.State]("fmt.State"),
@@ -2048,6 +2053,13 @@ func callFormatReport(c runtime.MemberCaller, x runtime.Value, f fmt.State, verb
 		// no fmt.Formatter's, like Format of a *time.Time, must not be
 		if d := bf.NilEmbed.Decl; d == nil || d.Type.Params.NumFields() != 2 {
 			return false, nil
+		}
+	}
+	if vc, ok := c.(runtime.VMCaller); ok {
+		if bm, ok := m.(*runtime.BoundMethod); ok && bm.Fn != nil {
+			if _, err := vc.Convert(formatterType, x); err != nil {
+				return false, nil // a Format of another signature
+			}
 		}
 	}
 	_, err := c.Call(m, []runtime.Value{

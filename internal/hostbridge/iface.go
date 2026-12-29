@@ -11,11 +11,12 @@
 package hostbridge
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
-	"go/parser"
 	"io"
 	"io/fs"
+	"reflect"
 	"sync"
 	"time"
 
@@ -36,16 +37,22 @@ import (
 // them on its io.Reader/io.Writer args), so they only appear on the
 // scriptIfaceW* variants adaptIface picks when the script declares them.
 var (
-	writeStringIfaceExpr = mustParseExpr("interface{ WriteString(string) (int, error) }")
-	readByteIfaceExpr    = mustParseExpr("interface{ ReadByte() (byte, error) }")
+	stringWriterType = InterfaceTyp("io.StringWriter", reflect.TypeFor[io.StringWriter]())
+	byteReaderType   = InterfaceTyp("io.ByteReader", reflect.TypeFor[io.ByteReader]())
+	unwrapType       = InterfaceTyp("", reflect.TypeFor[interface{ Unwrap() error }]())
+	unwrapAllType    = InterfaceTyp("", reflect.TypeFor[interface{ Unwrap() []error }]())
 )
 
-func mustParseExpr(src string) ast.Expr {
-	x, err := parser.ParseExpr(src)
-	if err != nil {
-		panic(err)
-	}
-	return x
+// methodTypes are the interfaces of one method that scripts implement, by the
+// name of the method.
+var methodTypes = map[string]*runtime.TypeDef{
+	"Is":            InterfaceTyp("", reflect.TypeFor[interface{ Is(error) bool }]()),
+	"As":            InterfaceTyp("", reflect.TypeFor[interface{ As(any) bool }]()),
+	"Timeout":       InterfaceTyp("", reflect.TypeFor[interface{ Timeout() bool }]()),
+	"MarshalJSON":   InterfaceTyp("", reflect.TypeFor[interface{ MarshalJSON() ([]byte, error) }]()),
+	"MarshalText":   InterfaceTyp("", reflect.TypeFor[encoding.TextMarshaler]()),
+	"UnmarshalJSON": InterfaceTyp("", reflect.TypeFor[interface{ UnmarshalJSON([]byte) error }]()),
+	"UnmarshalText": InterfaceTyp("", reflect.TypeFor[encoding.TextUnmarshaler]()),
 }
 
 // HasWriteString reports whether v satisfies io.StringWriter's exact
@@ -54,16 +61,23 @@ func mustParseExpr(src string) ast.Expr {
 // through the script interface type decides. A nil embedded provider
 // still satisfies the static interface and must fail on invocation.
 func HasWriteString(vc runtime.MemberCaller, v runtime.Value) bool {
-	return implements(vc, v, "WriteString", writeStringIfaceExpr)
+	return implements(vc, v, "WriteString", stringWriterType)
 }
 
 // HasReadByte is HasWriteString for io.ByteReader.
 func HasReadByte(vc runtime.MemberCaller, v runtime.Value) bool {
-	return implements(vc, v, "ReadByte", readByteIfaceExpr)
+	return implements(vc, v, "ReadByte", byteReaderType)
+}
+
+// MarshalsBy reports whether v has the method name, one of MarshalJSON,
+// MarshalText, UnmarshalJSON and UnmarshalText, with the signature of the
+// interface of that method.
+func MarshalsBy(vc runtime.MemberCaller, v runtime.Value, name string) bool {
+	return implements(vc, v, name, methodTypes[name])
 }
 
 // implements reports whether v satisfies iface, whose only method is name.
-func implements(vc runtime.MemberCaller, v runtime.Value, name string, iface ast.Expr) bool {
+func implements(vc runtime.MemberCaller, v runtime.Value, name string, iface *runtime.TypeDef) bool {
 	// Convert takes any typed nil, so the name is checked as well
 	if !runtime.HasIfaceMethod(vc, v, name) {
 		return false
@@ -72,13 +86,8 @@ func implements(vc runtime.MemberCaller, v runtime.Value, name string, iface ast
 	if !ok {
 		return true
 	}
-	if from := full.TypeOf(v); from != nil {
-		if td, err := full.ResolveType(from, iface); err == nil {
-			_, err = full.Convert(td, v)
-			return err == nil
-		}
-	}
-	return false
+	_, err := full.Convert(iface, v)
+	return err == nil
 }
 
 type scriptIface struct {

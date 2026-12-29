@@ -1989,10 +1989,10 @@ func (v *VM) eqlValue(a, b runtime.Value) bool {
 			// zero-size ones (Go: &x.z != &y.z for distinct x, y).
 			ast, ai, aok := av.Find()
 			bst, bi, bok := br.Find()
-			if !aok || !bok {
-				return false
+			if !aok && !bok {
+				return runtime.RefKey(av) == runtime.RefKey(br) // fields of host structs
 			}
-			return ast == bst && ai == bi
+			return aok && bok && ast == bst && ai == bi
 		}
 		return false
 	}

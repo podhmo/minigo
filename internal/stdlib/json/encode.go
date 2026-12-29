@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sort"
 
+	"github.com/podhmo/minigo/internal/hostbridge"
 	"github.com/podhmo/minigo/internal/runtime"
 	"github.com/podhmo/minigo/internal/stdlib"
 )
@@ -60,7 +61,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	default:
 		if !jsonNilish(v) || jsonNilContainer(v) {
 			pv := jsonMarshalProbe(v, addr)
-			if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && !jsonOtherShape(m) {
+			if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && !jsonOtherShape(c, pv, "MarshalJSON", m) {
 				if r, err := runtime.CallMethod(c, m, nil); err == nil {
 					if b, e, ok := jsonMarshalResult(r); ok {
 						if e != nil {
@@ -79,7 +80,7 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 			// MarshalText fires only when MarshalJSON does not; its
 			// bytes are UTF-8 text re-emitted as a JSON string, not a
 			// raw literal like MarshalJSON's output.
-			if m, ok := runtime.IfaceMember(c, pv, "MarshalText"); ok && !jsonOtherShape(m) {
+			if m, ok := runtime.IfaceMember(c, pv, "MarshalText"); ok && !jsonOtherShape(c, pv, "MarshalText", m) {
 				if r, err := runtime.CallMethod(c, m, nil); err == nil {
 					if b, e, ok := jsonMarshalResult(r); ok {
 						if e != nil {
@@ -431,41 +432,37 @@ func jsonElemMarshals(c runtime.MemberShapeCaller, elems []runtime.Value) bool {
 		return false
 	}
 	pv := jsonMarshalProbe(elems[0], true)
-	if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && jsonMarshalerMember(m) {
+	if m, ok := runtime.IfaceMember(c, pv, "MarshalJSON"); ok && jsonMarshalerMember(c, pv, "MarshalJSON", m) {
 		return true
 	}
 	m, ok := runtime.IfaceMember(c, pv, "MarshalText")
-	return ok && jsonMarshalerMember(m)
+	return ok && jsonMarshalerMember(c, pv, "MarshalText", m)
 }
 
-// jsonOtherShape reports whether m is known to have another signature than
-// `func() ([]byte, error)`, so that its type is no marshaler.
-func jsonOtherShape(m runtime.Value) bool {
+// jsonOtherShape reports whether m, the method name of v, is known to have
+// another signature than `func() ([]byte, error)`, so that v is no marshaler.
+func jsonOtherShape(c runtime.MemberCaller, v runtime.Value, name string, m runtime.Value) bool {
 	switch fn := m.(type) {
 	case *runtime.BoundMethod:
-		return fn.Fn != nil && fn.Fn.Decl != nil && !jsonMarshalerMember(m)
+		return fn.Fn != nil && fn.Fn.Decl != nil && !jsonMarshalerMember(c, v, name, m)
 	case *runtime.BuiltinFunc:
-		return (fn.Method != nil || fn.NilEmbed != nil) && !jsonMarshalerMember(m)
+		return (fn.Method != nil || fn.NilEmbed != nil) && !jsonMarshalerMember(c, v, name, m)
 	}
 	return false
 }
 
-// jsonMarshalerMember reports whether the member m is a method
-// callable as `func() ([]byte, error)` — gc's signature for both
-// json.Marshaler and encoding.TextMarshaler. A same-named method
-// with another signature does not satisfy the interface, so the
-// base64 shortcut stays on (a `MarshalJSON() string` changes
-// nothing under gc).
-func jsonMarshalerMember(m runtime.Value) bool {
+// jsonMarshalerMember reports whether m, the method name of v, is a
+// `func() ([]byte, error)`, gc's signature for both json.Marshaler and
+// encoding.TextMarshaler. A same-named method with another signature does not
+// satisfy the interface, so the base64 shortcut stays on (a `MarshalJSON()
+// string` changes nothing under gc).
+func jsonMarshalerMember(c runtime.MemberCaller, v runtime.Value, name string, m runtime.Value) bool {
 	switch fn := m.(type) {
 	case *runtime.BoundMethod:
-		if fn.Fn == nil || fn.Fn.Decl == nil {
-			return false
-		}
-		return jsonMarshalerFuncType(fn.Fn, fn.Fn.Decl.Type)
+		return hostbridge.MarshalsBy(c, v, name)
 	case *runtime.BuiltinFunc:
 		if fn.NilEmbed != nil {
-			return fn.NilEmbed.Decl == nil || jsonMarshalerFuncType(fn.NilEmbed, fn.NilEmbed.Decl.Type)
+			return fn.NilEmbed.Decl == nil || hostbridge.MarshalsBy(c, v, name)
 		}
 		// the reflected method's signature carries its receiver as
 		// In(0); the bound call must return ([]byte, error).
@@ -478,77 +475,6 @@ func jsonMarshalerMember(m runtime.Value) bool {
 			mt.Out(1) == reflect.TypeOf((*error)(nil)).Elem()
 	}
 	return false
-}
-
-// jsonMarshalerFuncType reports whether the declared method type of
-// fn spells `func() ([]byte, error)`: no parameters (the
-// BoundMethod's decl carries no receiver) and exactly two results
-// resolving — through package-scope `type X = Y` aliases — to
-// `[]byte` and `error`.
-func jsonMarshalerFuncType(fn *runtime.Function, ft *ast.FuncType) bool {
-	if ft == nil {
-		return false
-	}
-	if ft.Params != nil && len(ft.Params.List) > 0 {
-		return false
-	}
-	if ft.Results == nil || len(ft.Results.List) != 2 {
-		return false
-	}
-	// each result must be a single name or unnamed — `([]byte, b)`
-	// shapes cannot spell the marshaler signature.
-	for _, r := range ft.Results.List {
-		if len(r.Names) > 1 {
-			return false
-		}
-	}
-	r0 := jsonResolveAlias(ft.Results.List[0].Type, fn, nil)
-	at, ok := r0.(*ast.ArrayType)
-	if !ok || at.Len != nil || !jsonByteExpr(at.Elt, fn) {
-		return false
-	}
-	r1 := jsonResolveAlias(ft.Results.List[1].Type, fn, nil)
-	id, ok := r1.(*ast.Ident)
-	return ok && id.Name == "error" && jsonPkgTypeSpec(fn, "error") == nil
-}
-
-// jsonResolveAlias follows package-scope `type X = Y` aliases out
-// of an ident, returning the final type expression. A defined
-// (non-alias) type stops the walk — `type B []byte` is never
-// identical to []byte under gc's signature identity. `seen` guards
-// alias cycles the parser would still have accepted.
-func jsonResolveAlias(e ast.Expr, fn *runtime.Function, seen map[string]bool) ast.Expr {
-	id, ok := e.(*ast.Ident)
-	if !ok || seen[id.Name] {
-		return e
-	}
-	spec := jsonPkgTypeSpec(fn, id.Name)
-	if spec == nil || !spec.Assign.IsValid() {
-		return e
-	}
-	if seen == nil {
-		seen = map[string]bool{}
-	}
-	seen[id.Name] = true
-	return jsonResolveAlias(spec.Type, fn, seen)
-}
-
-// jsonPkgTypeSpec finds the TypeSpec declaring name in fn's package
-// files, or nil when the name is not declared at package scope.
-func jsonPkgTypeSpec(fn *runtime.Function, name string) *ast.TypeSpec {
-	return runtime.PackageTypeSpec(fn, name)
-}
-
-// jsonByteExpr reports whether e resolves to the predeclared byte or
-// uint8 element of a `[]byte` result — a package-scope defined
-// `type byte …` shadow turns the spelling off.
-func jsonByteExpr(e ast.Expr, fn *runtime.Function) bool {
-	e = jsonResolveAlias(e, fn, nil)
-	id, ok := e.(*ast.Ident)
-	if !ok || (id.Name != "byte" && id.Name != "uint8") {
-		return false
-	}
-	return jsonPkgTypeSpec(fn, id.Name) == nil
 }
 
 // jsonNilContainer reports whether v is the nil value of a slice, map, func
