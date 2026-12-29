@@ -27,11 +27,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Reverse":  reverse(),
 		"Find":     find(),
 		"Slice":    &runtime.BuiltinFunc{Name: "sort.Slice", Fn: stdlib.SortSlice},
-		// the typed search/sorted wrappers marshal through WrapBind like
+		// the typed sorted wrappers marshal through WrapBind like
 		// any other bound func.
-		"SearchInts":        stdlib.WrapBind("sort.SearchInts", gsort.SearchInts),
-		"SearchFloat64s":    stdlib.WrapBind("sort.SearchFloat64s", gsort.SearchFloat64s),
-		"SearchStrings":     stdlib.WrapBind("sort.SearchStrings", gsort.SearchStrings),
+		"SearchInts":        searchFunc[int64]("sort.SearchInts", gsort.SearchInts),
+		"SearchFloat64s":    searchFunc[float64]("sort.SearchFloat64s", gsort.SearchFloat64s),
+		"SearchStrings":     searchFunc[string]("sort.SearchStrings", gsort.SearchStrings),
 		"IntsAreSorted":     stdlib.WrapBind("sort.IntsAreSorted", gsort.IntsAreSorted),
 		"Float64sAreSorted": stdlib.WrapBind("sort.Float64sAreSorted", gsort.Float64sAreSorted),
 		"StringsAreSorted":  stdlib.WrapBind("sort.StringsAreSorted", gsort.StringsAreSorted),

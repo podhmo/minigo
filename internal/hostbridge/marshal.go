@@ -244,6 +244,11 @@ func (m *Marshal) toReflectValueDepth(v runtime.Value, t reflect.Type, vc runtim
 					// sort.IntSlice(xs) for a sort.Interface parameter
 					return m.toReflectValueDepth(s, rt, vc, depth+1)
 				}
+				if holder == nil {
+					if sv, ok := hostStructFor(n, t); ok {
+						return sv, nil
+					}
+				}
 			}
 			if namedTyp == nil && n.Typ != nil && n.Typ.Name != "" {
 				namedTyp = n.Typ
@@ -782,6 +787,28 @@ func basicSliceFill(rt reflect.Type, elems []runtime.Value) (any, bool) {
 		return out, true
 	}
 	return nil, false
+}
+
+// hostStructFor copies the host struct value n holds for a slot of
+// interface type t. The variable's box is a *T, but the value's dynamic
+// type is T: `color.Palette{color.RGBA{...}}` holds a color.RGBA that
+// later writes to the variable do not reach. ok is false when n is not
+// such a value or only *T has t's methods.
+func hostStructFor(n *runtime.Named, t reflect.Type) (reflect.Value, bool) {
+	if !runtime.HostStructTagged(n) {
+		return reflect.Value{}, false
+	}
+	gv, ok := n.V.(*runtime.GoValue)
+	if !ok {
+		return reflect.Value{}, false
+	}
+	pv := reflect.ValueOf(gv.V)
+	if pv.Kind() != reflect.Pointer || pv.IsNil() || pv.Type().Elem().Kind() != reflect.Struct || !pv.Type().Elem().Implements(t) {
+		return reflect.Value{}, false
+	}
+	sv := reflect.New(pv.Type().Elem()).Elem()
+	sv.Set(pv.Elem())
+	return sv, true
 }
 
 // setHost stores script value e into dst, a slot of a typed host

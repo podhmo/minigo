@@ -906,6 +906,16 @@ func orderedLess(a, b runtime.Value) bool {
 	if pa, pb, ok := hostNamedPayloads(a, b); ok {
 		a, b = pa, pb
 	}
+	if ua, ub, ok := unsignedPair(a, b); ok {
+		return ua < ub
+	}
+	if ca, ok := a.(*runtime.UConst); ok && !ca.Wrap && numericConst(ca) {
+		if cb, ok := b.(*runtime.UConst); ok && !cb.Wrap && numericConst(cb) {
+			// two untyped constants compare exactly: one may be past
+			// int's range, as in `uint64(max(1<<63, 5))`.
+			return constant.Compare(ca.V, token.LSS, cb.V)
+		}
+	}
 	a = runtime.Unwrap(a)
 	b = runtime.Unwrap(b)
 	// const operands compare by their default-type value — min/max
@@ -940,6 +950,57 @@ func orderedLess(a, b runtime.Value) bool {
 		if y, ok := b.(string); ok {
 			return x < y
 		}
+	}
+	return false
+}
+
+// unsignedPair reads two operands of an unsigned integer type as uint64.
+// A tagged unsigned value carries its bits in an int64, so one past
+// MaxInt64 reads negative without its type; a boxed uint64 is the same
+// value outside the int64 range. ok is false when neither operand is
+// unsigned, or one is not an integer.
+func unsignedPair(a, b runtime.Value) (ua, ub uint64, ok bool) {
+	if !unsignedOperand(a) && !unsignedOperand(b) {
+		return 0, 0, false
+	}
+	ua, aok := uintPayload(a)
+	ub, bok := uintPayload(b)
+	return ua, ub, aok && bok
+}
+
+// uintPayload reads x's integer payload as uint64, a typed constant's
+// (`uint64(1<<63)`) in the exact domain.
+func uintPayload(x runtime.Value) (uint64, bool) {
+	x = runtime.Unwrap(x)
+	if u, ok := x.(*runtime.UConst); ok {
+		cv := constant.ToInt(u.V)
+		if cv.Kind() != constant.Int || constant.Sign(cv) < 0 {
+			return 0, false
+		}
+		return constant.Uint64Val(cv)
+	}
+	return hostbridge.UintOperand(x)
+}
+
+// unsignedOperand reports whether x is a value of an unsigned integer
+// type: a tag over one, or a boxed host unsigned.
+func unsignedOperand(x runtime.Value) bool {
+	switch t := x.(type) {
+	case *runtime.Named:
+		return UnsignedName(runtime.BasicNameOf(t.Typ))
+	case *runtime.GoValue:
+		_, ok := hostbridge.HostUint(t.V)
+		return ok
+	}
+	return false
+}
+
+// UnsignedName reports whether a basic type's name is an unsigned
+// integer width, whose int64 payloads mean unsigned bits.
+func UnsignedName(name string) bool {
+	switch name {
+	case "uint", "uint8", "byte", "uint16", "uint32", "uint64", "uintptr":
+		return true
 	}
 	return false
 }

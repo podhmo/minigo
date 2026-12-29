@@ -20,7 +20,10 @@ import (
 var genbindPackages = []string{
 	"encoding/hex",
 	"encoding/base64",
+	"crypto/md5",
+	"crypto/sha1",
 	"crypto/sha256",
+	"crypto/sha512",
 	"html",
 	"path",
 	"strconv",

@@ -484,6 +484,12 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 			}
 		}
 	}
+	if (op == bytecode.BinEql || op == bytecode.BinNeq) && isGoValue(a) != isGoValue(b) {
+		// a struct a host call returned against a variable of its type:
+		// the variable's payload is a pointer to its storage, so read
+		// the struct before the tag peels.
+		a, b = hostStructOperand(a, b), hostStructOperand(b, a)
+	}
 	if op >= bytecode.BinEql && op <= bytecode.BinEqlIface && (isGoValue(a) || isGoValue(b)) {
 		// comparisons only: an arithmetic result keeps the host value's
 		// own type, whose host String prints it (Go sees one type)
@@ -711,18 +717,15 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 	// bound time.* constants and reflect-produced durations arrive as
 	// raw time.Duration values — they behave as their int64 underlying
 	// in arithmetic and comparisons (2*time.Second, d < timeout), and
-	// a result on a duration operand stays a duration (except d/d,
-	// which is unitless like Go).
-	var dmark, dboth bool
+	// a result on a duration operand stays a duration (d/d included:
+	// Go types the quotient by its operands).
+	var dmark bool
 	if d, ok := a.(time.Duration); ok {
 		a = int64(d)
 		dmark = true
 	}
 	if d, ok := b.(time.Duration); ok {
 		b = int64(d)
-		if dmark {
-			dboth = true
-		}
 		dmark = true
 	}
 	// uint64 literals too wide for int64 stay boxed as GoValue;
@@ -806,8 +809,6 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 		res := intBinOp(f, op, ai, bi)
 		if iv, isI := res.(int64); isI {
 			switch {
-			case dmark && op == bytecode.BinQuo && dboth:
-				return iv // d/d is unitless in Go
 			case dmark:
 				return time.Duration(iv)
 			case numTag != nil:

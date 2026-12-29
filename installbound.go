@@ -43,6 +43,7 @@ import (
 	stdjson "github.com/podhmo/minigo/internal/stdlib/json"
 	stdlibmaps "github.com/podhmo/minigo/internal/stdlib/maps"
 	stdlibmath "github.com/podhmo/minigo/internal/stdlib/math"
+	stdlibmd5 "github.com/podhmo/minigo/internal/stdlib/md5"
 	stdlibmrand "github.com/podhmo/minigo/internal/stdlib/mrand"
 	stdlibnet "github.com/podhmo/minigo/internal/stdlib/net"
 	stdlibnetip "github.com/podhmo/minigo/internal/stdlib/netip"
@@ -54,7 +55,9 @@ import (
 	stdreflect "github.com/podhmo/minigo/internal/stdlib/reflect"
 	stdreflectlite "github.com/podhmo/minigo/internal/stdlib/reflectlite"
 	stdlibregexp "github.com/podhmo/minigo/internal/stdlib/regexp"
+	stdlibsha1 "github.com/podhmo/minigo/internal/stdlib/sha1"
 	stdlibsha256 "github.com/podhmo/minigo/internal/stdlib/sha256"
+	stdlibsha512 "github.com/podhmo/minigo/internal/stdlib/sha512"
 	stdlibslices "github.com/podhmo/minigo/internal/stdlib/slices"
 	stdlibsort "github.com/podhmo/minigo/internal/stdlib/sort"
 	stdlibstrconv "github.com/podhmo/minigo/internal/stdlib/strconv"
@@ -121,7 +124,10 @@ func (e *Engine) registerStdlib() {
 	e.pending.Register("net/netip", func() { stdlibnetip.Install(e.bindBound) })
 	e.pending.Register("io", func() { stdio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("crypto/rand", func() { stdlibcrand.Install(e.bindBound, h, h.ioAdapters(), stdfmt.ScriptTypeString) })
+	e.pending.Register("crypto/md5", func() { stdlibmd5.Install(e.bindBound) })
+	e.pending.Register("crypto/sha1", func() { stdlibsha1.Install(e.bindBound) })
 	e.pending.Register("crypto/sha256", func() { stdlibsha256.Install(e.bindBound) })
+	e.pending.Register("crypto/sha512", func() { stdlibsha512.Install(e.bindBound) })
 	e.pending.Register("encoding/csv", func() { stdlibcsv.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("bufio", func() { stdlibbufio.Install(e.bindBound, h, h.ioAdapters()) })
 	e.pending.Register("text/template", func() { stdlibtexttemplate.Install(e.bindBound, h, bindEnv{e}, e.templateFuncMap()) })

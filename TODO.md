@@ -97,9 +97,9 @@ migration; history above that point lives in the source repository.
 
 - [ ] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 5.0 seconds, and 1.2 milliseconds in go. Take the keys lazily instead of all at the start.
 
-- [ ] **`sort.SearchInts`, `SearchStrings` and `SearchFloat64s` copy the whole slice on every call** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): 10 ms for 100,000 elements, and 94 ns in go. `slices.BinarySearch` reads the script slice in place; do the same.
+- [x] **`sort.SearchInts`, `SearchStrings` and `SearchFloat64s` copy the whole slice on every call** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): 10 ms for 100,000 elements, and 94 ns in go. `slices.BinarySearch` reads the script slice in place; do the same.
 
-- [ ] **bind `crypto/md5`, `crypto/sha1` and `crypto/sha512`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): hashing 1 MB takes 2 to 8 seconds interpreted. `crypto/sha256` is bound and takes 1.4 ms.
+- [x] **bind `crypto/md5`, `crypto/sha1` and `crypto/sha512`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): hashing 1 MB takes 2 to 8 seconds interpreted. `crypto/sha256` is bound and takes 1.4 ms.
 
 - [ ] **bind `go/format`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `format.Source` of a 10 KB file takes 1.7 seconds interpreted, and `examples/minigo-generate` already binds it by hand. Decide what `format.Node` does with nodes of the interpreted `go/ast`.
 
@@ -150,10 +150,10 @@ migration; history above that point lives in the source repository.
   - [ ] go-cmp's `internal/function` `TestNameOf`: 4 names differ; not isolated yet.
 
 - [ ] **what Go's own tests found** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4), one line for each cause; each is pinned as `PENDING` in `testdata/difffuzz` under the name in parentheses. The first four return a wrong value without a trap.
-  - [ ] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
-  - [ ] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
-  - [ ] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
-  - [ ] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
+  - [x] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
+  - [x] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
+  - [x] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
+  - [x] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
   - [ ] `bits.Div64` and its relatives panic with a nil value instead of a runtime error (`bits_div_panic_value`).
   - [ ] `reflect.Type.Bits` panics for `uintptr` (`reflect_uintptr_bits`).
   - [ ] an explicit pointer type argument, `from[T, *T](...)`, does not satisfy `interface{ Set(string); *B }` (`generic_pointer_constraint_explicit`).
