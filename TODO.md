@@ -203,7 +203,7 @@ migration; history above that point lives in the source repository.
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): run the minigo-usecasefuzz corpus again after each boundary-affecting round. On f70e964 all 46 cases pass except lim-cgo (cgo is unsupported, so its driver never registers).
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation. `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
 
-- [-] **difffuzz harness** ([docs/sketch/ja/difffuzz-harness.md](./docs/sketch/ja/difffuzz-harness.md); fix loop: `.claude/skills/difffuzz`): the harness is landed and `testdata/difffuzz` has no pending case. Open work is new findings, from generated probes and from the `$GOROOT/test` corpus of §3.3.
+- [-] **difffuzz harness** ([docs/sketch/ja/difffuzz-harness.md](./docs/sketch/ja/difffuzz-harness.md); fix loop: `.claude/skills/difffuzz`): the harness is landed. Open work is the `PENDING` cases under `testdata/difffuzz` and new findings from generated probes.
 
 - [-] **a member missing from a bound package traps `undefined`**: the bound table hides the source declaration, and there is no fall-through per member (`os.NewFile`, `net.ListenUnixgram`, `testing.RunTests`). Add a `Bind` entry for each one that a real program needs.
 
