@@ -367,8 +367,9 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 		// ref time: ref, rhs, then read+op+store. The ref resolves
 		// to the variable's live storage, so a RHS that replaces
 		// the variable lands the result there.
-		c.refTarget(target, false, false)
-		c.expr(st.Rhs[0])
+		lhs, rhs := c.assignOperands([]ast.Expr{target}, st.Rhs)
+		c.refTarget(lhs[0], false, false)
+		c.expr(rhs[0])
 		c.emit(bytecode.OpSwap, 0, 0, target.Pos())
 		c.emit(bytecode.OpDup, 0, 0, target.Pos())
 		c.emitDerefSite(target.Pos())
@@ -384,20 +385,26 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 	}
 	n := len(st.Lhs)
 	// Go assigns in two phases: index/pointer/selector operands on the
-	// left resolve BEFORE the right side evaluates (`x[i], i = 100, 1`
-	// binds x[i] through the old i), then stores land left-to-right.
+	// left resolve before any store (`x[i], i = 100, 1` binds x[i] through
+	// the old i), then stores land left-to-right. The calls on both sides
+	// run before either phase (assignOperands).
 	// Push each target's reference first so `=` keeps that order; `:=`
 	// only allows identifier targets, so it keeps the value-stack path.
 	useRefs := !isDefine
+	rhs := st.Rhs
 	if useRefs {
 		// multi-assign pins deref/index operands like gc's ascompatee
 		// save pass — `p, *p = fp()` binds *p through the old p; a
 		// single `*p = f()` keeps the live-deref store (f reseating p
 		// redirects the write, matching OAS).
 		pin := len(st.Lhs) > 1
-		for _, l := range st.Lhs {
+		var targets []ast.Expr
+		targets, rhs = c.assignOperands(st.Lhs, st.Rhs)
+		for _, l := range targets {
 			c.refTarget(l, pin, false)
 		}
+	} else {
+		rhs = c.valueList(rhs)
 	}
 	if len(st.Rhs) == 1 && n > 1 {
 		// a two-target assign binds a comma-ok RHS — `v, ok := m[k]`,
@@ -413,11 +420,11 @@ func (c *compiler) assign(st *ast.AssignStmt) {
 			// the targets — a legal spread.
 			c.spreadTuple = true
 		}
-		c.expr(st.Rhs[0])
+		c.expr(rhs[0])
 		c.spreadTuple = false
 		c.emit3(bytecode.OpUnpack, n, 0, 0, st.Pos())
 	} else {
-		for _, r := range st.Rhs {
+		for _, r := range rhs {
 			c.expr(r)
 		}
 	}
@@ -439,8 +446,9 @@ func (c *compiler) commaOkRhs(e ast.Expr) bool {
 		c.expr(x.X)
 		c.emit(bytecode.OpRecvOK, 0, 0, x.Pos())
 	case *ast.IndexExpr:
-		c.expr(x.X)
-		c.expr(x.Index)
+		for _, e := range c.valueList([]ast.Expr{x.X, x.Index}) {
+			c.expr(e)
+		}
 		c.emit(bytecode.OpIndexOK, 0, 0, x.Lbrack)
 	case *ast.TypeAssertExpr:
 		if x.Type == nil {

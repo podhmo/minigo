@@ -14,6 +14,7 @@ package compile
 import (
 	"go/ast"
 	"go/token"
+	"slices"
 	"sort"
 	"strconv"
 
@@ -125,22 +126,16 @@ func (c *compiler) conversionCall(x *ast.CallExpr) bool {
 // eager sub-expressions still hoist — index can panic but gc schedules it
 // at the call site, not at a temp). Only the outermost op of a nested
 // chain is listed — its own operands already evaluate left-to-right, so
-// descending would double-evaluate them. Returns ok=false when the
-// argument contains conditional call sites (&&/||) or other shapes
-// hoisting would reorder; the caller then falls back to plain sequential
-// evaluation.
-func (c *compiler) hoistedArgCalls(e ast.Expr) (calls []ast.Expr, ok bool) {
-	ok = true
+// descending would double-evaluate them. A conditional operator (&&, ||) is
+// such an op too, with or without a call in it.
+func (c *compiler) hoistedArgCalls(e ast.Expr) (calls []ast.Expr) {
 	ast.Inspect(e, func(n ast.Node) bool {
-		if !ok || n == nil {
-			return false
-		}
 		switch t := n.(type) {
 		case *ast.FuncLit:
 			return false // body calls run at invocation, not arg time
 		case *ast.BinaryExpr:
-			if t.Op == token.LAND || t.Op == token.LOR {
-				ok = false
+			if (t.Op == token.LAND || t.Op == token.LOR) && !c.isConstExpr(t) {
+				calls = append(calls, t) // runs its operands at its position
 				return false
 			}
 		case *ast.CallExpr:
@@ -196,7 +191,7 @@ func (c *compiler) hoistedArgCalls(e ast.Expr) (calls []ast.Expr, ok bool) {
 		}
 		return true
 	})
-	return calls, ok
+	return calls
 }
 
 // hoistEagerOps runs Go's two-phase evaluation over an expression
@@ -204,9 +199,8 @@ func (c *compiler) hoistedArgCalls(e ast.Expr) (calls []ast.Expr, ok bool) {
 // each expr (hoistedArgCalls) materialize into scratch locals first in
 // lexical order across the whole list, and the returned exprs rewrite
 // each hoisted node as its scratch-slot load via substCallArg. prefix
-// names the scratch locals. ok is false when a conditional call site
-// makes hoisting unsafe, when there is nothing to hoist, or when
-// hoisting would not reorder anything — the caller then picks its own
+// names the scratch locals. ok is false when there is nothing to hoist or
+// when hoisting would not reorder anything — the caller then picks its own
 // fallback order (callArgs runs plain sequential, binaryOperands tries
 // the pure-operand defer).
 // spreads names the top-level exprs whose own calls may legally produce
@@ -215,17 +209,27 @@ func (c *compiler) hoistedArgCalls(e ast.Expr) (calls []ast.Expr, ok bool) {
 // no check in phase 1; the arm at the operand's emission covers the
 // scratch-slot reads.
 func (c *compiler) hoistEagerOps(es []ast.Expr, prefix string, spreads map[ast.Expr]bool) (subs []ast.Expr, ok bool) {
+	return c.hoistOps(es, 0, prefix, spreads)
+}
+
+// hoistOps is hoistEagerOps for a list that starts with the given number of
+// assignment targets.
+func (c *compiler) hoistOps(es []ast.Expr, targets int, prefix string, spreads map[ast.Expr]bool) (subs []ast.Expr, ok bool) {
 	// inOrder stays true while every expr up to the last one holding an
 	// eager op is that op alone (`f(x) + g(y)`, `h(f(), g())`): the
 	// sequential walk then runs the same order the two phases would, so
 	// the scratch locals (a cell per slot per frame) are skipped.
 	inOrder, sawDeferred := true, false
-	var work []ast.Expr
-	for _, e := range es {
-		ec, eok := c.hoistedArgCalls(e)
-		if !eok {
-			return nil, false
+	var reads []int // the exprs so far without an eager op
+	late := func(i int) bool {
+		if i < targets {
+			return !c.fixedTarget(es[i])
 		}
+		return !c.fixedOperand(es[i])
+	}
+	var work []ast.Expr
+	for i, e := range es {
+		ec := c.hoistedArgCalls(e)
 		ucs := c.undecidableCalls(e)
 		var eff []ast.Expr
 		eff = append(eff, ec...)
@@ -235,8 +239,8 @@ func (c *compiler) hoistEagerOps(es []ast.Expr, prefix string, spreads map[ast.E
 		sort.SliceStable(eff, func(i, j int) bool { return eff[i].Pos() < eff[j].Pos() })
 		switch {
 		case len(eff) == 0:
-			sawDeferred = true
-		case sawDeferred || len(eff) > 1 || eff[0] != ast.Unparen(e):
+			reads = append(reads, i)
+		case sawDeferred || len(eff) > 1 || eff[0] != ast.Unparen(e) || slices.ContainsFunc(reads, late):
 			inOrder = false
 		}
 		if len(ucs) > 0 {
@@ -608,6 +612,26 @@ func substCallArg(e ast.Expr, subs map[ast.Expr]string) ast.Expr {
 // panic — but a slice's bounds check happens eagerly:
 // fmt.Sprintf("%d", s[10:0], f()) reports the slice's panic.
 func (c *compiler) callArgs(args []ast.Expr) {
+	c.planArgs(nil, args)()
+}
+
+// calleeAndArgs emits the callee and the arguments of a call. The calls
+// among the arguments run first when they may change what the callee reads:
+// `v.M(f())` with a value receiver copies the v that f leaves behind.
+func (c *compiler) calleeAndArgs(fun ast.Expr, args []ast.Expr) {
+	if late := c.lateCallee(fun); late != nil {
+		emit := c.planArgs(late, args)
+		c.calleeExpr(fun)
+		emit()
+		return
+	}
+	c.calleeExpr(fun)
+	c.callArgs(args)
+}
+
+// planArgs runs phase 1 of callArgs and returns phase 2. late is an operand
+// that is emitted in between, nil for none.
+func (c *compiler) planArgs(late ast.Expr, args []ast.Expr) func() {
 	// a lone call argument (`f(g())`) is the one legal result-tuple
 	// spread — the call op's mode-2 splice unpacks it — so arm
 	// spreadTuple for it; every other call lands its own OpRejectTuple.
@@ -649,14 +673,19 @@ func (c *compiler) callArgs(args []ast.Expr) {
 		}
 		c.expr(a)
 	}
-	if subs, ok := c.hoistEagerOps(args, "$arg", spreads); ok {
-		for i, a := range subs {
-			emit(a, i < len(args) && spreads[ast.Unparen(args[i])])
-		}
-		return
+	operands := args
+	if late != nil {
+		operands = append([]ast.Expr{late}, args...)
 	}
-	for _, a := range args {
-		emit(a, spreads[ast.Unparen(a)])
+	subs, ok := c.hoistEagerOps(operands, "$arg", spreads)
+	if !ok {
+		subs = operands
+	}
+	subs = subs[len(operands)-len(args):]
+	return func() {
+		for i, a := range subs {
+			emit(a, spreads[ast.Unparen(args[i])])
+		}
 	}
 }
 
@@ -881,8 +910,7 @@ unwrapped:
 	if id, ok := fun.(*ast.Ident); ok && (id.Name == "len" || id.Name == "cap") &&
 		len(x.Args) == 1 && !x.Ellipsis.IsValid() && !c.declared(id.Name) {
 		if ix, ok := x.Args[0].(*ast.IndexExpr); ok {
-			calls, linear := c.hoistedArgCalls(ix)
-			if linear && len(calls) == 0 {
+			if len(c.hoistedArgCalls(ix)) == 0 {
 				c.calleeExpr(x.Fun)
 				c.expr(ix.X)
 				jm := c.emit(bytecode.OpLenIdxFold, 0, 0, x.Pos())
@@ -931,7 +959,6 @@ unwrapped:
 		c.patchA(jm, len(c.ch.Code))
 		return
 	}
-	c.calleeExpr(x.Fun)
 	newCall := c.isNewCall(x)
 	args := x.Args
 	// make(T, ...) takes a type as first argument; new(T) also
@@ -940,10 +967,12 @@ unwrapped:
 	// value and the builtin distinguishes a typedef argument from
 	// a value at run time.
 	if len(args) > 0 && (c.isTypePositionCall(x) || (newCall && c.isTypeForm(args[0]))) {
+		c.calleeExpr(x.Fun)
 		c.typeExpr(args[0])
-		args = args[1:]
+		c.callArgs(args[1:])
+	} else {
+		c.calleeAndArgs(x.Fun, args)
 	}
-	c.callArgs(args)
 	c.emit3(bytecode.OpCall, len(x.Args), callSpread(x), c.callSiteArgs(c.argHints(x.Args), x.Lparen), x.Pos())
 	if !suppressCheck {
 		c.emit(bytecode.OpRejectTuple, 0, 0, x.Pos())

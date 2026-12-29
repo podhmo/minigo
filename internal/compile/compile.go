@@ -63,6 +63,10 @@ type compiler struct {
 	viewKept *ast.CallExpr
 	// body is the function's body, nil in a function literal.
 	body *ast.BlockStmt
+	// evalBody is body for a function literal as well.
+	evalBody *ast.BlockStmt
+	// loose is the cached result of looseNames.
+	loose map[string]looseness
 
 	// namedDepth bounds namedIdentOf on aliases that name each other.
 	namedDepth int
@@ -389,7 +393,7 @@ func compileFuncStrict(fn *runtime.Function, strict bool, host *runtime.BuiltinF
 		// the body's outermost scope is the signature's block — params
 		// and named results live beside top-level `:=` names, so
 		// `a, b, s := f()` with s a result name assigns, not shadows.
-		c.body = fn.Decl.Body
+		c.body, c.evalBody = fn.Decl.Body, fn.Decl.Body
 		for _, s := range fn.Decl.Body.List {
 			c.stmt(s)
 		}
