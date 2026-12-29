@@ -1,0 +1,44 @@
+0 1 9 -1 -2
+-2
+-3 false flate: invalid compression level -3: want value in range [-2, 9]
+-2 true <nil>
+-1 true <nil>
+0 true <nil>
+1 true <nil>
+2 true <nil>
+3 true <nil>
+4 true <nil>
+5 true <nil>
+6 true <nil>
+7 true <nil>
+8 true <nil>
+9 true <nil>
+10 false flate: invalid compression level 10: want value in range [-2, 9]
+true flate: invalid compression level 42: want value in range [-2, 9]
+*flate.Writer
+<nil> hello<nil>
+<nil> world<nil> 0 EOF
+disk full true true
+disk full true
+5 <nil> <nil> true
+flate: closed writer
+true <nil>
+<nil> true
+true <nil>
+true true
+1-x <nil>
+true
+true
+true true
+*flate.Writer *flate.decompressor
+recovered: write panics
+recovered: runtime error: invalid memory address or nil pointer dereference
+flate: corrupt input before offset 1
+true 1
+flate.CorruptInputError true 1
+corrupt 1 true
+flate: corrupt input before offset 7 flate: internal error: x
+true flate: corrupt input before offset 9 true
+flate: read error at offset 3: EOF flate: write error at offset 4: EOF true
+true
+true false true

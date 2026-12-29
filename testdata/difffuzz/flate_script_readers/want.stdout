@@ -1,0 +1,21 @@
+true <nil> 0 1
+true <nil> TRAILER 0 true <nil>
+true <nil> TRAILER
+<nil>
+true <nil> 0 1
+<nil>
+true <nil> TRAILER 0
+"hello, flate. hello!" <nil>
+"hello, flate. hello!" <nil>
+first  <nil>
+"first second" <nil>
+"first " <nil>
+<nil> second
+"second" <nil> "rest"
+<nil>
+"hello, flate. zlib" <nil> "rest"
+true <nil>
+199990000 2800
+mine true
+unexpected EOF true
+recovered: read panics

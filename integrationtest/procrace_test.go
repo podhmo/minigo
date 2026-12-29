@@ -132,3 +132,24 @@ func TestScriptContextAskedInLaterCall(t *testing.T) {
 		t.Errorf("Expire mismatch (-want +got):\n%s", diff)
 	}
 }
+
+// TestHostStreamOutlivesCall reads and writes host streams that an earlier
+// Call made over readers and writers of the script.
+func TestHostStreamOutlivesCall(t *testing.T) {
+	e := newEngine(t)
+	pkg, err := e.Package(context.Background(), "../testdata/flatecalls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Call(context.Background(), pkg, "Open"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.Call(context.Background(), pkg, "Use")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "true <nil>,true <nil>,true <nil>,true <nil>,true,true,true,true"
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("Use mismatch (-want +got):\n%s", diff)
+	}
+}

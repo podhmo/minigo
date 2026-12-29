@@ -146,7 +146,17 @@ func ScriptContext(vc runtime.MemberCaller, v runtime.Value) (context.Context, b
 // from a process that has ended, until the returned function is called. A
 // bound function that hands host code such values calls it.
 func EnterHostCall(vc runtime.VMCaller) (leave func()) {
+	if !process.AnyEnded() {
+		return func() {}
+	}
 	return marshalHost.PushCallScope(bindCaller(vc))
+}
+
+// LiveMember is the caller for a script value that the host kept with vc. When
+// the process of vc has ended, it is the caller of the innermost host call of
+// this goroutine.
+func LiveMember(vc runtime.MemberCaller) runtime.MemberCaller {
+	return marshalHost.LiveMember(vc)
 }
 
 // callbackMemberContext is callbackContext for host proxies that only
