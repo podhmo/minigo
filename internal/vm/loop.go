@@ -590,11 +590,15 @@ func (v *VM) loop(f *frame) {
 				v.coerceVarPack(f, f.vpack, td)
 				f.vpack = nil
 			}
+			coerce := v.coerce
+			if ins.B != 0 {
+				coerce = v.coercePreCopied
+			}
 			if c, boxed := f.boxedCell(int(ins.A)); boxed {
-				c.Elem = v.coerce(f, c.Elem, td)
+				c.Elem = coerce(f, c.Elem, td)
 				c.Typ = td // future stores into this cell coerce the same way
 			} else {
-				f.locals[ins.A] = v.coerce(f, f.locals[ins.A], td)
+				f.locals[ins.A] = coerce(f, f.locals[ins.A], td)
 				f.ltyps[ins.A] = td
 			}
 		case bytecode.OpCoerceTop:

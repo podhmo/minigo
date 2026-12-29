@@ -33,7 +33,14 @@ type paramCoerce struct {
 // points at the signature, not nowhere.
 func (c *compiler) emitParamCoerces(pcs []paramCoerce) {
 	for _, pc := range pcs {
-		c.emitSigTypeCoerce(pc.slot, pc.typ, pc.typ.Pos())
+		preCopied := 1
+		if _, variadic := pc.typ.(*ast.Ellipsis); variadic {
+			// A non-spread variadic pack is assembled with shallow slice
+			// headers; its elements still need coerce's assignment copy.
+			preCopied = 0
+		}
+		c.sigTypeExpr(pc.typ)
+		c.emit(bytecode.OpCoerce, pc.slot, preCopied, pc.typ.Pos())
 	}
 }
 

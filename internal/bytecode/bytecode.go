@@ -124,7 +124,7 @@ const (
 	// declared type to a binding (var x T, parameters, named results,
 	// return values). Pops a typedef and applies Go's zero-value /
 	// interface-boxing rules to the bound value.
-	OpCoerce       // A: local slot; pop typedef -> coerce cell(slot).Elem
+	OpCoerce       // A: local slot; pop typedef -> coerce cell(slot).Elem; B=1 when parameter binding already copied the value
 	OpCoerceTop    // pop typedef -> coerce stack top in place (return values)
 	OpCoerceN      // A: count; pop A typedefs + value -> element-wise coerce for *Tuple
 	OpCoerceGlobal // A: const idx of name; pop typedef -> coerce package-global cell

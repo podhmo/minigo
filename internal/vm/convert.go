@@ -1117,9 +1117,22 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 // Declared named basic types tag the result as *runtime.Named so the
 // declared identity survives reads.
 func (v *VM) coerce(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Value {
+	return v.coerceStore(f, x, td, true)
+}
+
+// coercePreCopied coerces an argument the call binder already copied. The
+// type conversion/retagging below still runs; only the duplicate assignment
+// copy is skipped.
+func (v *VM) coercePreCopied(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Value {
+	return v.coerceStore(f, x, td, false)
+}
+
+func (v *VM) coerceStore(f *frame, x runtime.Value, td *runtime.TypeDef, copyFirst bool) runtime.Value {
 	// a slot store copies like a Go assignment: `key{mark: p.mark}` must
 	// not alias p.mark through the literal's field slot.
-	x = valueCopy(x)
+	if copyFirst {
+		x = valueCopy(x)
+	}
 	if td == nil {
 		return x
 	}
@@ -1146,7 +1159,7 @@ func (v *VM) coerce(f *frame, x runtime.Value, td *runtime.TypeDef) runtime.Valu
 		// keeps its own coerce (a Named value must land on its declared
 		// type — `type A = Str` binds a Str-tagged value).
 		if u := v.peelAlias(td); u != td {
-			return v.coerce(f, x, u)
+			return v.coerceStore(f, x, u, false)
 		}
 	}
 	if _, isNil := x.(runtime.Nil); isNil {
