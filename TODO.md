@@ -109,6 +109,8 @@ migration; history above that point lives in the source repository.
 
 ### Performance
 
+- [ ] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 6.3 seconds, and 1.6 milliseconds in go. Take the keys lazily instead of all at the start.
+
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
 
 - [ ] **Data-structure / algorithm-level performance candidates** (from a code review of the VM; land each separately with before/after numbers). Scope: minigo competes on build + start + run, so a task that scans every file (grafana-openapi) can never beat go on run speed alone. These items exist to keep heavy scripts far from the ~3 min pain threshold and to keep the interpreter benchmark healthy; they rank below the pitch-validating "large target package through `inspect`" realworld task above. Ordered by realworld `grafana-openapi` on main 7c6e1ed3 (3.09–3.11 s, 2.09 GB allocated: `prepFrame` 700 MB, `methodWalkU` 359 MB, `frame.push` 244 MB, `runtime.Tag` 208 MB, `OpNewLocal` cells 112 MB, `OpFieldRef` 69 MB). The last items only showed up on synthetic scripts (a `fib(27)` + 2M struct appends + 500k map updates micro-script allocated ~1.46 GB; whether GC dominates its wall time is unconfirmed — check with `go tool trace` / `GODEBUG=gctrace=1`):
@@ -162,6 +164,22 @@ migration; history above that point lives in the source repository.
   - [ ] `fmt.Sscanf` ignores `fmt.Scanner`: a `*big.Rat` with `%f` or a `*big.Int` with `%d` fails with `bad verb` (go-humanize `TestBigByteParsing`, `TestParseVeryBig`).
   - [ ] `reflect.ValueOf(f) == reflect.ValueOf(f)` is false for one function `f` (semver `TestParseConstraint`).
   - [ ] toml's encoder over reflect: `Interface` on an unexported field panics (`TestEncode/string_field_and_unexported_field`), `eindirect` never ends on an embedded non-struct (`TestEncodeAnonymousNoStructField`), and `TestRoundtrip` compares unequal for a cause not isolated yet.
+
+- [ ] **what Go's own tests found** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4), one line for each cause; each is pinned as `PENDING` in `testdata/difffuzz` under the name in parentheses. The first four return a wrong value without a trap.
+  - [ ] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
+  - [ ] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
+  - [ ] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
+  - [ ] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
+  - [ ] `bits.Div64` and its relatives panic with a nil value instead of a runtime error (`bits_div_panic_value`).
+  - [ ] `reflect.Type.Bits` panics for `uintptr` (`reflect_uintptr_bits`).
+  - [ ] an explicit pointer type argument, `from[T, *T](...)`, does not satisfy `interface{ Set(string); *B }` (`generic_pointer_constraint_explicit`).
+  - [ ] `type C comparable` used as a constraint is satisfied by no type (`generic_named_comparable`).
+  - [ ] a constraint with `~struct{ Value T }` does not bind `T` in the function body (`generic_constraint_struct_param`).
+  - [ ] `U.M` for `type U = G[string]` finds no method (`generic_alias_method_expr`).
+  - [ ] a type may declare several methods named `_` (`lang_blank_methods`).
+  - [ ] `case x := (<-c):` in a `select` traps (`lang_select_paren_recv`).
+
+- [ ] **`minigo test` binds only `SetGODEBUG` of `internal/testenv`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §3): tests of the standard library stop before they start, 95 in `bytes` alone. `--src internal/testenv,internal/race` gets past that; make it the default for packages below GOROOT, or bind the rest.
 
 - [ ] **run more popular libraries every night** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): the seven targets of [libtests](https://github.com/podhmo/minigo-usecasefuzz/tree/main/libtests) agree on 98.5% of their tests and find little that is new, while 14 libraries that had never been run agree on 70.5%. Add those 14, then keep adding ones that have not been tried.
 

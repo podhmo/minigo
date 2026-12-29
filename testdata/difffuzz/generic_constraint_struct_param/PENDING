@@ -1,0 +1,1 @@
+a constraint with ~struct{ F T } does not bind T
