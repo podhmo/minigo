@@ -10,6 +10,7 @@ import (
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
+	"github.com/podhmo/minigo/internal/index"
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
@@ -127,6 +128,12 @@ func (v *VM) importMember(f *frame, b *runtime.ImportRef, name string, site *byt
 		// MemberV just read from Globals would bump the env's
 		// generation and drop every cached OpGlobal site of p.
 		p.Globals.Set(name, mv)
+	}
+	if ix := runtime.ConcreteIndex(p.Index); !ready && ix != nil {
+		// reading a constant leaves its package uninitialized, and the
+		// value is final all the same
+		d, ok := ix.Lookup(name)
+		ready = ok && d.Kind == index.ConstDecl
 	}
 	if fn, isFn := mv.(*runtime.Function); isFn && fn.Pkg != nil && fn.Pkg != p && fn.Pkg.State() != runtime.Ready {
 		// a bound package serves another package's function: each read

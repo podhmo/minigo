@@ -99,8 +99,8 @@ minigo run ./app --entry F
 
 **init タイミング**（`InitMode`）:
 
-- 共通: `Package`/`index.Build` だけでは初期化しない。type-only の問い合わせ（`var t depb.T`、`pkg.Member("T")`）はどちらの mode でも初期化しない。ホスト側の const メンバ参照は、可能なら var spec と `init()` を除いた const-only initializer で束縛する。
-- `GoCompatibleInit`（既定）: 実行中のスクリプトが import 先の var/const/func に触れる、または関数を呼ぶ境界では `EnsureReady` — `func init() { populate(table) }` 型の副作用も `a.Lookup()` の呼出しだけで走る（main → helper → a の間接連鎖でも同じ）。`(*runtime.Package).Member` のホスト側参照も func/var ではこの保証に従う。ただし検査用の `Engine.Member` は例外的に、未束縛の source 関数を初期化なしで materialize する。
+- 共通: `Package`/`index.Build` だけでは初期化しない。type-only の問い合わせ（`var t depb.T`、`pkg.Member("T")`）はどちらの mode でも初期化しない。const メンバの参照は、ホスト側でも実行中のスクリプトでも、可能なら var spec と `init()` を除いた const-only initializer で束縛し、パッケージは初期化しない（定数が変数に依存する場合は全体を初期化する）。
+- `GoCompatibleInit`（既定）: 実行中のスクリプトが import 先の var/func に触れる、または関数を呼ぶ境界では `EnsureReady` — `func init() { populate(table) }` 型の副作用も `a.Lookup()` の呼出しだけで走る（main → helper → a の間接連鎖でも同じ）。`(*runtime.Package).Member` のホスト側参照も func/var ではこの保証に従う。ただし検査用の `Engine.Member` は例外的に、未束縛の source 関数を初期化なしで materialize する。
 - `LazyInit`（opt-in、ツール/quoting 向け）: FuncDecl/TypeDecl は init なしで materialize できる。var/const の値は引き続き value semantics に従うので、型名や関数シグネチャだけを読む用途向け。`SymOf(a.F)` のような「解決だけしたい」用途はこちら。
 - blank import（`import _ "a"`）は親パッケージの `__init__` 冒頭で `EnsureReady` — 推移的に連鎖する。
 

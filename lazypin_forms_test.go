@@ -105,13 +105,13 @@ func TestLazyControlFlowForms(t *testing.T) {
 		{fn: "ClosureArg", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachFailed},
 		{fn: "SelectCase", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "AfterPanic", skip: false, take: true, want: int64(1), taken: reachFailed},
-		{fn: "BranchConst", skip: false, take: true, want: int64(1), taken: reachFailed},
+		{fn: "BranchConst", skip: false, take: true, want: int64(1), taken: reachIndexed},
 		{fn: "BranchType", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachIndexed},
 		{fn: "BranchLit", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachFailed},
 		{fn: "BranchGeneric", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "BranchGenericInfer", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "BranchInferred", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachFailed},
-		{fn: "BranchArrayLen", skip: false, take: true, want: int64(1), taken: reachFailed},
+		{fn: "BranchArrayLen", skip: false, take: true, want: int64(1), taken: reachIndexed},
 		{fn: "BranchAssert", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachIndexed},
 	}
 	for _, mode := range lazyModes() {
@@ -134,7 +134,7 @@ func TestLazyControlFlowForms(t *testing.T) {
 }
 
 // TestLazyTypeOnlyForms pins the forms that need no more of another package
-// than its type declarations. The initializer of that package panics, so a
+// than its type and constant declarations. The initializer of that package panics, so a
 // form that starts to initialize it also fails the run.
 func TestLazyTypeOnlyForms(t *testing.T) {
 	const dir = "./testdata/lazypin/forms"
@@ -156,7 +156,10 @@ func TestLazyTypeOnlyForms(t *testing.T) {
 		{"Chan", int64(2), reachIndexed, reachAbsent},
 		{"NilPtr", true, reachIndexed, reachAbsent},
 
-		// The type itself is needed.
+		// The type itself, or a constant, is needed.
+		{"Const", int64(3), reachIndexed, reachIndexed},
+		{"ConstExpr", int64(4), reachIndexed, reachIndexed},
+		{"LenArr", int64(3), reachIndexed, reachIndexed},
 		{"New", int64(0), reachIndexed, reachIndexed},
 		{"Lit", int64(5), reachIndexed, reachIndexed},
 		{"PtrLit", int64(5), reachIndexed, reachIndexed},
@@ -223,14 +226,12 @@ func TestLazySizeofCall(t *testing.T) {
 
 // TestLazyValueForms is the other side of TestLazyTypeOnlyForms: a form that
 // uses a value of another package, or calls into it, initializes it first.
-// That holds even for a constant and for a function that reads no package
-// variable. Answering those from the index would make http.StatusOK cheaper,
-// but would run an init later than now, or not at all; it was decided against.
+// A constant is no such value (see TestLazyConstOnly), but a function that
+// reads no package variable is.
 func TestLazyValueForms(t *testing.T) {
 	const dir = "./testdata/lazypin/forms"
 	for _, mode := range lazyModes() {
 		for _, fn := range []string{
-			"Const", "ConstExpr", "LenArr",
 			"FuncValue", "FuncDiscard", "GenericFunc",
 			"MethodCall", "PtrMethodCall", "IfaceCall", "Promoted", "GenericMethod",
 			"Addr", "Assign", "Discard", "Defer",

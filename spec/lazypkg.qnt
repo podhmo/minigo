@@ -17,7 +17,7 @@
 //   - the import graph is fixed: main -> {lib, plain}, lib -> {main}
 //     (a cycle), plain -> {}. `plain` exercises the acyclic path.
 //   - the const-only fast path is modeled as a separate once that can
-//     bind constants without full initialization, for host-side access.
+//     bind constants without full initialization.
 //
 // Frames are pushed at the FRONT of the stack list: head() is the
 // innermost initializing package, tail() pops it.
@@ -187,7 +187,7 @@ module lazypkg {
   }
 
   // ---- initialization triggers --------------------------------------
-  // A first var/const touch from running VM code (or a blank import, or
+  // A first var/func touch from running VM code (or a blank import, or
   // an explicit EnsureReady) consumes initOnce and pushes the frame.
   // Corresponds to EnsureReadyRun winning the once.
   action beginInit(p) = all {
@@ -337,7 +337,7 @@ module lazypkg {
   }
 
   // ---- const-only fast path -----------------------------------------
-  // Host-side const access runs ConstBootstrap once: constants bind
+  // Const access runs ConstBootstrap once: constants bind
   // while vars and init() stay pending. Never touches the stage — the
   // hidden second state machine of docs/lazy-lifecycle-model.md.
   action bindConsts(p) = all {

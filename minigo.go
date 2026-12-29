@@ -192,8 +192,9 @@ type InitMode int
 
 const (
 	// GoCompatibleInit runs a package's initializers on first member access
-	// (the default): importing or calling into a package behaves like Go —
-	// vars/consts and init() have run before the member is used.
+	// (the default): calling into a package or using its variables behaves
+	// like Go — vars and init() have run before the member is used. Reading
+	// a constant alone does not run them.
 	GoCompatibleInit InitMode = iota
 	// LazyInit answers member queries without running initializers: types
 	// and function signatures materialize while var/const/init side effects

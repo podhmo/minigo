@@ -134,7 +134,7 @@ err := testkit.Run(ctx, testkit.Options{
 - **`//go:build ignore` のファイルが `Package("./dir")` で見えない** — dir 経路は build constraint を適用する。意図的に見せたいなら `.go` 指定（`LoadFile`）か `LoadDirScope`。
 - **dir ref が nested module で拒否される** — モジュール文脈は `NewEngine(startDir)` で固定される。`cd` するか、ホスト側では nested module 内を startDir にした別 Engine を作る。
 - **bound パッケージを inspect すると index が nil** — `Package`/`PackageOf` は bound 優先。ソースが欲しければ `SourceOf`（エンジン側・スクリプト側同名）、恒久的にソース解釈させるなら `WithPackageModes(ModeSource)`。
-- **型や関数を読んだだけで init が走ると思い込む** — 現在の境界では type query と `Engine.Member` の関数読み出しは lazy。実行時の var/const 利用や `Call` では Go 互換側の初期化が入る。ツール用途でさらに副作用を抑えたいときは `WithInitMode(LazyInit)`。
+- **型や関数を読んだだけで init が走ると思い込む** — 現在の境界では type query と `Engine.Member` の関数読み出しは lazy。const の参照も初期化しない（その定数のメソッドを呼べば初期化する）。実行時の var/func 利用や `Call` では Go 互換側の初期化が入る。ツール用途でさらに副作用を抑えたいときは `WithInitMode(LazyInit)`。
 - **引数の型が合わない・戻り値の型が runtime 系** — `Call` は snapshot/`Unwrap` 済み。`RunResult.As` もある。手動で unwrap するなら `runtime.DeepUnwrap`/`runtime.ErrorOf`（#877）。
 - **`mainPkg` が立たない** — mainPkg を記録するのは `Run`/`RunFiles`（`RunResult` 経由を含む）。`RunFile` と `Call` 直接呼び出しでは `runtime/debug` の build info は空。
 - **script output が見えない** — 既定の出力先は `io.Discard`。`WithOutput` を忘れていないか確認する。

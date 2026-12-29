@@ -81,15 +81,18 @@ machine** that never appears in `Package.state`:
 consts-unbound --(EnsureConstsRun success)--> consts-bound
 ```
 
-A package may serve constants to host-side callers while its vars and
+A package may serve constants while its vars and
 `init()` functions have never run — the `Ready` stage is bypassed
 entirely. The coupling rules are implicit in `MemberV`:
 
-- host-side access (`run == nil`) to a const member tries the const-only
-  path first and may return a value while `state` is still `Indexed`;
-- in-VM access (`run != nil`) to any var/const member **upgrades** to
-  full initialization first — Go's guarantee that an imported package is
-  fully initialized before use;
+- access to a const member, from the host or from running code, tries the
+  const-only path first and may return a value while `state` is still
+  `Indexed`. A package whose constants depend on a variable
+  (`len(table)`) falls back to full initialization;
+- in-VM access (`run != nil`) to any var or func member **upgrades** to
+  full initialization first, and so does a method called on a constant.
+  Go would have run the initializer before `main`; a script that only
+  reads constants never runs it;
 - the upgrade is skipped when `state == Initializing`: that is an init
   cycle in progress on this very goroutine, and re-entering `initOnce`
   would deadlock. The in-progress (partial) cell is served instead.
