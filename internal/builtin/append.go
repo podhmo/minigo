@@ -154,8 +154,12 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 	var add []runtime.Value
 	var addBytes []byte
 	compactFast := false
+	spreadBytesDirect := compact && spread == nil && len(args) == 1 && len(spreadElems) == 0 && len(spreadBytes) > 0
 	if compact && spread == nil {
-		n := len(args) - 1 + len(spreadElems) + len(spreadBytes)
+		n := len(args) - 1 + len(spreadElems)
+		if !spreadBytesDirect {
+			n += len(spreadBytes)
+		}
 		var small [32]byte
 		buf := small[:0]
 		if n > len(small) {
@@ -293,7 +297,11 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 				addBytes = append(addBytes, b)
 			}
 		}
-		addBytes = append(addBytes, spreadBytes...)
+		if spreadBytesDirect {
+			addBytes = spreadBytes
+		} else {
+			addBytes = append(addBytes, spreadBytes...)
+		}
 		res := runtime.AppendByteSlice(old, addBytes, rtyp, hadSpread)
 		if tag != nil {
 			return runtime.Tag(tag, res), nil
