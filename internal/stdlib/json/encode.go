@@ -123,6 +123,19 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 				return v
 			}
 		}
+		if st, isStruct := x.V.(*runtime.Struct); isStruct && x.Typ != nil && st.Def != x.Typ && !jsonTypIsIface(x.Typ) {
+			// T(v) of a struct keeps the type that v had
+			if p, ok := withoutOwnMethods(st, st.Def); ok {
+				return goJSONSeen(c, p, seen, addr)
+			}
+		}
+		if p, ok := convertedPointee(c, x); ok {
+			if jsonSeen(seen, x.V) {
+				return jsonCycle{via: typeStrOf(x)}
+			}
+			defer delete(seen, x.V)
+			return goJSONSeen(c, p, seen, true)
+		}
 		// the contents of an interface-typed tag are a copy —
 		// gc never treats them as addressable
 		return goJSONSeen(c, x.V, seen, addr && !jsonTypIsIface(x.Typ))
@@ -311,6 +324,66 @@ func goJSONSeen(c runtime.MemberShapeCaller, v any, seen map[any]bool, addr bool
 	default:
 		return v
 	}
+}
+
+// withoutOwnMethods returns the fields of st as a value of the struct type
+// that def is declared as: it has the methods its embedded fields promote and
+// none of def's own. ok is false when def does not fit st.
+func withoutOwnMethods(st *runtime.Struct, def *runtime.TypeDef) (p *runtime.Struct, ok bool) {
+	if def == nil || st.Def == nil || !runtime.StructFieldsEq(st.Def, def) {
+		return nil, false
+	}
+	return &runtime.Struct{Def: runtime.StructShape(def), Fields: st.Fields}, true
+}
+
+// convertedPointee returns what the pointer x points to as a value of the type
+// its tag names: (*T)(p) shares the variable of p, whose own type can have
+// methods and struct tags that T does not. ok is false when x is no pointer or
+// the variable has that type already.
+func convertedPointee(c runtime.MemberShapeCaller, x *runtime.Named) (v runtime.Value, ok bool) {
+	if !jsonIsPtrValue(x.V) || c == nil || x.Typ == nil {
+		return nil, false
+	}
+	pt := x.Typ
+	for i := 0; pt.Kind != runtime.KindPointer; i++ {
+		next := jsonNextTyp(c, pt)
+		if next == nil || next == pt || i == 16 {
+			return nil, false
+		}
+		pt = next
+	}
+	et, err := c.ElemOf(pt)
+	if err != nil || et == nil || et.Kind == runtime.KindPointer || et.HostNew != nil || jsonTypIsIface(et) {
+		return nil, false
+	}
+	el, ok := runtime.Deref(x.V)
+	if !ok {
+		return nil, false
+	}
+	if n, isNamed := el.(*runtime.Named); isNamed {
+		if n.Typ == et {
+			return nil, false
+		}
+		el = n.V
+	}
+	switch el := el.(type) {
+	case *runtime.Struct:
+		if el.Def == et {
+			return nil, false
+		}
+		return withoutOwnMethods(el, jsonEmbedShape(c, et))
+	case *runtime.Slice:
+		c := *el
+		c.Typ = et
+		return &c, el.Typ != et
+	case *runtime.Map:
+		c := el.Header()
+		c.Typ = et
+		return c, el.Typ != et
+	case int64, float64, string, bool:
+		return runtime.Tag(et, el), true
+	}
+	return nil, false
 }
 
 func (o *orderedObject) add(key string, val any) {

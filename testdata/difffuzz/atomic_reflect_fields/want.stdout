@@ -1,0 +1,15 @@
+atomic.Pointer[main.T] 3 false
+  _ atomic.noCopy 0 struct true false
+  v unsafe.Pointer 0 unsafe.Pointer false false
+atomic.Int64 3 false
+  _ atomic.noCopy 0 struct true false
+  _ atomic.align64 0 struct true false
+  v int64 0 int64 false false
+atomic.Bool 2 true
+  _ atomic.noCopy 0 struct true false
+  v uint32 0 uint32 true false
+atomic.Value 1 true
+  v interface {} 0 interface true false
+false 4
+true
+true

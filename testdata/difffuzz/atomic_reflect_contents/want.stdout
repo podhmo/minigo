@@ -1,0 +1,6 @@
+interface true false interface {}
+false interface false main.T 7
+main.T
+true false
+false
+true 1

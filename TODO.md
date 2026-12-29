@@ -192,7 +192,7 @@ migration; history above that point lives in the source repository.
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
   - [ ] `reflect` traps on `StructOf`.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last eleven rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65%, 52% and 36%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last twelve rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65%, 52%, 36% and 66%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
@@ -236,6 +236,10 @@ migration; history above that point lives in the source repository.
   - [ ] a method promoted from an embedded host value (`e.WriteString` with `bytes.Buffer` embedded) looks up the declared field path again at every call, because the answer is not stored while the embedded type is a host one (hjson-go `TestCircularReference` needs 3.1 seconds and allows 3).
   - [ ] gojq's `TestCliRun` runs all of its command line cases in one test, several on arrays of 50,000 elements, and needs more than 170 seconds.
   - [ ] a program that asks for the size of a terminal through `golang.org/x/sys/unix` stops: `gojq` itself cannot start (see the eighth ten).
+- [ ] **what the twelfth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §19), one line for each cause.
+  - [ ] `unsafe.Slice((*Param)(unsafe.Pointer(&ints[0])), n)` returned as a named slice type traps with "cannot use []int as Params" (lipgloss). It needs the same writable view of other-typed elements as goja's typed arrays.
+  - [ ] tests that insert tens of thousands of items or compile every regular expression need more than 170 seconds (tidwall/btree, go-immutable-radix `TestRadix_HugeTxn`, tidwall/pretty `TestRandom`, chroma `TestCompileAllRegexes`, apd `TestGDA`).
+  - [ ] the blank first field of an `atomic.Pointer[T]` has the type `[0]*uint8` in `reflect`, where go has `[0]*T`, and `reflect.TypeOf` of a copied one names it `AtomicBox`.
 - [ ] **what the eleventh ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §18), one line for each cause.
   - [ ] `unsafe.Slice((*uint16)(p), n)` over bytes traps when the slice is written, kept or passed on (goja's typed arrays: export, `fill` and search). A pointer to one number of another type follows the memory; a slice of them does not yet.
   - [ ] the words of a `big.Int` cannot be hashed as bytes (goja `TestMapHash`).

@@ -427,7 +427,11 @@ func (r *Resolver) constIntValue(from *runtime.TypeDef, x ast.Expr) (int64, bool
 			}
 			return 0, false
 		}
-		cv := constant.BinaryOp(constant.MakeInt64(a), t.Op, constant.MakeInt64(b))
+		op := t.Op
+		if op == token.QUO {
+			op = token.QUO_ASSIGN // integer division
+		}
+		cv := constant.BinaryOp(constant.MakeInt64(a), op, constant.MakeInt64(b))
 		if iv, ok := constant.Int64Val(constant.ToInt(cv)); ok {
 			return iv, true
 		}
@@ -477,7 +481,7 @@ func (r *Resolver) constValueOf(from *runtime.TypeDef, name string) (int64, bool
 func constIntOf(v runtime.Value) (int64, bool) {
 	switch x := runtime.Unwrap(v).(type) {
 	case *runtime.UConst:
-		return constant.Int64Val(constant.ToInt(x.V))
+		return runtime.ConstInt64(x)
 	case int64:
 		return x, true
 	}

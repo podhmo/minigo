@@ -320,70 +320,32 @@ func Env(ee hostEnv) *runtime.Env {
 		if !ok {
 			return nil, fmt.Errorf("make of non-type %T", args[0])
 		}
-		// `type Header = textproto.MIMEHeader`
+		// `type Header = textproto.MIMEHeader`, or `type T M`
+		var defined *runtime.TypeDef
 		for range 8 {
-			if td.Kind != runtime.KindAlias {
+			if td.Kind == runtime.KindNamedBasic && td.HostNew == nil && defined == nil {
+				defined = td
+			} else if td.Kind != runtime.KindAlias && td.Kind != runtime.KindNamedBasic || td.HostNew != nil {
 				break
 			}
 			t, err := v.ResolveType(td, runtime.TypeExpr(td))
 			if err != nil {
 				return nil, err
 			}
+			if t == nil || t == td {
+				break
+			}
 			td = t
 		}
-		if r, ok := hostbridge.MakeHostType(td, args); ok {
-			return r, nil // a bound host slice or map type (net.IP)
+		if defined != nil {
+			args = append([]runtime.Value{td}, args[1:]...)
+			r, err := makeOf(v, td, args)
+			if err != nil {
+				return nil, err
+			}
+			return runtime.TagShared(defined, r), nil
 		}
-		switch td.Kind {
-		case runtime.KindSlice:
-			n := int64(0)
-			if len(args) > 1 {
-				n = hostbridge.Int64Of(runtime.Unwrap(args[1]))
-			}
-			cap := n
-			if len(args) > 2 {
-				cap = hostbridge.Int64Of(runtime.Unwrap(args[2]))
-			}
-			zero := v.ElemZero(td)
-			// Go's makeslice measures BYTES, so a zero-size element
-			// allocates 0 for any len — `make([]struct{}, maxInt)`
-			// succeeds ($GOROOT/test/fixedbugs/issue29190.go). A huge
-			// virtual slice keeps the logical length instead of
-			// materializing elements it would OOM on.
-			const maxSliceElems = 1 << 32
-			if n > maxSliceElems || cap > maxSliceElems {
-				if n >= 0 && cap >= n && runtime.IsZeroSizeValue(zero) {
-					return runtime.NewVirtualSlice(n, cap, zero, td), nil
-				}
-			}
-			if n < 0 || n > maxSliceElems {
-				panic(runtime.MakeslicePanic("len"))
-			}
-			if cap < n || cap > maxSliceElems {
-				panic(runtime.MakeslicePanic("cap"))
-			}
-			if runtime.ByteSliceTyp(td) {
-				return runtime.NewByteSlice(make([]byte, n, cap), td), nil
-			}
-			// the spare capacity holds zeros too: `s[:cap(s)]` and
-			// reflect's SetLen expose it, and Go zero-fills the whole
-			// backing array.
-			el := make([]runtime.Value, n, cap)
-			for i, all := 0, el[:cap]; i < len(all); i++ {
-				all[i] = v.Copy(zero)
-			}
-			return runtime.NewSlice(el, td), nil
-		case runtime.KindMap:
-			return v.NewMap(td), nil
-		case runtime.KindChan:
-			buf := int64(0)
-			if len(args) > 1 {
-				buf = hostbridge.Int64Of(runtime.Unwrap(args[1]))
-			}
-			return &runtime.Chan{C: make(chan runtime.Value, int(buf)), Typ: td}, nil
-		default:
-			return nil, fmt.Errorf("make of kind %d", td.Kind)
-		}
+		return makeOf(v, td, args)
 	})
 	bf(compile.EmbedBuiltin, func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		return source.EmbedBuiltin(ee, compile.EmbedBuiltin, v, args)
@@ -973,6 +935,10 @@ func unsignedPair(a, b runtime.Value) (ua, ub uint64, ok bool) {
 func uintPayload(x runtime.Value) (uint64, bool) {
 	x = runtime.Unwrap(x)
 	if u, ok := x.(*runtime.UConst); ok {
+		if u.Wrap {
+			n, ok := runtime.WrapReplay(u, nil)
+			return uint64(n), ok && n >= 0
+		}
 		cv := constant.ToInt(u.V)
 		if cv.Kind() != constant.Int || constant.Sign(cv) < 0 {
 			return 0, false
@@ -1168,5 +1134,63 @@ func clearSlice(v runtime.VMCaller, m *runtime.Slice) {
 		if w == nil || !w.OverwriteSlot(et, m.Elem(i), zero) {
 			m.SetElem(i, runtime.Copy(zero))
 		}
+	}
+}
+
+// makeOf is make for the slice, map or channel type td. args are the
+// arguments of the call.
+func makeOf(v runtime.VMCaller, td *runtime.TypeDef, args []runtime.Value) (runtime.Value, error) {
+	if r, ok := hostbridge.MakeHostType(td, args); ok {
+		return r, nil // a bound host slice or map type (net.IP)
+	}
+	switch td.Kind {
+	case runtime.KindSlice:
+		n := int64(0)
+		if len(args) > 1 {
+			n = hostbridge.Int64Of(runtime.Unwrap(args[1]))
+		}
+		cap := n
+		if len(args) > 2 {
+			cap = hostbridge.Int64Of(runtime.Unwrap(args[2]))
+		}
+		zero := v.ElemZero(td)
+		// Go's makeslice measures BYTES, so a zero-size element
+		// allocates 0 for any len — `make([]struct{}, maxInt)`
+		// succeeds ($GOROOT/test/fixedbugs/issue29190.go). A huge
+		// virtual slice keeps the logical length instead of
+		// materializing elements it would OOM on.
+		const maxSliceElems = 1 << 32
+		if n > maxSliceElems || cap > maxSliceElems {
+			if n >= 0 && cap >= n && runtime.IsZeroSizeValue(zero) {
+				return runtime.NewVirtualSlice(n, cap, zero, td), nil
+			}
+		}
+		if n < 0 || n > maxSliceElems {
+			panic(runtime.MakeslicePanic("len"))
+		}
+		if cap < n || cap > maxSliceElems {
+			panic(runtime.MakeslicePanic("cap"))
+		}
+		if runtime.ByteSliceTyp(td) {
+			return runtime.NewByteSlice(make([]byte, n, cap), td), nil
+		}
+		// the spare capacity holds zeros too: `s[:cap(s)]` and
+		// reflect's SetLen expose it, and Go zero-fills the whole
+		// backing array.
+		el := make([]runtime.Value, n, cap)
+		for i, all := 0, el[:cap]; i < len(all); i++ {
+			all[i] = v.Copy(zero)
+		}
+		return runtime.NewSlice(el, td), nil
+	case runtime.KindMap:
+		return v.NewMap(td), nil
+	case runtime.KindChan:
+		buf := int64(0)
+		if len(args) > 1 {
+			buf = hostbridge.Int64Of(runtime.Unwrap(args[1]))
+		}
+		return &runtime.Chan{C: make(chan runtime.Value, int(buf)), Typ: td}, nil
+	default:
+		return nil, fmt.Errorf("make of kind %d", td.Kind)
 	}
 }

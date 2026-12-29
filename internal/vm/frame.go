@@ -105,7 +105,9 @@ type frame struct {
 	// wrapper in Go's terms: it does not count toward recover()'s
 	// one-frame distance rule
 	retNamed bool // gather named result slots after defers run
-	results  []runtime.Value
+	// retPos is the return statement whose deferred calls run.
+	retPos  token.Pos
+	results []runtime.Value
 	// res1 backs f.results for the single-result return — the slice
 	// header points at the frame's own scratch instead of a fresh
 	// backing array, so `return x` allocates nothing. Only n==1 may
@@ -214,6 +216,7 @@ func freeFrame(f *frame) {
 	f.deferredTrap, f.deferredTrapInflight = nil, nil
 	f.sentinel = false
 	f.retNamed = false
+	f.retPos = 0
 	// f.results' backing may be the returned Tuple's Elems — release it
 	// rather than clearing (OpReturn allocates a fresh slice per call).
 	f.results = nil
@@ -521,6 +524,9 @@ func (f *frame) stkSet(i int, x runtime.Value) {
 }
 
 func (f *frame) pos() token.Pos {
+	if f.retPos != 0 && f.ip == len(f.ch.Code) {
+		return f.retPos
+	}
 	if f.ip > 0 {
 		return f.ch.Code[f.ip-1].Pos
 	}

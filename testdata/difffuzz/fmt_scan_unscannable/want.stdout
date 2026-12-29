@@ -1,0 +1,10 @@
+1 can't scan type: *main.A
+1 can't scan type: *main.A {0}
+0 can't scan type: *map[string]int true
+0 can't scan type: *time.Time true
+1 <nil> abc
+0 can't scan type: *[]int []
+0 can't scan type: **main.A true
+0 type not a pointer: int
+0 type not a pointer: main.A
+0 can't scan type: *interface {} <nil>

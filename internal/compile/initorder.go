@@ -4,6 +4,7 @@ import (
 	"container/heap"
 	"go/ast"
 	"go/token"
+	"maps"
 	"slices"
 
 	"github.com/podhmo/minigo/internal/index"
@@ -105,6 +106,19 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		// while resolved local structs still drop their field names.
 		return true
 	}
+	// keysAreCertain reports whether literalKeysAreValues knows it: the type
+	// is not of another package or left out.
+	keysAreCertain := func(e ast.Expr) bool {
+		switch x := ast.Unparen(e).(type) {
+		case *ast.MapType, *ast.ArrayType:
+			return true
+		case *ast.Ident:
+			return ix.Types[x.Name] != nil
+		}
+		return false
+	}
+	// The sets map a name to whether the reference is certain. A method
+	// found by its name alone, and all that it refers to, is a guess.
 	typeOracle := newInitTypeOracle(ix, scopeFor, typeExprName)
 	var walkRefs func(ast.Node, *syntax.File, map[string]bool)
 	var walkTypeRefs func(ast.Expr, *syntax.File, map[string]bool)
@@ -181,23 +195,70 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 				return false
 			}
 			switch x := x.(type) {
+			case *ast.AssignStmt:
+				// x := y declares x, which is no use of a package's x
+				if x.Tok != token.DEFINE {
+					return true
+				}
+				for _, e := range x.Rhs {
+					walkRefs(e, file, out)
+				}
+				return false
+			case *ast.RangeStmt:
+				if x.Tok != token.DEFINE {
+					return true
+				}
+				walkRefs(x.X, file, out)
+				walkRefs(x.Body, file, out)
+				return false
+			case *ast.ValueSpec:
+				walkTypeRefs(x.Type, file, out)
+				for _, e := range x.Values {
+					walkRefs(e, file, out)
+				}
+				return false
+			case *ast.TypeSpec:
+				walkTypeRefs(x.Type, file, out)
+				return false
+			case *ast.LabeledStmt:
+				walkRefs(x.Stmt, file, out)
+				return false
+			case *ast.BranchStmt:
+				return false
 			case *ast.SelectorExpr:
 				walkRefs(x.X, file, out)
 				member := typeOracle.selectorMember(file, x.X, x.Sel.Name)
 				if member.kind == initMemberMethod && member.decl != nil {
 					out[index.ReceiverTypeName(member.decl.Func.Recv)+"."+x.Sel.Name] = true
-				} else if member.kind == initMemberMethod || (member.kind == initMemberUnknown && methods[x.Sel.Name] != nil) {
+				} else if member.kind == initMemberMethod {
 					out[x.Sel.Name] = true
+				} else if member.kind == initMemberUnknown && methods[x.Sel.Name] != nil && !out[x.Sel.Name] {
+					out[x.Sel.Name] = false // a guess: the receiver's type is not known
 				}
 				return false
 			case *ast.CompositeLit:
 				walkTypeRefs(x.Type, file, out)
 				keysAreValues := literalKeysAreValues(x.Type, 0)
 				for _, elt := range x.Elts {
-					if kv, ok := elt.(*ast.KeyValueExpr); ok && !keysAreValues {
-						walkRefs(kv.Value, file, out)
-					} else {
+					kv, ok := elt.(*ast.KeyValueExpr)
+					if !ok {
 						walkRefs(elt, file, out)
+						continue
+					}
+					walkRefs(kv.Value, file, out)
+					if !keysAreValues {
+						continue
+					}
+					if id, ok := kv.Key.(*ast.Ident); !ok || keysAreCertain(x.Type) {
+						walkRefs(kv.Key, file, out)
+					} else if refs := map[string]bool{}; true {
+						// a field name, if the type is a struct
+						walkRefs(id, file, refs)
+						for n := range refs {
+							if _, known := out[n]; !known {
+								out[n] = false
+							}
+						}
 					}
 				}
 				return false
@@ -260,12 +321,12 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 			refs(d.File, d.Func.Body, r)
 		}
 		// follow function-valued references one level further
-		for n := range r {
+		for n, sure := range maps.Clone(r) {
 			if declared[n] {
 				continue
 			}
-			for m := range funcRefs(n, depth+1) {
-				r[m] = true
+			for m, ok := range funcRefs(n, depth+1) {
+				r[m] = r[m] || sure && ok
 			}
 		}
 		funcRefsCache[name] = r
@@ -296,20 +357,20 @@ func orderSpecs(ix *index.Index, reps []*index.Decl) []*index.Decl {
 		walkTypeRefs(vs.Type, d.File, names)
 		walkTypeRefs(d.InheritedType, d.File, names)
 		// widen direct references through function bodies
-		for n := range names {
+		for n, sure := range maps.Clone(names) {
 			if declared[n] {
 				continue
 			}
-			for m := range funcRefs(n, 0) {
-				names[m] = true
+			for m, ok := range funcRefs(n, 0) {
+				names[m] = names[m] || sure && ok
 			}
 		}
-		for n := range names {
+		for n, sure := range names {
 			if !declared[n] {
 				continue
 			}
 			if dep := providedBy[n]; dep != nil && dep != vs {
-				ds[dep] = true
+				ds[dep] = ds[dep] || sure
 			}
 		}
 		deps[vs] = ds
@@ -572,6 +633,9 @@ func (o *initTypeOracle) memberRef(ref initTypeRef, sel string, depth int, skipD
 			return m
 		}
 		return o.memberRef(initTypeRef{Expr: x.X, File: file, Env: env}, sel, depth-1, skipDefinedMethods)
+	case *ast.SelectorExpr:
+		// a type of another package has no method that this one declares
+		return initMember{kind: initMemberNone}
 	case *ast.StructType:
 		return o.structMemberEnv(file, x, sel, depth-1, env)
 	case *ast.InterfaceType:
@@ -630,7 +694,7 @@ type specQueue []queuedSpec
 
 type queuedSpec struct {
 	spec *ast.ValueSpec
-	prio [3]int // const rank, outstanding dependencies, declaration order
+	prio [4]int // const rank, kind of what blocks it, outstanding dependencies, declaration order
 }
 
 func (q specQueue) Len() int           { return len(q) }
@@ -660,11 +724,15 @@ func sortInitSpecs(ix *index.Index, reps []*index.Decl, deps map[*ast.ValueSpec]
 		order[vs] = i
 	}
 	ndeps := map[*ast.ValueSpec]int{}
+	nsure := map[*ast.ValueSpec]int{} // those of ndeps that are not guesses
 	consumers := map[*ast.ValueSpec][]*ast.ValueSpec{}
 	for _, d := range reps {
 		vs := d.Spec.(*ast.ValueSpec)
 		ndeps[vs] = len(deps[vs])
-		for dep := range deps[vs] {
+		for dep, sure := range deps[vs] {
+			if sure {
+				nsure[vs]++
+			}
 			if _, ok := bySpec[dep]; ok {
 				consumers[dep] = append(consumers[dep], vs)
 			}
@@ -691,7 +759,12 @@ func sortInitSpecs(ix *index.Index, reps []*index.Decl, deps map[*ast.ValueSpec]
 		if ndeps[vs] == 0 && isConstSpec(vs) {
 			rank = 0
 		}
-		heap.Push(&ready, queuedSpec{vs, [3]int{rank, ndeps[vs], order[vs]}})
+		// a guess may close a cycle that the program does not have
+		blocked := min(nsure[vs], 1)
+		if ndeps[vs] > 0 {
+			blocked++
+		}
+		heap.Push(&ready, queuedSpec{vs, [4]int{rank, blocked, ndeps[vs], order[vs]}})
 	}
 	for _, d := range reps {
 		push(d.Spec.(*ast.ValueSpec))
@@ -709,6 +782,9 @@ func sortInitSpecs(ix *index.Index, reps []*index.Decl, deps map[*ast.ValueSpec]
 		out = append(out, best)
 		for _, consumer := range consumers[vs] {
 			ndeps[consumer]--
+			if deps[consumer][vs] {
+				nsure[consumer]--
+			}
 			if !emitted[consumer] {
 				push(consumer)
 			}

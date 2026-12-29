@@ -472,7 +472,7 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 			if cn, ok := cv.(*runtime.Named); ok && v.sameTypeDef(cn.Typ, u) {
 				cv = cn.V
 			}
-			return runtime.Tag(td, cv), nil
+			return runtime.TagShared(td, cv), nil
 		}
 	}
 	switch td.Kind {
@@ -1726,7 +1726,7 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 		// value already spells them.
 		if declaredType(td) || sizedIntName(td.Name) ||
 			td.Name == "int64" || td.Name == "float32" {
-			return runtime.Tag(td, x)
+			return runtime.TagShared(td, x)
 		}
 	case runtime.KindPointer, runtime.KindFunc:
 		// named pointer/func types tag the bound value so asserts
@@ -1779,7 +1779,7 @@ func (v *VM) convertShared(td *runtime.TypeDef, x runtime.Value, cur *runtime.Ty
 	if cur != nil && !v.convShapeEq(cur, td) {
 		return nil, fmt.Errorf("cannot convert %s to %s", tdName(cur), tdName(td))
 	}
-	return runtime.Tag(td, x), nil
+	return runtime.TagShared(td, x), nil
 }
 
 // convertContainer implements map and chan typedef conversions: identical

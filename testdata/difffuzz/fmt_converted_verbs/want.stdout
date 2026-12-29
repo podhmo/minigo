@@ -1,0 +1,10 @@
+<&{1 <nil>} {A:1 B:<nil>} main.plain{A:1, B:(*main.S)(nil)} *main.plain>
+<&{2 <nil>} {A:2 B:<nil>} main.plain{A:2, B:(*main.S)(nil)} *main.plain> <&{2 <nil>} {A:2 B:<nil>} main.plain{A:2, B:(*main.S)(nil)} *main.plain>
+L&[1 2] [1 2] &main.plain{1, 2} [1 2]
+M&map[a:1] map[a:1]
+4
+N3 3 3
+&{5 <nil>}
+true
+&main.plain{A:6, B:(*main.S)(nil)}
+true

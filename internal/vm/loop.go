@@ -206,7 +206,7 @@ func (v *VM) loop(f *frame) {
 			if ins.B == bytecode.NewConst {
 				// a const binding always needs the ReadOnly flag — it
 				// keeps a cell even on a plain slot.
-				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x), ReadOnly: true})
+				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(runtime.ConstDeclared(x)), ReadOnly: true})
 			} else if c, boxed := f.boxedCell(int(ins.A)); boxed {
 				if ins.B == bytecode.SameVar {
 					// a slice of the variable's array keeps pointing into it
@@ -295,6 +295,8 @@ func (v *VM) loop(f *frame) {
 			x := f.pop()
 			if ins.B&bytecode.NewGlobalReadOnly == 0 {
 				x = v.materialize(f, x)
+			} else {
+				x = runtime.ConstDeclared(x)
 			}
 			v.bindGlobal(f, consts[ins.A].(string), x, ins.B)
 		case bytecode.OpSetGlobal:
@@ -1140,6 +1142,9 @@ func (v *VM) loop(f *frame) {
 						f.results[i] = f.pop()
 					}
 				}
+			}
+			if len(f.defers) > 0 {
+				f.retPos = ins.Pos
 			}
 			f.ip = len(code)
 		default:

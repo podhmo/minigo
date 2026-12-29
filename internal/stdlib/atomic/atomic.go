@@ -325,6 +325,14 @@ func (b *AtomicBox) arg(x any) any {
 	return x
 }
 
+// Snapshot returns what b holds and whether b is a Pointer[T], for package
+// reflect to show the fields of the type that b stands for.
+func (b *AtomicBox) Snapshot() (v any, pointer bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.v, b.pointer
+}
+
 func (b *AtomicBox) Load() (old any) {
 	b.mu.Lock()
 	defer b.mu.Unlock()

@@ -555,3 +555,44 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 - 数値や真偽値の変数を、別の数値型のポインタや `*[4]byte` として取っておき、読み書きすること。`*iface` として取っておいたインターフェース値の 2 語を書き換えること。
 - `any` に入れた `reflect.StructField`、`reflect.Value`、`reflect.Method` の型アサーション。
 - 組み込みの `print` と `println` にポインタや map を渡したときに、中身ではなく番地を出すこと。循環した値を渡すと、minigo のプロセスごと落ちていた。
+
+## 19. 12 回目の 10 ライブラリの結果
+
+終わりの条件を 12 度目に測った。最初の実行での一致は 759 件中 503 件（66.3%）で、90% には届かない。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| caarlos0/env v11.4.2 | 116 / 117 | 117 / 117 | |
+| magiconair/properties v1.19.0 | 99 / 101 | 100 / 101 | 制限時間を持つテスト（`TestExpansionTooLarge`） |
+| cockroachdb/apd v3.2.3 | 32 / 88 | 83 / 88 | `TestGDA` が 170 秒で終わらない |
+| alecthomas/chroma v3.1.1 | 91 / 129 | 116 / 129 | `TestCompileAllRegexes` が 136 秒かかり、後の件が時間切れになる。1 件は 2 秒の制限を持つ |
+| tidwall/btree v2.0.0 | 0 / 87 | 0 / 87 | 最初のテストから順に、数万件の出し入れを繰り返す（`go test` でも 46 秒） |
+| hashicorp/go-immutable-radix v2.1.0 | 0 / 30 | 0 / 30 | 最初の `TestRadix_HugeTxn`（`go test` でも 3.6 秒）が終わらない |
+| tidwall/pretty v1.4.0 | 2 / 15 | 2 / 15 | `TestRandom` が終わらない |
+| charmbracelet/lipgloss v2.1.2 | 156 / 158 | 156 / 158 | `unsafe.Slice` の結果を別の名前つきスライス型として返す |
+| PaesslerAG/gval v1.2.4 | 7 / 12 | 12 / 12 | |
+| invopop/jsonschema v0.14.0 | 0 / 22 | 22 / 22 | |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。
+- 修正後の合計は、10 個を同時に測って 759 件中 606 件（79.8%）。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。chroma と gval には時間の制限を持つテストがあり、単独で測り直すと 1 件ずつ増える。表はその値。
+- 時間のかかるテスト 5 件（apd の `TestGDA`、chroma の `TestCompileAllRegexes`、btree の `TestMapBasic1`、go-immutable-radix の `TestRadix_HugeTxn`、pretty の `TestRandom`）を除いて測ると、754 件中 659 件が一致する。apd、go-immutable-radix、pretty は全件が一致する。残る不一致のうち 86 件は btree で、どのテストも数万件の出し入れを繰り返す。
+
+違う答えを返していたもの、止まっていたものは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| `func (t *S) MarshalJSON()` の中の `type Alt S; json.Marshal((*Alt)(t))` | `Alt` のフィールドを書く | 元の `MarshalJSON` を 5 万回まで呼び続ける。形によってはプロセスごと落ちる |
+| `type T M`（`M` は `String` や `MarshalJSON` を持つ map、スライス、配列）の値を fmt や json に渡す | `T` はメソッドを持たない | `M` のメソッドを呼ぶ |
+| `(*T)(p)` を fmt に渡す | `T` のメソッドだけを見る | `p` の型の `String` を呼ぶ |
+| `(*T)(p)` を reflect に渡し、`Elem().Interface()` を型アサーションする | `T` | `p` の型 |
+| フィールドのタグだけが違う型への `*(*T)(p)`、`make(T)`（`type T M`） | 動く | 止まる |
+| `fmt.Sscan(s, &x)` の `x` の型が `Scan` メソッドを持つ | `Scan` を呼ぶ | 呼ばず、`x` を壊すことがある |
+| `const words = 128 / bits.UintSize; [words]T` の長さ | 2 | 64 |
+| `reflect.New(reflect.TypeOf(time.Second))` で作った変数と `time.Duration` の `==`、`reflect.DeepEqual` | 等しい | 等しくない |
+| 遅延呼び出しの中の `runtime.Caller` が答える行 | `return` の行 | 関数の終わりの行 |
+| `reflect.TypeOf(json.RawMessage{})` と、`json.RawMessage` のフィールドの型の比較 | 同じ | 違う |
+
+ほかに、次のものが動くようになった。
+
+- パッケージ変数の初期化の順序。同じ名前のメソッドやフィールドがあるだけで、関係のない変数を先に初期化しようとして順序が崩れることがあった（chroma、gval）。
+- `sync/atomic` の `Value` と `Pointer[T]` のフィールドを reflect で読むこと。

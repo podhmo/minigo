@@ -128,7 +128,14 @@ func Printed(mc runtime.ConstMaterializer, v runtime.Value) any {
 	if addr, ok := runtime.AddrOf(v); ok {
 		return fmt.Sprintf("%#x", uintptr(addr))
 	}
-	return Display(mc, v)
+	x := Display(mc, v)
+	switch rv := reflect.ValueOf(x); {
+	case rv.CanInt(): // a time.Duration prints as a number
+		return rv.Int()
+	case rv.CanUint():
+		return rv.Uint()
+	}
+	return x
 }
 
 // JoinDisplay joins printed parts with a single space, like println's
