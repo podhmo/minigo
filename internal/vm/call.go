@@ -19,6 +19,7 @@
 package vm
 
 import (
+	"errors"
 	"fmt"
 	"go/token"
 	"slices"
@@ -496,10 +497,25 @@ func (v *VM) callBuiltin(c *runtime.BuiltinFunc, args []runtime.Value) (runtime.
 		// the host may keep an argument (context.WithValue, errors.Join).
 		args = ownArrays(args)
 	}
-	if c.SyncCallbacks {
-		return c.Fn(ownerCaller{v}, args)
+	var vc runtime.VMCaller = ownerCaller{v}
+	if !c.SyncCallbacks {
+		vc = bindCaller(v)
 	}
-	return c.Fn(bindCaller(v), args)
+	r, err := c.Fn(vc, args)
+	if err != nil {
+		repanic(err)
+	}
+	return r, err
+}
+
+// repanic raises err again when it is the panic of a function that the script
+// passed to a builtin: the call returned it as an error, and the panic goes
+// through the builtin in Go.
+func repanic(err error) {
+	var p *runtime.Panic
+	if errors.As(err, &p) {
+		panic(p)
+	}
 }
 
 // predeclared reports whether c is one of the language's own builtins

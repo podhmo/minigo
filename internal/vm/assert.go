@@ -545,6 +545,9 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 			// declared in source (go/ast interpreted from source) matches
 			// the host pointer to the same package path and name; other
 			// *T fall back to comparing the printed type spelling.
+			if facadeStruct(et) {
+				return false // the box is a reflect.Value itself
+			}
 			if et.HostNew != nil {
 				// a host facade boxes a wrapper type but asserts as the
 				// API type it spells — the scriptFile/EngineStdout
@@ -651,9 +654,7 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 		if rt == nil {
 			return false
 		}
-		// hostbridge.Value is the minireflect facade, boxed as its pointer
-		// (the typedef's HostNew) though it spells reflect.Value.
-		if td.Name == "reflect.Value" && td.HostNew != nil {
+		if facadeStruct(td) {
 			return rt == runtime.HostType(td)
 		}
 		// a boxed host func compares signatures like a script func
@@ -673,6 +674,17 @@ func (v *VM) typeMatches(f *frame, td *runtime.TypeDef, x runtime.Value) bool {
 		// value of its bound typedef: x.(time.Duration) matches.
 		return td.HostScalar != nil && hostbridge.TypeOf(x) == hostbridge.TypeOf(td.HostScalar)
 	}
+}
+
+// facadeStruct reports whether td is one of the struct types of reflect whose
+// values are boxed as a pointer to their stand-in in minireflect, the box
+// that the typedef's HostNew makes. A pointer to one is a script pointer.
+func facadeStruct(td *runtime.TypeDef) bool {
+	switch td.Name {
+	case "reflect.Value", "reflect.StructField", "reflect.Method":
+		return td.HostNew != nil
+	}
+	return false
 }
 
 // ifaceTyp reports whether td is an interface type, declared or not.
@@ -1376,6 +1388,12 @@ func containerTyp(x runtime.Value) *runtime.TypeDef {
 // insert, delete or clear through either header is seen by both.
 func stampContainerTyp(x runtime.Value, td *runtime.TypeDef) runtime.Value {
 	switch t := x.(type) {
+	case *runtime.Named:
+		// the tag of another type, which a conversion gave
+		switch t.V.(type) {
+		case *runtime.Map, *runtime.Slice, *runtime.Chan:
+			return stampContainerTyp(t.V, td)
+		}
 	case *runtime.Map:
 		c := t.Header()
 		c.Typ = td
@@ -2104,6 +2122,9 @@ func mintWeakRefOf(x runtime.Value) (func() runtime.Value, func() bool, runtime.
 			return nil
 		}, func() bool { return w.Value() != nil }, r
 	case *runtime.GoValue:
+		if _, ok := runtime.NumberPtrOf(r); ok {
+			break // the box is made per conversion
+		}
 		if _, ok := r.V.(*runtime.StringPtr); ok {
 			// the box is made per read of the string's data word; the
 			// bytes live as long as the string, which it does not know.
@@ -2345,6 +2366,9 @@ func (v *VM) unsafePtrAddrOf(x runtime.Value) (uint64, bool) {
 	if gv, ok := x.(*runtime.GoValue); ok {
 		if sp, ok := gv.V.(*runtime.StringPtr); ok {
 			return uint64(sp.Addr()), true
+		}
+		if np, ok := gv.V.(*runtime.NumberPtr); ok {
+			return v.unsafePtrAddrOf(np.Origin())
 		}
 		if rv := hostbridge.RVOf(gv.V); rv.IsValid() && (rv.Kind() == hostbridge.KindPtr || rv.Kind() == hostbridge.KindUnsafePointer) {
 			return uint64(rv.Pointer()), true

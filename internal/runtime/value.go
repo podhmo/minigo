@@ -1600,6 +1600,23 @@ func IfaceKeyOf(v Value) Value {
 		// declines to tag on.
 		return IfaceKeyOf(n.V)
 	}
+	if c, ok := Unwrap(v).(*Chan); ok {
+		// type C chan int makes another key of the same channel
+		td := TagOf(v)
+		if td == nil {
+			td = c.Typ
+		}
+		if td != nil && td.Name != "" {
+			return mapKey{typ: typeTagOf(td), key: c.C}
+		}
+	}
+	if n, ok := v.(*Named); ok && n.Typ != nil && n.Typ.Kind == KindPointer && n.Typ.Name != "" {
+		// so does type P *int of the same pointer
+		switch n.V.(type) {
+		case *Cell, *FieldRef, *IndexRef, *DerefRef:
+			return mapKey{typ: typeTagOf(n.Typ), key: IfaceKeyOf(n.V)}
+		}
+	}
 	if c, ok := v.(*Cell); ok {
 		if first := arrayStart(c); first != nil {
 			// &a, &a[0] and (*[2]int)(a[:2]) are one address of three types
@@ -3236,6 +3253,17 @@ type FieldSyncer interface {
 	LoadFields()
 	// StoreField carries over the store a script made to a field.
 	StoreField(name string) error
+}
+
+// FieldView is implemented by a host value (boxed in a GoValue) that a
+// script's pointer to a struct of its own points at, when no such struct
+// exists: the fields are a view of a variable of another type.
+type FieldView interface {
+	Location
+	// Field returns the field name.
+	Field(name string) (v Value, ok bool, err error)
+	// SetField stores v, a value of the field's type, in the field name.
+	SetField(name string, v Value) (ok bool, err error)
 }
 
 type VMCaller interface {

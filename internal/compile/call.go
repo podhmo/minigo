@@ -771,12 +771,17 @@ unwrapped:
 			}
 		}
 	}
-	if kept := c.keptView(x); kept || x == c.viewRead || x == c.viewKept {
+	view := ""
+	switch {
+	case c.keptView(x), x == c.viewRead:
+		view = "View·As"
+	case x == c.viewKept:
+		view = "ViewIface·As"
+	case c.twoWords(x):
+		view = "IfacePtr·As"
+	}
+	if view != "" {
 		// unsafe.View·As(*T, p) for (*T)(p)
-		view := "View·As"
-		if !kept && x == c.viewKept {
-			view = "ViewIface·As"
-		}
 		c.viewRead, c.viewKept = nil, nil
 		c.calleeExpr(&ast.SelectorExpr{
 			X:   &ast.Ident{Name: c.unsafeName(), NamePos: x.Pos()},
@@ -788,12 +793,16 @@ unwrapped:
 			[]bytecode.ArgHint{{Kind: bytecode.HintNil}, {Kind: bytecode.HintNil}}, x.Pos()), x.Pos())
 		return
 	}
-	if ptr := c.sliceView(x); ptr != nil {
+	name := "Slice·As"
+	ptr := c.sliceView(x, "Slice")
+	if ptr == nil {
+		name = "String·As"
+		ptr = c.sliceView(x, "String")
+	} else if c.readOnlyView(x) {
+		name = "SliceRead·As"
+	}
+	if ptr != nil {
 		// unsafe.Slice·As(*T, p, n) for unsafe.Slice((*T)(p), n)
-		name := "Slice·As"
-		if c.readOnlyView(x) {
-			name = "SliceRead·As"
-		}
 		c.calleeExpr(&ast.SelectorExpr{
 			X:   &ast.Ident{Name: c.unsafeName(), NamePos: x.Pos()},
 			Sel: &ast.Ident{Name: name, NamePos: x.Pos()},
@@ -1289,8 +1298,9 @@ func (c *compiler) noteViewRead(e ast.Expr) {
 }
 
 // noteViewKept marks the conversion in p := (*T)(unsafe.Pointer(&v)) when
-// p is only read through, as in p.F, and v is assigned nowhere. Reading a
-// copy of what v holds then gives the same result as reading v.
+// p is only read through, as in p.F and p[i], and v is assigned nowhere
+// after that. Reading a copy of what v holds then gives the same result as
+// reading v.
 func (c *compiler) noteViewKept(st *ast.AssignStmt) {
 	if c.body == nil || st.Tok != token.DEFINE || len(st.Lhs) != 1 || len(st.Rhs) != 1 {
 		return
@@ -1322,10 +1332,17 @@ func (c *compiler) noteViewKept(st *ast.AssignStmt) {
 		switch n := n.(type) {
 		case *ast.AssignStmt:
 			for _, l := range n.Lhs {
+				if id, ok := l.(*ast.Ident); ok && id.Name == v.Name && n.Tok == token.DEFINE && n.End() < conv.Pos() {
+					continue // the declaration of v
+				}
 				written(l)
 			}
 		case *ast.IncDecStmt:
 			written(n.X)
+		case *ast.IndexExpr:
+			if id, ok := n.X.(*ast.Ident); ok && id.Name == p.Name {
+				reads[id] = true
+			}
 		case *ast.RangeStmt:
 			for _, e := range []ast.Expr{n.Key, n.Value} {
 				if e != nil {

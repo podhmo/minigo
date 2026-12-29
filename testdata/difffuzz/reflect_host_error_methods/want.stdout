@@ -1,0 +1,17 @@
+*errors.errorString
+true
+interface
+error *errors.errorString true
+*errors.errorString
+true
+interface
+error *errors.errorString true
+main.my
+true
+interface
+error main.my true
+*main.my
+true
+interface
+error *main.my true
+interface {} int

@@ -2,6 +2,7 @@ package integrationtest
 
 import (
 	"context"
+	"math"
 	"strings"
 	"testing"
 )
@@ -106,12 +107,15 @@ func TestUnsafeKeptView(t *testing.T) {
 	for fn, want := range map[string]string{
 		"BytesAsString":  "cannot keep a pointer to []uint8 as *string",
 		"StringAsHeader": "cannot keep a pointer to string as *header",
-		"IntAsFloat":     "cannot keep a pointer to int as *float64",
 		"PastTheEnd":     "goes past its end",
 		"LongerHeader":   "out of range for 3 bytes",
 	} {
 		if _, err := e.Run(context.Background(), "../testdata/unsafeview", fn); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%s: got %v, want an error with %q", fn, err, want)
 		}
+	}
+	// a pointer to a number of another type follows the variable
+	if got := run(t, e, "../testdata/unsafeview", "IntAsFloat"); got != int64(math.Float64bits(2)) {
+		t.Errorf("IntAsFloat: got %v (%T), want the bits of 2.0", got, got)
 	}
 }

@@ -192,7 +192,7 @@ func atomicOp(name string, op atomicOpKind) *runtime.BuiltinFunc {
 		// Deref/SetRef pair would lose concurrent updates.
 		atomicMu.Lock()
 		defer atomicMu.Unlock()
-		cur, ok := runtime.Deref(args[0])
+		cur, ok := runtime.DerefValue(args[0])
 		if !ok {
 			return nil, fmt.Errorf("%s needs a pointer operand, got %T", name, args[0])
 		}

@@ -190,9 +190,9 @@ migration; history above that point lives in the source repository.
   - [ ] calls nest at most 50,000 deep, where go stops at 1 GB of stack: three tests of expr nest deeper. More frames overflow the stack of the host when `fmt` or `sort` calls back into the script.
   - [ ] a script struct that embeds `reflect.StructField` cannot be read through `reflect` (participle `TestStructLexer`).
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
-  - [ ] `reflect` traps on `Select` and `StructOf`.
+  - [ ] `reflect` traps on `StructOf`.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last ten rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65% and 52%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last eleven rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65%, 52% and 36%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
@@ -227,7 +227,7 @@ migration; history above that point lives in the source repository.
   - [ ] the address of a field in `reflect` (`UnsafeAddr`, `Pointer`) is not the address of its struct plus the offset (ozzo-validation, 1 test).
   - [ ] a signaling NaN of 32 bits becomes a quiet one: `math.Float32bits(math.Float32frombits(0xff800001))` gives `ffc00001` (cbor `TestNaNConvert`), because a float32 is kept as a float64.
   - [ ] `signal.Notify` traps. Decide whether a script may receive the signals of the process.
-  - [ ] names of bound packages that are still undefined: `exec.Cmd`, `os.Process`, `os.FindProcess`, `reflect.Select` and its types, `reflect.ValueError`, `bytes.FieldsFuncSeq`, `os.CopyFS`, and the constants of `syscall`. `os` and `os/exec` need a decision on what a script may start or stop.
+  - [ ] names of bound packages that are still undefined: `exec.Cmd`, `os.Process`, `os.FindProcess`, `reflect.ValueError`, `bytes.FieldsFuncSeq`, `os.CopyFS`, and the constants of `syscall`. `os` and `os/exec` need a decision on what a script may start or stop.
   - [ ] cbor's inputs of 65,535 levels and of millions of elements, etree's 100,000 random inputs and two tests of gqlparser that count steps on large queries run out of time or depth.
 - [ ] **what the tenth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §17), one line for each cause.
   - [ ] go-clone copies structs as bytes (`copy((*[1 << 30]byte)(dst)[:n], (*[1 << 30]byte)(src)[:n])`) and builds interface values from their two words; both trap (go-sqlbuilder, 11 tests of `Clone`).
@@ -236,6 +236,15 @@ migration; history above that point lives in the source repository.
   - [ ] a method promoted from an embedded host value (`e.WriteString` with `bytes.Buffer` embedded) looks up the declared field path again at every call, because the answer is not stored while the embedded type is a host one (hjson-go `TestCircularReference` needs 3.1 seconds and allows 3).
   - [ ] gojq's `TestCliRun` runs all of its command line cases in one test, several on arrays of 50,000 elements, and needs more than 170 seconds.
   - [ ] a program that asks for the size of a terminal through `golang.org/x/sys/unix` stops: `gojq` itself cannot start (see the eighth ten).
+- [ ] **what the eleventh ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §18), one line for each cause.
+  - [ ] `unsafe.Slice((*uint16)(p), n)` over bytes traps when the slice is written, kept or passed on (goja's typed arrays: export, `fill` and search). A pointer to one number of another type follows the memory; a slice of them does not yet.
+  - [ ] the words of a `big.Int` cannot be hashed as bytes (goja `TestMapHash`).
+  - [ ] a word stored through a kept `*iface` pointer is read when it is stored: a later write to the memory it points to is not seen through the interface value.
+  - [ ] tests that wait for the garbage collector to clear a weak map or run a finalizer (goja, gopher-lua `TestLocalVarFree`).
+  - [ ] a `*testing.T` set into a parameter through `reflect` is not the script's one (goja `TestToValueInterface`).
+  - [ ] goja's parser test nests deeper than the 50,000 calls a script may (`TestParseNestingDepth`).
+  - [ ] `os.ProcAttr` is not bound (gopher-lua `TestGlua`). It waits for the decision on what a script may start.
+  - [ ] gopher-lua's `TestLua` runs Lua's own test suite, 2.5 seconds under go, and needs more than 170 seconds.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.

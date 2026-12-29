@@ -1213,6 +1213,9 @@ func (v *VM) funcTypedefOf(x runtime.Value) *runtime.TypeDef {
 		}
 		return &runtime.TypeDef{Kind: runtime.KindFunc}
 	case *runtime.BuiltinFunc:
+		if xv.Typ != nil {
+			return xv.Typ
+		}
 		if rt := hostbridge.TypeOf(xv.Target); rt != nil && rt.Kind() == hostbridge.KindFunc {
 			if td := v.reflectFuncTypedef(rt); td != nil {
 				return td

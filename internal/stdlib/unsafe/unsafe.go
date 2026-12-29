@@ -29,6 +29,19 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 	// Every goroutine and Call of the engine shares the table.
 	var strDataMu sync.Mutex
 	strDataBacks := map[string]*runtime.Slice{}
+	isStrData := map[*runtime.Slice]bool{} // the slices in strDataBacks
+	// the bytes of a string never change, so a copy of them is as good as a
+	// view, whatever the code does with it
+	fromString := func(p runtime.Value) bool {
+		ref, ok := runtime.Unwrap(p).(*runtime.IndexRef)
+		if !ok {
+			return false
+		}
+		back, ok := ref.Base.(*runtime.Slice)
+		strDataMu.Lock()
+		defer strDataMu.Unlock()
+		return ok && isStrData[back]
+	}
 
 	var words minireflect.IfaceWords
 
@@ -58,6 +71,9 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 				typ = sliceTypFromPtr(sl.Typ)
 			}
 		}
+		if _, ok := runtime.NumberPtrOf(args[0]); ok {
+			return nil, errors.New("unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read")
+		}
 		view, err := stdlib.UnsafeSlice(args[0], args[1], typ)
 		if err != nil {
 			return nil, err
@@ -75,7 +91,7 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
 			}
 			n := stdlib.Int64Of(hostbridge.GoNative(args[2]))
-			if view, ok, err := minireflect.ViewSlice(hooks, vc, ptd, sliceTypFromPtr(ptd), args[1], n, readOnly); ok || err != nil {
+			if view, ok, err := minireflect.ViewSlice(hooks, vc, ptd, sliceTypFromPtr(ptd), args[1], n, readOnly || fromString(args[1])); ok || err != nil {
 				return view, err
 			}
 			p, err := vc.Convert(ptd, args[1]) // an ordinary (*T)(p)
@@ -142,7 +158,7 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			return vc.Convert(ptd, args[1])
 		}},
 		// the same for a pointer that a variable keeps, but only reads through: it is a view
-		// of an interface variable, or an ordinary conversion
+		// of an interface variable or of a number as an array, or an ordinary conversion
 		"ViewIface·As": &runtime.BuiltinFunc{Name: "unsafe.ViewIface·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			ptd, ok := args[0].(*runtime.TypeDef)
 			if !ok {
@@ -150,6 +166,23 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			}
 			if view, ok, err := minireflect.ViewIface(hooks, &words, vc, ptd, args[1]); ok || err != nil {
 				return view, err
+			}
+			if minireflect.IsArrayPtr(hooks, ptd) {
+				if view, ok, err := minireflect.ViewAs(hooks, vc, ptd, args[1]); ok || err != nil {
+					return view, err
+				}
+			}
+			return vc.Convert(ptd, args[1])
+		}},
+		// the same for a pointer to a struct of two words, which may show the words of
+		// an interface variable
+		"IfacePtr·As": &runtime.BuiltinFunc{Name: "unsafe.IfacePtr·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			ptd, ok := args[0].(*runtime.TypeDef)
+			if !ok {
+				return nil, fmt.Errorf("unsafe: %T is not a type", args[0])
+			}
+			if p, ok := minireflect.IfacePtr(hooks, &words, vc, ptd, args[1]); ok {
+				return p, nil
 			}
 			return vc.Convert(ptd, args[1])
 		}},
@@ -195,6 +228,7 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			if back == nil {
 				back = unsafeBytes(str)
 				strDataBacks[str] = back
+				isStrData[back] = true
 			}
 			strDataMu.Unlock()
 			return &runtime.IndexRef{Base: back, Key: int64(0)}, nil
@@ -208,6 +242,9 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 			return &runtime.IndexRef{Base: sl.Reslice(0, sl.Cap(), sl.Cap(), sl.Typ, true), Key: int64(0)}, nil
 		}},
 		"String": &runtime.BuiltinFunc{Name: "unsafe.String", Fn: func(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if stdlib.Int64Of(hostbridge.GoNative(args[1])) < 0 {
+				panic(&runtime.Panic{Value: &runtime.RuntimeError{Msg: "unsafe.String: len out of range"}})
+			}
 			view, err := stdlib.UnsafeSlice(args[0], args[1], nil)
 			if err != nil {
 				return nil, err
@@ -222,6 +259,21 @@ func Install(bind stdlib.Bind, hooks minireflect.Hooks) {
 		// the slice is only read
 		"Slice·As":     &runtime.BuiltinFunc{Name: "unsafe.Slice·As", Fn: sliceAs(false)},
 		"SliceRead·As": &runtime.BuiltinFunc{Name: "unsafe.SliceRead·As", Fn: sliceAs(true)},
+		// what it makes of unsafe.String((*byte)(p), n): the string is a copy
+		"String·As": &runtime.BuiltinFunc{Name: "unsafe.String·As", Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+			if stdlib.Int64Of(hostbridge.GoNative(args[2])) < 0 {
+				panic(&runtime.Panic{Value: &runtime.RuntimeError{Msg: "unsafe.String: len out of range"}})
+			}
+			view, err := sliceAs(true)(vc, args)
+			if err != nil {
+				return nil, err
+			}
+			sl, ok := runtime.Unwrap(view).(*runtime.Slice)
+			if !ok {
+				return "", nil // of a nil pointer
+			}
+			return string(stdlib.ByteSlice(sl)), nil
+		}},
 	})
 }
 

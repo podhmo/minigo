@@ -515,3 +515,43 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 - `var p *any = &s[0]` を、`s[0]` が構造体を持つときにも行うこと。
 - `template.HTML` の値への `len`、添字、部分文字列。
 - go 1.17 以前のモジュールで、`pkg.Table[x>>pkg.Shift]` を型引数と取り違えてビルドを止めていたのを直した。
+
+## 18. 11 回目の 10 ライブラリの結果
+
+終わりの条件を 11 度目に測った。最初の実行での一致は 1,567 件中 570 件（36.4%）で、90% には届かない。ただし 10 個のうち 7 個は、最初から全件が一致した。不一致 997 件のうち 917 件は goja（JavaScript の処理系）によるもので、数値を別の型へのポインタで読み書きする `unsafe` が、ほとんどのテストを止めていた。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| mitchellh/copystructure v1.2.0 | 18 / 51 | 51 / 51 | |
+| pmezard/go-difflib v1.0.0 | 14 / 14 | 14 / 14 | |
+| yosssi/gohtml（2020-10-13） | 23 / 23 | 23 / 23 | |
+| google/shlex（2019-12-02） | 4 / 4 | 4 / 4 | |
+| ryanuber/columnize v2.1.2 | 15 / 15 | 15 / 15 | |
+| Knetic/govaluate v3.0.0 | 35 / 35 | 35 / 35 | |
+| google/jsonschema-go v0.4.4 | 51 / 51 | 51 / 51 | |
+| huandu/xstrings v1.8.1 | 74 / 74 | 74 / 74 | |
+| yuin/gopher-lua v1.1.2 | 30 / 77 | 36 / 77 | `TestLua` が 170 秒で終わらず、後の 39 件が実行されない |
+| dop251/goja（2026-12-28） | 306 / 1,223 | 1,212 / 1,223 | 型つき配列を `unsafe.Slice` で別の数値型として書くこと、GC を待つテスト、深い入れ子 |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。gohtml は `go.mod` がないので、`go mod tidy` で補ってから測った。
+- 修正後の合計は 1,567 件中 1,515 件（96.7%）。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。
+- gopher-lua の `TestLua` は Lua 自身のテスト一式を流すもので、`go test` でも 2.5 秒かかる。これだけを除いて測ると 76 件中 74 件が一致する。残る 2 件は、GC の後のファイナライザを待つものと、`os.ProcAttr` を使うもの。
+
+違う答えを返していたもの、回復できるはずの panic で止まっていたものは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| `make([](*int), 1)`（要素の型を括弧で囲む） | 要素は nil のポインタ | 要素は整数の 0 |
+| `slices.DeleteFunc(s, f)` の `f` が起こした panic の `recover` | 回復できる | プログラムが止まる |
+| `reflect.MakeFunc` で作った関数を直接呼ぶとき、`reflect.Value.Fields()` を `range` で回すときの panic の `recover` | 回復できる | プログラムが止まる |
+| `p := (*uint32)(unsafe.Add(…))`（バイト列の途中）を取っておいて読む | 4 バイトの値 | 先頭の 1 バイトの値 |
+| `(*P)(unsafe.Pointer(&x))` と `&x` を `any` で比べる、map のキーにする | 同じ | 違う |
+| `type C chan V` の値を `chan V` の変数、フィールド、要素に入れた後の型 | `chan V` | `C` |
+| `reflect.MakeFunc` の関数が返す `reflect.ValueOf(err).Convert(errorType)` | `err` | nil |
+
+ほかに、次のものが動くようになった。
+
+- `reflect.Select` と `reflect.SelectCase`。`iter.Pull` に `reflect.Value.Seq` の結果を渡すこと。
+- 数値や真偽値の変数を、別の数値型のポインタや `*[4]byte` として取っておき、読み書きすること。`*iface` として取っておいたインターフェース値の 2 語を書き換えること。
+- `any` に入れた `reflect.StructField`、`reflect.Value`、`reflect.Method` の型アサーション。
+- 組み込みの `print` と `println` にポインタや map を渡したときに、中身ではなく番地を出すこと。循環した値を渡すと、minigo のプロセスごと落ちていた。

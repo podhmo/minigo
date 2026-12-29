@@ -386,6 +386,10 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 		}
 		ur = n.V
 	}
+	if np, ok := runtime.NumberPtrOf(ur); ok {
+		np.Store(v.coerce(f, val, np.Typ()))
+		return
+	}
 	if c, ok := ur.(*runtime.Cell); ok {
 		c.Prepare()
 		if c.ReadOnly {

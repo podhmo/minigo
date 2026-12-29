@@ -463,6 +463,7 @@ func (v *VM) invokeDeferred(d deferredCall) {
 				}
 			}
 			if _, err := c.Fn(bindCaller(v), args); err != nil {
+				repanic(err)
 				panic(trapErr(d.pos, err))
 			}
 			return

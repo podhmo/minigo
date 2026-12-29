@@ -2171,12 +2171,33 @@ func (v *RValue) seqOf(name string, can bool, sig string, n int) runtime.Value {
 	if !can {
 		plain("reflect: %s cannot produce %s", v.Type(), sig)
 	}
-	return &runtime.BuiltinFunc{Name: "reflect.Value." + name, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+	return &runtime.BuiltinFunc{Name: "reflect.Value." + name, Typ: v.e.seqTypedef(n), Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		if len(args) != 1 {
 			return nil, fmt.Errorf("%s expects a yield function", name)
 		}
-		return nil, v.driveSeq(vc, args[0], n)
+		err := v.driveSeq(vc, args[0], n)
+		repanic(err)
+		return nil, err
 	}}
+}
+
+// seqTypedef is the type func(yield func(Value) bool), or that of a yield
+// function with n parameters.
+func (e *Env) seqTypedef(n int) *runtime.TypeDef {
+	vtd := e.facadeTyp[reflect.TypeFor[reflect.Value]()]
+	if vtd == nil {
+		return nil
+	}
+	in := &ast.FieldList{}
+	for range n {
+		in.List = append(in.List, &ast.Field{Type: ast.NewIdent("Value")})
+	}
+	yield := &ast.FuncType{Params: in, Results: &ast.FieldList{List: []*ast.Field{{Type: ast.NewIdent("bool")}}}}
+	return &runtime.TypeDef{
+		Kind:  runtime.KindFunc,
+		Anon:  &ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{{Type: yield}}}},
+		Binds: map[string]runtime.Value{"Value": vtd},
+	}
 }
 
 // driveSeq pushes the iteration values Seq/Seq2 describe to the
@@ -2227,10 +2248,15 @@ func (v *RValue) driveSeq(vc runtime.VMCaller, yield runtime.Value, n int) error
 			v.rv.Call([]reflect.Value{rf})
 			return nil
 		}
+		yieldT := v.Type().In(0)
 		inner := &runtime.BuiltinFunc{Name: "yield", Fn: func(yc runtime.VMCaller, yargs []runtime.Value) (runtime.Value, error) {
 			vals := make([]runtime.Value, len(yargs))
 			for i, a := range yargs {
-				vals[i] = v.e.wrap(yc, a, nil, nil)
+				var td *runtime.TypeDef // the declared type, which a nil needs
+				if i < yieldT.NumIn() {
+					td = yieldT.In(i).td
+				}
+				vals[i] = v.e.wrap(yc, materializeArg(yc, a, td), nil, td)
 			}
 			ok, err := call(vals...)
 			if err != nil {
@@ -2959,7 +2985,7 @@ func (v *RValue) callMethodExpr(mt reflect.Type, in []*RValue) ([]*RValue, bool)
 		} else {
 			pt = mt.In(j)
 		}
-		rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
+		rv, err := toHost(a.ifaceVal(), pt, v.e)
 		if err != nil {
 			trap("reflect.Value.Call: %s", err)
 		}
@@ -3005,7 +3031,7 @@ func (v *RValue) Call(in []*RValue) []*RValue {
 			} else {
 				pt = mt.In(i)
 			}
-			rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
+			rv, err := toHost(a.ifaceVal(), pt, v.e)
 			if err != nil {
 				trap("reflect.Value.Call: %s", err)
 			}
@@ -3088,26 +3114,28 @@ func ForCall(v *RValue, name string, vc runtime.VMCaller) *RValue {
 	return &c
 }
 
+// repanic raises err again when it is the panic of a function that the script
+// passed. It crosses the call as an error wrapping *Panic, and Go lets the
+// original value through.
+func repanic(err error) {
+	var p *runtime.Panic
+	if errors.As(err, &p) {
+		panic(p)
+	}
+	// A trap is no panic that the script may recover from, and one is
+	// how runtime.Goexit and testing.T.FailNow leave their callers.
+	var tr *runtime.Trap
+	if errors.As(err, &tr) {
+		panic(tr)
+	}
+}
+
 // invoke calls the func Value's callee with the marshalled args and
 // converts the result to Go's result arity.
 func (v *RValue) invoke(args []runtime.Value) []*RValue {
 	r, err := v.vc.Call(v.get(), args)
 	if err != nil {
-		// A panic the callee raised crosses as an error wrapping
-		// *Panic — Go's reflect.Value.Call propagates the original
-		// panic value unchanged, so re-panic it instead of wrapping
-		// ("reflect: bad type in Call" wording is for the arg gates
-		// above, which panic before the call runs).
-		var p *runtime.Panic
-		if errors.As(err, &p) {
-			panic(p)
-		}
-		// A trap is no panic that the script may recover from, and one is
-		// how runtime.Goexit and testing.T.FailNow leave their callers.
-		var tr *runtime.Trap
-		if errors.As(err, &tr) {
-			panic(tr)
-		}
+		repanic(err)
 		panic(&runtime.Panic{Value: fmt.Sprintf("reflect.Value.Call: %s", err)})
 	}
 	return v.callOut(r)
@@ -3313,7 +3341,7 @@ func (v *RValue) CallSlice(in []*RValue) []*RValue {
 		for i, a := range in {
 			a.mustBeExported("CallSlice")
 			pt := mt.In(min(i, mt.NumIn()-1))
-			rv, err := toHost(hostArg(a.ifaceVal()), pt, v.e)
+			rv, err := toHost(a.ifaceVal(), pt, v.e)
 			if err != nil {
 				trap("reflect.Value.CallSlice: %s", err)
 			}
@@ -3404,6 +3432,9 @@ func (v *RValue) methodAt(i int) *RValue {
 		}
 		return v.e.wrapHost(v.vc, v.rv.Method(i))
 	}
+	if t := v.hostTyped(); t != nil {
+		return v.methodByName(t.Method(i).Name)
+	}
 	names := exportedMethodNames(v.e.methodSet(v.td))
 	if i < 0 || i >= len(names) {
 		panic(&runtime.Panic{Value: "reflect: Method index out of range"})
@@ -3454,7 +3485,19 @@ func (v *RValue) NumMethod() int {
 		}
 		return v.rv.NumMethod()
 	}
+	if t := v.hostTyped(); t != nil {
+		return t.NumMethod()
+	}
 	return len(exportedMethodNames(v.e.methodSet(v.td)))
+}
+
+// hostTyped returns the type of v when that has the methods of a host type
+// although v is a script value: a pointer to a variable of a host type.
+func (v *RValue) hostTyped() *RType {
+	if t := v.Type(); t != nil && t.methodRT() != nil {
+		return t
+	}
+	return nil
 }
 
 func (v *RValue) MethodByName(name string) *RValue {
@@ -3718,6 +3761,9 @@ func (v *RValue) Convert(t *RType) *RValue {
 	}
 	if k == reflect.Interface {
 		out = v.get()
+		if v.host() {
+			out = normVal(v.ifaceVal())
+		}
 	}
 	ntd := t.td
 	switch k {
@@ -4231,7 +4277,27 @@ func hostArg(v runtime.Value) runtime.Value {
 		return v
 	}
 	gv, ok := runtime.Unwrap(x).(*runtime.GoValue)
-	if !ok || reflect.ValueOf(gv.V).Kind() != reflect.Pointer {
+	if !ok {
+		return v
+	}
+	if rv := reflect.ValueOf(gv.V); rv.Kind() == reflect.Struct {
+		// the variable holds the struct itself, as a zero one does: give it
+		// one that has an address
+		p := reflect.New(rv.Type())
+		p.Elem().Set(rv)
+		gv = &runtime.GoValue{V: p.Interface()}
+		if !runtime.SetRef(v, runtime.Tag(runtime.TagOf(x), gv)) {
+			return v
+		}
+		// SetRef stores a copy
+		if x, ok = runtime.Deref(v); !ok {
+			return v
+		}
+		if gv, ok = runtime.Unwrap(x).(*runtime.GoValue); !ok {
+			return v
+		}
+	}
+	if reflect.ValueOf(gv.V).Kind() != reflect.Pointer {
 		return v
 	}
 	return gv
@@ -4241,6 +4307,9 @@ func hostArg(v runtime.Value) runtime.Value {
 // the target type — the narrow bridge used when a host-domain value
 // absorbs a script one.
 func toHost(v any, t reflect.Type, e *Env) (reflect.Value, error) {
+	if t.Kind() == reflect.Pointer || t.Kind() == reflect.Interface && t.NumMethod() > 0 {
+		v = hostArg(v)
+	}
 	switch x := v.(type) {
 	case nil, runtime.Nil:
 		return reflect.Zero(t), nil

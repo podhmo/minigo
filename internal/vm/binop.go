@@ -232,9 +232,12 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 	an, aNamed := a.(*runtime.Named)
 	bn, bNamed := b.(*runtime.Named)
 	if aNamed != bNamed {
-		return false
-	}
-	if aNamed {
+		if aNamed && !unnamedType(an.Typ) || bNamed && !unnamedType(bn.Typ) {
+			return false
+		}
+		// one *T or chan T carries its type because a conversion made it
+		a, b = runtime.Unwrap(a), runtime.Unwrap(b)
+	} else if aNamed {
 		if !v.sameTypeDef(an.Typ, bn.Typ) {
 			return false
 		}
@@ -261,6 +264,10 @@ func (v *VM) ifaceEql(f *frame, a, b runtime.Value) bool {
 		return false
 	}
 	return v.eqlValue(a, b)
+}
+
+func unnamedType(td *runtime.TypeDef) bool {
+	return td != nil && td.Name == "" && td.Spec == nil
 }
 
 // unwrapIfaceTag peels a declared-over-interface Named: the dynamic

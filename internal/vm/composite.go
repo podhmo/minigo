@@ -536,6 +536,15 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	if fs, ok := hv.(runtime.FieldSyncer); ok {
 		fs.LoadFields()
 	}
+	if fv, ok := hv.(runtime.FieldView); ok {
+		x, ok, err := fv.Field(name)
+		if err != nil {
+			f.trapErr(err)
+		}
+		if ok {
+			return x, nil
+		}
+	}
 	fv, fdepth, fieldOK := hostField(hv, name, framePkgPath(f))
 	m := hostbridge.RVOf(hv).MethodByName(name)
 	if fieldOK && fdepth == 0 {
@@ -1498,6 +1507,15 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 	case *runtime.GoValue:
 		// host struct behind a pointer: `cmd.Dir = "sub"` writes through
 		// reflection so intrinsics like os/exec stay wired to scripts.
+		if fv, ok := b.V.(runtime.FieldView); ok {
+			ok, err := fv.SetField(name, val)
+			if err != nil {
+				f.trapErr(fmt.Errorf("set field %s: %w", name, err))
+			}
+			if ok {
+				return
+			}
+		}
 		fs, synced := b.V.(runtime.FieldSyncer)
 		if synced {
 			fs.LoadFields()

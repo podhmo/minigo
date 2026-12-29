@@ -13,7 +13,19 @@ import (
 // interface, [0/0]0x0 for a nil slice), and it never calls a script
 // String or Error method. mc may be nil; a typed constant only
 // materializes at its declared width when the caller can materialize.
+//
+// It follows pointers, and past maxDisplayDepth values deep, where v must be
+// cyclic or is useless to read, it prints "...".
 func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
+	return display(mc, v, maxDisplayDepth)
+}
+
+const maxDisplayDepth = 20
+
+func display(mc runtime.ConstMaterializer, v runtime.Value, depth int) any {
+	if depth == 0 {
+		return "..."
+	}
 	switch x := v.(type) {
 	case runtime.Nil, *runtime.IfaceNil:
 		// print/println spell a nil interface like the runtime's
@@ -36,7 +48,7 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 		if err != nil {
 			return err.Error()
 		}
-		return Display(mc, nv)
+		return display(mc, nv, depth-1)
 	case *runtime.Named:
 		// a typed constant materializes through its declared type, not
 		// the default one: `uint64(1<<64 - 1)` is max-uint where the
@@ -53,13 +65,13 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 				return uint64(iv)
 			}
 		}
-		return Display(mc, x.V)
+		return display(mc, x.V, depth-1)
 	case *runtime.Cell:
-		return Display(mc, x.Value())
+		return display(mc, x.Value(), depth-1)
 	case *runtime.Slice:
 		parts := make([]any, len(x.Elems()))
 		for i, e := range x.Elems() {
-			parts[i] = Display(mc, e)
+			parts[i] = display(mc, e, depth-1)
 		}
 		return parts
 	case *runtime.Tuple:
@@ -70,14 +82,14 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 			case runtime.Nil, *runtime.IfaceNil:
 				parts[i] = "<nil>"
 			default:
-				parts[i] = fmt.Sprint(Display(mc, e))
+				parts[i] = fmt.Sprint(display(mc, e, depth-1))
 			}
 		}
 		return "(" + strings.Join(parts, ", ") + ")"
 	case *runtime.Struct:
 		parts := make([]any, len(x.Fields))
 		for i, e := range x.Fields {
-			parts[i] = Display(mc, e)
+			parts[i] = display(mc, e, depth-1)
 		}
 		return fmt.Sprintf("{%v}", JoinDisplay(parts))
 	case *runtime.Map:
@@ -88,7 +100,7 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 			if i > 0 {
 				sb.WriteByte(' ')
 			}
-			sb.WriteString(fmt.Sprintf("%v:%v", Display(mc, k), Display(mc, e)))
+			sb.WriteString(fmt.Sprintf("%v:%v", display(mc, k, depth-1), display(mc, e, depth-1)))
 		}
 		sb.WriteByte(']')
 		return sb.String()
@@ -99,6 +111,24 @@ func Display(mc runtime.ConstMaterializer, v runtime.Value) any {
 	default:
 		return x
 	}
+}
+
+// Printed returns what the print and println builtins print for v: like
+// Display, but a pointer, slice, map, channel or function prints as its
+// address, as the Go runtime does.
+func Printed(mc runtime.ConstMaterializer, v runtime.Value) any {
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.Slice:
+		addr, _ := runtime.AddrOf(x)
+		return fmt.Sprintf("[%d/%d]%#x", x.Len(), x.Cap(), uintptr(addr))
+	case *runtime.Struct:
+		// only an interface value can hold one here
+		return fmt.Sprintf("(%#x,%#x)", reflect.ValueOf(x.Def).Pointer(), reflect.ValueOf(x).Pointer())
+	}
+	if addr, ok := runtime.AddrOf(v); ok {
+		return fmt.Sprintf("%#x", uintptr(addr))
+	}
+	return Display(mc, v)
 }
 
 // JoinDisplay joins printed parts with a single space, like println's

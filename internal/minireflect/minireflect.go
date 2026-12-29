@@ -178,7 +178,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 		"Append":          e.fn("reflect.Append", e.append_),
 		"AppendSlice":     e.fn("reflect.AppendSlice", e.appendSlice),
 		"Copy":            e.fn("reflect.Copy", e.copy_),
-		"Select":          e.fn("reflect.Select", e.unsupported("reflect.Select")),
+		"Select":          e.fn("reflect.Select", e.select_),
 		"Swapper":         e.fn("reflect.Swapper", e.swapper),
 		"VisibleFields":   e.fn("reflect.VisibleFields", e.visibleFields),
 		"TypeAssert":      e.typeAssert(),
@@ -245,6 +245,7 @@ func New(h Hooks) (*Env, map[string]runtime.Value) {
 			HostNew: func() any { return reflect.New(sliceHeaderType).Interface() },
 		},
 	}
+	selectSyms(syms)
 	// Host types that stand in for the facade's public types map back
 	// to their typedefs, so a signature or field spelled with one
 	// (`func() reflect.Value`, `reflect.Kind`) reports the public type
@@ -1534,6 +1535,8 @@ func intOf(v runtime.Value) int64 {
 	case int64:
 		return x
 	case *runtime.Named:
+		return intOf(x.V)
+	case *runtime.GoValue:
 		return intOf(x.V)
 	case *runtime.UConst:
 		// materialize at the constant's default type — Unwrap alone

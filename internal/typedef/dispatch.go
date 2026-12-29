@@ -1600,6 +1600,7 @@ func (r *Resolver) ElemTypeRef(from *runtime.TypeDef, x ast.Expr) (*runtime.Type
 }
 
 func (r *Resolver) elemTypeRef(from *runtime.TypeDef, x ast.Expr, p respath) (*runtime.TypeDef, error) {
+	x = ast.Unparen(x) // the element of a [](*T) is a pointer
 	if st, ok := x.(*ast.StarExpr); ok {
 		return &runtime.TypeDef{Kind: runtime.KindPointer, Anon: st, Pkg: from.Pkg, File: from.File, Binds: from.Binds, LocalTypes: from.LocalTypes}, nil
 	}
