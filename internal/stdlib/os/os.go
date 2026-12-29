@@ -267,6 +267,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, env intbind.Env) {
 			inputlog.Tree(p) // its reads do not come back through env
 			return &runtime.GoValue{V: os.DirFS(p)}, nil
 		}, os.DirFS),
+		"Root":       stdlib.HostType("os.Root", func() any { return &os.Root{} }),
+		"OpenRoot":   h.Fn1("os.OpenRoot", func(a []any) (any, error) { return openRoot(env, a) }, os.OpenRoot),
+		"OpenInRoot": h.Fn2("os.OpenInRoot", func(a []any) (any, error) { return openInRoot(env, a) }, os.OpenInRoot),
 		"Expand": &runtime.BuiltinFunc{Name: "os.Expand", Target: os.Expand, SyncCallbacks: true, Fn: func(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 			if len(args) != 2 {
 				return nil, fmt.Errorf("os.Expand needs 2 args, got %d", len(args))

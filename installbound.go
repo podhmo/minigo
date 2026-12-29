@@ -211,7 +211,7 @@ func (e *Engine) reflectHooks() minireflect.Hooks {
 		IfaceReqs:   e.td.IfaceReqs,
 		Underlying:  e.td.Underlying,
 		AliasOf:     e.td.AliasOf,
-		MethodSet:   e.td.MethodSet,
+		MethodSet:   e.td.ReflectMethodSet,
 		TypeAlias:   proxyHostType,
 		UnwrapHost:  proxyUnwrapHost,
 		HostTwin:    e.hostTwin,

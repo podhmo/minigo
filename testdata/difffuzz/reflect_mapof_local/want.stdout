@@ -1,0 +1,6 @@
+map[main.Foo]struct {} true
+map[*main.Foo]struct {} true
+map[struct {}]main.Foo true
+[]*main.Foo true
+*main.Foo true
+map[int]main.Foo true

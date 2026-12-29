@@ -36,6 +36,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/podhmo/minigo/internal/inputlog"
 
@@ -436,6 +437,7 @@ func (e *Engine) newVM() *vm.VM {
 		DeferredConst:    e.td.ConstExprOf,
 		DeferredValueTyp: e.td.ValueTypOf,
 		HostTwin:         e.hostTwin,
+		TimeLocal:        e.timeLocal,
 		Linkname:         e.linknameTarget,
 		HostErr:          hostbridge.HostErrOf,
 		ReflectType:      e.reflectTypeValue,
@@ -611,6 +613,32 @@ func (e *Engine) fieldPathID(td *runtime.TypeDef) source.FieldPathID {
 		return source.FieldPathID{ID: string(id)}
 	}
 	return source.FieldPathID{}
+}
+
+// timeLocal implements the VM's TimeLocal hook.
+func (e *Engine) timeLocal() *time.Location {
+	e.mu.Lock()
+	p := e.pkgs["time"]
+	e.mu.Unlock()
+	if p == nil || p.Globals == nil {
+		return time.Local
+	}
+	v, ok := p.Globals.Get("Local")
+	if !ok {
+		return time.Local
+	}
+	if c, ok := v.(*runtime.Cell); ok {
+		v = c.Elem
+	}
+	switch x := runtime.Unwrap(v).(type) {
+	case *runtime.GoValue:
+		if loc, ok := x.V.(*time.Location); ok {
+			return loc
+		}
+	case nil, runtime.Nil, *runtime.TypedNil:
+		return time.UTC // what a Time takes a nil Location for
+	}
+	return time.Local
 }
 
 // hostTwin implements the VM's HostTwin hook: the typedef this engine

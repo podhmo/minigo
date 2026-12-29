@@ -1004,21 +1004,30 @@ func (v *VM) unifyFieldTypes(ctx *runtime.TypeDef, tset map[string]bool, binds m
 // function values carry their signature AST so `func(E) R`-shaped
 // patterns can unify position-by-position.
 func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
+	return v.argTypedefDepth(x, 0)
+}
+
+// argTypedefDepth is argTypedef that stops where a value contains itself,
+// as `s[0] = s` makes a []any do, like [VM.typeOfValueDepth].
+func (v *VM) argTypedefDepth(x runtime.Value, depth int) *runtime.TypeDef {
+	if depth >= maxTyperefDepth {
+		return refDeclTyp(x)
+	}
 	switch xv := x.(type) {
 	case *runtime.Slice:
-		// the first element's own typedef is kept as Elem evidence —
-		// elements of a function-local named type resolve nowhere else.
+		// a resolvable static element type wins over the first
+		// element's dynamic one — `[]Node{&A{}}` binds N=Node,
+		// not *A (Go infers from the static type).
 		var ev *runtime.TypeDef
-		if xv.Len() > 0 && !xv.Virtual() {
-			ev = v.argTypedef(xv.Elem(0))
+		if xv.Typ != nil {
+			ev = v.elemTypedef(nil, xv.Typ)
+		}
+		if ev == nil && xv.Len() > 0 && !xv.Virtual() {
+			// the first element's own typedef is kept as Elem evidence —
+			// elements of a function-local named type resolve nowhere else.
+			ev = v.argTypedefDepth(xv.Elem(0), depth+1)
 		}
 		if xv.Typ != nil {
-			// a resolvable static element type wins over the first
-			// element's dynamic one — `[]Node{&A{}}` binds N=Node,
-			// not *A (Go infers from the static type).
-			if st := v.elemTypedef(nil, xv.Typ); st != nil {
-				ev = st
-			}
 			td := runtime.CloneUncached(xv.Typ)
 			td.Elem = ev
 			return td
@@ -1042,12 +1051,12 @@ func (v *VM) argTypedef(x runtime.Value) *runtime.TypeDef {
 		// spells `*main.L0[int]` like gc.
 		pt := xv.DeclaredTyp()
 		if pt == nil {
-			pt = v.argTypedef(xv.Elem)
+			pt = v.argTypedefDepth(xv.Elem, depth+1)
 		}
 		return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: pt}
 	case *runtime.FieldRef, *runtime.IndexRef:
 		if dv, ok := runtime.Deref(x); ok {
-			return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: v.argTypedef(dv)}
+			return &runtime.TypeDef{Kind: runtime.KindPointer, Elem: v.argTypedefDepth(dv, depth+1)}
 		}
 		return &runtime.TypeDef{Kind: runtime.KindPointer}
 	case *runtime.GoValue:

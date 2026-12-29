@@ -115,7 +115,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		}},
 		"Timer":     stdlib.HostType("time.Timer", func() any { return &TimerChanBox{} }),
 		"Ticker":    stdlib.HostType("time.Ticker", func() any { return &TickerChanBox{} }),
-		"Now":       h.Fn("time.Now", func(a []any) (any, error) { return stdtime.Now(), nil }, stdtime.Now),
+		"Now":       h.Fnvc("time.Now", func(vc runtime.VMCaller, a []any) (any, error) { return vm.InTimeLocal(vc, stdtime.Now()), nil }, stdtime.Now),
 		"Time":      stdlib.HostType("time.Time", func() any { return stdtime.Time{} }),
 		"Duration":  &runtime.TypeDef{Name: "time.Duration", Kind: runtime.KindNamedBasic, Anon: ast.NewIdent("int64"), HostScalar: stdtime.Duration(0)},
 		"Month":     monthTD,
@@ -140,8 +140,11 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 		"Friday":    weekdayConst(stdtime.Friday),
 		"Saturday":  weekdayConst(stdtime.Saturday),
 		"Location":  stdlib.HostType("time.Location", func() any { return &stdtime.Location{} }),
-		"LoadLocation": h.Fn("time.LoadLocation", func(a []any) (any, error) {
+		"LoadLocation": h.Fnvc("time.LoadLocation", func(vc runtime.VMCaller, a []any) (any, error) {
 			loc, err := stdtime.LoadLocation(stdlib.Str(a[0]))
+			if loc == stdtime.Local {
+				loc = vm.TimeLocal(vc)
+			}
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(loc), stdlib.ErrVal(err)}}, nil
 		}, stdtime.LoadLocation),
 		"UTC":   &runtime.GoValue{V: stdtime.UTC},
@@ -158,8 +161,14 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			}
 			return nil, fmt.Errorf("time.Until: not a Time")
 		}, stdtime.Until),
-		"Parse": h.Fn2("time.Parse", func(a []any) (any, error) {
-			t, err := stdtime.Parse(stdlib.Str(a[0]), stdlib.Str(a[1]))
+		"Parse": h.FnvcRaw("time.Parse", 2, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+			layout, value := stdlib.Str(a[0]), stdlib.Str(a[1])
+			t, err := stdtime.Parse(layout, value)
+			if loc := vm.TimeLocal(vc); err == nil && loc != stdtime.Local && t.Location() != stdtime.UTC {
+				// value names a zone or an offset, which Parse looks up
+				// in time.Local
+				t, err = stdtime.ParseInLocation(layout, value, loc)
+			}
 			return &runtime.Tuple{Elems: []runtime.Value{stdlib.ScriptVal(t), stdlib.ErrVal(err)}}, nil
 		}, stdtime.Parse),
 		"ParseInLocation": h.Fn("time.ParseInLocation", func(a []any) (any, error) {
@@ -188,14 +197,14 @@ func Install(bind stdlib.Bind, h stdlib.Helpers) {
 			return &runtime.GoValue{V: stdtime.Date(int(hostbridge.Int64Of(a[0])), stdtime.Month(hostbridge.Int64Of(a[1])),
 				int(hostbridge.Int64Of(a[2])), int(hostbridge.Int64Of(a[3])), int(hostbridge.Int64Of(a[4])), int(hostbridge.Int64Of(a[5])), int(hostbridge.Int64Of(a[6])), loc)}, nil
 		}, stdtime.Date),
-		"Unix": h.Fn2("time.Unix", func(a []any) (any, error) {
-			return &runtime.GoValue{V: stdtime.Unix(hostbridge.Int64Of(a[0]), hostbridge.Int64Of(a[1]))}, nil
+		"Unix": h.FnvcRaw("time.Unix", 2, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+			return &runtime.GoValue{V: vm.InTimeLocal(vc, stdtime.Unix(hostbridge.Int64Of(a[0]), hostbridge.Int64Of(a[1])))}, nil
 		}, stdtime.Unix),
-		"UnixMilli": h.Fn1("time.UnixMilli", func(a []any) (any, error) {
-			return &runtime.GoValue{V: stdtime.UnixMilli(hostbridge.Int64Of(a[0]))}, nil
+		"UnixMilli": h.FnvcRaw("time.UnixMilli", 1, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+			return &runtime.GoValue{V: vm.InTimeLocal(vc, stdtime.UnixMilli(hostbridge.Int64Of(a[0])))}, nil
 		}, stdtime.UnixMilli),
-		"UnixMicro": h.Fn1("time.UnixMicro", func(a []any) (any, error) {
-			return &runtime.GoValue{V: stdtime.UnixMicro(hostbridge.Int64Of(a[0]))}, nil
+		"UnixMicro": h.FnvcRaw("time.UnixMicro", 1, func(vc runtime.VMCaller, a []any, _ []runtime.Value) (any, error) {
+			return &runtime.GoValue{V: vm.InTimeLocal(vc, stdtime.UnixMicro(hostbridge.Int64Of(a[0])))}, nil
 		}, stdtime.UnixMicro),
 		// no UnixNano: the name collides with Time.UnixNano and Go never
 		// shipped the package-level func.

@@ -1977,6 +1977,13 @@ func callFormatReport(c runtime.MemberCaller, x runtime.Value, f fmt.State, verb
 	if !ok {
 		return false, nil
 	}
+	if bf, isHost := m.(*runtime.BuiltinFunc); isHost && bf.NilEmbed != nil {
+		// a method of an embedded nil panics when called, so one that is
+		// no fmt.Formatter's, like Format of a *time.Time, must not be
+		if d := bf.NilEmbed.Decl; d == nil || d.Type.Params.NumFields() != 2 {
+			return false, nil
+		}
+	}
 	_, err := c.Call(m, []runtime.Value{
 		&runtime.GoValue{V: f},
 		&runtime.UConst{V: constant.MakeInt64(int64(verb)), Rune: true},

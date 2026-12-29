@@ -1,0 +1,60 @@
+main.A 43 43 true true false false false false false false false false false false false false true true
+Add func(main.A, time.Duration) time.Time 0
+AddDate func(main.A, int, int, int) time.Time 1
+After func(main.A, time.Time) bool 2
+AppendBinary func(main.A, []uint8) ([]uint8, error) 3
+String func(main.A) string 30
+*main.A 47 47 true true false false false false false false false false false false false false true true
+Add func(*main.A, time.Duration) time.Time 0
+AddDate func(*main.A, int, int, int) time.Time 1
+After func(*main.A, time.Time) bool 2
+AppendBinary func(*main.A, []uint8) ([]uint8, error) 3
+String func(*main.A) string 31
+main.B 24 24 true true true true true true false false true true false false false false false false
+Available func(main.B) int 0
+AvailableBuffer func(main.B) []uint8 1
+Bytes func(main.B) []uint8 2
+Cap func(main.B) int 3
+String func(main.B) string 15
+*main.B 24 24 true true true true true true false false true true false false false false false false
+Available func(*main.B) int 0
+AvailableBuffer func(*main.B) []uint8 1
+Bytes func(*main.B) []uint8 2
+Cap func(*main.B) int 3
+String func(*main.B) string 15
+*main.C 3 3 false false false false false false true true false false false false false false false false
+Lock func(*main.C) 0
+TryLock func(*main.C) bool 1
+Unlock func(*main.C) 2
+main.D 43 43 true true false false false false false false false false false false false false true true
+Add func(main.D, time.Duration) time.Time 0
+AddDate func(main.D, int, int, int) time.Time 1
+After func(main.D, time.Time) bool 2
+AppendBinary func(main.D, []uint8) ([]uint8, error) 3
+String func(main.D) string 30
+*main.D 47 47 true true false false false false false false false false false false false false true true
+Add func(*main.D, time.Duration) time.Time 0
+AddDate func(*main.D, int, int, int) time.Time 1
+After func(*main.D, time.Time) bool 2
+AppendBinary func(*main.D, []uint8) ([]uint8, error) 3
+String func(*main.D) string 31
+main.E 11 11 false false false false true true false false false false false false true true false false
+Len func(main.E) string 0
+Read func(main.E, []uint8) (int, error) 1
+ReadAt func(main.E, []uint8, int64) (int, error) 2
+ReadByte func(main.E) (uint8, error) 3
+main.F 19 19 true true true true false false false false true true false false false false false false
+Available func(main.F) int 0
+AvailableBuffer func(main.F) []uint8 1
+Bytes func(main.F) []uint8 2
+Cap func(main.F) int 3
+String func(main.F) string 13
+main.G 43 43 true true false false false false false false false false false false false false true true
+Add func(main.G, time.Duration) time.Time 0
+AddDate func(main.G, int, int, int) time.Time 1
+After func(main.G, time.Time) bool 2
+AppendBinary func(main.G, []uint8) ([]uint8, error) 3
+String func(main.G) string 30
+0 func() int64
+1970 func(main.A) int
+1970-01-01 00:00:00 +0000 UTC

@@ -1,0 +1,25 @@
+readall panic read
+copy panic read
+copyw panic write
+fprint panic write
+bufio panic read
+scanner panic read
+bufiow panic write
+readfrom panic read
+nilr panic runtime error: invalid memory address or nil pointer dereference
+nilw panic runtime error: invalid memory address or nil pointer dereference
+nilbuf panic runtime error: invalid memory address or nil pointer dereference
+sort panic less
+sortslice panic ls
+sortfunc panic sf
+map panic mp
+fields panic ff
+once panic once
+is panic is
+unwrap panic unwrap
+as panic unwrap
+tmplf template: :1:2: executing "" at <f>: error calling f: tf
+tmplw panic write
+spr %!v(PANIC=Error method: error)|%!s(PANIC=Error method: error)
+errorf %!v(PANIC=Error method: error)
+sscan panic read
