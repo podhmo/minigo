@@ -256,7 +256,17 @@ func New() *Proc { return &Proc{done: make(chan struct{}), gs: map[int64]*gwait{
 // kill ends the process: parked channel operations abort with procExit.
 
 // kill ends the process: parked channel operations abort with procExit.
-func (p *Proc) Kill() { p.doneOnce.Do(func() { close(p.done) }) }
+func (p *Proc) Kill() {
+	p.doneOnce.Do(func() {
+		anyEnded.Store(true)
+		close(p.done)
+	})
+}
+
+var anyEnded atomic.Bool
+
+// AnyEnded reports whether any process of this program has ended.
+func AnyEnded() bool { return anyEnded.Load() }
 
 // fail records the process's first fatal error and ends the process.
 

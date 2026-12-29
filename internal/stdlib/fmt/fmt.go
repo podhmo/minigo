@@ -151,6 +151,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 			if err != nil {
 				return nil, err
 			}
+			defer ad.EnterFor(v, w)()
 			return stdlib.RetErr(fprintOperands(runtime.WriterForTask(w, runtime.CallerTask(v)), a[1:], flat[1:]))
 		}),
 		"Fprintf": vffn("fmt.Fprintf", 1, 2, func(v runtime.VMCaller, a []any) (any, error) {
@@ -158,6 +159,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 			if err != nil {
 				return nil, err
 			}
+			defer ad.EnterFor(v, w)()
 			return stdlib.RetErr(fmt.Fprintf(runtime.WriterForTask(w, runtime.CallerTask(v)), stdlib.Str(a[1]), a[2:]...))
 		}),
 		"Fprintln": vffn("fmt.Fprintln", -1, 1, func(v runtime.VMCaller, a []any) (any, error) {
@@ -165,6 +167,7 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, ad *stdio.Adapters, out func() 
 			if err != nil {
 				return nil, err
 			}
+			defer ad.EnterFor(v, w)()
 			return stdlib.RetErr(fmt.Fprintln(runtime.WriterForTask(w, runtime.CallerTask(v)), a[1:]...))
 		}),
 		"Sprint": pffn("fmt.Sprint", 0, func(_ runtime.VMCaller, a []any, flat []runtime.Value) (any, error) {

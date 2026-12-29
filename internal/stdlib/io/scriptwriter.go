@@ -12,6 +12,7 @@ import (
 // scriptWriter adapts a script-side Write method to io.Writer so
 // fmt.Fprint* writes through a writer implemented in the script.
 type scriptWriter struct {
+	ad   *Adapters
 	v    runtime.MemberCaller
 	orig runtime.Value
 }
@@ -37,7 +38,7 @@ type scriptWriterStringerReaderFrom struct {
 }
 
 func (s scriptReaderFrom) ReadFrom(r io.Reader) (int64, error) {
-	return callCopier(s.w.v, s.w.orig, "ReadFrom", r)
+	return callCopier(s.w.ad.live(s.w.v), s.w.orig, "ReadFrom", r)
 }
 
 // callCopier runs the script method name (ReadFrom or WriteTo) of recv on
@@ -75,24 +76,26 @@ func (ad *Adapters) hasReadFrom(c runtime.MemberCaller, v runtime.Value) bool {
 func (w *scriptWriter) ScriptValue() runtime.Value { return w.orig }
 
 func (s *scriptWriterStringer) WriteString(str string) (int, error) {
-	m, ok := runtime.StrictIfaceMember(s.v, s.orig, "WriteString")
+	vc := s.ad.live(s.v)
+	m, ok := runtime.StrictIfaceMember(vc, s.orig, "WriteString")
 	if !ok || m == nil || m == runtime.NIL {
 		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
-	r, err := s.v.Call(m, []runtime.Value{str})
+	r, err := vc.Call(m, []runtime.Value{str})
 	if err != nil {
 		panic(err)
 	}
-	n, err2 := readResult(s.v, r)
+	n, err2 := readResult(vc, r)
 	return n, err2
 }
 
 func (s *scriptWriter) Write(p []byte) (int, error) {
-	m, ok := runtime.StrictIfaceMember(s.v, s.orig, "Write")
+	vc := s.ad.live(s.v)
+	m, ok := runtime.StrictIfaceMember(vc, s.orig, "Write")
 	if !ok || m == nil || m == runtime.NIL {
 		return 0, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
-	r, err := s.v.Call(m, []runtime.Value{stdlib.ScriptVal(p)})
+	r, err := vc.Call(m, []runtime.Value{stdlib.ScriptVal(p)})
 	if err != nil {
 		panic(err)
 	}
@@ -105,7 +108,7 @@ func (s *scriptWriter) Write(p []byte) (int, error) {
 			}
 		}
 		if len(t.Elems) > 1 {
-			return n, hostbridge.HostErrOf(s.v, t.Elems[1])
+			return n, hostbridge.HostErrOf(vc, t.Elems[1])
 		}
 		return n, nil
 	default:

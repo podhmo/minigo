@@ -34,13 +34,18 @@ import (
 // ReadFrom — host code probes those opportunistically (io.Copy asserts
 // them on its io.Reader/io.Writer args), so they only appear on the
 // scriptIfaceW* variants adaptIface picks when the script declares them.
-var writeStringIfaceExpr = func() ast.Expr {
-	x, err := parser.ParseExpr("interface{ WriteString(string) (int, error) }")
+var (
+	writeStringIfaceExpr = mustParseExpr("interface{ WriteString(string) (int, error) }")
+	readByteIfaceExpr    = mustParseExpr("interface{ ReadByte() (byte, error) }")
+)
+
+func mustParseExpr(src string) ast.Expr {
+	x, err := parser.ParseExpr(src)
 	if err != nil {
 		panic(err)
 	}
 	return x
-}()
+}
 
 // HasWriteString reports whether v satisfies io.StringWriter's exact
 // script-side signature. Name-only method probes cannot tell it from a
@@ -48,12 +53,26 @@ var writeStringIfaceExpr = func() ast.Expr {
 // through the script interface type decides. A nil embedded provider
 // still satisfies the static interface and must fail on invocation.
 func HasWriteString(vc runtime.MemberCaller, v runtime.Value) bool {
+	return implements(vc, v, "WriteString", writeStringIfaceExpr)
+}
+
+// HasReadByte is HasWriteString for io.ByteReader.
+func HasReadByte(vc runtime.MemberCaller, v runtime.Value) bool {
+	return implements(vc, v, "ReadByte", readByteIfaceExpr)
+}
+
+// implements reports whether v satisfies iface, whose only method is name.
+func implements(vc runtime.MemberCaller, v runtime.Value, name string, iface ast.Expr) bool {
+	// Convert takes any typed nil, so the name is checked as well
+	if !runtime.HasIfaceMethod(vc, v, name) {
+		return false
+	}
 	full, ok := vc.(runtime.VMCaller)
 	if !ok {
-		return runtime.HasIfaceMethod(vc, v, "WriteString")
+		return true
 	}
 	if from := full.TypeOf(v); from != nil {
-		if td, err := full.ResolveType(from, writeStringIfaceExpr); err == nil {
+		if td, err := full.ResolveType(from, iface); err == nil {
 			_, err = full.Convert(td, v)
 			return err == nil
 		}
@@ -77,7 +96,7 @@ type scriptIface struct {
 func (s *scriptIface) ScriptValue() runtime.Value { return s.recv }
 
 func (s *scriptIface) call(name string, args ...runtime.Value) ([]runtime.Value, error) {
-	vc := s.m.AnchorMember(s.m.liveMember(s.vc))
+	vc := s.m.AnchorMember(s.m.LiveMember(s.vc))
 	m, ok := runtime.StrictIfaceMember(vc, s.recv, name)
 	if !ok || m == nil || m == runtime.NIL {
 		return nil, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
@@ -130,7 +149,7 @@ func (s *scriptIface) hasWriteString(vc runtime.MemberCaller) bool {
 }
 
 func (s *scriptIface) WriteString(str string) (int, error) {
-	vc := s.m.AnchorMember(s.m.liveMember(s.vc))
+	vc := s.m.AnchorMember(s.m.LiveMember(s.vc))
 	if !s.hasWriteString(vc) {
 		// The proxy's static io surface includes WriteString. When the
 		// script value only implements Write, io's usual fallback keeps
@@ -327,7 +346,7 @@ func (s *scriptFS) fileOf(v runtime.Value) fs.File {
 	}
 	si := &scriptIface{vc: s.vc, recv: v, m: s.m}
 	f := &scriptFile{inner: si}
-	ctx := s.m.AnchorMember(s.m.liveMember(s.vc))
+	ctx := s.m.AnchorMember(s.m.LiveMember(s.vc))
 	seek := runtime.HasIfaceMethod(ctx, v, "Seek")
 	wt := runtime.HasIfaceMethod(ctx, v, "WriteTo")
 	if runtime.HasIfaceMethod(ctx, v, "ReadDir") {
