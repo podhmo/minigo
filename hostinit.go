@@ -11,7 +11,10 @@ import (
 // with package crypto. A bound package has no init function to run, and
 // package crypto itself is interpreted.
 var hostHashes = map[string]map[crypto.Hash]string{
+	"crypto/md5":    {crypto.MD5: "New"},
+	"crypto/sha1":   {crypto.SHA1: "New"},
 	"crypto/sha256": {crypto.SHA224: "New224", crypto.SHA256: "New"},
+	"crypto/sha512": {crypto.SHA384: "New384", crypto.SHA512: "New", crypto.SHA512_224: "New512_224", crypto.SHA512_256: "New512_256"},
 }
 
 // registerHostHashes does what importing those packages does in Go, once p

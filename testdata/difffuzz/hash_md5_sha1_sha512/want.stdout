@@ -1,0 +1,102 @@
+9e107d9d372bb6826bd81d3542a419d6
+2fd4e1c67a2d28fced849ee1bb76e7391b93eb12
+07e547d9586f6a73f73fbac0435ed76951218fb7d0c8d788a309d785436bbb642e93a252a954f23912547d1e8a3b5ed6e1bfd7097821233fa0538f3db854fee6
+ca737f1014a48f4c0b6dd43cb177b0afd9e5169367544c494011e3317dbf9a509cb1e5dc1e85a941bbee3d7f2afbc9b1
+944cd2847fb54558d4775db0485a50003111c8e5daa63fe722c6aa37
+dd9d67b371519c339ed8dbd25af90e976a1eeefd4ad3d889005e532fc5bef04d
+md5 16 64
+*md5.digest
+3 <nil>
+67d5a480a176310ce4dd026b0a575e6a 16
+pre true true
+92 <nil>
+<nil>
+true
+crypto/md5: invalid hash state identifier
+<nil> true
+d41d8cd98f00b204e9800998ecf8427e
+80070713463e7749b90c2dc24911e275 true
+10000 <nil> 10000 K7VxWZpBgOHVQvdpBK3D3w==
+sha1 20 64
+*sha1.digest
+3 <nil>
+a1852a2bc84f6bc68676585ede3f478c871e7047 20
+pre true true
+96 <nil>
+<nil>
+true
+crypto/sha1: invalid hash state identifier
+<nil> true
+da39a3ee5e6b4b0d3255bfef95601890afd80709
+de7c9b85b8b78aa6bc8a7a36f70a90701c9db4d9 true
+10000 <nil> 10000 MVA0O/JZlNmiyH2vb1kvrhVEmd4=
+sha512 64 128
+*sha512.Digest
+3 <nil>
+d9a6f5806ff64ed78689a21591b04c21a624bdcab26397a7b2efb5b77baf9c91d12aca1d5697d031c65991c49c1a0b12d1da722fa5817c1ce24705a3c4a37ba0 64
+pre true true
+204 <nil>
+<nil>
+true
+crypto/sha512: invalid hash state identifier
+<nil> true
+cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e
+b42af09057bac1e2d41708e48a902e09b5ff7f12ab428a4fe86653c73dd248fb82f948a549f7b791a5b41915ee4d1ec3935357e4e2317250d0372afa2ebeeb3a true
+10000 <nil> 10000 xEN5G+pd9AQCrw0ZeMdh/5DoRX3EBESsuaoNYekLptOWgzHIM4icSogqjlJfZdJfKbDxQf0QFDtd5t2rI9cnbg==
+sha384 48 128
+*sha512.Digest
+3 <nil>
+cb1f63a96395656d8d03729c62cc967c337eb74b07a897dc3b01d060b51ff2a8e5b8530004834d79e793b9692ef04471 48
+pre true true
+204 <nil>
+<nil>
+true
+crypto/sha512: invalid hash state identifier
+<nil> true
+38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b
+d7f4727e2c0b39ae0f1e40cc96f60242d5b7801841cea6fc592c5d3e1ae50700582a96cf35e1e554995fe4e03381c237 true
+10000 <nil> 10000 95b6WtdWmVraB5jvlLdPfwITK0g39WRUor6/K8UuFWqJIHmt8b08Jw1ye4r1OSMg
+sha512_224 28 128
+*sha512.Digest
+3 <nil>
+a474d78e4bc6748512922c62b57f55728921d6362bd9b2ef8e3bbd5b 28
+pre true true
+204 <nil>
+<nil>
+true
+crypto/sha512: invalid hash state identifier
+<nil> true
+6ed0dd02806fa89e25de060c19d3ac86cabb87d6a0ddd05c333b84f4
+a1afb4f708cb63570639195121785ada3dc615989cc3c73f38e306a3 true
+10000 <nil> 10000 D4mFKW7Mj4pmtMBm5UHUHyTbEiQmGySh3hEdKw==
+sha512_256 32 128
+*sha512.Digest
+3 <nil>
+96c97c70d484a9027e44b49d1086006f30b271fb64334f03e2c08a3b312f8a94 32
+pre true true
+204 <nil>
+<nil>
+true
+crypto/sha512: invalid hash state identifier
+<nil> true
+c672b8d1ef56ed28ab87c3622c5114069bdd3ad7b8f9737498d0c01ecef0967a
+7fb65e03577da9151a1016e9c2e514d4d48842857f13927f348588173dca6d89 true
+10000 <nil> 10000 +NQTZEHX0JBxuekl9Lly1ssLx7R9ntbO8lym2oiHUhM=
+true 16 0cc175b9c0f1b6a831c399e269772661
+[16]uint8 [20]uint8 [64]uint8
+2 1
+true
+2fd4e1c67a2d28fced849ee1bb76e7391b93eb12
+MD5 true 16
+9e107d9d372bb6826bd81d3542a419d6
+SHA-1 true 20
+2fd4e1c67a2d28fced849ee1bb76e7391b93eb12
+SHA-384 true 48
+ca737f1014a48f4c0b6dd43cb177b0afd9e5169367544c494011e3317dbf9a509cb1e5dc1e85a941bbee3d7f2afbc9b1
+SHA-512 true 64
+07e547d9586f6a73f73fbac0435ed76951218fb7d0c8d788a309d785436bbb642e93a252a954f23912547d1e8a3b5ed6e1bfd7097821233fa0538f3db854fee6
+SHA-512/224 true 28
+944cd2847fb54558d4775db0485a50003111c8e5daa63fe722c6aa37
+SHA-512/256 true 32
+dd9d67b371519c339ed8dbd25af90e976a1eeefd4ad3d889005e532fc5bef04d
+256 64 64 48 32

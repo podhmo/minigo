@@ -22,7 +22,10 @@ var specs = append([]spec{
 	{Path: "encoding/base64", File: "encoding_base64", Dir: "internal/stdlib/base64",
 		// the constructors adapt script io.Writer/io.Reader values.
 		Skip: map[string]bool{"NewEncoder": true, "NewDecoder": true}},
+	{Path: "crypto/md5", File: "crypto_md5", Dir: "internal/stdlib/md5"},
+	{Path: "crypto/sha1", File: "crypto_sha1", Dir: "internal/stdlib/sha1"},
 	{Path: "crypto/sha256", File: "crypto_sha256", Dir: "internal/stdlib/sha256"},
+	{Path: "crypto/sha512", File: "crypto_sha512", Dir: "internal/stdlib/sha512"},
 	{Path: "html", File: "html", Dir: "internal/stdlib/html"},
 	{Path: "path", File: "path", Dir: "internal/stdlib/path"},
 	{Path: "strconv", File: "strconv", Dir: "internal/stdlib/strconv"},
