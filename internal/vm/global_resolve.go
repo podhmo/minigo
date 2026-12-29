@@ -32,6 +32,16 @@ type globalSlot struct {
 	val  runtime.Value
 }
 
+// newGlobalSlot returns the slot for a name that resolved to val, read from
+// cell when it is a variable. The slot of a variable leaves val out: keeping
+// it would hold the value in memory after the variable is assigned another.
+func newGlobalSlot(env *runtime.Env, gen uint64, cell *runtime.Cell, val runtime.Value) *globalSlot {
+	if cell != nil {
+		val = nil
+	}
+	return &globalSlot{env: env, gen: gen, cell: cell, val: val}
+}
+
 // resolveGlobalSite resolves name like resolveGlobal and, when the
 // resolution only depends on state that bumps the package's Globals
 // generation, records it in site.
@@ -46,7 +56,7 @@ func (v *VM) resolveGlobalSite(f *frame, name string, qualifier bool, site *byte
 		f.trapErr(err)
 	}
 	if cacheable {
-		site.Cache.Store(&globalSlot{env: env, gen: gen, cell: cell, val: val})
+		site.Cache.Store(newGlobalSlot(env, gen, cell, val))
 	}
 	return val
 }

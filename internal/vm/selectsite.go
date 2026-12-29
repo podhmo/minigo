@@ -44,7 +44,7 @@ type selectSlot struct {
 	// imp and member are set instead of the fields above when the site
 	// selected on an import: the member that name resolved to in imp.
 	imp    *runtime.ImportRef
-	member globalSlot
+	member *globalSlot
 }
 
 // maxSelectSlots bounds the struct types one site remembers.
@@ -134,7 +134,7 @@ func (v *VM) importMember(f *frame, b *runtime.ImportRef, name string, site *byt
 		ready = false
 	}
 	if site != nil && !constOnly && ready {
-		site.Cache.Store(&selectSlot{name: name, imp: b, member: globalSlot{env: p.Globals, gen: gen, cell: cell, val: mv}})
+		site.Cache.Store(&selectSlot{name: name, imp: b, member: newGlobalSlot(p.Globals, gen, cell, mv)})
 	}
 	return mv
 }
