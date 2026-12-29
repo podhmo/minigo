@@ -1,0 +1,4 @@
+true *main.T ptr true
+false true true
+<nil> *main.T
+true true

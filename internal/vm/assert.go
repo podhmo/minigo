@@ -302,7 +302,7 @@ func (v *VM) typeAssert(f *frame, x, tdv, static runtime.Value, pos token.Pos) r
 		f.trap("type assertion target %T is not a type", tdv)
 	}
 	if v.typeMatches(f, td, x) {
-		return unboxAsserted(x, td)
+		return unboxAsserted(x, v.peelAlias(td))
 	}
 	// asserting to a non-empty interface names the missing method:
 	// "main.T is not io.Writer: missing method Write".
@@ -459,7 +459,7 @@ func (v *VM) typeAssertOK(f *frame, x, tdv runtime.Value) runtime.Value {
 		f.trap("type assertion target %T is not a type", tdv)
 	}
 	if v.typeMatches(f, td, x) {
-		return &runtime.Tuple{Elems: []runtime.Value{unboxAsserted(x, td), true}}
+		return &runtime.Tuple{Elems: []runtime.Value{unboxAsserted(x, v.peelAlias(td)), true}}
 	}
 	// Go binds the asserted type's zero value on failure.
 	return &runtime.Tuple{Elems: []runtime.Value{v.zeroValue(f, td), false}}
@@ -468,7 +468,7 @@ func (v *VM) typeAssertOK(f *frame, x, tdv runtime.Value) runtime.Value {
 // unboxAsserted: a successful assert to a concrete type T pulls the bare
 // dynamic value out of an interface box — x.(*int) yields *int, not any.
 func unboxAsserted(x runtime.Value, td *runtime.TypeDef) runtime.Value {
-	if td.Kind != runtime.KindInterface {
+	if td.Kind != runtime.KindInterface && !td.IfaceBase {
 		if in, ok := x.(*runtime.IfaceNil); ok {
 			return &runtime.TypedNil{Typ: in.Typ}
 		}

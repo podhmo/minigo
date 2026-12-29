@@ -651,7 +651,7 @@ func (r *Resolver) methodWalkUCompute(td *runtime.TypeDef, ptr bool, seen map[wa
 		}
 		return &runtime.MethodSet{Names: names, Funcs: funcs, Depths: depths}, reqComplete && sigComplete
 	}
-	if td.HostNew != nil {
+	if td.HostNew != nil || td.HostScalar != nil {
 		// a bound host type's methods live on its reflect method set:
 		// enumerate them by name so a script struct embedding one
 		// (`struct{ bytes.Buffer }`, `struct{ *os.File }`) satisfies
@@ -662,7 +662,7 @@ func (r *Resolver) methodWalkUCompute(td *runtime.TypeDef, ptr bool, seen map[wa
 		// (`exprNode` on go/ast's node types), and a typedef interned
 		// first as a name-only tag gains its HostNew from a later
 		// minted descriptor without losing them.
-		rt := runtime.HostType(td)
+		rt := boundType(td)
 		if rt == nil {
 			return &runtime.MethodSet{Unsure: true}, false
 		}

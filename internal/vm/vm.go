@@ -342,6 +342,14 @@ func (v *VM) assignRef(f *frame, ref, val runtime.Value) {
 			f.trap("deref of non-pointer %T", r.Ptr)
 			return
 		}
+		if in, ok := r.Ptr.(*runtime.DerefRef); ok {
+			// `**vp = x`: the pointer *vp has the type vp was converted to
+			if p, ok := runtime.Deref(in.Ptr); ok {
+				if n, ok := p.(*runtime.Named); ok && n.Typ != nil && n.Typ.Kind == runtime.KindPointer {
+					loc = v.readConverted(f, n.Typ, loc)
+				}
+			}
+		}
 		// `*p = T{...}` overwrites the pointee struct in place (see
 		// overwriteStruct) so implicit-&v receivers keep the store.
 		if c, isCell := loc.(*runtime.Cell); isCell && !c.ReadOnly {
@@ -472,6 +480,12 @@ func (v *VM) readConverted(f *frame, ptrTd *runtime.TypeDef, dv runtime.Value) r
 			return v.coerce(f, runtime.PlainScalar(pv), et)
 		}
 	}
+	if w, ok := v.pointerWord(et, dv); ok {
+		return w
+	}
+	if w, ok := v.sliceAs(f, et, dv); ok {
+		return w
+	}
 	// The conversion already proved the pointee shapes identical, so
 	// re-tag rather than coerce — assignability would reject two named
 	// types.
@@ -490,6 +504,150 @@ func (v *VM) readConverted(f *frame, ptrTd *runtime.TypeDef, dv runtime.Value) r
 	return v.coerce(f, dv, et)
 }
 
+// pointerWord returns dv, the value of a variable that is one pointer in Go,
+// as the pointer type et a converted pointer reads it as:
+// *(*unsafe.Pointer)(unsafe.Pointer(&m)) of a map, *(**int32)(p) of a *Enum.
+// ok is false when dv is no such variable or et no such type, and when dv is
+// an et already.
+func (v *VM) pointerWord(et *runtime.TypeDef, dv runtime.Value) (w runtime.Value, ok bool) {
+	isUnsafe := v.unsafePtrTd(et)
+	if ut := v.peelNamed(et); !isUnsafe && (ut == nil || ut.Kind != runtime.KindPointer) {
+		return nil, false
+	}
+	switch x := runtime.Unwrap(dv).(type) {
+	case nil, runtime.Nil, *runtime.IfaceNil:
+		return &runtime.TypedNil{Typ: et}, true
+	case *runtime.TypedNil:
+		if k := v.peelNamed(x.Typ); k != nil && k.Kind == runtime.KindSlice {
+			return nil, false // three words
+		}
+		return &runtime.TypedNil{Typ: et}, true
+	case *runtime.Map, *runtime.Chan, *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
+		if addr, ok := runtime.AddrOf(x); ok && isUnsafe {
+			return runtime.Tag(et, int64(uintptr(addr))), true
+		}
+		return nil, false
+	}
+	if isUnsafe || !isScriptRef(dv) {
+		return nil, false
+	}
+	if pt := v.pointeeTag(dv); pt != nil && v.sameTypeDef(pt, v.elemTypedef(v.topFrame(), et)) {
+		return nil, false
+	}
+	p, err := v.convertPointer(et, dv, true)
+	return p, err == nil
+}
+
+// pointerElem returns the pointer type that one element of the slice type td
+// is, or is a struct of: []*T, []unsafe.Pointer, []struct{ p unsafe.Pointer }.
+// st is that struct.
+func (v *VM) pointerElem(f *frame, td *runtime.TypeDef) (pt, st *runtime.TypeDef) {
+	ut := v.peelNamed(td)
+	if ut == nil || ut.Kind != runtime.KindSlice || ut.HostNew != nil {
+		return nil, nil
+	}
+	pt = v.elemTypedef(f, ut)
+	u := v.peelNamed(pt)
+	if u != nil && u.Kind == runtime.KindStruct && u.HostNew == nil && len(u.Fields) == 1 {
+		fts := v.fieldTypedefs(pt)
+		if len(fts) != 1 {
+			return nil, nil
+		}
+		st, pt = pt, fts[0]
+		u = v.peelNamed(pt)
+	}
+	if !v.unsafePtrTd(pt) && (u == nil || u.Kind != runtime.KindPointer) {
+		return nil, nil
+	}
+	return pt, st
+}
+
+// sliceAs returns dv, a slice, as the slice type et that a converted pointer
+// reads it as, when the elements of both are pointers or numbers stored alike:
+// *(*[]pointer)(unsafe.Pointer(&msgs)), *(*[]int32)(unsafe.Pointer(&enums)),
+// as protobuf does. A store into an element of the result reaches dv.
+func (v *VM) sliceAs(f *frame, et *runtime.TypeDef, dv runtime.Value) (runtime.Value, bool) {
+	from := valueTypedef(dv)
+	if tn, ok := asTypedNil(dv); ok {
+		from = tn.Typ
+	}
+	if from == nil || v.sameTypeDef(from, et) {
+		return nil, false
+	}
+	to, back := v.elemAs(f, from, et), v.elemAs(f, et, from)
+	if to == nil || back == nil {
+		return nil, false
+	}
+	if _, ok := asTypedNil(dv); ok {
+		return &runtime.TypedNil{Typ: et}, true
+	}
+	s, ok := runtime.Unwrap(dv).(*runtime.Slice)
+	if !ok || s.Host.IsValid() || s.Virtual() {
+		return nil, false
+	}
+	elems := make([]runtime.Value, s.Len())
+	host := make([]runtime.AliasElem, len(elems))
+	for i := range elems {
+		elems[i] = to(s.Elem(int64(i)))
+		host[i].Store = func(x runtime.Value) { s.SetElem(int64(i), back(x)) }
+	}
+	out := runtime.NewSlice(elems, et)
+	out.Host = hostbridge.RVOf(host)
+	return out, true
+}
+
+// elemAs returns the conversion of an element of the slice type from to one
+// of the slice type to, or nil where the memory of the two differs.
+func (v *VM) elemAs(f *frame, from, to *runtime.TypeDef) func(runtime.Value) runtime.Value {
+	if fp, fst := v.pointerElem(f, from); fp != nil {
+		tp, tst := v.pointerElem(f, to)
+		if tp == nil {
+			return nil
+		}
+		return func(x runtime.Value) runtime.Value { return v.pointerAs(f, x, fst, tp, tst) }
+	}
+	uf, ut := v.peelNamed(from), v.peelNamed(to)
+	if uf == nil || ut == nil || uf.Kind != runtime.KindSlice || ut.Kind != runtime.KindSlice || uf.HostNew != nil || ut.HostNew != nil {
+		return nil
+	}
+	fe, te := v.elemTypedef(f, uf), v.elemTypedef(f, ut)
+	if v.isArray(fe) || v.numberFormat(fe) == 0 || v.underlyingShape(fe) != v.underlyingShape(te) || v.sameTypeDef(fe, te) {
+		return nil
+	}
+	return func(x runtime.Value) runtime.Value {
+		y, err := v.convertFrom(te, x, fe)
+		if err != nil {
+			f.trapErr(err)
+		}
+		return y
+	}
+}
+
+// pointerAs converts x, a pointer or a struct xst of one, to the pointer type
+// pt, or a struct st of one.
+func (v *VM) pointerAs(f *frame, x runtime.Value, xst, pt, st *runtime.TypeDef) runtime.Value {
+	if xst != nil {
+		s, ok := runtime.Unwrap(x).(*runtime.Struct)
+		if !ok || len(s.Fields) != 1 {
+			f.trap("cannot use %s as %s", typeNameOf(x), tdName(pt))
+		}
+		x = s.Fields[0]
+	}
+	if w, ok := v.pointerWord(pt, x); ok {
+		x = w
+	} else if n, isNamed := x.(*runtime.Named); v.unsafePtrTd(pt) || isNamed && v.unsafePtrTd(n.Typ) {
+		w, err := v.convertPointer(pt, x, true)
+		if err != nil {
+			f.trapErr(err)
+		}
+		x = w
+	}
+	if st == nil {
+		return x
+	}
+	return &runtime.Struct{Def: st, Fields: []runtime.Value{x}}
+}
+
 // convertedPtrStore computes the stored representation of a write made
 // through a converted pointer. The value first satisfies the pointer
 // view's element type, then converts back to the storage location's own
@@ -502,6 +660,14 @@ func (v *VM) convertedPtrStore(f *frame, ptrTd *runtime.TypeDef, val runtime.Val
 	if storageTd != nil {
 		if _, ok := runtime.Unwrap(val).(*runtime.TypedNil); ok {
 			return &runtime.TypedNil{Typ: storageTd}
+		}
+		if w, ok := v.pointerWord(storageTd, val); ok {
+			return w
+		}
+		if w, ok := v.sliceAs(f, storageTd, val); ok {
+			out := runtime.Unwrap(w).(*runtime.Slice)
+			out.Host = hostbridge.Value{}
+			return out
 		}
 		stored, err := v.convertFrom(storageTd, val, et)
 		if err != nil {

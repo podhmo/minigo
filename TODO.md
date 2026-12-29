@@ -178,7 +178,7 @@ migration; history above that point lives in the source repository.
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
   - [ ] `reflect` traps on `StructOf`.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last thirteen rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65%, 52%, 36%, 66% and 53%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last fourteen rounds gave 33%, 71%, 43%, 67%, 74%, 74%, 72%, 77%, 65%, 52%, 36%, 66%, 53% and 94%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
@@ -220,6 +220,11 @@ migration; history above that point lives in the source repository.
   - [ ] a method promoted from an embedded host value (`e.WriteString` with `bytes.Buffer` embedded) looks up the declared field path again at every call, because the answer is not stored while the embedded type is a host one (hjson-go `TestCircularReference` needs 3.1 seconds and allows 3).
   - [ ] gojq's `TestCliRun` runs all of its command line cases in one test, several on arrays of 50,000 elements, and needs more than 170 seconds.
   - [ ] a program that asks for the size of a terminal through `golang.org/x/sys/unix` stops: `gojq` itself cannot start (see the eighth ten).
+- [ ] **what the fourteenth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §21), one line for each cause.
+  - [ ] a template cannot call a method that a struct gets from an embedded standard library value: `{{.Year}}` of a `struct{ time.Time }` and `{{.Len}}` of a `struct{ *bytes.Buffer }` fail with "can't evaluate field".
+  - [ ] `*(*[]pointer)(unsafe.Pointer(&msgs))` gives a slice that writes through where an element is assigned. `s[i].p = q`, a store into the struct that is the element, and a later store into `msgs` are not seen on the other side.
+  - [ ] `exec.Cmd` is not bound (tdewolff/minify `TestAdd`, `TestCommandArgumentsReusable`, `TestCommandOutputWriteError`). It waits for the decision on what a script may start.
+  - [ ] tests with a time limit or more computation than the limit allows: cel-go `TestConcurrentEval` (5 seconds for each case), go-playground/form `TestNestedArrayPerformance`, tidwall/match `TestMaxDepth`.
 - [ ] **what the thirteenth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §20), one line for each cause.
   - [ ] a package with assembly is read with the tags `noasm` and `appengine`, so what it offers only without them is missing: `(*Bitmap).Freeze` of RoaringBitmap/roaring. Without `appengine` its serialization needs a kept `unsafe.Slice` view of numbers as bytes, which traps (see goja's typed arrays in the eleventh ten).
   - [ ] about a fifth of roaring's tests need more than 5 seconds each, a few hundred times what go needs: they set, count and compare the bits of 65,536 values, many times over.

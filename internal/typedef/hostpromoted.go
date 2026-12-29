@@ -70,10 +70,10 @@ func (r *Resolver) hostMethodSig(td *runtime.TypeDef, path []int, name string) r
 		}
 		td = fts[path[i]]
 	}
-	if td.HostNew == nil {
+	if td.HostNew == nil && td.HostScalar == nil {
 		return nil
 	}
-	rt := runtime.HostType(td)
+	rt := boundType(td)
 	if rt == nil {
 		return nil
 	}
@@ -104,3 +104,12 @@ type hostMethod struct {
 // hostMethodSigs keeps the signatures by hostMethod: reflect takes a
 // microsecond or more to build one.
 var hostMethodSigs sync.Map
+
+// boundType is the type of the box of td, which is bound to a host type: a
+// pointer where a struct is boxed by its address, the type itself for a scalar.
+func boundType(td *runtime.TypeDef) reflect.Type {
+	if td.HostNew == nil {
+		return reflect.TypeOf(td.HostScalar) // time.Duration
+	}
+	return runtime.HostType(td)
+}

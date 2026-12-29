@@ -451,6 +451,11 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 	case "bool":
 		return truthy(x), nil
 	}
+	if iv, ok := x.(int64); ok && iv < 0 && srcUnsigned {
+		// the conversion to the type below must still see the sign bit as a
+		// value bit: `type F float64; F(uint64(1<<63))`
+		x = runtime.Tag(runtime.BasicTypedef("uint64"), x)
+	}
 	// a declared name built on another type — an alias `type A = T` or a
 	// chain `type C B` — converts through that type first. An alias yields
 	// the target's own identity; `type C B` re-wraps in C's identity.

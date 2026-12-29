@@ -224,7 +224,7 @@ func (v *VM) applySelectSlot(f *frame, s *runtime.Struct, name string, recv runt
 		case 1: // interface-stored value: dispatch on the concrete value
 			return v.selectMember(f, slot, name), true
 		case 2: // host member: reselect on the unwrapped host value
-			return v.selectMember(f, runtime.Unwrap(slot), name), true
+			return v.selectMember(f, hostEmbedValue(slot), name), true
 		}
 		return v.promotedValue(f, name, &promoted{m: res.m, recv: slot, mst: st, midx: ix}), true
 	}
