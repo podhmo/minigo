@@ -50,7 +50,7 @@ const (
 	OpGlobalRef // push the package cell for name (address-of a package var)
 
 	// composite access
-	OpSelect   // A: const idx of field/method name; pop base -> push base.name; B=1: leave base for the statement's OpKeepTyp; C indexes Chunk.Sites
+	OpSelect   // A: const idx of field/method name; pop base -> push base.name; B=1: leave base for the statement's OpKeepTyp; B=SelectCallee: the result is only called; C indexes Chunk.Sites
 	OpSetField // A: const idx of name; pop value, pop base -> base.name = value
 	OpIndex    // pop index, pop base -> push base[index]; B=1: container operand of a nested store or address-of (a boxed host map/slice element stays boxed over its storage)
 	OpIndexOK  // pop index, pop base -> push Tuple{value, ok} (comma-ok map access)
@@ -337,6 +337,10 @@ func (u UnOp) String() string {
 // an unaliased import. Bare identifiers never resolve to packages in Go,
 // so they must not scan (and thereby load metadata for) every import.
 const GlobalImportQualifier = 1
+
+// SelectCallee is OpSelect's B operand for a member that the statement calls
+// and does nothing else with: its host method value needs no reflect func.
+const SelectCallee = 2
 
 // Instruction is one fixed-width bytecode instruction. The operands'
 // meaning depends on [Op].

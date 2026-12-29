@@ -310,14 +310,6 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 	if op == bytecode.BinEqlIface {
 		return v.ifaceEql(f, a, b)
 	}
-	// a named-int value (V already int64) against an integer constant
-	// or a same-tag operand takes the scalar op directly — the general
-	// path pays adaptConst's materialize + Tag round trip and the
-	// constant-domain checks on every op (`type K int` and `c == '"'`
-	// hot loops).
-	if r, ok := v.taggedIntOp(f, op, a, b); ok {
-		return r
-	}
 	// bare int64 against int64 or a small integer constant takes the
 	// scalar op directly: the const machinery below materializes an
 	// Int UConst onto int64 the same way, and two int64s share a
@@ -351,6 +343,18 @@ func (v *VM) binaryOpFlags(f *frame, op bytecode.BinOp, a, b runtime.Value, flag
 				}
 			}
 		}
+	}
+	// a named-int value (V already int64) against an integer constant
+	// or a same-tag operand takes the scalar op directly — the general
+	// path pays adaptConst's materialize + Tag round trip and the
+	// constant-domain checks on every op (`type K int` and `c == '"'`
+	// hot loops).
+	if op == bytecode.BinShl || op == bytecode.BinShr {
+		if r, ok := v.intShift(op, a, b); ok {
+			return r
+		}
+	} else if r, ok := v.taggedIntOp(f, op, a, b); ok {
+		return r
 	}
 	// constant payloads the operands arrived with: an op where every
 	// operand is still a constant is gc's constant EXPRESSION — it
@@ -1142,59 +1146,58 @@ func shiftUint(op bytecode.BinOp, a uint64, c uint64) uint64 {
 	return a >> c
 }
 
-// taggedIntOp runs op on two integers of one tagged type, or on one and
-// an untyped constant that the type can hold. It leaves shifts, the 64-bit
-// unsigned types (whose values do not fit the int64 domain) and everything
-// the general path has to reject to that path.
+// taggedIntOp runs op on two integers of one tagged type, one of which may be
+// a constant of the type or an untyped one that the type can hold. It leaves
+// shifts and everything the general path has to reject to that path.
 func (v *VM) taggedIntOp(f *frame, op bytecode.BinOp, a, b runtime.Value) (res runtime.Value, done bool) {
 	switch op {
 	case bytecode.BinShl, bytecode.BinShr, bytecode.BinLAnd, bytecode.BinLOr:
 		return nil, false
 	}
-	na, aNamed := a.(*runtime.Named)
-	nb, bNamed := b.(*runtime.Named)
-	tagged := na
-	if !aNamed {
-		if !bNamed {
+	var tag *runtime.TypeDef
+	if n, ok := a.(*runtime.Named); ok {
+		tag, a = n.Typ, n.V
+	}
+	if n, ok := b.(*runtime.Named); ok {
+		if tag != nil && tag != n.Typ && !v.sameTypeDef(v.peelAlias(tag), v.peelAlias(n.Typ)) {
 			return nil, false
 		}
-		tagged = nb
+		if tag == nil {
+			tag = n.Typ
+			if _, ok := a.(int64); ok {
+				return nil, false // a bare int is a value of another type
+			}
+		}
+		b = n.V
+	} else if _, ok := b.(int64); ok {
+		return nil, false
 	}
-	ti, ok := tagged.V.(int64)
+	if tag == nil {
+		return nil, false
+	}
+	x, aIsVar := a.(int64)
+	y, bIsVar := b.(int64)
+	if !aIsVar && !bIsVar {
+		return nil, false
+	}
+	name := runtime.BasicNameOf(v.peelNamed(tag))
+	// a 64-bit unsigned value is carried as the int64 of the same bits, or
+	// boxed when a conversion produced it past MaxInt64: the box is left to
+	// the general path.
+	wide := name == "uint64" || name == "uint" || name == "uintptr"
+	lo, hi, ok := int64Range(name)
+	if !ok && !wide || name != "int" && name != "int64" && (tag.HostNew != nil || tag.HostScalar != nil) {
+		return nil, false
+	}
+	if !aIsVar {
+		x, ok = intConstBits(a, wide, lo, hi)
+	} else if !bIsVar {
+		y, ok = intConstBits(b, wide, lo, hi)
+	} else {
+		ok = true
+	}
 	if !ok {
 		return nil, false
-	}
-	tag := tagged.Typ
-	name := runtime.BasicNameOf(v.peelNamed(tag))
-	lo, hi, ok := int64Range(name)
-	if !ok || name != "int" && name != "int64" && (tag.HostNew != nil || tag.HostScalar != nil) {
-		return nil, false
-	}
-	x, y := ti, ti
-	if aNamed && bNamed {
-		if y, ok = nb.V.(int64); !ok || tag != nb.Typ && !v.sameTypeDef(v.peelAlias(tag), v.peelAlias(nb.Typ)) {
-			return nil, false
-		}
-	} else {
-		other := b
-		if bNamed {
-			other = a
-		}
-		// a wrapped UConst still owes its deferred runtime ops
-		// (non-constant shift) — V is not the result.
-		u, isConst := other.(*runtime.UConst)
-		if !isConst || u.Wrap || len(u.WrapOps) != 0 {
-			return nil, false
-		}
-		c, exact := constant.Int64Val(constant.ToInt(u.V))
-		if !exact || c < lo || c > hi {
-			return nil, false
-		}
-		if aNamed {
-			y = c
-		} else {
-			x = c
-		}
 	}
 	switch op {
 	case bytecode.BinEql:
@@ -1202,11 +1205,79 @@ func (v *VM) taggedIntOp(f *frame, op bytecode.BinOp, a, b runtime.Value) (res r
 	case bytecode.BinNeq:
 		return x != y, true
 	}
+	if wide {
+		r, isInt := uintBinOp(f, op, uint64(x), uint64(y))
+		if isInt {
+			return runtime.Tag(tag, int64(r.(uint64))), true
+		}
+		return r, true
+	}
 	r := intBinOp(f, op, x, y)
 	if iv, isInt := r.(int64); isInt {
 		return runtime.Tag(tag, maskInt(iv, name)), true
 	}
 	return r, true
+}
+
+// intConstBits reads the integer constant c as a value of a type that holds
+// lo to hi, or of a 64-bit unsigned one when wide is set. ok is false when c
+// is no such constant.
+func intConstBits(c runtime.Value, wide bool, lo, hi int64) (n int64, ok bool) {
+	// a wrapped UConst still owes its deferred runtime ops
+	// (non-constant shift) — V is not the result.
+	u, isConst := c.(*runtime.UConst)
+	if !isConst || u.Wrap || len(u.WrapOps) != 0 {
+		return 0, false
+	}
+	if wide {
+		n, exact := constant.Uint64Val(constant.ToInt(u.V))
+		return int64(n), exact
+	}
+	n, exact := constant.Int64Val(constant.ToInt(u.V))
+	return n, exact && lo <= n && n <= hi
+}
+
+// intShift shifts an integer variable's value by an integer count, the
+// common case of shiftOp. Constant left operands, boxed values and negative
+// counts are left to it.
+func (v *VM) intShift(op bytecode.BinOp, a, b runtime.Value) (runtime.Value, bool) {
+	var tag *runtime.TypeDef
+	if n, ok := a.(*runtime.Named); ok {
+		tag, a = n.Typ, n.V
+	}
+	x, ok := a.(int64)
+	if !ok {
+		return nil, false
+	}
+	var count uint64
+	switch c := b.(type) {
+	case *runtime.UConst:
+		if c.Wrap || c.V.Kind() != constant.Int {
+			return nil, false
+		}
+		if count, ok = constant.Uint64Val(c.V); !ok {
+			return nil, false
+		}
+	default:
+		if n, isNamed := b.(*runtime.Named); isNamed {
+			b = n.V
+		}
+		// a negative int64 is either a count to reject or a large
+		// unsigned one.
+		n, isInt := b.(int64)
+		if !isInt || n < 0 {
+			return nil, false
+		}
+		count = uint64(n)
+	}
+	if tag == nil {
+		return shiftInt(op, x, count), true
+	}
+	name := sizedNameOf(tag)
+	if unsignedName(name) {
+		return runtime.Tag(tag, maskInt(int64(shiftUint(op, uint64(x), count)), name)), true
+	}
+	return runtime.Tag(tag, maskInt(shiftInt(op, x, count), name)), true
 }
 
 // int64Range returns the bounds of the integer type name, when int64 can

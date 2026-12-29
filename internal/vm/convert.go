@@ -46,6 +46,38 @@ func (v *VM) convert(td *runtime.TypeDef, x runtime.Value) (runtime.Value, error
 	return v.convertFrom(td, x, nil)
 }
 
+// intConvert converts an integer variable's value to a predeclared integer
+// type, the common case of convertFrom. Everything else is left to it.
+func intConvert(td *runtime.TypeDef, x runtime.Value) (runtime.Value, bool) {
+	if !runtime.PredeclaredBasic(td) {
+		return nil, false
+	}
+	if n, ok := x.(*runtime.Named); ok {
+		if n.Typ == td {
+			return nil, false
+		}
+		x = n.V
+	}
+	iv, ok := x.(int64)
+	if !ok {
+		return nil, false
+	}
+	switch td.Name {
+	case "int":
+		return iv, true
+	case "uint64", "uint", "uintptr":
+		if iv < 0 {
+			return nil, false // boxed, see convertFrom
+		}
+		return runtime.Tag(td, iv), true
+	case "byte", "uint8":
+		return runtime.ByteValue(byte(iv)), true
+	case "int64", "int8", "int16", "int32", "rune", "uint16", "uint32":
+		return runtime.Tag(td, maskInt(iv, td.Name)), true
+	}
+	return nil, false
+}
+
 // convertFrom converts with the source expression's static typedef
 // when the call site knows it (a `var b T` stores a bare *T box — the
 // declared type lives on the slot, not the value, so only the static
@@ -58,6 +90,9 @@ func (v *VM) convertFrom(td *runtime.TypeDef, x runtime.Value, srcTd *runtime.Ty
 		if u := v.peelAlias(td); u != nil && u.Kind != runtime.KindAlias {
 			td = u
 		}
+	}
+	if r, ok := intConvert(td, x); ok {
+		return r, nil
 	}
 	// nil converts to a typed nil for nilable kinds, NIL for interfaces.
 	// Nilability reads through declared chains (`type C B` where B is a

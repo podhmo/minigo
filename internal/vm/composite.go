@@ -140,27 +140,7 @@ func (v *VM) selectMember(f *frame, base runtime.Value, name string, sites ...*b
 	}
 	switch b := base.(type) {
 	case *runtime.ImportRef:
-		if !token.IsExported(name) && !b.AllNames {
-			f.trap("cannot refer to unexported name %s.%s", b.Path, name)
-		}
-		p, err := runtime.MaterializeImport(b)
-		if err != nil {
-			f.trap("import %s: %s", b.Path, err)
-		}
-		mv, err := v.memberOf(p, name, constOnlyFrame(f))
-		if err != nil {
-			f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
-		}
-		if c, isCell := mv.(*runtime.Cell); isCell {
-			c.Prepare()
-			mv = c.Elem
-		} else if _, cached := p.Globals.Get(name); !cached {
-			// cache a fresh materialization only: rebinding the value
-			// MemberV just read from Globals would bump the env's
-			// generation and drop every cached OpGlobal site of p.
-			p.Globals.Set(name, mv)
-		}
-		return mv
+		return v.importMember(f, b, name, site)
 	case *runtime.Package:
 		if !token.IsExported(name) {
 			f.trap("cannot refer to unexported name %s.%s", b.Path, name)
@@ -434,7 +414,8 @@ func framePkgPath(f *frame) string {
 type hostSelSlot struct {
 	midx   int // rt's method-table index replayed via rv.Method(midx)
 	tm     *hostbridge.Method
-	opaque string // rt's string when it is an OpaqueContainers store
+	opaque string                // rt's string when it is an OpaqueContainers store
+	direct hostbridge.DirectCall // nil for a method that needs the reflect call
 }
 
 // hostMember resolves a field or method on a host value by selector
@@ -472,6 +453,59 @@ func (v *VM) hostMember(f *frame, hv any, name string, sites ...*bytecode.Global
 		site.Cache.Store(&selectSlot{rt: hostbridge.TypeOf(hv), name: name, res: res})
 	}
 	return val, val != nil
+}
+
+// selectCallee is selectMember for a member that is only called.
+func (v *VM) selectCallee(f *frame, base runtime.Value, name string, site *bytecode.GlobalSite) runtime.Value {
+	if callee := v.hostCallee(base, name, site); callee != nil {
+		return callee
+	}
+	return v.selectMember(f, base, name, site)
+}
+
+// hostCallee returns the callee for `base.name(...)` when the site already
+// resolved name to a host method with a direct caller, and nil otherwise. It
+// carries no Target, whose reflect method value costs more than the call: a
+// callee is called and nothing else.
+func (v *VM) hostCallee(base runtime.Value, name string, site *bytecode.GlobalSite) runtime.Value {
+	if site == nil {
+		return nil
+	}
+	if c, ok := base.(*runtime.Cell); ok {
+		base = c.Value()
+	}
+	if n, ok := base.(*runtime.Named); ok {
+		// a bound host type without methods of its own: the cases that
+		// namedMember decides before it asks the host value.
+		td := n.Typ
+		if td == nil || td.HostNew == nil || len(td.Methods) != 0 || td.IfaceBase ||
+			td.Kind == runtime.KindPointer || td.Kind == runtime.KindInterface {
+			return nil
+		}
+		base = n.V
+	}
+	gv, ok := base.(*runtime.GoValue)
+	if !ok {
+		return nil
+	}
+	slot, _ := site.Cache.Load().(*selectSlot)
+	if slot == nil || slot.res == nil || slot.res.kind != selHostMember || slot.name != name || slot.rt != hostbridge.TypeOf(gv.V) {
+		return nil
+	}
+	hm := slot.res.hm
+	if hm.direct == nil {
+		return nil
+	}
+	return &runtime.BuiltinFunc{Name: name, Method: hm.tm, Fn: func(vc runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
+		if r, ok := hm.direct(gv.V, args); ok {
+			return r, nil
+		}
+		m := hostMethodBox(gv.V, name, hostbridge.RVOf(gv.V).Method(hm.midx), hm)
+		if err := v.boundArgsCheck(args, m.Target); err != nil {
+			return nil, fmt.Errorf("%s %w", name, err)
+		}
+		return m.Fn(vc, args)
+	}}
 }
 
 // hostNil reports whether hv is a nil-able host value holding nil. A
@@ -537,6 +571,7 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	}
 	slot := &hostSelSlot{midx: tm.Index, tm: tm}
 	slot.opaque = hostbridge.OpaqueReceiver(hv, name)
+	slot.direct = hostbridge.DirectMethod(tm)
 	return hostMethodBox(hv, name, m, slot), &selRes{kind: selHostMember, hm: slot}
 }
 
@@ -1085,17 +1120,17 @@ func (v *VM) namedMember(f *frame, n *runtime.Named, name string, recv runtime.V
 				return val
 			}
 		}
-		val, res := v.namedMemberRes(f, n, name, recv)
+		val, res := v.namedMemberRes(f, n, name, recv, site)
 		if res != nil {
 			site.Cache.Store(&selectSlot{tid: tid, epoch: epoch, name: name, res: res})
 		}
 		return val
 	}
-	val, _ := v.namedMemberRes(f, n, name, recv)
+	val, _ := v.namedMemberRes(f, n, name, recv, site)
 	return val
 }
 
-func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtime.Value) (runtime.Value, *selRes) {
+func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtime.Value, site *bytecode.GlobalSite) (runtime.Value, *selRes) {
 	// an anonymous *Declared typedef exposes the pointee's method set —
 	// `(*T)(p)` keeps T's methods callable on the conversion result.
 	td := n.Typ
@@ -1183,7 +1218,7 @@ func (v *VM) namedMemberRes(f *frame, n *runtime.Named, name string, recv runtim
 				// it falls through to hostMember.
 			}
 		}
-		if mv, ok := v.hostMember(f, gv.V, name); ok {
+		if mv, ok := v.hostMember(f, gv.V, name, site); ok {
 			return mv, nil
 		}
 		if td != nil && td.HostNew != nil {

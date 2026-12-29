@@ -6,6 +6,7 @@ package vm
 
 import (
 	"go/ast"
+	"go/token"
 
 	"github.com/podhmo/minigo/internal/bytecode"
 	"github.com/podhmo/minigo/internal/hostbridge"
@@ -40,6 +41,10 @@ type selectSlot struct {
 	// call through an interface sees several. n counts the ones that follow.
 	next *selectSlot
 	n    int
+	// imp and member are set instead of the fields above when the site
+	// selected on an import: the member that name resolved to in imp.
+	imp    *runtime.ImportRef
+	member globalSlot
 }
 
 // maxSelectSlots bounds the struct types one site remembers.
@@ -85,6 +90,54 @@ const (
 	selHostMember
 	selHostMiss
 )
+
+// importMember reads the member name of an imported package. The site keeps
+// what name resolved to once the package is initialized, until a binding of
+// that package changes; a variable is read from its cell each time.
+func (v *VM) importMember(f *frame, b *runtime.ImportRef, name string, site *bytecode.GlobalSite) runtime.Value {
+	constOnly := constOnlyFrame(f)
+	if site != nil && !constOnly {
+		if s, _ := site.Cache.Load().(*selectSlot); s != nil && s.imp == b && s.name == name &&
+			s.member.gen == s.member.env.Gen() {
+			if s.member.cell != nil {
+				return s.member.cell.Value()
+			}
+			return s.member.val
+		}
+	}
+	if !token.IsExported(name) && !b.AllNames {
+		f.trap("cannot refer to unexported name %s.%s", b.Path, name)
+	}
+	p, err := runtime.MaterializeImport(b)
+	if err != nil {
+		f.trap("import %s: %s", b.Path, err)
+	}
+	// read both first: a change during resolution leaves the slot stale
+	// on arrival, and an initializing package answers some goroutines only.
+	gen, ready := p.Globals.Gen(), p.State() == runtime.Ready
+	mv, err := v.memberOf(p, name, constOnly)
+	if err != nil {
+		f.trapErr(filterUndefinedCandidates(err, !b.AllNames))
+	}
+	cell, isCell := mv.(*runtime.Cell)
+	if isCell {
+		mv = cell.Value()
+	} else if _, cached := p.Globals.Get(name); !cached {
+		// cache a fresh materialization only: rebinding the value
+		// MemberV just read from Globals would bump the env's
+		// generation and drop every cached OpGlobal site of p.
+		p.Globals.Set(name, mv)
+	}
+	if fn, isFn := mv.(*runtime.Function); isFn && fn.Pkg != nil && fn.Pkg != p && fn.Pkg.State() != runtime.Ready {
+		// a bound package serves another package's function: each read
+		// makes sure that package is initialized (see runtime.MemberIn).
+		ready = false
+	}
+	if site != nil && !constOnly && ready {
+		site.Cache.Store(&selectSlot{name: name, imp: b, member: globalSlot{env: p.Globals, gen: gen, cell: cell, val: mv}})
+	}
+	return mv
+}
 
 func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime.Value, site *bytecode.GlobalSite) runtime.Value {
 	def := s.Def

@@ -1,0 +1,69 @@
+true true -1 0
+true true -1 0
+false true -1 -1
+true true 0 0
+true HELLO 2 -1
+false  -1 -1
+false 日本 -1 3
+true false a int32
+true true b int32
+false false 9 int32
+false false   int32
+true false 本 int32
+slice true
+[]int slice  false []int
+len 2
+nil false
+panic: reflect: call of reflect.Value.NumField on slice Value
+index 2
+panic: reflect: call of reflect.Value.Elem on slice Value
+string true
+string string string false string
+len 3
+panic: reflect: call of reflect.Value.IsNil on string Value
+panic: reflect: call of reflect.Value.NumField on string Value
+index 121
+panic: reflect: call of reflect.Value.Elem on string Value
+array true
+[1]string array  false [1]string
+len 1
+panic: reflect: call of reflect.Value.IsNil on array Value
+panic: reflect: call of reflect.Value.NumField on array Value
+panic: reflect: array index out of range
+panic: reflect: call of reflect.Value.Elem on array Value
+map true
+map[string]int map  false map[string]int
+len 1
+nil false
+panic: reflect: call of reflect.Value.NumField on map Value
+panic: reflect: call of reflect.Value.Index on map Value
+panic: reflect: call of reflect.Value.Elem on map Value
+struct true
+main.point struct point false main.point
+panic: reflect: call of reflect.Value.Len on struct Value
+panic: reflect: call of reflect.Value.IsNil on struct Value
+fields 2 4
+panic: reflect: call of reflect.Value.Index on struct Value
+panic: reflect: call of reflect.Value.Elem on struct Value
+ptr true
+*main.point ptr  false *main.point
+nil false
+panic: reflect: call of reflect.Value.NumField on ptr Value
+panic: reflect: call of reflect.Value.Index on ptr Value
+elem struct main.point
+int true
+int int int false int
+panic: reflect: call of reflect.Value.Len on int Value
+panic: reflect: call of reflect.Value.IsNil on int Value
+panic: reflect: call of reflect.Value.NumField on int Value
+panic: reflect: call of reflect.Value.Index on int Value
+panic: reflect: call of reflect.Value.Elem on int Value
+invalid false
+1 1 func() int
+101 101 func() int
+0 0 func() int
+3 3 func() int
+0 unsupported operation
+1 unsupported operation
+2 unsupported operation
+[aa bb]

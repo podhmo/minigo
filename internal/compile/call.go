@@ -1127,6 +1127,11 @@ func (c *compiler) calleeExpr(fun ast.Expr) {
 				return
 			}
 		}
+		c.expr(fun)
+		if ins := &c.ch.Code[len(c.ch.Code)-1]; ins.Op == bytecode.OpSelect && ins.Pos == t.Sel.Pos() {
+			ins.B = bytecode.SelectCallee
+		}
+		return
 	}
 	c.expr(fun)
 }
