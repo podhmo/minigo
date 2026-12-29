@@ -259,7 +259,7 @@ func (p *Profiler) charge(m map[string]*profSample, frames []*frame, n int64) {
 	if s := m[string(p.keyScratch)]; s != nil {
 		s.n += n
 	} else {
-		key := string(append([]byte(nil), p.keyScratch...))
+		key := string(p.keyScratch)
 		stack := append([]profFrame(nil), p.frameScratch...)
 		m[key] = &profSample{stack: stack, n: n}
 	}
