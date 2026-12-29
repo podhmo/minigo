@@ -184,8 +184,11 @@ func emit(sp spec, pkgName string, ix *index.Index) error {
 		if under := scalars[n]; under != "" {
 			// HostScalar gives the type its methods and its identity
 			zero := "0"
-			if under == "string" {
+			switch under {
+			case "string":
 				zero = `""`
+			case "bool":
+				zero = "false"
 			}
 			fmt.Fprintf(&b, "\t\t%q: &runtime.TypeDef{Name: %q, Kind: runtime.KindNamedBasic, Anon: ast.NewIdent(%q), HostScalar: %s.%s(%s)},\n",
 				n, sp.Path+"."+n, under, q, n, zero)

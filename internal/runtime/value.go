@@ -42,6 +42,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 	"unsafe"
 	"weak"
 
@@ -213,6 +214,9 @@ func RuneValue(r rune) *Named {
 	return Tag(BasicTypedef("rune"), int64(r))
 }
 
+// durationType is the one int64 type whose raw values the operators know.
+var durationType = reflect.TypeFor[time.Duration]()
+
 // hostScalarValue canonicalizes a host-scalar typedef's payload — a bound
 // stdlib named basic (time.Duration) keeps the raw host scalar so
 // arithmetic and formatting behave like the host value. A bind that
@@ -229,7 +233,15 @@ func hostScalarValue(td *TypeDef, v Value) Value {
 		// hostStringValue gives; HostScalarOf makes the host value
 		return rv.String()
 	}
-	if !rv.IsValid() || rv.Type() == rt {
+	if !rv.IsValid() {
+		return v
+	}
+	if rt.Kind() == reflect.Int64 && rv.Kind() == reflect.Int64 && rt != durationType {
+		// a base64.CorruptInputError is an int64 to every operator, like
+		// the scalars of the other widths, which are stored as one anyway
+		return rv.Int()
+	}
+	if rv.Type() == rt {
 		return v
 	}
 	if rv.Kind() == rt.Kind() && rv.Type().ConvertibleTo(rt) {
