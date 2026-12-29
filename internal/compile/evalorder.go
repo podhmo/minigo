@@ -188,7 +188,6 @@ func (c *compiler) looseNames() map[string]looseness {
 			c.loose[id.Name] = max(c.loose[id.Name], how)
 		}
 	}
-	methods, known := c.methodNames()
 	ast.Inspect(c.evalBody, func(n ast.Node) bool {
 		switch x := n.(type) {
 		case *ast.FuncLit:
@@ -206,30 +205,11 @@ func (c *compiler) looseNames() map[string]looseness {
 		case *ast.SliceExpr:
 			note(x.X, shared) // of an array
 		case *ast.SelectorExpr:
-			if methods[x.Sel.Name] || !known {
-				note(x.X, methodCalled)
-			}
-		case *ast.CallExpr:
-			if sel, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
-				note(sel.X, methodCalled)
-			}
+			// a call, a method value, or a field: which one is not known
+			// for a type of another package
+			note(x.X, methodCalled)
 		}
 		return true
 	})
 	return c.loose
-}
-
-// methodNames returns the names of the methods the package declares, and
-// false when it is not known.
-func (c *compiler) methodNames() (map[string]bool, bool) {
-	if c.pkg == nil || c.pkg.Index == nil {
-		return nil, false
-	}
-	names := map[string]bool{}
-	for _, td := range runtime.ConcreteIndex(c.pkg.Index).Types {
-		for name := range td.Methods {
-			names[name] = true
-		}
-	}
-	return names, true
 }
