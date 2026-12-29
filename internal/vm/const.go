@@ -23,6 +23,7 @@ import (
 	"go/constant"
 	"go/token"
 	"math"
+	"time"
 	"unicode/utf8"
 
 	"github.com/podhmo/minigo/internal/bytecode"
@@ -1260,6 +1261,12 @@ func scalarConstSlow(u *runtime.UConst, b runtime.Value) (runtime.Value, bool) {
 // kind-mismatched one keeps the default materialization so the
 // mismatch trap reports like Go's compile error.
 func (v *VM) adaptConst(f *frame, u *runtime.UConst, other runtime.Value) runtime.Value {
+	if d, ok := other.(time.Duration); ok {
+		// a raw duration operates as its int64 underlying, so the
+		// constant converts to an integer too: `1e3 * time.Millisecond`
+		// is a Duration, and `1.5 * d` is gc's reject.
+		other = int64(d)
+	}
 	if nb, ok := other.(*runtime.Named); ok {
 		if r, hit := runtime.UConstMemo(u, nb.Typ); hit {
 			return r
