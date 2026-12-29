@@ -37,6 +37,18 @@ func Run() string {
 		ss = append(ss, &x)
 	}
 	out += fmt.Sprint(*ss[0], *ss[1], " ")
+	var p *[1]int
+	var part []int
+	for _, a := range [][1]int{{1}, {2}} {
+		if p == nil {
+			p, part = &a, a[:]
+		}
+	}
+	(*p)[0] += 7
+	out += fmt.Sprint(part, " ")
+	for _, x := range []interface{}{[1]int{1}, [1]int{2}, "s"} {
+		out += fmt.Sprint(x, " ")
+	}
 	func() {
 		defer func() { out += fmt.Sprint(recover()) }()
 		panic(nil)
@@ -48,9 +60,9 @@ func Run() string {
 		lang string
 		want string
 	}{
-		{"1.17", "3 3 3 22 22 22 22 {2} {2} <nil>"},
-		{"1.21", "3 3 3 22 22 22 22 {2} {2} runtime error: panic called with nil argument"},
-		{"1.22", "0 1 2 1 2 11 12 {1} {2} runtime error: panic called with nil argument"},
+		{"1.17", "3 3 3 22 22 22 22 {2} {2} [9] [1] [2] s <nil>"},
+		{"1.21", "3 3 3 22 22 22 22 {2} {2} [9] [1] [2] s runtime error: panic called with nil argument"},
+		{"1.22", "0 1 2 1 2 11 12 {1} {2} [8] [1] [2] s runtime error: panic called with nil argument"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.lang, func(t *testing.T) {
@@ -59,7 +71,10 @@ func Run() string {
 				"go.mod":  "module example.com/old\n\ngo " + tt.lang + "\n",
 				"main.go": src,
 			})
-			got, err := minigo.NewEngine(dir).Run(context.Background(), dir, "Run")
+			// the module of the working directory has no say
+			other := t.TempDir()
+			writeModule(t, other, map[string]string{"go.mod": "module example.com/other\n\ngo 1.19\n"})
+			got, err := minigo.NewEngine(dir, minigo.WithWorkingDir(other)).Run(context.Background(), dir, "Run")
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -205,11 +205,14 @@ func (v *VM) loop(f *frame) {
 				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x), ReadOnly: true})
 			} else if c, boxed := f.boxedCell(int(ins.A)); boxed {
 				if ins.B == bytecode.SameVar {
-					*c = runtime.Cell{Elem: valueCopy(x)}
+					// a slice of the variable's array keeps pointing into it
+					if !v.overwriteInPlace(c.Typ, c.Elem, x) {
+						*c = runtime.Cell{Elem: valueCopy(x)}
+					}
 				} else {
 					f.rebindLocalCell(int(ins.A), c, x)
 				}
-			} else {
+			} else if ins.B != bytecode.SameVar || !v.overwriteInPlace(f.ltyps[ins.A], f.locals[ins.A], x) {
 				f.locals[ins.A] = valueCopy(x)
 			}
 		case bytecode.OpRenewVar:

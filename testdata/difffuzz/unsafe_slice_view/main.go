@@ -20,11 +20,7 @@ func words(b []byte) (sum uint64) {
 	return sum + uint64(w[1])
 }
 
-func main() {
-	in := []rune("hello wörld")
-	fmt.Println(eq(in[2:5], []rune("llo")), eq(in, in), eq(in[2:4], []rune("lx")))
-	fmt.Println(string(unsafe.Slice((*byte)(unsafe.Pointer(&in[7])), 1)), len(unsafe.Slice((*uint16)(unsafe.Pointer(&in[0])), 4)))
-	fmt.Println(words([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}))
+func numbers() {
 	fs := []float32{1, -2.5}
 	bits := unsafe.Slice((*uint32)(unsafe.Pointer(&fs[0])), 2)
 	fmt.Printf("%#x %T\n", bits[1], bits[0])
@@ -34,6 +30,14 @@ func main() {
 		fmt.Print(i, ":", v, " ")
 	}
 	fmt.Println()
+}
+
+func main() {
+	in := []rune("hello wörld")
+	fmt.Println(eq(in[2:5], []rune("llo")), eq(in, in), eq(in[2:4], []rune("lx")))
+	fmt.Println(string(unsafe.Slice((*byte)(unsafe.Pointer(&in[7])), 1)), len(unsafe.Slice((*uint16)(unsafe.Pointer(&in[0])), 4)))
+	fmt.Println(words([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}))
+	numbers()
 	// the same type under the pointer: the slice shares the memory
 	bs := []byte("abc")
 	same := unsafe.Slice((*byte)(unsafe.Pointer(&bs[1])), 2)

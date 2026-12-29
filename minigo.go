@@ -102,6 +102,7 @@ type sharedAssets struct {
 	pkgModes      map[string]PackageMode               // per-path import mode; nil = ModeAuto everywhere
 	out           io.Writer                            // print/println/fmt.Print* destination; nil = io.Discard
 	cwd           string                               // virtual cwd for os.* path intrinsics (defaults to startDir)
+	startDir      string                               // the absolute startDir, whatever the virtual cwd is
 	tracebackDir  string                               // display base for relative traceback paths (immutable once built)
 	tracebackMode runtime.TracebackMode                // empty inherits MINIGO_TRACEBACK when a Call starts
 	args          []string                             // script-visible os.Args; nil = host process argv
@@ -370,10 +371,11 @@ func NewEngine(startDir string, opts ...Option) *Engine {
 		o(e)
 	}
 	e.cfg = e.cfg.PinAllowedRoots()
+	if abs, err := filepath.Abs(startDir); err == nil {
+		e.startDir = abs
+	}
 	if e.cwd == "" {
-		if abs, err := filepath.Abs(startDir); err == nil {
-			e.cwd = abs
-		}
+		e.cwd = e.startDir
 	}
 	if e.tracebackDir == "" {
 		e.tracebackDir = e.cwd

@@ -44,3 +44,16 @@ func main() {
 	c.timer = time.AfterFunc(time.Hour, func() {})
 	fmt.Println(c.timer.Stop(), c.timer.Stop())
 }
+
+func init() {
+	try := func(name string, f func()) {
+		defer func() { fmt.Println(name, recover()) }()
+		f()
+	}
+	var k time.Ticker
+	var t time.Timer
+	try("Ticker.Stop", k.Stop)
+	try("Ticker.Reset", func() { k.Reset(time.Second) })
+	try("Timer.Stop", func() { t.Stop() })
+	try("Timer.Reset", func() { t.Reset(time.Second) })
+}

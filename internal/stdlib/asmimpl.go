@@ -37,12 +37,7 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	"math/big.mulAddVWW":         bigMulAddVWW,
 	"math/big.addMulVVWW":        bigAddMulVVWW,
 	"internal/chacha8rand.block": chacha8Block,
-	// The settings of runtime/debug for a collector that minigo does not
-	// have. Each call returns the value the one before it set.
-	"runtime/debug.setGCPercent":   debugSetting(100),
-	"runtime/debug.setMemoryLimit": debugSetting(math.MaxInt64),
-	"runtime/debug.setMaxStack":    debugSetting(1000000000),
-	"runtime/debug.setMaxThreads":  debugSetting(10000),
+	// minigo has no collector of its own to run.
 	"runtime/debug.freeOSMemory": func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 		return runtime.NIL, nil
 	},
@@ -191,6 +186,9 @@ func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, b
 		impls = asmImpls
 	}
 	impl, ok := impls[pkg.Path+"."+name]
+	if first, isSetting := debugSettings[name]; !ok && bodiless && isSetting && pkg.Path == "runtime/debug" {
+		impl, ok = debugSetting(first), true
+	}
 	if !ok && bodiless && pkg.Path == "golang.org/x/sys/unix" {
 		// without this the call would seem to succeed
 		impl, ok = unixSyscall(name), true
@@ -205,8 +203,18 @@ func AsmImpl(pkg *runtime.Package, name string, bodiless bool) (runtime.Value, b
 	return bf, true
 }
 
+// debugSettings are the setters of runtime/debug for a collector and a stack
+// that minigo does not have, with the values they start from.
+var debugSettings = map[string]int64{
+	"setGCPercent":   100,
+	"setMemoryLimit": math.MaxInt64,
+	"setMaxStack":    1000000000,
+	"setMaxThreads":  10000,
+}
+
 // debugSetting is a func(new) old of runtime/debug whose first call returns
-// first. A negative memory limit only asks for the value.
+// first. Each package object has its own, so sessions do not share them. A
+// negative memory limit only asks for the value.
 func debugSetting(first int64) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 	var now atomic.Int64
 	now.Store(first)

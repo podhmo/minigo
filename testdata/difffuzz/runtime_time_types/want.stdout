@@ -1,3 +1,7 @@
+Ticker.Stop <nil>
+Ticker.Reset time: Reset called on uninitialized Ticker
+Timer.Stop time: Stop called on uninitialized Timer
+Timer.Reset time: Reset called on uninitialized Timer
 main.main 30 true
 0 true
 runtime.Frame *runtime.Frames *runtime.Func

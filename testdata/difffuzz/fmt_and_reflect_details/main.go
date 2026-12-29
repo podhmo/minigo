@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"math"
 	"reflect"
 	"runtime"
 	"runtime/debug"
@@ -40,3 +41,16 @@ func main() {
 	<-done
 }
 func exit() { runtime.Goexit() }
+
+func init() {
+	f, nan := func() {}, math.NaN()
+	fs, ns := []func(){f}, []float64{nan, nan}
+	g := f
+	fmt.Println(reflect.DeepEqual(&f, &f), reflect.DeepEqual(&f, &g), reflect.DeepEqual(&nan, &nan), reflect.DeepEqual(nan, nan))
+	fmt.Println(reflect.DeepEqual(fs, fs[:1]), reflect.DeepEqual(ns, ns[:2]), reflect.DeepEqual(ns[:1], ns[1:]))
+	fmt.Println(reflect.DeepEqual([1]func(){f}, [1]func(){f}), reflect.DeepEqual([1]float64{nan}, [1]float64{nan}))
+	arr := [1]func(){f}
+	fmt.Println(reflect.DeepEqual(arr, arr), reflect.DeepEqual(&arr, &arr))
+	m := map[int]func(){1: f}
+	fmt.Println(reflect.DeepEqual(m, m), reflect.DeepEqual(m, map[int]func(){1: f}))
+}

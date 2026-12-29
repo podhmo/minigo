@@ -35,8 +35,15 @@ func (b bindEnv) SetCwd(dir string)      { b.e.cwd = dir }
 func (b bindEnv) CwdAbs(p string) string { return b.e.cwdAbs(p) }
 func (b bindEnv) Args() []string         { return b.e.args }
 
-// MainLang takes the module of the working directory for the main one.
-func (b bindEnv) MainLang() string { return resolve.ModuleLang(b.e.cwd) }
+// MainLang takes the module the engine starts in for the main one until a run
+// has a main package. The working directory of the program does not matter.
+func (b bindEnv) MainLang() string {
+	dir := b.e.startDir
+	if p := b.e.mainPkg; p != nil && p.Dir != "" {
+		dir = p.Dir
+	}
+	return resolve.ModuleLang(dir)
+}
 
 func (b bindEnv) Out() io.Writer {
 	if b.e.out == nil {

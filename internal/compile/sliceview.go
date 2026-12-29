@@ -23,16 +23,18 @@ func (c *compiler) sliceView(x *ast.CallExpr) *ast.StarExpr {
 	return star
 }
 
-// readOnlyView reports whether the slice that x, a sliceView, makes is only
-// read, so that a copy of the elements serves as well: x itself is the
-// operand of a read, or it is bound to a variable that is one everywhere,
-// while the function stores nothing in the slice x points into. A function
+// readOnlyView reports whether a copy of the elements serves as well as the
+// slice that x, a sliceView, makes. That is so when nothing writes to the
+// slice and nothing writes to any memory while the slice is in use: x is the
+// operand of a read, or bound to a variable that is one everywhere, in code
+// that stores to no element, field or pointer meanwhile. Which memory a store
+// changes is not known here, since two slices may share an array. A function
 // that returns x passes the question on to its callers.
 func (c *compiler) readOnlyView(x *ast.CallExpr) bool {
 	if c.body == nil {
 		return false
 	}
-	return c.here().readOnly(c.body, x, pointedSlice(x), 0)
+	return c.here().readOnly(c.body, x, 0)
 }
 
 // viewScope is where the code that uses a view stands: in the function being
@@ -117,9 +119,8 @@ func declaresName(fn *ast.FuncDecl, name string) bool {
 // followed. Code that passes a view further than that traps.
 const maxViewCalls = 4
 
-// readOnly is readOnlyView for the view that x makes in body, of the slice
-// variable src.
-func (s viewScope) readOnly(body *ast.BlockStmt, x *ast.CallExpr, src string, depth int) bool {
+// readOnly is readOnlyView for the view that x makes in body.
+func (s viewScope) readOnly(body *ast.BlockStmt, x *ast.CallExpr, depth int) bool {
 	var bind *ast.Ident
 	ok := true
 	var stack []ast.Node
@@ -141,61 +142,197 @@ func (s viewScope) readOnly(body *ast.BlockStmt, x *ast.CallExpr, src string, de
 		case *ast.ReturnStmt:
 			ok = len(p.Results) == 1 && s.callersRead(x, stack, depth)
 		default:
-			ok = s.readsOperand(stack, src, depth)
+			ok = s.readsOperand(body, stack, depth)
 		}
 		return true
 	})
 	if bind == nil || !ok {
 		return ok
 	}
-	return src != "" && s.readsVar(body, bind, src, depth)
+	return s.readsVar(body, bind, x.End(), depth)
 }
 
-// readsVar reports whether body only reads the slice that bind declares, and
-// stores nothing in the slice src meanwhile.
-func (s viewScope) readsVar(body *ast.BlockStmt, bind *ast.Ident, src string, depth int) bool {
-	name, ok := bind.Name, true
-	stored := func(e ast.Expr) {
-		id := storeBase(e)
-		if id == nil || id == bind {
-			return
-		}
-		// src may well be given another slice: the view is of the old one
-		if id.Name == name || id.Name == src && ast.Unparen(e) != ast.Expr(id) {
-			ok = false
-		}
-	}
+// readsVar reports whether body only reads the slice that bind declares, in
+// the function that declares it, and stores to no memory after from.
+func (s viewScope) readsVar(body *ast.BlockStmt, bind *ast.Ident, from token.Pos, depth int) bool {
+	ok := true
 	var stack []ast.Node
+	var bindLit, useLit ast.Node // the innermost function literal of each
+	var lits []ast.Node
 	ast.Inspect(body, func(n ast.Node) bool {
 		if n == nil {
+			if len(lits) > 0 && lits[len(lits)-1] == stack[len(stack)-1] {
+				lits = lits[:len(lits)-1]
+			}
 			stack = stack[:len(stack)-1]
 			return true
 		}
 		stack = append(stack, n)
+		if lit, isLit := n.(*ast.FuncLit); isLit {
+			lits = append(lits, lit)
+		}
+		id, isIdent := n.(*ast.Ident)
+		if !isIdent || id.Name != bind.Name {
+			return true
+		}
+		useLit = nil
+		if len(lits) > 0 {
+			useLit = lits[len(lits)-1]
+		}
+		if id == bind {
+			bindLit = useLit
+			return true
+		}
+		// a function literal may run after the view's time
+		if useLit != bindLit || !s.readsOperand(body, stack, depth) {
+			ok = false
+		}
+		return true
+	})
+	return ok && s.quiet(body, body, from, depth)
+}
+
+// quiet reports whether the code of n after from, a part of body, stores to
+// no memory that a slice may share, neither itself nor in what it calls.
+func (s viewScope) quiet(n ast.Node, body *ast.BlockStmt, from token.Pos, depth int) bool {
+	if n == nil {
+		return true
+	}
+	ok := true
+	stored := func(e ast.Expr) {
+		if e == nil {
+			return
+		}
+		id, isIdent := ast.Unparen(e).(*ast.Ident)
+		ok = ok && isIdent && (id.Name == "_" || !s.shares(body, id.Name))
+	}
+	ast.Inspect(n, func(n ast.Node) bool {
+		if n == nil || !ok || n.End() <= from {
+			return false
+		}
+		if n.Pos() < from {
+			return true
+		}
 		switch n := n.(type) {
 		case *ast.AssignStmt:
-			for _, l := range n.Lhs {
-				stored(l)
+			if n.Tok != token.DEFINE {
+				for _, l := range n.Lhs {
+					stored(l)
+				}
 			}
 		case *ast.IncDecStmt:
 			stored(n.X)
 		case *ast.RangeStmt:
-			stored(n.Key)
-			stored(n.Value)
+			if n.Tok == token.ASSIGN {
+				stored(n.Key)
+				stored(n.Value)
+			}
+		case *ast.UnaryExpr:
+			ok = ok && n.Op != token.ARROW
+		case *ast.SendStmt, *ast.SelectStmt, *ast.GoStmt:
+			ok = false // another goroutine may store meanwhile
 		case *ast.CallExpr:
-			if id, isIdent := n.Fun.(*ast.Ident); isIdent && (id.Name == "copy" || id.Name == "clear") && len(n.Args) > 0 {
-				if to := storeBase(n.Args[0]); to != nil && (to.Name == name || to.Name == src) {
-					ok = false
-				}
-			}
-		case *ast.Ident:
-			if n.Name == name && n != bind && !s.readsOperand(stack, src, depth) {
-				ok = false
-			}
+			ok = ok && s.quietCall(n, depth)
 		}
-		return ok || n == nil
+		return ok
 	})
 	return ok
+}
+
+// shares reports whether an assignment to the variable name may change an
+// array that a slice points into: body slices it or takes its address, or
+// code outside of body may.
+func (s viewScope) shares(body *ast.BlockStmt, name string) bool {
+	if s.c.pkg == nil || s.c.pkg.Index == nil || runtime.ConcreteIndex(s.c.pkg.Index).Vars[name] != nil {
+		return true
+	}
+	found := false
+	is := func(e ast.Expr) {
+		id := storeBase(e)
+		found = found || id != nil && id.Name == name
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch n := n.(type) {
+		case *ast.SliceExpr:
+			is(n.X)
+		case *ast.UnaryExpr:
+			if n.Op == token.AND {
+				is(n.X)
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+// quietCall reports whether the function that call calls stores to no memory
+// of its caller. The arguments are not looked at.
+func (s viewScope) quietCall(call *ast.CallExpr, depth int) bool {
+	switch fn := ast.Unparen(call.Fun).(type) {
+	case *ast.ArrayType:
+		return true
+	case *ast.StarExpr:
+		return s.decl != nil || s.c.isTypeForm(fn)
+	case *ast.Ident:
+		if d := s.pkgFunc(fn.Name); d != nil {
+			return depth < maxViewCalls && !hasDefer(d.Func.Body) && viewScope{s.c, d}.quiet(d.Func.Body, d.Func.Body, token.NoPos, depth+1)
+		}
+		if s.names(fn.Name) {
+			return false
+		}
+		switch fn.Name {
+		case "len", "cap", "make", "new", "min", "max", "panic", "print", "println", "complex", "real", "imag":
+			return true
+		}
+		return runtime.BasicTypedef(fn.Name) != nil
+	case *ast.SelectorExpr:
+		id, ok := fn.X.(*ast.Ident)
+		if !ok {
+			return false
+		}
+		name := fn.Sel.Name
+		switch path := s.pkgPath(id.Name); path {
+		case "bytes":
+			return bytesReaders[name]
+		case "fmt":
+			return strings.HasPrefix(name, "Print") || strings.HasPrefix(name, "Sprint") || name == "Errorf"
+		case "strings", "math", "math/bits", "errors", "unicode", "unsafe":
+			return true
+		case "strconv":
+			return !strings.HasPrefix(name, "Append")
+		default:
+			return isHashSum(path, name)
+		}
+	}
+	return false
+}
+
+// names reports whether name stands for something the program declares.
+func (s viewScope) names(name string) bool {
+	if s.decl == nil && s.c.fs.lookupBinding(name) != nil || s.decl != nil && declaresName(s.decl.Func, name) {
+		return true
+	}
+	if s.c.pkg == nil || s.c.pkg.Index == nil {
+		return true
+	}
+	_, ok := runtime.ConcreteIndex(s.c.pkg.Index).Lookup(name)
+	return ok
+}
+
+// isHashSum reports whether path.name computes a checksum of its argument.
+func isHashSum(path, name string) bool {
+	return strings.HasPrefix(path, "hash/") || strings.HasPrefix(path, "crypto/") && strings.HasPrefix(name, "Sum")
+}
+
+// hasDefer reports whether n has a defer statement.
+func hasDefer(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(n ast.Node) bool {
+		_, isDefer := n.(*ast.DeferStmt)
+		found = found || isDefer
+		return !found
+	})
+	return found
 }
 
 // callersRead reports whether x, which path leads to and its function
@@ -221,7 +358,7 @@ func (s viewScope) callersRead(x *ast.CallExpr, path []ast.Node, depth int) bool
 			fn = d
 		}
 	}
-	if fn == nil || fn.Func.Name.IsExported() {
+	if fn == nil || fn.Func.Name.IsExported() || hasDefer(fn.Func.Body) {
 		return false
 	}
 	name := fn.Func.Name.Name
@@ -242,7 +379,7 @@ func (s viewScope) callersRead(x *ast.CallExpr, path []ast.Node, depth int) bool
 			case *ast.CallExpr:
 				if id, isIdent := ast.Unparen(n.Fun).(*ast.Ident); isIdent && id.Name == name {
 					calls++
-					ok = ok && in.readOnly(d.Func.Body, n, argSlice(n), depth+1)
+					ok = ok && in.readOnly(d.Func.Body, n, depth+1)
 				}
 			case *ast.Ident:
 				if n.Name == name {
@@ -275,44 +412,7 @@ func mentionsName(n ast.Node, name string) bool {
 	return found
 }
 
-// argSlice is the variable behind the only argument of call, or "".
-func argSlice(call *ast.CallExpr) string {
-	if len(call.Args) != 1 {
-		return ""
-	}
-	if id := storeBase(call.Args[0]); id != nil {
-		return id.Name
-	}
-	return ""
-}
-
-// pointedSlice is s in a sliceView of &s[i], and "" for any other pointer.
-func pointedSlice(x *ast.CallExpr) string {
-	e := x.Args[0]
-	for {
-		switch t := ast.Unparen(e).(type) {
-		case *ast.CallExpr:
-			if len(t.Args) != 1 {
-				return ""
-			}
-			e = t.Args[0]
-		case *ast.UnaryExpr:
-			ix, ok := ast.Unparen(t.X).(*ast.IndexExpr)
-			if !ok || t.Op != token.AND {
-				return ""
-			}
-			if id, ok := ast.Unparen(ix.X).(*ast.Ident); ok {
-				return id.Name
-			}
-			return ""
-		default:
-			return ""
-		}
-	}
-}
-
-// storeBase is the variable that a store to e changes, or changes an element
-// or a field of.
+// storeBase is the variable that e is, or is an element, a part or a field of.
 func storeBase(e ast.Expr) *ast.Ident {
 	switch t := ast.Unparen(e).(type) {
 	case *ast.Ident:
@@ -329,9 +429,10 @@ func storeBase(e ast.Expr) *ast.Ident {
 	return nil
 }
 
-// readsOperand reports whether the last node of path, a view of src, is an
-// operand that its parent reads and neither stores to nor keeps.
-func (s viewScope) readsOperand(path []ast.Node, src string, depth int) bool {
+// readsOperand reports whether the last node of path, a view used in body, is
+// an operand that its parent reads and neither stores to nor keeps, and
+// whether nothing is stored to other memory in the meantime.
+func (s viewScope) readsOperand(body *ast.BlockStmt, path []ast.Node, depth int) bool {
 	i := len(path) - 1
 	for ; i > 0; i-- {
 		switch p := path[i-1].(type) {
@@ -349,7 +450,7 @@ func (s viewScope) readsOperand(path []ast.Node, src string, depth int) bool {
 	}
 	switch p := path[i-1].(type) {
 	case *ast.RangeStmt:
-		return p.X == path[i]
+		return p.X == path[i] && s.quiet(p.Body, body, token.NoPos, depth)
 	case *ast.BinaryExpr:
 		return true // with nil
 	case *ast.IndexExpr:
@@ -372,19 +473,25 @@ func (s viewScope) readsOperand(path []ast.Node, src string, depth int) bool {
 	case *ast.CallExpr:
 		for k, a := range p.Args {
 			if a == path[i] {
-				return s.readsArg(p, k, src, depth)
+				// the arguments after it are evaluated before the call reads it
+				for _, later := range p.Args[k+1:] {
+					if !s.quiet(later, body, token.NoPos, depth) {
+						return false
+					}
+				}
+				return s.readsArg(p, k, depth)
 			}
 		}
 	}
 	return false
 }
 
-// readsArg reports whether the call only reads its argument k, a view of src.
-func (s viewScope) readsArg(call *ast.CallExpr, k int, src string, depth int) bool {
+// readsArg reports whether the call only reads its argument k, a view.
+func (s viewScope) readsArg(call *ast.CallExpr, k int, depth int) bool {
 	switch fn := ast.Unparen(call.Fun).(type) {
 	case *ast.Ident:
 		if d := s.pkgFunc(fn.Name); d != nil {
-			return s.readsParam(d, call, k, src, depth)
+			return s.readsParam(d, call, k, depth)
 		}
 		switch fn.Name {
 		case "len", "cap", "string":
@@ -400,30 +507,58 @@ func (s viewScope) readsArg(call *ast.CallExpr, k int, src string, depth int) bo
 				if path == "bytes" {
 					return bytesReaders[fn.Sel.Name]
 				}
-				return strings.HasPrefix(path, "hash/") || strings.HasPrefix(path, "crypto/") && strings.HasPrefix(fn.Sel.Name, "Sum")
+				return isHashSum(path, fn.Sel.Name)
 			}
 		}
-		return fn.Sel.Name == "Write" // io.Writer forbids changing or keeping it
+		return fn.Sel.Name == "Write" && s.isWriter(fn.X)
+	}
+	return false
+}
+
+// isWriter reports whether x is an io.Writer or a type of the standard
+// library that is one. Its Write must not change or keep the argument, which
+// a method of another type may do.
+func (s viewScope) isWriter(x ast.Expr) bool {
+	if s.decl != nil {
+		return false
+	}
+	ot := s.c.staticOpTyp(x)
+	te, file := ot.te, ot.teFile
+	if te == nil {
+		te, file = ot.ifaceTe, ot.ifaceFile
+	}
+	if star, ok := ast.Unparen(te).(*ast.StarExpr); ok {
+		te = star.X
+	}
+	sel, ok := ast.Unparen(te).(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	var ref *runtime.ImportRef
+	if file == nil {
+		ref, ok = s.c.importRef(id.Name)
+	} else {
+		ref, ok = s.c.pkgImportRef(s.c.pkg, file, id.Name)
+	}
+	if !ok {
+		return false
+	}
+	switch ref.Path + "." + sel.Sel.Name {
+	case "io.Writer", "hash.Hash", "hash.Hash32", "hash.Hash64", "bytes.Buffer", "strings.Builder", "bufio.Writer":
+		return true
 	}
 	return false
 }
 
 // readsParam reports whether d, a function of this package, only reads its
-// parameter k, which call gives a view of src, and gets src in no other way.
-func (s viewScope) readsParam(d *index.Decl, call *ast.CallExpr, k int, src string, depth int) bool {
-	if depth >= maxViewCalls || src == "" || call.Ellipsis.IsValid() || d.Func.Type.TypeParams != nil {
+// parameter k, which call gives a view, and stores to no other memory.
+func (s viewScope) readsParam(d *index.Decl, call *ast.CallExpr, k int, depth int) bool {
+	if depth >= maxViewCalls || call.Ellipsis.IsValid() || d.Func.Type.TypeParams != nil {
 		return false
-	}
-	if runtime.ConcreteIndex(s.c.pkg.Index).Vars[src] != nil {
-		return false // d may store to it
-	}
-	for i, a := range call.Args {
-		if i == k {
-			continue
-		}
-		if mentionsName(a, src) {
-			return false
-		}
 	}
 	for _, f := range d.Func.Type.Params.List {
 		if len(f.Names) == 0 {
@@ -438,7 +573,7 @@ func (s viewScope) readsParam(d *index.Decl, call *ast.CallExpr, k int, src stri
 		}
 		p := f.Names[k]
 		return !declaresName(&ast.FuncDecl{Name: d.Func.Name, Type: &ast.FuncType{}, Body: d.Func.Body}, p.Name) &&
-			viewScope{s.c, d}.readsVar(d.Func.Body, p, "", depth+1)
+			viewScope{s.c, d}.readsVar(d.Func.Body, p, token.NoPos, depth+1)
 	}
 	return false
 }

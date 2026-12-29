@@ -472,6 +472,9 @@ func (b *TimerChanBox) Stop() bool {
 	if b.after != nil {
 		return b.after.Stop()
 	}
+	if b.feed == nil {
+		panic("time: Stop called on uninitialized Timer")
+	}
 	return b.feed.stop(b.t.Stop)
 }
 
@@ -481,12 +484,18 @@ func (b *TimerChanBox) Reset(d stdtime.Duration) bool {
 	if b.after != nil {
 		return b.after.Reset(d)
 	}
+	if b.feed == nil {
+		panic("time: Reset called on uninitialized Timer")
+	}
 	return b.feed.reset(func() bool { return b.t.Reset(d) })
 }
 
 // Stop halts the ticker like stdtime.Ticker.Stop: no more ticks can arrive,
 // so the feed dies and parked receivers count asleep.
 func (b *TickerChanBox) Stop() {
+	if b.feed == nil {
+		return // a zero Ticker
+	}
 	b.feed.stop(func() bool { b.t.Stop(); return false })
 }
 
@@ -498,6 +507,9 @@ func (b *TickerChanBox) Stop() {
 func (b *TickerChanBox) Reset(d stdtime.Duration) {
 	if d <= 0 {
 		panic("non-positive interval for Ticker.Reset")
+	}
+	if b.feed == nil {
+		panic("time: Reset called on uninitialized Ticker")
 	}
 	b.feed.reset(func() bool { b.t.Reset(d); return false })
 }
