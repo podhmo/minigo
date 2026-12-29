@@ -109,19 +109,14 @@ func New(startPath string, options ...Option) (*Locator, error) {
 	}
 
 	if l.UseGoModuleResolver {
+		paths := goPathsOnce()
 		if l.goRoot == "" {
-			goRoot, err := getGoRootOnce()
-			if err != nil {
-				l.goRootErr = err
-			} else {
-				l.goRoot = goRoot
-			}
+			l.goRoot, l.goRootErr = paths.goRoot, paths.goRootErr
 		}
-		cache, err := getGoModCacheOnce()
-		if err != nil {
-			l.goModCacheErr = err
+		if paths.goModCacheErr != nil {
+			l.goModCacheErr = paths.goModCacheErr
 		} else {
-			l.goModCache = cache
+			l.goModCache = paths.goModCache
 			if len(l.requires) > 0 && !listsAllModules(goModContent) {
 				l.addIndirect(goModContent)
 			}

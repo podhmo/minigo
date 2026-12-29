@@ -768,59 +768,40 @@ func TestGoEnvRetriesOutsideModuleMode(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("GOPROXY", "off")
 
-	got, err := goEnv("GOROOT")
+	got, err := goEnv()
 	if err != nil {
-		t.Fatalf("goEnv(GOROOT) with an unavailable module toolchain: %v", err)
+		t.Fatalf("goEnv() with an unavailable module toolchain: %v", err)
 	}
-	if got == "" {
-		t.Fatal("goEnv(GOROOT) returned an empty path")
+	if !got.complete() {
+		t.Fatalf("goEnv() = %+v, want both values", got)
 	}
 }
 
-func TestGetGoModCache(t *testing.T) {
-	t.Run("GOMODCACHE_is_set", func(t *testing.T) {
-		expected := "/test/gomodcache"
-		original := os.Getenv("GOMODCACHE")
-		os.Setenv("GOMODCACHE", expected)
-		defer os.Setenv("GOMODCACHE", original)
-
-		path, err := getGoModCache()
-		if err != nil {
-			t.Fatalf("getGoModCache() error = %v", err)
-		}
-		if path != expected {
-			t.Errorf("got %v, want %v", path, expected)
-		}
-	})
-
-	t.Run("GOPATH_is_set", func(t *testing.T) {
-		// `go env` rejects a GOPATH that isn't an absolute path in host
-		// terms, so /test/gopath must become C:\test\gopath on Windows.
-		gopath, err := filepath.Abs("/test/gopath")
-		if err != nil {
-			t.Fatal(err)
-		}
-		originalGOMODCACHE := os.Getenv("GOMODCACHE")
-		originalGOPATH := os.Getenv("GOPATH")
-		os.Setenv("GOMODCACHE", "") // Unset
-		os.Setenv("GOPATH", gopath)
-		defer func() {
-			os.Setenv("GOMODCACHE", originalGOMODCACHE)
-			os.Setenv("GOPATH", originalGOPATH)
-		}()
-
-		expected := filepath.Join(gopath, "pkg", "mod")
-		path, err := getGoModCache()
-		if err != nil {
-			t.Fatalf("getGoModCache() error = %v", err)
-		}
-		if path != expected {
-			t.Errorf("got %v, want %v", path, expected)
-		}
-	})
-
-	// Testing the home directory case is complex as it depends on the user's environment.
-	// We'll skip it as the two main cases are covered.
+func TestLookupGoPathsModCache(t *testing.T) {
+	// `go env` rejects a GOPATH that isn't an absolute path in host
+	// terms, so /test/gopath must become C:\test\gopath on Windows.
+	gopath, err := filepath.Abs("/test/gopath")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The home directory default depends on the user's environment and is
+	// not covered.
+	for _, tc := range []struct{ name, goModCache, gopath, want string }{
+		{"GOMODCACHE_is_set", "/test/gomodcache", os.Getenv("GOPATH"), "/test/gomodcache"},
+		{"GOPATH_is_set", "", gopath, filepath.Join(gopath, "pkg", "mod")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("GOMODCACHE", tc.goModCache)
+			t.Setenv("GOPATH", tc.gopath)
+			got := lookupGoPaths()
+			if got.goModCacheErr != nil {
+				t.Fatalf("lookupGoPaths() module cache error = %v", got.goModCacheErr)
+			}
+			if got.goModCache != tc.want {
+				t.Errorf("got %v, want %v", got.goModCache, tc.want)
+			}
+		})
+	}
 }
 
 func TestResolvePkgPath(t *testing.T) {
