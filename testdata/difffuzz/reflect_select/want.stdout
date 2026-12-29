@@ -1,0 +1,18 @@
+1 main.M {3} true
+0 int 1 true
+2 interface {} x true
+3 invalid false
+0 invalid false
+{4}
+1 main.M {0} false
+panic: reflect.Select: multiple default cases
+panic: reflect.Select: invalid Dir
+panic: reflect.Select: SendDir case missing Send value
+panic: reflect.Select: value of type string is not assignable to type int
+panic: reflect: call of unknown method on int Value
+panic: send on closed channel
+1 true
+0 false 2 3
+reflect.SelectCase reflect.SelectDir
+chan 3 reflect.SelectCase
+1 invalid false

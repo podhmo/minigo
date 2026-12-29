@@ -1,0 +1,5 @@
+[]int map[string]int []int map[string]int true true
+map[string]int map[string]int true
+main.M main.S
+2 2
+main.M

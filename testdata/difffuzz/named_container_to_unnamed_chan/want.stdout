@@ -1,0 +1,15 @@
+[]int map[string]int func() int
+[]int chan main.V
+chan main.V true
+1 0
+chan main.V
+chan main.V
+true false
+main.P *int false true
+2 1 3
+*main.I 1 true
+1 1
+true true false true
+chan main.V chan main.V []int map[string]int func() int
+false true
+<-chan int

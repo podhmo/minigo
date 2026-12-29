@@ -473,3 +473,85 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 - `time.Month` や `reflect.Kind` のような型の値での、シフト、スライスの範囲、`for i := range m`。
 - `encoding/csv` の型とエラー。`csv.Writer` を埋め込むこと。
 - 組み込みで用意しているパッケージに足りなかった名前。Go のソースと比べて数え、`strings.Replacer`、`io.PipeReader`、`os.Signal`、`net.MX`、`runtime.TypeAssertionError`、`template.HTMLEscape` など約 40 個を足した。プロセスを始めたり止めたりするもの（`os.FindProcess` など）は足していない。
+
+## 17. 10 回目の 10 ライブラリの結果
+
+終わりの条件を 10 度目に測った。最初の実行での一致は 1,378 件中 713 件（51.7%）で、90% には届かない。不一致 665 件のうち 632 件は ojg によるもので、`unsafe` でインターフェース値の中身を見る nil の判定が、ほとんどのテストを止めていた。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| andybalholm/cascadia v1.3.5 | 11 / 11 | 11 / 11 | |
+| gertd/go-pluralize v0.2.1 | 10 / 10 | 10 / 10 | |
+| ohler55/ojg v1.28.10 | 281 / 913 | 912 / 913 | `debug.Stack()` の最後の行が `testing.go` にならない |
+| itchyny/gojq v0.12.21 | 49 / 64 | 59 / 64 | コマンドのテストは、全部の場合を 1 件の中で実行し、170 秒で終わらない |
+| hjson/hjson-go v4.7.1 | 71 / 72 | 71 / 72 | 3 秒以内に終わることを確かめるテストが、少し間に合わない |
+| subosito/gotenv v1.6.0 | 23 / 26 | 26 / 26 | |
+| xeipuuv/gojsonschema v1.2.0 | 20 / 20 | 20 / 20 | |
+| nicksnyder/go-i18n v2.7.0 | 70 / 72 | 72 / 72 | |
+| leodido/go-urn v1.5.0 | 16 / 16 | 16 / 16 | |
+| huandu/go-sqlbuilder v1.49.1 | 162 / 174 | 163 / 174 | go-clone が、構造体をバイト列として写す |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。
+- 修正後の合計は 1,378 件中 1,360 件（98.7%）。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。
+- gotenv の `TestScanner` と gojsonschema の `TestFormats` は `go test` でも失敗するので、件数に入れていない。
+
+止まらずに違う答えを返していたのは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| `s[l.pos-1 : l.scan()]`（`scan` が `pos` を進める） | 呼ぶ前の `pos` | 進んだ後の `pos` |
+| `type Tag Inner`（構造体）をキーにした map の `range` | キーは `Tag` | キーは `Inner` |
+| `d := 3 * time.Second` の後の `*(*int64)(&d)` | `int64` の 3000000000 | `time.Duration` の 3s |
+| 同じ `d` への `atomic.AddInt64((*int64)(&d), 5)` | `d` は `time.Duration` のまま | `d` が整数になる |
+| `any(&p).(fmt.Stringer)`（`p` は `String` を持つ型へのポインタ） | 満たさない | 満たす |
+| 同じ `&p` の `%T` | `**main.S` | `*main.S` |
+| `v[1:]`（`v` は `json.Number` や `type S string`） | 型は `v` と同じ | 型は `string` |
+| `&s[0]` をキーにした map を、`s[0] = struct{}{}` の後に引く（`s` は `[]any`） | 見つかる | 見つからない |
+| `reflect.ValueOf(s[:0]).UnsafePointer()` | `s` の先頭と同じ | 違う |
+
+ほかに、次のものが動くようになった。
+
+- `unsafe` でインターフェース値の 2 語を `uintptr` として読むこと。`reflect` で得た構造体の番地に、フィールドのオフセットを足して読み書きすること。`[]any` を、別のインターフェース型のスライスとして読むこと。
+- `var p *any = &s[0]` を、`s[0]` が構造体を持つときにも行うこと。
+- `template.HTML` の値への `len`、添字、部分文字列。
+- go 1.17 以前のモジュールで、`pkg.Table[x>>pkg.Shift]` を型引数と取り違えてビルドを止めていたのを直した。
+
+## 18. 11 回目の 10 ライブラリの結果
+
+終わりの条件を 11 度目に測った。最初の実行での一致は 1,567 件中 570 件（36.4%）で、90% には届かない。ただし 10 個のうち 7 個は、最初から全件が一致した。不一致 997 件のうち 917 件は goja（JavaScript の処理系）によるもので、数値を別の型へのポインタで読み書きする `unsafe` が、ほとんどのテストを止めていた。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| mitchellh/copystructure v1.2.0 | 18 / 51 | 51 / 51 | |
+| pmezard/go-difflib v1.0.0 | 14 / 14 | 14 / 14 | |
+| yosssi/gohtml（2020-10-13） | 23 / 23 | 23 / 23 | |
+| google/shlex（2019-12-02） | 4 / 4 | 4 / 4 | |
+| ryanuber/columnize v2.1.2 | 15 / 15 | 15 / 15 | |
+| Knetic/govaluate v3.0.0 | 35 / 35 | 35 / 35 | |
+| google/jsonschema-go v0.4.4 | 51 / 51 | 51 / 51 | |
+| huandu/xstrings v1.8.1 | 74 / 74 | 74 / 74 | |
+| yuin/gopher-lua v1.1.2 | 30 / 77 | 36 / 77 | `TestLua` が 170 秒で終わらず、後の 39 件が実行されない |
+| dop251/goja（2026-12-28） | 306 / 1,223 | 1,212 / 1,223 | 型つき配列を `unsafe.Slice` で別の数値型として書くこと、GC を待つテスト、深い入れ子 |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。gohtml は `go.mod` がないので、`go mod tidy` で補ってから測った。
+- 修正後の合計は 1,567 件中 1,515 件（96.7%）。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。
+- gopher-lua の `TestLua` は Lua 自身のテスト一式を流すもので、`go test` でも 2.5 秒かかる。これだけを除いて測ると 76 件中 74 件が一致する。残る 2 件は、GC の後のファイナライザを待つものと、`os.ProcAttr` を使うもの。
+
+違う答えを返していたもの、回復できるはずの panic で止まっていたものは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| `make([](*int), 1)`（要素の型を括弧で囲む） | 要素は nil のポインタ | 要素は整数の 0 |
+| `slices.DeleteFunc(s, f)` の `f` が起こした panic の `recover` | 回復できる | プログラムが止まる |
+| `reflect.MakeFunc` で作った関数を直接呼ぶとき、`reflect.Value.Fields()` を `range` で回すときの panic の `recover` | 回復できる | プログラムが止まる |
+| `p := (*uint32)(unsafe.Add(…))`（バイト列の途中）を取っておいて読む | 4 バイトの値 | 先頭の 1 バイトの値 |
+| `(*P)(unsafe.Pointer(&x))` と `&x` を `any` で比べる、map のキーにする | 同じ | 違う |
+| `type C chan V` の値を `chan V` の変数、フィールド、要素に入れた後の型 | `chan V` | `C` |
+| `reflect.MakeFunc` の関数が返す `reflect.ValueOf(err).Convert(errorType)` | `err` | nil |
+
+ほかに、次のものが動くようになった。
+
+- `reflect.Select` と `reflect.SelectCase`。`iter.Pull` に `reflect.Value.Seq` の結果を渡すこと。
+- 数値や真偽値の変数を、別の数値型のポインタや `*[4]byte` として取っておき、読み書きすること。`*iface` として取っておいたインターフェース値の 2 語を書き換えること。
+- `any` に入れた `reflect.StructField`、`reflect.Value`、`reflect.Method` の型アサーション。
+- 組み込みの `print` と `println` にポインタや map を渡したときに、中身ではなく番地を出すこと。循環した値を渡すと、minigo のプロセスごと落ちていた。

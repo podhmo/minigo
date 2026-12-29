@@ -536,6 +536,15 @@ func (v *VM) hostMemberRes(f *frame, hv any, name string) (runtime.Value, *selRe
 	if fs, ok := hv.(runtime.FieldSyncer); ok {
 		fs.LoadFields()
 	}
+	if fv, ok := hv.(runtime.FieldView); ok {
+		x, ok, err := fv.Field(name)
+		if err != nil {
+			f.trapErr(err)
+		}
+		if ok {
+			return x, nil
+		}
+	}
 	fv, fdepth, fieldOK := hostField(hv, name, framePkgPath(f))
 	m := hostbridge.RVOf(hv).MethodByName(name)
 	if fieldOK && fdepth == 0 {
@@ -1498,6 +1507,15 @@ func (v *VM) setField(f *frame, base runtime.Value, name string, val runtime.Val
 	case *runtime.GoValue:
 		// host struct behind a pointer: `cmd.Dir = "sub"` writes through
 		// reflection so intrinsics like os/exec stay wired to scripts.
+		if fv, ok := b.V.(runtime.FieldView); ok {
+			ok, err := fv.SetField(name, val)
+			if err != nil {
+				f.trapErr(fmt.Errorf("set field %s: %w", name, err))
+			}
+			if ok {
+				return
+			}
+		}
 		fs, synced := b.V.(runtime.FieldSyncer)
 		if synced {
 			fs.LoadFields()
@@ -2520,11 +2538,11 @@ func (v *VM) mapKeyOperand(f *frame, td *runtime.TypeDef, idx runtime.Value) run
 			return k
 		}
 		u := runtime.Unwrap(k)
-		if n, ok := k.(*runtime.Named); ok && hostbridge.BasicKeyPayload(u) {
-			// a named basic key (`map[K]V`, map[time.Month]V) keeps its
-			// tag: the map hashes the payload (runtime.CanonicalKey
+		if n, ok := k.(*runtime.Named); ok && (hostbridge.BasicKeyPayload(u) || !isGoValue(u)) {
+			// a key of a defined type (`map[K]V`, map[time.Month]V) keeps
+			// its tag: the map hashes the payload (runtime.CanonicalKey
 			// unwraps), while range, fmt and every reader of the
-			// stored key see a K, not the bare int.
+			// stored key see a K, not the bare int or struct.
 			return n
 		}
 		// a boxed host named basic under its twin's key type keys like
@@ -2926,7 +2944,16 @@ func (v *VM) slice(f *frame, base, lo, hi, max runtime.Value) runtime.Value {
 		if _, _, isView := hostbridge.SliceViewOf(n); isView {
 			return runtime.Tag(n.Typ, part) // part of a net.Buffers is one
 		}
+		if _, isStr := part.(string); isStr && n.Typ != nil && n.Typ.Kind != runtime.KindInterface && !n.Typ.IfaceBase {
+			return runtime.Tag(n.Typ, part) // a substring keeps the type of the string
+		}
 		return part
+	}
+	if rt, ok := runtime.NamedScalar(base); ok && rt.Kind() == hostbridge.KindString {
+		// a bare template.HTML
+		if part, ok := runtime.LikeNamedScalar(base, v.slice(f, runtime.PlainScalar(base), lo, hi, max)); ok {
+			return part
+		}
 	}
 	three := max != runtime.NIL && max != nil
 	switch b := base.(type) {

@@ -90,6 +90,9 @@ func (c *compiler) fixedTarget(e ast.Expr) bool {
 
 // sliceOperands is valueList for the operands of a slice expression.
 func (c *compiler) sliceOperands(x *ast.SliceExpr) *ast.SliceExpr {
+	if res := c.earlyBounds(x); res != nil {
+		return res
+	}
 	es := []ast.Expr{x.X}
 	for _, e := range []ast.Expr{x.Low, x.High, x.Max} {
 		if e != nil {
@@ -107,6 +110,41 @@ func (c *compiler) sliceOperands(x *ast.SliceExpr) *ast.SliceExpr {
 		}
 	}
 	return &res
+}
+
+// earlyBounds handles a slice expression whose bound is followed by one with
+// a call, as in `s[l.pos-1 : l.scan()]`. gc copies each bound in turn before
+// it evaluates the next, except for a plain variable, which it reads at the
+// end. It returns nil when the order makes no difference.
+func (c *compiler) earlyBounds(x *ast.SliceExpr) *ast.SliceExpr {
+	calls := func(e ast.Expr) bool {
+		return e != nil && len(c.hoistedArgCalls(e))+len(c.undecidableCalls(e)) > 0
+	}
+	early := func(e ast.Expr) bool {
+		if e == nil || c.isConstExpr(e) {
+			return false
+		}
+		_, plain := ast.Unparen(e).(*ast.Ident)
+		return !plain
+	}
+	res := *x
+	if early(x.Low) && (calls(x.High) || calls(x.Max)) || early(x.High) && calls(x.Max) {
+		if calls(x.X) {
+			subs, ok := c.hoistEagerOps([]ast.Expr{x.X}, "$val", nil)
+			if ok {
+				res.X = subs[0]
+			} else {
+				res.X = &ast.Ident{Name: c.scratch(x.X, "$val"), NamePos: x.X.Pos()}
+			}
+		}
+		for _, b := range []*ast.Expr{&res.Low, &res.High, &res.Max} {
+			if early(*b) {
+				*b = &ast.Ident{Name: c.scratch(*b, "$val"), NamePos: (*b).Pos()}
+			}
+		}
+		return &res
+	}
+	return nil
 }
 
 // lateCallee returns the operand of the callee fun that a call among the

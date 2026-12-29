@@ -1,0 +1,6 @@
+"\xff\xfeB0=\xd8" 6
+[65279 12354 55357]
+2 6
+hel el
+true true
+runtime error: unsafe.String: len out of range

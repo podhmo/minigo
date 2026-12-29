@@ -680,8 +680,48 @@ func (v *VM) numberFormat(td *runtime.TypeDef) int {
 		return 8
 	case "float64":
 		return 9
+	case "bool":
+		return 10
 	}
 	return 0
+}
+
+// numberView returns the pointer to the number of type et whose bytes start
+// at the number, or the array of numbers, that ref points to:
+// (*uint32)(unsafe.Pointer(&b[i])). It is nil when ref points to neither, et
+// is no number, or the two are stored alike.
+func (v *VM) numberView(ref runtime.Value, et *runtime.TypeDef) runtime.Value {
+	if v.isArray(et) || v.numberFormat(et) == 0 {
+		return nil
+	}
+	x, ok := runtime.Deref(ref)
+	if !ok {
+		return nil
+	}
+	st := v.pointeeTag(ref)
+	if a, ok := runtime.Unwrap(x).(*runtime.Slice); ok {
+		if !v.isArray(a.Typ) || a.Len() == 0 {
+			return nil
+		}
+		ref, x, st = &runtime.IndexRef{Base: a, Key: int64(0)}, a.Elem(0), v.elemTypedef(v.topFrame(), a.Typ)
+	}
+	if st == nil {
+		st = v.TypeOf(x)
+	}
+	if st == nil || v.isArray(st) {
+		return nil
+	}
+	if from := v.numberFormat(st); from == 0 || from == v.numberFormat(et) {
+		return nil
+	}
+	if p, ok := runtime.NewNumberPtr(runtime.Unwrap(ref), v.underlyingShape(st), v.underlyingShape(et), et); ok {
+		return p
+	}
+	return nil
+}
+
+func (v *VM) isArray(td *runtime.TypeDef) bool {
+	return runtime.ArrayTypedef(v.peelNamed(td))
 }
 
 // arrayAt returns the pointer to the array of type at that starts at the
@@ -1075,6 +1115,9 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			}
 		}
 	}
+	if np, ok := runtime.NumberPtrOf(x); ok && srcUnsafe {
+		x = np.Origin()
+	}
 	if !isScriptRef(x) && !(srcUnsafe && hostPtrBox(x)) {
 		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 	}
@@ -1085,6 +1128,11 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 		if err == nil && et != nil {
 			if ref := v.leadingField(x, et); ref != nil {
 				x = ref
+			}
+		}
+		if err == nil && et != nil {
+			if p := v.numberView(x, et); p != nil {
+				return runtime.Tag(td, p), nil
 			}
 		}
 		if err == nil && et != nil && v.otherLayout(x, et) {
@@ -1112,6 +1160,10 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			// `type SV string`'s underlying).
 			if et, err := v.H.ElemOf(v.peelNamed(td)); err == nil && declaredType(et) {
 				dv, _ := runtime.Deref(x)
+				if rt, ok := runtime.NamedScalar(dv); ok {
+					// a bare time.Duration has the shape of an int64
+					dv = runtime.Tag(v.builtinTypedef(rt.Kind().String()), runtime.PlainScalar(dv))
+				}
 				if !v.pointeeIsHostType(x, et) && !v.pointeeShapeEq(dv, et) {
 					return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 				}
@@ -1136,7 +1188,26 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 		return runtime.Tag(td, x), nil
 	}
 	if v.H.ElemOf != nil {
-		if et, err := v.H.ElemOf(td); err == nil && et != nil &&
+		if ptag == nil {
+			// `d := 3 * time.Second` holds a bare time.Duration
+			if dv, ok := runtime.Deref(x); ok {
+				if _, ok := runtime.NamedScalar(dv); ok {
+					return runtime.Tag(td, x), nil
+				}
+			}
+			if srcUnsafe {
+				ptag = v.pointeeTag(x)
+			}
+		}
+		et, err := v.H.ElemOf(td)
+		if err == nil && et != nil && ptag != nil && v.sameTypeDef(ptag, et) {
+			// the pointer that &x gives, which is another interface value
+			// and map key once it has a tag
+			if _, tagged := x.(*runtime.Named); !tagged {
+				return x, nil
+			}
+		}
+		if err == nil && et != nil &&
 			(declaredType(et) || (ptag != nil && !v.sameTypeDef(ptag, et) && !v.sameTypeDef(ptag, v.peelAlias(et)))) {
 			return runtime.Tag(td, x), nil
 		}
@@ -1344,6 +1415,21 @@ func (v *VM) coerceConcrete(f *frame, x runtime.Value, td *runtime.TypeDef) runt
 				switch n.V.(type) {
 				case *runtime.Function, *runtime.Closure, *runtime.BoundMethod, *runtime.BuiltinFunc:
 					return n.V
+				case *runtime.Map, *runtime.Chan:
+					return stampContainerTyp(n.V, td)
+				case *runtime.Cell, *runtime.FieldRef, *runtime.IndexRef, *runtime.DerefRef:
+					if et, err := v.H.ElemOf(td); err == nil && et != nil && tagIsNamed(n.Typ) {
+						pt := v.pointeeTag(n.V)
+						if pt == nil {
+							if x, ok := runtime.Deref(n.V); ok {
+								pt = v.TypeOf(x)
+							}
+						}
+						if pt != nil && !v.sameTypeDef(pt, et) {
+							return runtime.Tag(td, n.V) // a converted pointer
+						}
+						return n.V
+					}
 				}
 				if s, ok := runtime.Unwrap(n.V).(*runtime.Slice); ok &&
 					runtime.ArrayTypedef(n.Typ) && runtime.ArrayTypedef(td) {

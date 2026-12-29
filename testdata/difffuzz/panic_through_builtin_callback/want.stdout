@@ -1,0 +1,16 @@
+delete ex true
+index ex true
+map ex true
+once ex true
+sort ex true
+sortslice ex true
+sortfunc ex true
+mapdel ex true
+makefunc ex true
+makefunccall ex true
+fieldbyname ex true
+range ex true
+fields ex true
+collect ex true
+oncefunc ex true
+swapper ex true

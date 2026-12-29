@@ -386,6 +386,10 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 		}
 		ur = n.V
 	}
+	if np, ok := runtime.NumberPtrOf(ur); ok {
+		np.Store(v.coerce(f, val, np.Typ()))
+		return
+	}
 	if c, ok := ur.(*runtime.Cell); ok {
 		c.Prepare()
 		if c.ReadOnly {
@@ -404,6 +408,11 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 				}
 			}
 			val = v.convertedPtrStore(f, ptrTd, val, storageTd)
+			if storageTd == nil {
+				if sv, ok := runtime.LikeNamedScalar(c.Elem, val); ok {
+					val = sv // the variable stays a time.Duration
+				}
+			}
 		} else if c.Typ != nil {
 			val = v.coerce(f, val, c.Typ)
 		}
@@ -441,6 +450,38 @@ func (v *VM) setIndirect(f *frame, ref, val runtime.Value) {
 	if !runtime.SetRef(ref, val) {
 		f.trap("indirect store to non-pointer %T", ref)
 	}
+}
+
+// readConverted returns dv, the value a pointer of type ptrTd points at, as
+// the element type of ptrTd. A converted pointer re-types the storage on
+// read: `(*uval)(&u)` reads the uint as uval.
+func (v *VM) readConverted(f *frame, ptrTd *runtime.TypeDef, dv runtime.Value) runtime.Value {
+	if v.unsafePtrTd(ptrTd) {
+		// gc rejects `*u` ("cannot indirect u") —
+		// converting back to *T is the only dereference.
+		f.trap("cannot indirect %s", tdName(ptrTd))
+	}
+	et := v.elemTypedef(f, ptrTd)
+	if et == nil {
+		return dv
+	}
+	if ut := v.peelNamed(et); ut != nil && ut.HostNew == nil && et.HostScalar == nil && ut.Kind != runtime.KindInterface && !et.IfaceBase {
+		// *(*int64)(&d) of a time.Duration
+		pv := runtime.Unwrap(dv)
+		if _, ok := runtime.NamedScalar(pv); ok {
+			return v.coerce(f, runtime.PlainScalar(pv), et)
+		}
+	}
+	// The conversion already proved the pointee shapes identical, so
+	// re-tag rather than coerce — assignability would reject two named
+	// types.
+	if dtd := v.typeOfValue(dv); dtd != nil && tagIsNamed(et) && v.tdShapeEq(dtd, et) {
+		if _, isNil := asTypedNil(dv); isNil {
+			return &runtime.TypedNil{Typ: et}
+		}
+		return runtime.Tag(et, dv) // Tag unwraps internally
+	}
+	return v.coerce(f, dv, et)
 }
 
 // convertedPtrStore computes the stored representation of a write made

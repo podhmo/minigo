@@ -9,10 +9,10 @@ import (
 	"github.com/podhmo/minigo/internal/runtime"
 )
 
-// sliceView matches unsafe.Slice(p, n) for a p of a pointer type the
-// compiler knows, and returns that type.
-func (c *compiler) sliceView(x *ast.CallExpr) *ast.StarExpr {
-	if len(x.Args) != 2 || !c.unsafeFunc(x.Fun, "Slice") || c.unsafeName() == "" {
+// sliceView matches unsafe.Slice(p, n), or the String that fn names, for a p
+// of a pointer type the compiler knows, and returns that type.
+func (c *compiler) sliceView(x *ast.CallExpr, fn string) *ast.StarExpr {
+	if len(x.Args) != 2 || !c.unsafeFunc(x.Fun, fn) || c.unsafeName() == "" {
 		return nil
 	}
 	conv, ok := ast.Unparen(x.Args[0]).(*ast.CallExpr)

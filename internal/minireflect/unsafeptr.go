@@ -4,7 +4,6 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
-	"math"
 	"reflect"
 	"sync"
 
@@ -196,6 +195,9 @@ func (e *Env) emptyFieldAt(ref runtime.Value, off int64, t *RType) runtime.Value
 // value or the integer a uintptr conversion gave one.
 func scriptPointer(vc runtime.VMCaller, p runtime.Value) (runtime.Value, bool) {
 	p = runtime.Unwrap(p)
+	if np, ok := runtime.NumberPtrOf(p); ok {
+		return np.Origin(), true
+	}
 	if gv, ok := p.(*runtime.GoValue); ok {
 		if h, ok := gv.V.(*headerVar); ok {
 			return h.ref, true
@@ -364,8 +366,10 @@ func (h *hostAddrs) find(p runtime.Value, t *RType) (reflect.Value, bool) {
 //   - a number as a number of another type and at most its size
 //   - several bytes of a []byte or a byte array as a number, or as an array
 //     or a struct of numbers
+//   - a number as an array of numbers of at most its size
 //   - a struct as one with the same field types under other names
 //   - a struct or an array as its first field or element
+//   - a slice or a map of interface values as one of another interface type
 //
 // ok is false when the two have the same layout or p is none of these.
 func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value) (view runtime.Value, ok bool, err error) {
@@ -458,6 +462,16 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 				data = runtime.NIL
 			}
 			return cell(runtime.Tag(td, data))
+		case isNumKind(sk) && tk == reflect.Array && e.isNumbers(td):
+			if t.sizeOf() > s.sizeOf() {
+				return nil, false, fmt.Errorf("unsafe: reading a %s as a %s goes past its end", s.String(), t.String())
+			}
+			mem := binary.LittleEndian.AppendUint64(nil, bitsOf(sk, x))
+			v, err := e.decode(vc, td, vc.Zero(td), runtime.NewByteSlice(mem, nil), 0)
+			if err != nil {
+				return nil, false, err
+			}
+			return cell(v)
 		case isNumKind(sk) && isNumKind(tk):
 			if sk == tk {
 				return nil, false, nil
@@ -467,7 +481,7 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 				for j := range t.sizeOf() {
 					b[j] = byte(intOf(runtime.Unwrap(s.Elem(i + int64(j)))))
 				}
-				v, err := vc.Convert(td, numOf(tk, binary.LittleEndian.Uint64(b[:])))
+				v, err := vc.Convert(td, runtime.NumberOf(tk, binary.LittleEndian.Uint64(b[:])))
 				if err != nil {
 					return nil, false, err
 				}
@@ -476,11 +490,25 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			if t.sizeOf() > s.sizeOf() {
 				return nil, false, fmt.Errorf("unsafe: reading a %s as a %s goes past its end", s.String(), t.String())
 			}
-			v, err := vc.Convert(td, numOf(tk, bitsOf(sk, x)))
+			v, err := vc.Convert(td, runtime.NumberOf(tk, bitsOf(sk, x)))
 			if err != nil {
 				return nil, false, err
 			}
 			return cell(v)
+		case (sk == reflect.Slice || sk == reflect.Map) && sk == tk && e.ifaceElems(s, t):
+			switch x := x.(type) {
+			case *runtime.TypedNil:
+				return cell(&runtime.TypedNil{Typ: td})
+			case *runtime.Slice:
+				h := *x
+				h.Typ = td
+				return cell(&h)
+			case *runtime.Map:
+				h := x.Header()
+				h.Typ = td
+				return cell(h)
+			}
+			return nil, false, nil
 		case sk == reflect.Struct && tk == reflect.Struct && e.sameFields(src, td):
 			st, isStruct := x.(*runtime.Struct)
 			out, zeroed := runtime.Unwrap(vc.Zero(td)).(*runtime.Struct)
@@ -499,6 +527,14 @@ func ViewAs(h Hooks, vc runtime.VMCaller, ptd *runtime.TypeDef, p runtime.Value)
 			return nil, false, nil
 		}
 	}
+}
+
+// ifaceElems reports whether s and t, both slice or both map types, hold
+// interface values, of one key type for a map. Code overwrites a []any with
+// the elements of a []Node in place this way.
+func (e *Env) ifaceElems(s, t *RType) bool {
+	return s.Elem().Kind() == reflect.Interface && t.Elem().Kind() == reflect.Interface &&
+		(s.Kind() != reflect.Map || s.Key() == t.Key())
 }
 
 // bytesFrom finds the bytes that start at ref, a pointer to x of type td: x
@@ -574,7 +610,7 @@ func (e *Env) decode(vc runtime.VMCaller, td *runtime.TypeDef, v runtime.Value, 
 	for j := range int64(t.sizeOf()) {
 		b[j] = byte(intOf(runtime.Unwrap(s.Elem(i + j))))
 	}
-	return vc.Convert(td, numOf(t.Kind(), binary.LittleEndian.Uint64(b[:])))
+	return vc.Convert(td, runtime.NumberOf(t.Kind(), binary.LittleEndian.Uint64(b[:])))
 }
 
 // ViewSlice is unsafe.Slice(p, n) for a pointer p of type *T that points at
@@ -629,7 +665,7 @@ func ViewSlice(h Hooks, vc runtime.VMCaller, ptd, typ *runtime.TypeDef, p runtim
 	}
 	elems := make([]runtime.Value, n)
 	for i := range elems {
-		if elems[i], err = vc.Convert(td, numOf(t.Kind(), binary.LittleEndian.Uint64(append(mem[int64(i)*tsize:int64(i+1)*tsize:int64(i+1)*tsize], make([]byte, 8)...)))); err != nil {
+		if elems[i], err = vc.Convert(td, runtime.NumberOf(t.Kind(), binary.LittleEndian.Uint64(append(mem[int64(i)*tsize:int64(i+1)*tsize:int64(i+1)*tsize], make([]byte, 8)...)))); err != nil {
 			return nil, false, err
 		}
 	}
@@ -712,7 +748,7 @@ func stringPtr(p runtime.Value) *runtime.StringPtr {
 func isHeaderKind(k reflect.Kind) bool { return k == reflect.String || k == reflect.Slice }
 
 func isNumKind(k reflect.Kind) bool {
-	return reflect.Int <= k && k <= reflect.Float64
+	return reflect.Bool <= k && k <= reflect.Float64
 }
 
 // isHeader reports whether the struct type td is laid out like a string
@@ -860,24 +896,15 @@ func (e *Env) headerOf(vc runtime.VMCaller, td *runtime.TypeDef, x runtime.Value
 
 // bitsOf returns the memory of x, a number of kind k.
 func bitsOf(k reflect.Kind, x runtime.Value) uint64 {
-	switch f, isFloat := x.(float64); {
-	case !isFloat:
-		return uint64(intOf(x))
-	case k == reflect.Float32:
-		return uint64(math.Float32bits(float32(f)))
-	default:
-		return math.Float64bits(f)
+	if bits, ok := runtime.NumberBits(k, x); ok {
+		return bits
 	}
+	return uint64(intOf(x))
 }
 
-// numOf returns the number of kind k whose memory starts with bits, on a
-// little-endian machine.
-func numOf(k reflect.Kind, bits uint64) runtime.Value {
-	switch k {
-	case reflect.Float32:
-		return float64(math.Float32frombits(uint32(bits)))
-	case reflect.Float64:
-		return math.Float64frombits(bits)
-	}
-	return int64(bits)
+// IsArrayPtr reports whether ptd is a type *[N]T.
+func IsArrayPtr(h Hooks, ptd *runtime.TypeDef) bool {
+	e := &Env{h: h}
+	td := e.elemOf(ptd)
+	return td != nil && e.rtypeOf(td).Kind() == reflect.Array
 }

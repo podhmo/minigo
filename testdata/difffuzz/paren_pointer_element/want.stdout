@@ -1,0 +1,6 @@
+[]*int{(*int)(nil)} []*int map[string]*int chan *int **int func(*int) *int *int
+true true
+true
+[2]*int{(*int)(nil), (*int)(nil)}
+[][]int{[]int(nil)}
+true

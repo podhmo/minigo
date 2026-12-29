@@ -182,6 +182,22 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 		namedDone = true
 		return named
 	}
+	// unnamedElem is the element type when it is an unnamed map, slice or
+	// channel type.
+	unnamedElem := func() *runtime.TypeDef {
+		if rtyp == nil {
+			return nil
+		}
+		t, err := v.ElemOf(rtyp)
+		if err != nil || t == nil || t.Name != "" || t.Spec != nil {
+			return nil
+		}
+		switch t.Kind {
+		case runtime.KindMap, runtime.KindSlice, runtime.KindChan:
+			return t
+		}
+		return nil
+	}
 	// A compact byte append usually needs no element values at all: the
 	// operands are already byte-shaped constants or scalar values. Scan
 	// them without materializing the []runtime.Value conversion buffer;
@@ -268,6 +284,19 @@ func appendFn(v runtime.VMCaller, args []runtime.Value) (runtime.Value, error) {
 								return nil, err
 							}
 							a = cv
+						}
+					} else if n, ok := a.(*runtime.Named); ok && i < len(args)-1 && n.Typ != nil && n.Typ.Kind != runtime.KindNamedBasic {
+						// append(chans, C(ch)) on a []chan int stores a
+						// chan int; elements of a slice have the type
+						switch n.V.(type) {
+						case *runtime.Chan, *runtime.Map, *runtime.Slice:
+							if et := unnamedElem(); et != nil {
+								cv, err := v.Convert(et, a)
+								if err != nil {
+									return nil, err
+								}
+								a = cv
+							}
 						}
 					}
 				}
