@@ -1018,7 +1018,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 		}
 		return x, nil
 	}
-	if _, ok := runtime.Deref(x); !ok && srcUnsafe {
+	if !isScriptRef(x) && srcUnsafe {
 		// an address-valued pointer (uintptr -> unsafe.Pointer): revive
 		// the referent the mint recorded, like gc dereferencing a still-
 		// valid address. Only an integer payload addresses the table —
@@ -1040,7 +1040,7 @@ func (v *VM) convertPointer(td *runtime.TypeDef, x runtime.Value, srcUnsafe bool
 			}
 		}
 	}
-	if _, ok := runtime.Deref(x); !ok && !(srcUnsafe && hostPtrBox(x)) {
+	if !isScriptRef(x) && !(srcUnsafe && hostPtrBox(x)) {
 		return nil, fmt.Errorf("cannot convert %s to %s", typeNameOf(x), tdName(td))
 	}
 	if srcUnsafe && v.H.ElemOf != nil {
