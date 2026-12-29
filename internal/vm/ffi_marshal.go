@@ -321,8 +321,10 @@ func templateCallableNout(m *runtime.Function) int {
 		return 0
 	}
 	ft := m.Decl.Type
-	if ft.Params != nil && len(ft.Params.List) > 0 {
-		return 0
+	if n := ft.Params.NumFields(); n > 0 {
+		if _, variadic := ft.Params.List[0].Type.(*ast.Ellipsis); n > 1 || !variadic {
+			return 0
+		}
 	}
 	if ft.Results == nil || len(ft.Results.List) == 0 {
 		return 0

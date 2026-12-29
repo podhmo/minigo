@@ -162,7 +162,9 @@ migration; history above that point lives in the source repository.
 - [-] **a template calls every method of a script value it is given** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §2): the bound `text/template` and `html/template` receive a script struct as a struct whose fields hold the results of its methods without parameters.
   - fixed: only methods whose names occur in the template are called, and values print through the script's own `String`, `Error` and `MarshalJSON`.
   - [ ] a named method is called before the template runs, even when the action that names it is not reached.
-  - [ ] a method with parameters (`{{.Add 1 2}}`) fails with "has arguments but cannot be invoked as function", and a method that returns an error does not stop the template with that error.
+  - fixed: a method with parameters (`{{.Add 1 2}}`, `{{3 | .Add}}`) and a func field (`{{call .F 1}}`) of a script value.
+  - [ ] a niladic method that returns an error does not stop the template with that error, and a method that needs arguments is true in `{{if .Add}}` instead of an error.
+  - [ ] a nil script pointer arrives as an untyped nil: `reflect.ValueOf(.)` in a template function is invalid, and errors name neither its type nor that of a script struct.
   - [ ] `{{html .M}}` for a map of script values prints an address in `html/template`.
   - [ ] a host function other than a template that takes `any` still gets the results of all such methods.
 

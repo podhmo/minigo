@@ -1,0 +1,7 @@
+2 4
+2 0
+1 0
+0 true
+2
+main.H main.C main.M
+[]uint8 map[string]int func() int

@@ -1,0 +1,7 @@
+map[a:1] [p 1] [x y]
+map[a:2 n:q] [1 w] [z y]
+map[a:2] [1 w] [y z]
+map[a:2] [1 w] y,z,map[a:2 n:q] [w w] [z z]
+map[a:2] [w w] [z z]
+map[a:2] [w w] [z z]
+map[l:[w w] m:map[a:2] s:[z z]]

@@ -34,6 +34,8 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 		"FuncMap":    funcMap, // html/template.FuncMap aliases text/template's
 		"ParseFS":    &runtime.GoValue{V: ht.ParseFS},
 		"ParseFiles": &runtime.GoValue{V: ht.ParseFiles},
+		"ParseGlob":  &runtime.GoValue{V: ht.ParseGlob},
+		"Error":      stdlib.HostType("html/template.Error", func() any { return &ht.Error{} }),
 		"HTML":       htmlContent("HTML", ht.HTML("")),
 		"HTMLAttr":   htmlContent("HTMLAttr", ht.HTMLAttr("")),
 		"JS":         htmlContent("JS", ht.JS("")),

@@ -593,7 +593,12 @@ func hostMethodBox(hv any, name string, m hostbridge.Value, slot *hostSelSlot) *
 	}
 	if hostbridge.IsTemplateRun(hv, name) {
 		call = func(vc runtime.VMCaller, args []runtime.Value) (r runtime.Value, err error) {
-			marshalHost.RunTemplate(hv, templatePrint(vc), func() { r, err = callReflectFunc(name, m, vc, args) })
+			respell := marshalHost.RunTemplate(hv, templateHooks(vc), func() { r, err = callReflectFunc(name, m, vc, args) })
+			if gv, ok := r.(*runtime.GoValue); ok {
+				if e, ok := gv.V.(error); ok {
+					r = &runtime.GoValue{V: respell(e)}
+				}
+			}
 			return r, err
 		}
 	}

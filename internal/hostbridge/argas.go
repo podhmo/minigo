@@ -84,6 +84,11 @@ func Lift(x runtime.Value, td *runtime.TypeDef, h *ArgAsHooks, depth int) runtim
 					break
 				}
 			}
+			if _, isArr := h.ArrayLen(utd); !isArr && !s.Virtual() && emptyIfaceTyp(h.ElemOf(utd)) {
+				// nor does an element that stays an `any`
+				x = runtime.ReheaderSlice(s, nil)
+				break
+			}
 			// a host-projected []T (Host set: `buf.Bytes()`, a FuncMap
 			// round-trip) carries untagged elements like []any does —
 			// lift them to the declared element type.
@@ -130,6 +135,11 @@ func Lift(x runtime.Value, td *runtime.TypeDef, h *ArgAsHooks, depth int) runtim
 		}
 	}
 	return r
+}
+
+// emptyIfaceTyp reports whether td is any or interface{}.
+func emptyIfaceTyp(td *runtime.TypeDef) bool {
+	return td != nil && td.Kind == runtime.KindInterface && td.Spec == nil && len(td.MReqs) == 0
 }
 
 // hostGenericTyp reports whether td is the type a generic host

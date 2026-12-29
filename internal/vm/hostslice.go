@@ -196,6 +196,9 @@ func (v *VM) assignSliceView(x runtime.Value, td *runtime.TypeDef) (runtime.Valu
 		return nil, false
 	}
 	if toHost {
+		if s.Host.IsValid() && s.Host.Type().ConvertibleTo(rt) {
+			return runtime.Tag(td, &runtime.GoValue{V: s.Host.Convert(rt).Interface()}), true
+		}
 		return runtime.Tag(td, s), true
 	}
 	return runtime.ReheaderSlice(s, td), true

@@ -25,8 +25,10 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, funcMap *runtime.TypeDef) {
 			}
 			return &runtime.GoValue{V: stdtemplate.New(stdlib.Str(a[0])).Funcs(PrintFuncs(vc))}, nil
 		}, stdtemplate.New),
-		"Must":    stdlib.TemplateMust("template.Must", stdtemplate.Must),
-		"FuncMap": funcMap,
+		"Must":      stdlib.TemplateMust("template.Must", stdtemplate.Must),
+		"FuncMap":   funcMap,
+		"ExecError": stdlib.HostType("text/template.ExecError", func() any { return stdtemplate.ExecError{} }),
+		"ParseGlob": &runtime.GoValue{V: stdtemplate.ParseGlob},
 		// a boxed host func: the fsys arg marshals through
 		// callReflectFunc's fs.FS adaptation, so a script embed.FS (or
 		// any script type declaring Open) works as stdtemplate.ParseFS's
