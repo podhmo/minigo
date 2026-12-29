@@ -112,10 +112,10 @@ migration; history above that point lives in the source repository.
 
 - [ ] **perf: cache builtin typedefs on the VM** ([docs/sketch/ja/improvement-ideas.md](./docs/sketch/ja/improvement-ideas.md) P2): cache builtin typedefs on the VM so that `VM.builtinTypedef` calls stop taking the environment lock.
 
-- [-] **perf: slow public-library tests, second season** ([#1747](https://github.com/podhmo/minigo/issues/1747)): the causes that could be narrowed down are fixed: arithmetic on the 64-bit unsigned types, reads of another package's names, calls of small host functions, and calls of the `reflect` accessors.
-  - [ ] a loop that fills a byte slice (`for i := range b { b[i] = 0 }`) runs one element at a time; x/mod zip `TestCreateSizeLimits` clears 500MB this way. gc compiles this shape to a memory clear.
-  - [ ] remember that a pointer to a struct type fits a declared type (`coerceStore`): a prototype took 3% to 6% off the goldmark tests.
-  - [ ] in the remaining tests the time is spread over all instructions ([measurements](https://github.com/podhmo/minigo/issues/1747#issuecomment-8176681034)). The two goldmark tests of deeply nested lists would take 420 and 700 seconds.
+- [-] **perf: slow public-library tests, second season** ([#1747](https://github.com/podhmo/minigo/issues/1747)): of the 43 tests, 20 pass within 60 seconds, 15 pass more slowly, and two goldmark tests of deeply nested lists do not end in 300 seconds ([measurements on f70e964](https://github.com/podhmo/minigo/issues/1747#issuecomment-8177573444)). No candidate below brings those two under 60 seconds.
+  - [ ] remember that a struct, a pointer to one or a slice fits a declared type (`coerceStore`): on shortened copies, 2% to 6% off the goldmark tests and 4% off sjson.
+  - [ ] a loop that fills a byte slice (`for i := range b { b[i] = 0 }`) runs one element at a time; x/mod zip `TestCreateSizeLimits` clears 500MB this way and takes 264 seconds. gc compiles this shape to a memory clear.
+  - [ ] libtests still skips tests that now pass within seconds: try to remove three of testify, goldmark's `TestManyDecl…`, `TestManyComment…` and `TestManyProcessingInstruction…`, and regexp2 `TestMono_Basics` from `skip.tsv`.
 
 - [ ] **a panic in a script `Write` or `Read` is lost after a host `Reset`** (found in #1747): `w := bufio.NewWriter(io.Discard); w.Reset(p); w.Flush()` returns the panic of `p.Write` as an error, where Go panics; `(*flate.Writer).Reset` and `(*bufio.Reader).Reset` do the same. The proxy that the constructors use panics; the one for the arguments of host methods (`scriptIface`) returns the error, because a host goroutine may be the caller. The arguments of host methods also lose the type of a typed nil: a nil `*T` whose `Write` accepts a nil receiver works in `flate.NewWriter(w, 1)` but not in `Reset(w)`.
 
@@ -203,7 +203,7 @@ migration; history above that point lives in the source repository.
 - [-] **Use-case-fuzz leftovers** (deferred; [docs/sketch/ja/fuzz-usecase.md](./docs/sketch/ja/fuzz-usecase.md) §2-3): run the minigo-usecasefuzz corpus again after each boundary-affecting round. On f70e964 all 46 cases pass except lim-cgo (cgo is unsupported, so its driver never registers).
   - [ ] **reflect-facade leftovers** ([docs/sketch/ja/experiment-yaml-reflect.md](./docs/sketch/ja/experiment-yaml-reflect.md) §5): decide whether to flip `net/url`'s default from the escapes-only intrinsic to source interpretation. `internal/*` knob packages may want a shared stub layer if more stdlib source paths need them.
 
-- [-] **difffuzz harness** ([docs/sketch/ja/difffuzz-harness.md](./docs/sketch/ja/difffuzz-harness.md); fix loop: `.claude/skills/difffuzz`): the harness is landed and `testdata/difffuzz` has no pending case. Open work is new findings, from generated probes and from the `$GOROOT/test` corpus of §3.3.
+- [-] **difffuzz harness** ([docs/sketch/ja/difffuzz-harness.md](./docs/sketch/ja/difffuzz-harness.md); fix loop: `.claude/skills/difffuzz`): the harness is landed. Open work is the `PENDING` cases under `testdata/difffuzz` and new findings from generated probes.
 
 - [-] **a member missing from a bound package traps `undefined`**: the bound table hides the source declaration, and there is no fall-through per member (`os.NewFile`, `net.ListenUnixgram`, `testing.RunTests`). Add a `Bind` entry for each one that a real program needs.
 
