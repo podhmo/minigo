@@ -95,12 +95,6 @@ migration; history above that point lives in the source repository.
 
 ### Performance
 
-- [x] **starting a `range` over a map costs time proportional to its size** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4, `$GOROOT/test/maplinear.go`): taking elements out of a work set one by one, `for len(m) > 0 { for k := range m { delete(m, k); break } }`, is quadratic. 10,000 elements take 5.0 seconds, and 1.2 milliseconds in go. Take the keys lazily instead of all at the start.
-
-- [x] **`sort.SearchInts`, `SearchStrings` and `SearchFloat64s` copy the whole slice on every call** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): 10 ms for 100,000 elements, and 94 ns in go. `slices.BinarySearch` reads the script slice in place; do the same.
-
-- [x] **bind `crypto/md5`, `crypto/sha1` and `crypto/sha512`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): hashing 1 MB takes 2 to 8 seconds interpreted. `crypto/sha256` is bound and takes 1.4 ms.
-
 - [ ] **bind `go/format`** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §5): `format.Source` of a 10 KB file takes 1.7 seconds interpreted, and `examples/minigo-generate` already binds it by hand. Decide what `format.Node` does with nodes of the interpreted `go/ast`.
 
 - [-] **range-over-func pays a Go call per element; no compiler lowering**: `for k := range maps.Keys(m)` now drives the loop body straight from the native producer (`BuiltinFunc.DirectYield`), and a seq whose elements exist up front (`SeqSource.Materialized` — `slices.Values`, `strings.SplitSeq`, `SeqOf`-built producers) ranges through a plain slice iterator (`'q'` kind), no per-element call. A script-written `iter.Seq` still goes through `VMCaller.Call` per element (~2x): lowering it needs a cheaper VM call path for script yields, or coroutine lowering in the compiler.
@@ -127,8 +121,6 @@ migration; history above that point lives in the source repository.
 
 - [ ] **a panic in a script `Write` or `Read` is lost after a host `Reset`** (found in #1747): `w := bufio.NewWriter(io.Discard); w.Reset(p); w.Flush()` returns the panic of `p.Write` as an error, where Go panics; `(*flate.Writer).Reset` and `(*bufio.Reader).Reset` do the same. The proxy that the constructors use panics; the one for the arguments of host methods (`scriptIface`) returns the error, because a host goroutine may be the caller. The arguments of host methods also lose the type of a typed nil: a nil `*T` whose `Write` accepts a nil receiver works in `flate.NewWriter(w, 1)` but not in `Reset(w)`.
 
-- [x] **generated error types of bound packages have no methods** (found in #1747): `base64.CorruptInputError(3).Error()` traps, and `err.(base64.CorruptInputError)` is false for an error that `DecodeString` returned. `internal/cmd/genbind` writes a named basic without `HostScalar`; `compress/flate` sets it by hand.
-
 - [ ] **perf: prototype integer instructions that skip the type checks** ([docs/sketch/ja/investigation-vm-instruction-cost.md](./docs/sketch/ja/investigation-vm-instruction-cost.md)): a loop of `int` arithmetic takes about four times as long as in a minimal interpreter with the same boxed values, so most of an instruction is checking what it was given. Compare emitting typed instructions where the declaration decides with specializing an instruction after its first run. The result decides whether unboxed scalars are worth a change of `runtime.Value`.
 
 - [ ] **decide whether `cmd/minigo` collects garbage less often** ([docs/sketch/ja/investigation-vm-instruction-cost.md](./docs/sketch/ja/investigation-vm-instruction-cost.md) B): `GOGC=400` takes 11% off the same tests for 10 to 30 MB more memory. `docs/sketch/experiment-frame-path-perf.md` had decided against it for 6%. A `GOGC` set by the user has to win, and a library must not change it.
@@ -150,10 +142,6 @@ migration; history above that point lives in the source repository.
   - [ ] go-cmp's `internal/function` `TestNameOf`: 4 names differ; not isolated yet.
 
 - [ ] **what Go's own tests found** ([docs/sketch/ja/goroot-tests.md](./docs/sketch/ja/goroot-tests.md) §4), one line for each cause; each is pinned as `PENDING` in `testdata/difffuzz` under the name in parentheses. The first four return a wrong value without a trap.
-  - [x] `min` and `max` compare unsigned integers as signed: `min(uint(1<<63), 3)` is `1<<63` (`lang_min_max_uint`).
-  - [x] a float constant times a typed integer constant becomes a `float64`: `d := 1e3 * time.Millisecond` is not a `time.Duration` (`const_float_times_duration`).
-  - [x] a host `color.RGBA` in an interface arrives as `*color.RGBA`, so `c.(color.RGBA)` fails (`image_color_value_as_pointer`).
-  - [x] a panic in `MarshalJSON` of a value logged through `slog.NewJSONHandler` is lost: `{}` instead of `!PANIC: ...` (`slog_json_marshaler_panic`).
   - [ ] `bits.Div64` and its relatives panic with a nil value instead of a runtime error (`bits_div_panic_value`).
   - [ ] `reflect.Type.Bits` panics for `uintptr` (`reflect_uintptr_bits`).
   - [ ] an explicit pointer type argument, `from[T, *T](...)`, does not satisfy `interface{ Set(string); *B }` (`generic_pointer_constraint_explicit`).
@@ -173,8 +161,6 @@ migration; history above that point lives in the source repository.
   - [ ] a nil script pointer arrives as an untyped nil: `reflect.ValueOf(.)` in a template function is invalid, and errors name neither its type nor that of a script struct.
   - [ ] `{{html .M}}` for a map of script values prints an address in `html/template`.
   - [ ] a host function other than a template that takes `any` still gets the results of all such methods.
-
-- [x] **`minigo test`: `t.Chdir`**: not supported. `os.Chdir` of a script moves the working directory of its engine, so `t.Chdir` can do the same and restore it in a cleanup.
 
 - [ ] **what logrus and go-cmp still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §5): `reflect.StructOf` (go-cmp's `cmpopts.SortMaps`), and the frame limit (50,000), which go-cmp reaches before it detects a transformer that never ends. Three logrus tests start their own test binary, which `minigo test` does not have, and `TestCallerReportingOverhead` measures speed.
 
@@ -202,13 +188,11 @@ migration; history above that point lives in the source repository.
   - [ ] `&s[0]` of a number slice viewed as another type through `unsafe.Slice` traps when the view may be written or kept. Only a view that is read is a copy.
   - [ ] adding the offset of a zero-size last field to the address of its struct (`(*struct{})(unsafe.Pointer(uintptr(unsafe.Pointer(s)) + unsafe.Offsetof(s.Z)))`) traps with `cannot convert int to *struct{}`. `reflect.NewAt` on the field works.
   - [ ] `testing.RunTests` and `testing.InternalTest` are not bound (testify's `suite` tests of itself).
-  - [x] **a background goroutine can crash the host process when its program ends** (seen once in about ten runs of regexp2 `TestBacktrack_CatastrophicTimeout`): the unwind of a stopped goroutine (`procExit`) runs its deferred calls, so one that sleeps between `mu.Unlock()` and `mu.Lock()` under a `defer mu.Unlock()` unlocks twice, a fatal error of the host. Go runs no defers there, but skipping them would leave a mutex that a package variable holds locked for the next `Engine.Call`.
   - [ ] bitset, regexp2 and testify run out of the 60 seconds of a package; see [#1747](https://github.com/podhmo/minigo/issues/1747).
 - [ ] **what the fifth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §11), one line for each cause.
   - [ ] modern-go/reflect2 (json-iterator, about 50 tests) keeps a `*sliceHeader` of any slice, reads a map as an `unsafe.Pointer` and links to `reflect.mapiterinit` and `reflect.unsafe_New`. It is far from the commonly used forms of `unsafe`; decide whether to replace the package instead.
   - [ ] json-iterator encodes a struct whose one field is a nil pointer to an unsupported type as an error instead of `{"Obj":null}` (`Test_func_pointer_type/encode_null_is_valid`); not isolated yet.
   - [ ] an elided map literal inside a slice literal (`[]map[string]int{{"a": n}, f(&n)}`) reads `n` after the call, where go reads it before.
-  - [x] `b := func() []W { ... }()` followed by `b = named` leaves `b` with the named type.
   - [ ] in strict-lazy mode, `y := lib.V` for an interface variable of a package not yet indexed, then `y = "a"`, traps with `cannot use constant "a" as int`.
   - [ ] ulid, sprig and go-pretty have 14 tests that each need more than 12 seconds: random numbers, bcrypt, RSA keys and loops over all runes. json-iterator has one more.
 - [ ] **what the sixth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §13), one line for each cause.
@@ -245,13 +229,10 @@ migration; history above that point lives in the source repository.
   - [ ] goja's parser test nests deeper than the 50,000 calls a script may (`TestParseNestingDepth`).
   - [ ] `os.ProcAttr` is not bound (gopher-lua `TestGlua`). It waits for the decision on what a script may start.
   - [ ] gopher-lua's `TestLua` runs Lua's own test suite, 2.5 seconds under go, and needs more than 170 seconds.
-- [x] **a variable keeps the named type of a later value when its own type was inferred**: with `func Map[R any](f func() R) []R` and `type N []string`, `r := Map(func() string { return "" }); r = N{}` leaves `r` a `main.N` where go has a `[]string`. The compiler does not know the type of `r`, so it cannot emit the conversion.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.
 - [ ] **a type declared over another package's interface is not an interface to the VM** (found while fixing `reflect.Type.Implements`): with `type S fmt.Stringer`, `map[S]int{C(1): 1}` traps with "cannot use C as S". `identSpecIface` and `isIfaceTypeExpr` look at plain names only, so `TypeDef.IfaceBase` stays false for a selector.
-
-- [x] **a function without a body silently does nothing**: when a third-party package implements a function in assembly and has no `purego` version, a call that returns nothing is a no-op, so the caller continues with wrong data. It should trap and name the function.
 
 - [ ] **`--src fmt` cannot print a nil pointer field**: `fmt.Sprintf("%v", struct{ P *T }{})` traps with `cannot convert nil to uintptr`, because a nil `unsafe.Pointer` does not convert.
 
