@@ -393,3 +393,43 @@ minigo の利点が大きいのは、キャッシュのない最初の実行で�
 - `a = &a` のように自分を含む値の `reflect.TypeOf` と `reflect.ValueOf`。minigo ごと落ちていた。
 - map、チャネル、関数、スライスの `reflect.Value.UnsafePointer` の結果を、`unsafe.Pointer` の変数やフィールドに入れて比べること。map、チャネル、関数のものは見分けるためだけに使え、そこからメモリーを読もうとすると止まる。
 - `net.Interface{Index: 1}` と `template.ExecError{Name: "a"}` のリテラル。
+
+## 15. 8 回目の 10 ライブラリの結果
+
+終わりの条件を 8 度目に測った。最初の実行での一致は 1,601 件中 1,237 件（77.3%）で、90% には届かない。不一致 364 件のうち 348 件は、pongo2（127 件）と gomarkdown（221 件）による。
+
+| ライブラリ | 最初の一致 | 修正後 / 件数 | 残る原因 |
+|---|---|---|---|
+| asaskevich/govalidator v12.0.0 | 151 / 151 | 151 / 151 | |
+| jessevdk/go-flags v1.6.1 | 134 / 140 | 134 / 140 | 端末の幅を `unix.IoctlGetWinsize` で読むヘルプのテスト |
+| deckarep/golang-set v3.0.0 | 104 / 106 | 106 / 106 | |
+| flosch/pongo2 v8.2.0 | 248 / 375 | 372 / 375 | 処理時間の上限を確かめるテスト |
+| sony/gobreaker v2.4.0 | 9 / 9 | 9 / 9 | |
+| gomarkdown/markdown bcd2744 | 230 / 451 | 244 / 451 | 大きな入力を 2 秒以内に読むテストと、それによる時間切れ。深い入れ子のテスト 1 件は呼び出しの深さの上限（50,000） |
+| araddon/dateparse 6b43995 | 8 / 9 | 9 / 9 | |
+| alecthomas/kingpin v2.4.0 | 121 / 121 | 121 / 121 | |
+| cbroglie/mustache v1.4.2 | 20 / 20 | 20 / 20 | |
+| thoas/go-funk v0.9.3 | 212 / 219 | 219 / 219 | |
+
+- 10 個は、この文書とテストに名前が出てこないものから、測る前に選んで固定した。
+- 修正後の合計は 1,601 件中 1,385 件（86.5%）。1 パッケージの制限時間は、最初の実行が 100 秒、修正後が 170 秒。
+
+止まらずに違う答えを返していたのは次のとおり。どれも main にあった誤り。
+
+| 再現 | Go | minigo |
+|---|---|---|
+| nil の `*time.Time` や nil のインターフェースを埋め込んだ構造体の `json.Marshal` | nil ポインターの panic | `{"Time":null}` |
+| 関数の中で宣言した型 `Foo` で、`reflect.MapOf(Foo, struct{})` から作った map の `.(map[Foo]struct{})` | 成功 | 失敗 |
+| `reflect.TypeOf(&now).NumMethod()`（`now` は `time.Now()`） | `47` | `0` |
+| `time.Local = time.UTC` の後の `time.Unix(0, 0).Location()` | `UTC` | `Local` |
+
+ほかに、次のものが動くようになった。
+
+- `MarshalJSON`、`UnmarshalJSON`、`Read` などをホストの関数から呼ばれたときの panic を、スクリプトの `recover` で受け取ること。
+- `reflect.MakeFunc` で作った関数の型と、要素が `reflect.Value` や `reflect.Type` のスライスや map の型。
+- 埋め込んだホストの型から昇格したメソッドを、`reflect` の `NumMethod`、`Method`、`Implements` で見ること。
+- ポインターを渡したときの、総称インターフェースの型引数の推論。
+- 自分を含むスライスやポインターを型引数の推論に渡すこと。minigo ごと落ちていた。
+- `os.Root`、`os.OpenRoot`、`os.OpenInRoot`。開けるのは、minigo に許可したディレクトリーの中だけ。
+- `minigo test` の `t.Chdir`。
+- `minigo test` で、外部テストパッケージの初期化が、最初のテストより前に終わること。

@@ -1,0 +1,23 @@
+main.F main.F true func inttrue false false false false false false false
+func(int) func(int) true func intfalse false true false false false false false
+func(main.T, ...string) (int, error) func(main.T, ...string) (int, error) true func main.T []stringfalse false false true false false false false
+func(main.L) *main.L func(main.L) *main.L true func main.Lfalse false false false true false false false
+func(io.Reader) func(io.Reader) true func io.Readerfalse false false false false true false false
+func(reflect.Value) reflect.Type func(reflect.Value) reflect.Type true func reflect.Valuefalse false false false false false true false
+func(map[string]main.T) []main.L func(map[string]main.T) []main.L true func map[string]main.Tfalse false false false false false false true
+func(int) string func(int) string true
+true false false
+func(main.L) *main.L func(main.L) *main.L true
+false false true
+func(main.T, ...string) (int, error) func(main.T, ...string) (int, error) true
+false true false
+Foo true
+func(int) string
+runtime error: invalid memory address or nil pointer dereference
+Read true
+func([]uint8) (int, error)
+runtime error: invalid memory address or nil pointer dereference
+String true
+func() string
+runtime error: invalid memory address or nil pointer dereference
+None false

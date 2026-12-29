@@ -590,7 +590,7 @@ func (e *Env) valueOfValue(vc runtime.VMCaller, v runtime.Value) *RValue {
 			if rt.rt != nil {
 				return &RValue{e: e, vc: vc, rv: reflect.ValueOf(rt.rt)}
 			}
-			return &RValue{e: e, vc: vc, val: rt, td: rtypeImplTd}
+			return &RValue{e: e, vc: vc, val: x, td: rtypeImplTd}
 		}
 		if x.V == nil {
 			return &RValue{e: e, vc: vc}
@@ -726,7 +726,9 @@ func (e *Env) sliceOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, 
 
 // typeCtorOf shares PtrTo/SliceOf: one RType arg, host reflect ctor
 // when the type is host-backed, else a script typedef with `anon` as
-// its spelling (its wrapper field filled below).
+// its spelling (its wrapper field filled below). A slice of reflect.Value
+// or reflect.Type is the script's own: a host one would hold the types that
+// stand in for them.
 func (e *Env) typeCtorOf(name string, args []runtime.Value, host func(reflect.Type) reflect.Type,
 	kind runtime.TypeKind, anon ast.Expr) (runtime.Value, error) {
 	if len(args) != 1 {
@@ -736,7 +738,7 @@ func (e *Env) typeCtorOf(name string, args []runtime.Value, host func(reflect.Ty
 	if t == nil {
 		return nil, fmt.Errorf("%s: arg is %T, not a reflect.Type", name, args[0])
 	}
-	if t.rt != nil {
+	if t.rt != nil && (kind == runtime.KindPointer || e.facadeRT[t.td] == nil) {
 		return &runtime.GoValue{V: e.hostTypeOf(host(t.rt))}, nil
 	}
 	switch a := anon.(type) {
@@ -758,7 +760,7 @@ func (e *Env) mapOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, er
 	if k == nil || v == nil {
 		return nil, fmt.Errorf("reflect.MapOf: args must be reflect.Type")
 	}
-	if k.rt != nil && v.rt != nil {
+	if k.rt != nil && v.rt != nil && e.facadeRT[k.td] == nil && e.facadeRT[v.td] == nil {
 		return &runtime.GoValue{V: e.hostTypeOf(reflect.MapOf(k.rt, v.rt))}, nil
 	}
 	mtd := &runtime.TypeDef{Kind: runtime.KindMap, Elem: v.td,
@@ -785,8 +787,13 @@ func (e *Env) funcOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 	if variadic && (len(in) == 0 || in[len(in)-1].Kind() != reflect.Slice) {
 		panic(&runtime.Panic{Value: "reflect.FuncOf: last arg of variadic func must be slice"})
 	}
+	return &runtime.GoValue{V: e.funcTypeOf(in, out, variadic)}, nil
+}
+
+// funcTypeOf returns the func type with the parameters in and results out.
+func (e *Env) funcTypeOf(in, out []*RType, variadic bool) *RType {
 	if ins, outs := hostTypes(in), hostTypes(out); len(ins) == len(in) && len(outs) == len(out) {
-		return &runtime.GoValue{V: e.hostTypeOf(reflect.FuncOf(ins, outs, variadic))}, nil
+		return e.hostTypeOf(reflect.FuncOf(ins, outs, variadic))
 	}
 	ft := &ast.FuncType{Params: &ast.FieldList{}}
 	for i, t := range in {
@@ -804,7 +811,7 @@ func (e *Env) funcOf(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, e
 	}
 	td := &runtime.TypeDef{Kind: runtime.KindFunc, Anon: ft}
 	runtime.SetFuncTag(td, rtypeTags(in), rtypeTags(out), variadic)
-	return &runtime.GoValue{V: e.internT(e.keyOf(td), &RType{td: td, in: in, out: out})}, nil
+	return e.internT(e.keyOf(td), &RType{td: td, in: in, out: out})
 }
 
 // rtypesOf returns the elements of x, a []reflect.Type.
@@ -948,6 +955,7 @@ func (e *Env) makeFunc(vc runtime.VMCaller, args []runtime.Value) (runtime.Value
 	}
 	bf := &runtime.BuiltinFunc{
 		Name: makeFuncName,
+		Typ:  t.td,
 		// a trailing `xs...` must reach the callback as the caller's
 		// slice, not a copy, so the VM keeps the Spread marker.
 		Forwards: variadic,
@@ -1068,7 +1076,11 @@ func (e *Env) makeFunc(vc runtime.VMCaller, args []runtime.Value) (runtime.Value
 			return &runtime.Tuple{Elems: vals}, nil
 		},
 	}
-	produced = e.wrap(vc, bf, nil, t.td)
+	var fn runtime.Value = bf
+	if t.td != nil && t.td.Name != "" {
+		fn = runtime.Tag(t.td, bf)
+	}
+	produced = e.wrap(vc, fn, nil, t.td)
 	return &runtime.GoValue{V: produced}, nil
 }
 

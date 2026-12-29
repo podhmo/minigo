@@ -752,7 +752,9 @@ func (v *VM) containerAssert(f *frame, td, tag *runtime.TypeDef, kind runtime.Ty
 		// the element identity it kept decides x.([]*goast.Field).
 		return true
 	}
-	return v.sigTypEq(td, tag)
+	// a type reflect built spells its elements where their names mean
+	// nothing; its tag was made from the elements themselves.
+	return v.sigTypEq(td, tag) || runtime.TypeTag(td) == runtime.TypeTag(tag)
 }
 
 // satisfiesIface checks a value against an interface typedef's method set.

@@ -448,7 +448,7 @@ func typeOfValue(e *Env, v runtime.Value) *runtime.TypeDef {
 		if btd := runtime.BasicTypedef(name); btd != nil {
 			return btd
 		}
-		return &runtime.TypeDef{Name: name}
+		return &runtime.TypeDef{Name: name, HostIdent: reflect.TypeOf(x.V)}
 	case int64:
 		return runtime.BasicTypedef("int")
 	case float64:
@@ -1781,9 +1781,11 @@ const maxAlloc = uintptr(1) << (5*unsafe.Sizeof(uintptr(0)) + 8)
 // addrOf is [runtime.AddrOf] with fakeAddr for a value that has no address
 // of its own, such as an empty non-nil slice.
 func addrOf(v runtime.Value) uintptr {
-	if t, ok := v.(*RType); ok {
-		// a reflect.Type is a pointer to the one descriptor of its type
-		return uintptr(unsafe.Pointer(t))
+	if gv, ok := v.(*runtime.GoValue); ok {
+		if t, ok := gv.V.(*RType); ok {
+			// a reflect.Type is a pointer to the one descriptor of its type
+			return uintptr(unsafe.Pointer(t))
+		}
 	}
 	if p, ok := runtime.AddrOf(v); ok {
 		return uintptr(p)
@@ -3516,7 +3518,7 @@ func (v *RValue) methodByName(name string) *RValue {
 	case *runtime.BuiltinFunc:
 		// a host member binding carries Method only when it adapts a
 		// real method (a plain builtin or a func-valued field does not)
-		if m.Method == nil {
+		if m.Method == nil && m.NilEmbed == nil {
 			return &RValue{e: v.e, vc: v.vc}
 		}
 	default:
@@ -3765,7 +3767,32 @@ func (v *RValue) convInt() int64 {
 	return v.Int()
 }
 
+// Comparable reports whether comparing the value with one of its type cannot
+// panic, which for an interface depends on what it holds.
 func (v *RValue) Comparable() bool {
+	switch v.Kind() {
+	case reflect.Invalid:
+		return true
+	case reflect.Interface:
+		return v.IsNil() || v.Elem().Comparable()
+	case reflect.Array:
+		switch v.Type().Elem().Kind() {
+		case reflect.Interface, reflect.Array, reflect.Struct:
+			for i := range v.Len() {
+				if !v.Index(i).Comparable() {
+					return false
+				}
+			}
+			return true
+		}
+	case reflect.Struct:
+		for i := range v.NumField() {
+			if !v.Field(i).Comparable() {
+				return false
+			}
+		}
+		return true
+	}
 	return v.Type().Comparable()
 }
 
@@ -4193,6 +4220,10 @@ func toHost(v any, t reflect.Type, e *Env) (reflect.Value, error) {
 	switch x := v.(type) {
 	case nil, runtime.Nil:
 		return reflect.Zero(t), nil
+	case *RValue:
+		if t == reflect.TypeFor[RValue]() {
+			return reflect.ValueOf(x).Elem(), nil // into the box of a reflect.Value
+		}
 	case *runtime.IfaceNil:
 		if td := runtime.BoxedNilTyp(x); td != nil && t.Kind() != reflect.Interface {
 			return toHost(&runtime.TypedNil{Typ: td}, t, e)

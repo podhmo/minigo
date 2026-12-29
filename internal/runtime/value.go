@@ -2714,6 +2714,23 @@ func hostNamed(td *TypeDef) reflect.Type {
 	return rt
 }
 
+// WithoutReceiver is the type of a method, as reflect describes one of a
+// concrete type, without its receiver parameter.
+func WithoutReceiver(mt reflect.Type) reflect.Type {
+	if mt.NumIn() == 0 {
+		return mt
+	}
+	ins := make([]reflect.Type, 0, mt.NumIn()-1)
+	for i := 1; i < mt.NumIn(); i++ {
+		ins = append(ins, mt.In(i))
+	}
+	outs := make([]reflect.Type, 0, mt.NumOut())
+	for i := range mt.NumOut() {
+		outs = append(outs, mt.Out(i))
+	}
+	return reflect.FuncOf(ins, outs, mt.IsVariadic())
+}
+
 // HostNilable reports whether td is a bound host type whose values can be
 // nil. A host type is classed a struct whatever its shape; the kind of the
 // host type itself tells a named slice or map (net.IP, http.Header). A type
@@ -2936,6 +2953,12 @@ type BuiltinFunc struct {
 	// reads it for the owner (receiver package), signature, and
 	// definition position. Nil for plain builtins.
 	Method *reflect.Method
+	// NilEmbed marks a method promoted from an embedded nil pointer or
+	// interface: a call panics. Its value is the declaration when minigo
+	// has one, and else a Function without a Decl.
+	NilEmbed *Function
+	// Typ is the func type of a function that reflect.MakeFunc made.
+	Typ *TypeDef
 	// GenFn, when set, makes this a generic builtin: instantiating it
 	// (F[T]) produces a plain BuiltinFunc that calls GenFn with the
 	// bound type arguments (e.g. reflect.TypeFor[T]).
@@ -3244,9 +3267,12 @@ type CallSite struct {
 // [BuiltinFunc]. A generic function is instantiated with
 // [Function.WithBinds].
 type Function struct {
-	Pkg     *Package
-	File    *syntax.File
-	Decl    *ast.FuncDecl // nil for the synthetic package __init__
+	Pkg  *Package
+	File *syntax.File
+	Decl *ast.FuncDecl // nil for the synthetic package __init__
+	// HostSig is the signature of a method promoted from an embedded host
+	// type, which has no Decl. Only reflect describes such a Function.
+	HostSig reflect.Type
 	Name    string
 	Recv    string // receiver type name, "" for plain funcs
 	PtrRecv bool
@@ -3941,6 +3967,25 @@ func IfaceMember(c MemberLookup, v Value, name string) (Value, bool) {
 	return c.Member(v, name)
 }
 
+// CallMethod calls m, a member that [IfaceMember] found, for a host function
+// that would call it directly in go: a panic of the script and a trap go on
+// through the caller. err is left for a value that cannot be
+// called.
+func CallMethod(c ScriptCaller, m Value, args []Value) (Value, error) {
+	r, err := c.Call(m, args)
+	if err != nil {
+		var p *Panic
+		if errors.As(err, &p) {
+			panic(p)
+		}
+		var tr *Trap
+		if errors.As(err, &tr) {
+			panic(tr)
+		}
+	}
+	return r, err
+}
+
 // ifaceCallStringFatal is IfaceCallString for the panic-value probes: a
 // script panic raised inside the method call surfaces as inner (gc's
 // printpanics treats a panic during the Error/String probe as fatal),
@@ -4052,6 +4097,9 @@ func isStringerMember(m Value) bool {
 		}
 		return isStringerFuncType(fn.Fn)
 	case *BuiltinFunc:
+		if fn.NilEmbed != nil {
+			return fn.NilEmbed.Decl == nil || isStringerFuncType(fn.NilEmbed)
+		}
 		// the reflected method's signature carries its receiver as
 		// In(0); the bound call must take nothing and return exactly
 		// `string` (a named string result does not satisfy the

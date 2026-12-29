@@ -1,0 +1,4 @@
+true time.Time
+*time.Time true 47 true
+value method time.Time.String called using nil *Time pointer
+value method time.Time.String called using nil *Time pointer

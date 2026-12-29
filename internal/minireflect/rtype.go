@@ -90,6 +90,9 @@ func (e *Env) standInRT(td *runtime.TypeDef) reflect.Type {
 	if rt := e.facadeRT[td]; rt != nil {
 		return rt
 	}
+	if td == rtypeImplTd {
+		return rtypeImpl
+	}
 	return hostSliceType(td)
 }
 
@@ -237,6 +240,8 @@ func (e *Env) hostRTOf(td *runtime.TypeDef) reflect.Type {
 		rt = runtime.HostType(td)
 	case td.HostScalar != nil:
 		rt = reflect.TypeOf(td.HostScalar)
+	case td.HostIdent != nil:
+		rt = td.HostIdent // the type of a nil *time.Time
 	}
 	if rt == nil {
 		return nil
@@ -554,8 +559,15 @@ func (e *Env) elemOf(td *runtime.TypeDef) *runtime.TypeDef {
 	if td == nil {
 		return nil
 	}
-	if td.Elem != nil {
-		return td.Elem
+	if et := td.Elem; et != nil {
+		// a slice the facade returned, like that of MapKeys, spells the
+		// type that stands in for reflect.Value
+		if et.Kind == runtime.KindPointer && et.Elem != nil && et.Elem.HostIdent != nil {
+			if pub, ok := e.facadeTyp[reflect.PointerTo(et.Elem.HostIdent)]; ok {
+				return pub
+			}
+		}
+		return et
 	}
 	if e.h.ElemOf != nil {
 		if et, err := e.h.ElemOf(td); err == nil && et != nil {
@@ -669,6 +681,9 @@ func exportedMethodNames(set map[string]*runtime.Function) []string {
 // signature with the receiver prepended as the first parameter, so
 // S{}.F on type S reads func(main.S).
 func (e *Env) methodType(t *RType, m *runtime.Function) *RType {
+	if m != nil && m.HostSig != nil {
+		return e.hostMethodType(t, m.HostSig)
+	}
 	if m == nil || m.Decl == nil {
 		return nil
 	}
@@ -686,6 +701,34 @@ func (e *Env) methodType(t *RType, m *runtime.Function) *RType {
 		Pkg:  m.Pkg, File: m.File, Binds: m.Binds,
 	}
 	return e.rtypeOf(td)
+}
+
+// hostMethodType is methodType for a method that has the host signature sig.
+func (e *Env) hostMethodType(t *RType, sig reflect.Type) *RType {
+	if t == nil {
+		return e.hostTypeOf(sig)
+	}
+	in, out := []*RType{t}, make([]*RType, sig.NumOut())
+	for i := range sig.NumIn() {
+		in = append(in, e.hostTypeOf(sig.In(i)))
+	}
+	for i := range out {
+		out[i] = e.hostTypeOf(sig.Out(i))
+	}
+	return e.funcTypeOf(in, out, sig.IsVariadic())
+}
+
+// sameSig reports whether the method m has the signature that req requires.
+func (e *Env) sameSig(req, m *runtime.Function) bool {
+	switch {
+	case m == nil:
+		return false
+	case m.HostSig != nil:
+		return e.sameFuncSig(req, m.HostSig)
+	case req.HostSig != nil:
+		return e.sameFuncSig(m, req.HostSig)
+	}
+	return runtime.SigIdentical(req, m, reflectResolver{e})
 }
 
 // basicKinds maps builtin type names to reflect kinds.
@@ -1559,7 +1602,7 @@ func (t *RType) Implements(u *RType) bool {
 	have := t.e.methodSet(t.td)
 	for name, req := range reqs {
 		hm := have[name]
-		if hm == nil || !runtime.SigIdentical(req, hm, reflectResolver{t.e}) {
+		if !t.e.sameSig(req, hm) {
 			return false
 		}
 	}
@@ -1579,21 +1622,7 @@ func (t *RType) scriptImplements(h *RType) bool {
 	have := map[string]reflect.Type{}
 	for i := 0; i < h.rt.NumMethod(); i++ {
 		m := h.rt.Method(i)
-		// reflect reports a method-set Type with the receiver as first
-		// parameter; interface requirements carry no receiver — strip it.
-		mt := m.Type
-		if mt.NumIn() > 0 {
-			ins := make([]reflect.Type, 0, mt.NumIn()-1)
-			for j := 1; j < mt.NumIn(); j++ {
-				ins = append(ins, mt.In(j))
-			}
-			outs := make([]reflect.Type, 0, mt.NumOut())
-			for j := 0; j < mt.NumOut(); j++ {
-				outs = append(outs, mt.Out(j))
-			}
-			mt = reflect.FuncOf(ins, outs, mt.IsVariadic())
-		}
-		have[m.Name] = mt
+		have[m.Name] = runtime.WithoutReceiver(m.Type)
 	}
 	var declared map[string]*runtime.Function
 	looked := false
@@ -1604,7 +1633,7 @@ func (t *RType) scriptImplements(h *RType) bool {
 		if !looked {
 			declared, looked = t.e.methodSet(t.e.declaringTwin(h.rt)), true
 		}
-		if m := declared[name]; m == nil || !runtime.SigIdentical(req, m, reflectResolver{t.e}) {
+		if m := declared[name]; !t.e.sameSig(req, m) {
 			return false
 		}
 	}

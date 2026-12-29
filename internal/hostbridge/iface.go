@@ -11,6 +11,7 @@
 package hostbridge
 
 import (
+	"errors"
 	"fmt"
 	"go/parser"
 	"io"
@@ -95,14 +96,22 @@ type scriptIface struct {
 // adapted to error), the script sees its own value.
 func (s *scriptIface) ScriptValue() runtime.Value { return s.recv }
 
+// call calls the method name. A panic of the script goes on through the host
+// function that calls it, as in go, unless that runs on a goroutine of the
+// host, where it would end the host program.
 func (s *scriptIface) call(name string, args ...runtime.Value) ([]runtime.Value, error) {
-	vc := s.m.AnchorMember(s.m.LiveMember(s.vc))
+	live := s.m.LiveMember(s.vc)
+	vc := s.m.AnchorMember(live)
 	m, ok := runtime.StrictIfaceMember(vc, s.recv, name)
 	if !ok || m == nil || m == runtime.NIL {
 		return nil, fmt.Errorf("runtime error: invalid memory address or nil pointer dereference")
 	}
 	r, err := vc.Call(m, args)
 	if err != nil {
+		var p *runtime.Panic
+		if vc == live && errors.As(err, &p) {
+			panic(p)
+		}
 		return nil, err
 	}
 	if t, ok := r.(*runtime.Tuple); ok {

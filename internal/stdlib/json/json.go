@@ -193,7 +193,7 @@ func jsonInjectLevel(v runtime.VMCaller, data []byte, node *jsonDom, target runt
 			}
 		}
 		if m, ok := runtime.IfaceMember(v, target, "UnmarshalJSON"); ok && jsonUnmarshalShape(m) {
-			r, cerr := v.Call(m, []runtime.Value{stdlib.ScriptVal(data)})
+			r, cerr := runtime.CallMethod(v, m, []runtime.Value{stdlib.ScriptVal(data)})
 			if cerr != nil {
 				return nil, cerr
 			}
@@ -648,11 +648,11 @@ func jsonMarshalResult(r runtime.Value) (b []byte, e runtime.Value, ok bool) {
 
 // jsonCallMethod invokes a script unmarshaler member (UnmarshalJSON
 // or UnmarshalText) with the literal bytes it should decode,
-// recording a call panic as fatal — gc lets it propagate — and a
+// letting a panic of the script propagate and recording a
 // non-nil error return as the competing callErr at the current path.
 // ok=false means the call itself blew up and decoding must stop.
 func jsonCallMethod(c runtime.ScriptCaller, m runtime.Value, lit []byte, ectx *jsonErrCtx) bool {
-	r, cerr := c.Call(m, []runtime.Value{stdlib.ScriptVal(lit)})
+	r, cerr := runtime.CallMethod(c, m, []runtime.Value{stdlib.ScriptVal(lit)})
 	if cerr != nil {
 		if ectx.fatal == nil {
 			ectx.fatal = cerr
@@ -695,7 +695,7 @@ func jsonUnmarshalHostVal(v runtime.VMCaller, data []byte, pointee, held, dst ru
 	if !ok || !jsonUnmarshalShape(m) {
 		return nil, false, nil
 	}
-	r, cerr := v.Call(m, []runtime.Value{stdlib.ScriptVal(data)})
+	r, cerr := runtime.CallMethod(v, m, []runtime.Value{stdlib.ScriptVal(data)})
 	if cerr != nil {
 		return nil, true, cerr
 	}

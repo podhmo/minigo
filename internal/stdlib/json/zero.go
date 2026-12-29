@@ -30,7 +30,7 @@ func jsonOmitZero(c runtime.MemberShapeCaller, v runtime.Value, td *runtime.Type
 		}
 	}
 	if m, ok := runtime.IfaceMember(c, jsonMarshalProbe(v, !iface && !ptr), "IsZero"); ok {
-		if r, err := c.Call(m, nil); err == nil {
+		if r, err := runtime.CallMethod(c, m, nil); err == nil {
 			if zero, ok := r.(bool); ok {
 				return zero
 			}

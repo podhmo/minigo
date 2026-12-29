@@ -3,6 +3,7 @@ package vm
 import (
 	"go/ast"
 	"go/constant"
+	"time"
 
 	"github.com/podhmo/minigo/internal/templatefiles"
 
@@ -147,6 +148,8 @@ type Hooks struct {
 	// source (go/ast), the bound typedef when it is host-bound — or nil
 	// when the engine has not loaded rt's package.
 	HostTwin func(rt hostbridge.Type) *runtime.TypeDef
+	// TimeLocal returns the value of the variable time.Local.
+	TimeLocal func() *time.Location
 	// Linkname resolves a bodiless function carrying a two-arg
 	// `//go:linkname local importpath.symbol` doc directive to the
 	// target's callable value — stdlib internals (net/http's

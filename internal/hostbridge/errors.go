@@ -386,7 +386,7 @@ func (e *ScriptError) errKids() []error {
 	if !ok {
 		return nil
 	}
-	r, err := e.C.Call(m, nil)
+	r, err := runtime.CallMethod(e.C, m, nil)
 	if err != nil {
 		return nil
 	}
@@ -480,7 +480,7 @@ func (e *ScriptError) callBool(name string, args []runtime.Value) bool {
 	if !ok {
 		return false
 	}
-	r, err := e.C.Call(m, args)
+	r, err := runtime.CallMethod(e.C, m, args)
 	if err != nil {
 		return false
 	}
