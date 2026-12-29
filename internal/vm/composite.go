@@ -3142,10 +3142,20 @@ func (v *VM) compositeOf(f *frame, td *runtime.TypeDef, n int, kv bool, raw []ru
 			return v.hostSliceLiteral(f, td, rt, n, kv, raw)
 		}
 		if n > 0 {
+			target := hv
+			rt := hostbridge.TypeOf(hv)
+			plain := rt != nil && rt.Kind() == hostbridge.KindStruct
+			if plain {
+				// only the fields of a variable can be set
+				target = hostbridge.New(rt).Interface()
+			}
 			if !kv {
-				v.initHostPositional(f, td, hv, raw[:n])
+				v.initHostPositional(f, td, target, raw[:n])
 			} else {
-				v.initHostLiteral(f, td, hv, raw[:2*n])
+				v.initHostLiteral(f, td, target, raw[:2*n])
+			}
+			if plain {
+				hv = hostbridge.RVOf(target).Elem().Interface()
 			}
 		}
 		// the literal is value semantics (T{}, not &T{} — the & applies

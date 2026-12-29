@@ -15,9 +15,9 @@ import (
 // share a pointee, a backing array, a map, a channel or the code of a
 // function. ok is false when v is not such a value, or its target does not
 // resolve. [FuncAt] finds the function again; no other address is converted
-// back.
-func AddrOf(v Value) (addr uintptr, ok bool) {
-	ptr := func(p any) (uintptr, bool) { return reflect.ValueOf(p).Pointer(), true }
+// back. While the pointer is held, no other value gets the same address.
+func AddrOf(v Value) (addr unsafe.Pointer, ok bool) {
+	ptr := func(p any) (unsafe.Pointer, bool) { return reflect.ValueOf(p).UnsafePointer(), true }
 	switch x := Unwrap(v).(type) {
 	case *Function:
 		return funcAddr(x, x.Decl, false), true
@@ -32,7 +32,7 @@ func AddrOf(v Value) (addr uintptr, ok bool) {
 			if t.Kind() == reflect.Func && !t.IsNil() {
 				// an adapter written for minigo may be shared by several members
 				if f := goruntime.FuncForPC(t.Pointer()); f != nil && !strings.HasPrefix(f.Name(), "github.com/podhmo/minigo/") {
-					return t.Pointer(), true
+					return t.UnsafePointer(), true
 				}
 			}
 		}
@@ -60,22 +60,22 @@ func AddrOf(v Value) (addr uintptr, ok bool) {
 	case *Slice:
 		return x.elemAddr(0)
 	}
-	return 0, false
+	return nil, false
 }
 
 // elemAddr is the address of element i, which may lie between the length
 // and the capacity. ok is false for storage that has no addresses: an empty
 // backing array or zero-size elements.
-func (s *Slice) elemAddr(i int64) (addr uintptr, ok bool) {
+func (s *Slice) elemAddr(i int64) (addr unsafe.Pointer, ok bool) {
 	switch {
 	case s.virtual != nil:
-		return 0, false
+		return nil, false
 	case s.byteCompact && i < int64(cap(s.bytes)):
-		return uintptr(unsafe.Pointer(&s.bytes[:i+1][i])), true
+		return unsafe.Pointer(&s.bytes[:i+1][i]), true
 	case !s.byteCompact && i < int64(cap(s.elems)):
-		return uintptr(unsafe.Pointer(&s.elems[:i+1][i])), true
+		return unsafe.Pointer(&s.elems[:i+1][i]), true
 	}
-	return 0, false
+	return nil, false
 }
 
 // funcAddrs resolves the address AddrOf gave for a function back to it. The
@@ -99,15 +99,15 @@ type FuncRef struct {
 
 // funcAddr is the address of fn's code, which is that of its declaration
 // when it has one. A method value has an address apart from its method's.
-func funcAddr(fn *Function, decl *ast.FuncDecl, bound bool) uintptr {
-	addr := uintptr(unsafe.Pointer(fn))
+func funcAddr(fn *Function, decl *ast.FuncDecl, bound bool) unsafe.Pointer {
+	addr := unsafe.Pointer(fn)
 	if decl != nil {
-		addr = uintptr(unsafe.Pointer(decl))
+		addr = unsafe.Pointer(decl)
 	}
 	if bound {
-		addr++
+		addr = unsafe.Add(addr, 1)
 	}
-	funcAddrs.Store(addr, funcAt{weak.Make(fn), FuncRef{Bound: bound}})
+	funcAddrs.Store(uintptr(addr), funcAt{weak.Make(fn), FuncRef{Bound: bound}})
 	return addr
 }
 
@@ -122,14 +122,14 @@ type wrapperKey struct {
 // WrapperAddr is the address of the wrapper named symbol that go generates
 // to call fn as a method of a type that embeds the receiver of fn, or of the
 // pointer to it.
-func WrapperAddr(fn *Function, symbol string) uintptr {
+func WrapperAddr(fn *Function, symbol string) unsafe.Pointer {
 	key := wrapperKey{weak.Make(fn), symbol}
 	p, ok := wrapperAddrs.Load(key)
 	if !ok {
 		p, _ = wrapperAddrs.LoadOrStore(key, new(byte))
 	}
-	addr := uintptr(unsafe.Pointer(p.(*byte)))
-	funcAddrs.Store(addr, funcAt{key.fn, FuncRef{Wrapper: symbol}})
+	addr := unsafe.Pointer(p.(*byte))
+	funcAddrs.Store(uintptr(addr), funcAt{key.fn, FuncRef{Wrapper: symbol}})
 	return addr
 }
 

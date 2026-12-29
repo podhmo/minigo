@@ -78,6 +78,9 @@ func PointerToElem(t Type) bool { return t != nil && t.Kind() == reflect.Pointer
 // NewAt is reflect.NewAt — unexported-field writes through UnsafeAddr.
 func NewAt(t Type, p unsafe.Pointer) Value { return reflect.NewAt(t, p) }
 
+// New is reflect.New.
+func New(t Type) Value { return reflect.New(t) }
+
 // Type constructors used by typedef synthesis.
 func SliceOf(t Type) Type                                  { return reflect.SliceOf(t) }
 func MapOf(k, v Type) Type                                 { return reflect.MapOf(k, v) }

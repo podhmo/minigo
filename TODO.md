@@ -166,7 +166,7 @@ migration; history above that point lives in the source repository.
   - [ ] `json.Unmarshal` into a `type T time.Time` without methods parses a time instead of failing.
   - [ ] `reflect` traps on `VisibleFields`, `Swapper`, `Select`, `MakeChan` and `StructOf`. The first two are small.
   - [ ] expr's memory budget tests and its generated test run out of memory or time, as do go-toml's data sets of several megabytes. Profile before choosing what to change.
-- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last six rounds gave 33%, 71%, 43%, 67%, 74% and 74%.
+- [ ] **measure ten libraries that were never run** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §12): v0.3.0 waits for 90% on the first run. The last seven rounds gave 33%, 71%, 43%, 67%, 74%, 74% and 72%.
 - [ ] **what the third ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §9), one line for each cause.
   - [ ] `os.NewFile` is not bound (gin `TestBadFileDescriptor`). A script must not reach a descriptor of the host that it did not open.
   - [ ] a `[]*T` or a map field that protobuf reads as `[]pointer` through `unsafe` traps.
@@ -188,6 +188,9 @@ migration; history above that point lives in the source repository.
 - [ ] **what the sixth ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §13), one line for each cause.
   - [ ] `reflect.Value.Bytes` of a slice whose elements have a named byte type (`[]B` with `type B byte`) returns a `[]B`, which traps where a `[]byte` is wanted (msgpack `TestTypes`, mapstructure `TestWeakDecodeNamedBytesToString/named_elements_slice`). The elements carry their type, so the two slices cannot share them as they are.
   - [ ] blackfriday converts every substring of its inputs unless `testing.Short()`; nine or so of its tests need more than 20 seconds.
+- [ ] **what the seventh ten libraries still need** ([docs/sketch/ja/roadmap-library-compat.md](./docs/sketch/ja/roadmap-library-compat.md) §14), one line for each cause.
+  - [ ] `reflect.ValueOf(s).UnsafePointer()` of a string is not equal to `unsafe.Pointer(unsafe.StringData(s))`: `unsafe.StringData` copies the bytes into a slice of its own.
+  - [ ] loops over many bytes: jsonparser scans 100 MiB and 8 MiB of input one byte at a time (4 tests of 27 seconds to more than 200), and gofrs/uuid makes ten million UUIDs in one test.
 - [ ] **`math/big`'s own tests do not run under `minigo test`** (found with shopspring/decimal, where in-place shifts and squares of more than 700 bits were silently wrong): `internal/stdlib/asmimpl.go` repeats what `arith.go` has as `lshVU_g` and its neighbours. `math/big`'s own tests need `testenv.Builder` before they run under `minigo test`; add them to `tools/tmpltests`.
 
 - [ ] **the address of a field is not the address of its struct plus the offset** (found while adding `unsafe.Add`): `uintptr(unsafe.Pointer(&s.f)) - uintptr(unsafe.Pointer(&s))` prints a number unrelated to `unsafe.Offsetof(s.f)`. `unsafe.Pointer(uintptr(p) + off)` does find the field. An array has the same gap: `reflect.ValueOf(&a).Pointer()`, `%p` and `uintptr(unsafe.Pointer(&a))` agree with each other but not with those of `&a[0]`; all three, and the table that turns an integer back into a pointer, have to change together. `%p` of `&a[0]` also prints the reference's own address, not the element's.
