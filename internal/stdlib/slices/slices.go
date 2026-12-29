@@ -262,11 +262,9 @@ func Install(bind stdlib.Bind, h stdlib.Helpers, typedSeq func(*runtime.BuiltinF
 			var es uintptr = 16
 			var noscan bool
 			if td != nil {
-				h := minireflect.CallerHooks(vc)
 				if e, err := vc.ElemOf(td); err == nil && e != nil {
-					if sz := minireflect.SizeOf(h, e); sz > 0 {
-						es = sz
-						noscan = !minireflect.HasPointers(h, e)
+					if l := minireflect.LayoutOf(minireflect.CallerHooks(vc), e); l.Size > 0 {
+						es, noscan = l.Size, !l.Pointers
 					}
 				}
 			}

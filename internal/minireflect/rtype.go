@@ -80,11 +80,23 @@ func (e *Env) rtypeOf(td *runtime.TypeDef) *RType {
 	// for — field/kind ops answer the public surface (reflect.Value's
 	// abi fields), while methodRT maps it back to the internal type
 	// whose methods dispatch on facade receivers.
-	rt := e.facadeRT[td]
-	if rt == nil {
-		rt = hostSliceType(td)
+	return e.intern(e.keyOf(td), td, e.standInRT(td))
+}
+
+// standInRT returns the host type that answers for the peeled typedef td,
+// or nil when the typedef answers for itself.
+func (e *Env) standInRT(td *runtime.TypeDef) reflect.Type {
+	if rt := e.facadeRT[td]; rt != nil {
+		return rt
 	}
-	return e.intern(e.keyOf(td), td, rt)
+	return hostSliceType(td)
+}
+
+// newRType is rtypeOf without the interning, for descriptors that are asked
+// one question and dropped: spelling the key costs more than the answer.
+func (e *Env) newRType(td *runtime.TypeDef) *RType {
+	td = e.peelAlias(td)
+	return &RType{e: e, td: td, rt: e.standInRT(td)}
 }
 
 // peelAlias follows `type A = T` chains to the target typedef.
@@ -2083,15 +2095,7 @@ func OffsetOf(h Hooks, td *runtime.TypeDef, name string) (uintptr, error) {
 func SizeOf(h Hooks, td *runtime.TypeDef) uintptr {
 	// Scalars by width, 16-byte string/interface headers, 24-byte
 	// slices, padded structs.
-	e := &Env{h: h}
-	return e.rtypeOf(td).sizeOf()
-}
-
-// HasPointers reports whether a value of td contains pointers — the
-// scan/noscan split gc's growslice applies for the malloc header.
-func HasPointers(h Hooks, td *runtime.TypeDef) bool {
-	e := &Env{h: h}
-	return e.rtypeOf(td).hasPointers()
+	return LayoutOf(h, td).Size
 }
 
 // CallerHooks builds the hooks a VMCaller already answers — ElemOf,
@@ -2112,8 +2116,13 @@ func CallerHooks(v runtime.VMCaller) Hooks {
 func AlignOf(h Hooks, td *runtime.TypeDef) uintptr {
 	// The widest alignment among a struct's fields (empty struct → 1),
 	// an array's element, 8 for word-sized values and pointers.
+	return LayoutOf(h, td).Align
+}
+
+// LayoutOf reports the amd64 layout of td.
+func LayoutOf(h Hooks, td *runtime.TypeDef) Layout {
 	e := &Env{h: h}
-	return uintptr(e.rtypeOf(td).alignOf())
+	return e.newRType(td).layout()
 }
 
 // fieldOffset lays out the struct's fields on amd64 up to field i:
@@ -2126,11 +2135,11 @@ func fieldOffset(t *RType, fts []*runtime.TypeDef, i int) uintptr {
 		if fts[j] == nil {
 			continue
 		}
-		fj := t.e.rtypeOf(fts[j])
-		off = roundUp(off, uintptr(fj.alignOf())) + fj.sizeOf()
+		fl := t.e.newRType(fts[j]).layout()
+		off = roundUp(off, fl.Align) + fl.Size
 	}
 	if i < len(fts) && fts[i] != nil {
-		off = roundUp(off, uintptr(t.e.rtypeOf(fts[i]).alignOf()))
+		off = roundUp(off, t.e.newRType(fts[i]).layout().Align)
 	}
 	return off
 }
@@ -2155,88 +2164,92 @@ func (t *RType) Size() uintptr {
 	return t.sizeOf()
 }
 
-func (t *RType) sizeOf() uintptr {
-	switch t.Kind() {
-	case reflect.Bool, reflect.Int8, reflect.Uint8:
-		return 1
-	case reflect.Int16, reflect.Uint16:
-		return 2
-	case reflect.Int32, reflect.Uint32, reflect.Float32:
-		return 4
-	case reflect.Int, reflect.Uint, reflect.Int64, reflect.Uint64,
-		reflect.Uintptr, reflect.Float64, reflect.Complex64:
-		return 8
-	case reflect.Complex128:
-		return 16
-	case reflect.String, reflect.Interface:
-		return 16
-	case reflect.Slice:
-		return 24
-	case reflect.Array:
-		return t.Elem().sizeOf() * uintptr(t.Len())
-	case reflect.Struct:
-		var off uintptr
-		for i := 0; i < t.NumField(); i++ {
-			ft := t.Field(i).Type
-			off = roundUp(off, uintptr(ft.alignOf())) + ft.sizeOf()
-		}
-		// gc pads a struct whose LAST field is zero-size so the
-		// field's address stays in bounds — only when a preceding field
-		// occupied space: struct{i int64; s struct{}} is 16, while
-		// struct{s struct{}} stays 0.
-		if n := t.NumField(); off > 0 && n > 0 && t.Field(n-1).Type.sizeOf() == 0 {
-			off++
-		}
-		return roundUp(off, uintptr(t.alignOf()))
-	}
-	return 8
-}
+func (t *RType) sizeOf() uintptr { return t.layout().Size }
 
 // hasPointers reports whether a value of the type contains pointers —
 // the scan/noscan split the runtime's growslice uses to reserve an
 // 8-byte malloc header (go1.26+). Containers and strings hold data
 // pointers; numbers, bool and uintptr do not.
-func (t *RType) hasPointers() bool {
-	switch t.Kind() {
-	case reflect.Ptr, reflect.Map, reflect.Chan, reflect.Func,
-		reflect.Slice, reflect.String, reflect.Interface,
-		reflect.UnsafePointer:
-		return true
-	case reflect.Array:
-		return t.Elem().hasPointers()
-	case reflect.Struct:
-		for i := 0; i < t.NumField(); i++ {
-			if t.Field(i).Type.hasPointers() {
-				return true
-			}
-		}
-	}
-	return false
+func (t *RType) hasPointers() bool { return t.layout().Pointers }
+
+// alignOf computes the amd64 alignment of a script type.
+func (t *RType) alignOf() int { return int(t.layout().Align) }
+
+// Layout is the amd64 layout of a type.
+type Layout struct {
+	Size, Align uintptr
+	Pointers    bool // whether a value contains pointers
 }
 
-// alignOf computes the amd64 alignment of a script type. A struct
-// aligns to its widest field (empty struct → 1); an array to its
-// element; word-sized containers and pointers to 8.
-func (t *RType) alignOf() int {
+// layout computes the layout of t in one walk over its fields. Asking
+// for the size, the alignment and each field's offset separately walks
+// nested structs once per question and level.
+func (t *RType) layout() Layout {
 	switch t.Kind() {
-	case reflect.Int8, reflect.Uint8, reflect.Bool:
-		return 1
+	case reflect.Bool, reflect.Int8, reflect.Uint8:
+		return Layout{Size: 1, Align: 1}
 	case reflect.Int16, reflect.Uint16:
-		return 2
-	case reflect.Int32, reflect.Uint32, reflect.Float32, reflect.Complex64:
-		return 4
-	case reflect.Struct:
-		n := 1
-		for i := 0; i < t.NumField(); i++ {
-			if a := t.Field(i).Type.alignOf(); a > n {
-				n = a
-			}
-		}
-		return n
+		return Layout{Size: 2, Align: 2}
+	case reflect.Int32, reflect.Uint32, reflect.Float32:
+		return Layout{Size: 4, Align: 4}
+	case reflect.Complex64:
+		return Layout{Size: 8, Align: 4}
+	case reflect.Complex128:
+		return Layout{Size: 16, Align: 8}
+	case reflect.String, reflect.Interface:
+		return Layout{Size: 16, Align: 8, Pointers: true}
+	case reflect.Slice:
+		return Layout{Size: 24, Align: 8, Pointers: true}
+	case reflect.Ptr, reflect.Map, reflect.Chan, reflect.Func, reflect.UnsafePointer:
+		return Layout{Size: 8, Align: 8, Pointers: true}
 	case reflect.Array:
-		return t.Elem().alignOf()
+		l := t.elemForLayout().layout()
+		l.Size *= uintptr(t.Len())
+		return l
+	case reflect.Struct:
+		l := Layout{Align: 1}
+		var last uintptr
+		for _, ft := range t.fieldsForLayout() {
+			fl := ft.layout()
+			l.Size = roundUp(l.Size, fl.Align) + fl.Size
+			l.Align = max(l.Align, fl.Align)
+			l.Pointers = l.Pointers || fl.Pointers
+			last = fl.Size
+		}
+		// gc pads a struct whose LAST field is zero-size so the
+		// field's address stays in bounds — only when a preceding field
+		// occupied space: struct{i int64; s struct{}} is 16, while
+		// struct{s struct{}} stays 0.
+		if l.Size > 0 && last == 0 {
+			l.Size++
+		}
+		l.Size = roundUp(l.Size, l.Align)
+		return l
 	}
-	return 8
+	return Layout{Size: 8, Align: 8}
+}
+
+func (t *RType) elemForLayout() *RType {
+	if t.rt != nil {
+		return t.Elem()
+	}
+	return t.e.newRType(t.e.elemOf(t.td))
+}
+
+func (t *RType) fieldsForLayout() []*RType {
+	if t.fieldsRT() != nil {
+		out := make([]*RType, t.NumField())
+		for i := range out {
+			out[i] = t.Field(i).Type
+		}
+		return out
+	}
+	fts := t.e.fieldTypes(t.e.structTd(t.td))
+	out := make([]*RType, len(fts))
+	for i, ft := range fts {
+		out[i] = t.e.newRType(ft)
+	}
+	return out
 }
 
 func (t *RType) ChanDir() reflect.ChanDir {

@@ -1128,6 +1128,9 @@ func (v *VM) coercePreCopied(f *frame, x runtime.Value, td *runtime.TypeDef) run
 }
 
 func (v *VM) coerceStore(f *frame, x runtime.Value, td *runtime.TypeDef, copyFirst bool) runtime.Value {
+	if storedAsIs(x, td) {
+		return x
+	}
 	// a slot store copies like a Go assignment: `key{mark: p.mark}` must
 	// not alias p.mark through the literal's field slot.
 	if copyFirst {
@@ -1197,6 +1200,35 @@ func (v *VM) coerceStore(f *frame, x runtime.Value, td *runtime.TypeDef, copyFir
 		f.trapErr(err)
 	}
 	return v.coerceConcrete(f, xv, td)
+}
+
+// storedAsIs reports whether x is a scalar already in the form a slot
+// declared as td holds, so that the store has nothing to copy, convert or
+// tag: a bare value of the predeclared type that spells it, or a value
+// tagged with td itself.
+func storedAsIs(x runtime.Value, td *runtime.TypeDef) bool {
+	if td == nil {
+		return false
+	}
+	switch x := x.(type) {
+	case int64:
+		return td.Name == "int" && runtime.PredeclaredBasic(td)
+	case string:
+		return td.Name == "string" && runtime.PredeclaredBasic(td)
+	case bool:
+		return td.Name == "bool" && runtime.PredeclaredBasic(td)
+	case float64:
+		return td.Name == "float64" && runtime.PredeclaredBasic(td)
+	case *runtime.Named:
+		if x.Typ != td || td.Kind != runtime.KindNamedBasic || td.IfaceBase || td.HostNew != nil || td.HostScalar != nil {
+			return false
+		}
+		switch x.V.(type) {
+		case int64, string, bool, float64:
+			return true
+		}
+	}
+	return false
 }
 
 // ifaceArrayValue stores a named array in an interface in the same shape

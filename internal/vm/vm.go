@@ -843,6 +843,9 @@ func (v *VM) zeroSeen(f *frame, td *runtime.TypeDef, seen map[*runtime.TypeDef]b
 	if td == nil || seen[td] {
 		return runtime.NIL
 	}
+	if runtime.PredeclaredBasic(td) {
+		return v.wrapZero(td, runtime.Zero(td))
+	}
 	seen[td] = true
 	defer delete(seen, td) // sibling fields may share a type
 	orig := td

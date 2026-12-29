@@ -97,14 +97,12 @@ func jsonGrownCap(c runtime.VMCaller, td *runtime.TypeDef, oldCap, n int) int {
 	if err != nil || et == nil {
 		return n
 	}
-	h := minireflect.CallerHooks(c)
-	size := minireflect.SizeOf(h, et)
-	if size == 0 {
+	l := minireflect.LayoutOf(minireflect.CallerHooks(c), et)
+	if l.Size == 0 {
 		return n
 	}
-	noscan := !minireflect.HasPointers(h, et)
 	for oldCap < n {
-		oldCap = runtime.GrowSliceCap(oldCap+1, oldCap, oldCap, size, noscan, true)
+		oldCap = runtime.GrowSliceCap(oldCap+1, oldCap, oldCap, l.Size, !l.Pointers, true)
 	}
 	return oldCap
 }

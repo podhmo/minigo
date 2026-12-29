@@ -30,6 +30,7 @@ func (v *VM) selSite(f *frame, ins bytecode.Instruction) *bytecode.GlobalSite {
 // value walk, undecided declared paths) record no descriptor and keep
 // re-resolving.
 type selectSlot struct {
+	def   *runtime.TypeDef // the struct typedef that stored the slot; tid is its TypeID
 	tid   runtime.TypeID
 	rt    hostbridge.Type // selHostMember/selHostMiss: the receiver's host type guard
 	epoch uint64
@@ -74,10 +75,18 @@ func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime
 		// leaves the stored slot stale on arrival, so the next read
 		// resolves again.
 		epoch := runtime.MethodSetEpoch()
+		slot, _ := site.Cache.Load().(*selectSlot)
+		if slot != nil && slot.def == def && slot.epoch == epoch && slot.name == name {
+			// a typedef keeps its TypeID, so the same one needs no
+			// lookup of it.
+			if val, ok := v.applySelectSlot(f, s, name, recv, slot.res); ok {
+				return val
+			}
+		}
 		if tid := v.H.TypeIDOf(def); tid != "" && tid != "?" {
 			// "?" marks an unidentifiable typedef — unrelated types
 			// share it, so a slot may never key on it.
-			if slot, _ := site.Cache.Load().(*selectSlot); slot != nil &&
+			if slot != nil && slot.def != def &&
 				slot.tid == tid && slot.epoch == epoch && slot.name == name {
 				if val, ok := v.applySelectSlot(f, s, name, recv, slot.res); ok {
 					return val
@@ -85,7 +94,7 @@ func (v *VM) structMember(f *frame, s *runtime.Struct, name string, recv runtime
 			}
 			val, res := v.structMemberRes(f, s, name, recv)
 			if res != nil {
-				site.Cache.Store(&selectSlot{tid: tid, epoch: epoch, name: name, res: res})
+				site.Cache.Store(&selectSlot{def: def, tid: tid, epoch: epoch, name: name, res: res})
 			}
 			return val
 		}
