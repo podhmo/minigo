@@ -204,15 +204,7 @@ func (v *VM) loop(f *frame) {
 				// keeps a cell even on a plain slot.
 				f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x), ReadOnly: true})
 			} else if c, boxed := f.boxedCell(int(ins.A)); boxed {
-				// a fresh cell per bind: an earlier captured ref keeps
-				// pointing at the previous value, as Go's variable
-				// identity requires. An unpublished cell has no such
-				// observer — overwrite it in place.
-				if f.cellsShared || f.localPublished(int(ins.A)) {
-					f.setLocalCell(int(ins.A), &runtime.Cell{Elem: valueCopy(x)})
-				} else {
-					*c = runtime.Cell{Elem: valueCopy(x)}
-				}
+				f.rebindLocalCell(int(ins.A), c, x)
 			} else {
 				f.locals[ins.A] = valueCopy(x)
 			}

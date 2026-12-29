@@ -91,3 +91,33 @@ func TestDeclaredResultDoesNotCacheResolutionError(t *testing.T) {
 		t.Fatalf("ResolveType calls = %d, want 2", calls)
 	}
 }
+
+func TestDeclaredResultSlotsResolveIndependently(t *testing.T) {
+	pkg := &runtime.Package{Path: "example.com/p", Name: "p"}
+	pkg.Globals = runtime.NewEnv()
+	fn := &runtime.Function{
+		Pkg: pkg,
+		Decl: &ast.FuncDecl{Type: &ast.FuncType{
+			Results: &ast.FieldList{List: []*ast.Field{
+				{Names: []*ast.Ident{ast.NewIdent("a"), ast.NewIdent("b")}, Type: ast.NewIdent("int")},
+				{Names: []*ast.Ident{ast.NewIdent("c")}, Type: ast.NewIdent("string")},
+			}},
+		}},
+	}
+	calls := 0
+	v := &VM{H: Hooks{ResolveType: func(_ *runtime.TypeDef, expr ast.Expr) (*runtime.TypeDef, error) {
+		calls++
+		return runtime.BasicTypedef(expr.(*ast.Ident).Name), nil
+	}}}
+
+	wantTypes := []string{"string", "int", "int", "string"}
+	for i, resultIndex := range []int{2, 0, 1, 2} {
+		got := v.declaredResult(fn, resultIndex)
+		if got == nil || got.Name != wantTypes[i] {
+			t.Fatalf("declaredResult(fn, %d) = %#v, want %s", resultIndex, got, wantTypes[i])
+		}
+	}
+	if calls != 3 {
+		t.Fatalf("ResolveType calls = %d, want 3", calls)
+	}
+}

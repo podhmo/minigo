@@ -140,3 +140,53 @@ func TestLeafBuiltinCallerDiesWithProcess(t *testing.T) {
 		t.Fatalf("expired leaf caller error = %v; want process exit", err)
 	}
 }
+
+func TestProcessCallerBindingIncludesInitializerScope(t *testing.T) {
+	v := &VM{}
+	runInit := func(*runtime.Function) error { return nil }
+	newPackage := func(name string) *runtime.Package {
+		p := &runtime.Package{
+			Path: name,
+			Name: name,
+			PackageInstance: runtime.PackageInstance{
+				Globals: runtime.NewEnv(),
+			},
+		}
+		runtime.CompleteIndexing(p)
+		return p
+	}
+
+	var first, second runtime.VMCaller
+	pkgB := newPackage("b")
+	pkgB.Bootstrap = func(p *runtime.Package, run func(*runtime.Function) error) error {
+		outer := v.initScope.Load()
+		v.initScope.Store(runtime.InitCallerFor(p).Scope)
+		defer v.initScope.Store(outer)
+		second = v.bindProc()
+		return nil
+	}
+	pkgA := newPackage("a")
+	pkgA.Bootstrap = func(p *runtime.Package, run func(*runtime.Function) error) error {
+		outer := v.initScope.Load()
+		v.initScope.Store(runtime.InitCallerFor(p).Scope)
+		defer v.initScope.Store(outer)
+		first = v.bindProc()
+		return runtime.EnsureReadyIn(pkgB, runtime.InitCallerFor(p), runInit)
+	}
+
+	root := &runtime.BuiltinFunc{Fn: func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		if err := runtime.EnsureReadyIn(pkgA, runtime.InitCaller{}, runInit); err != nil {
+			return nil, err
+		}
+		return runtime.NIL, nil
+	}}
+	if _, err := v.Call(root, nil); err != nil {
+		t.Fatal(err)
+	}
+	if first == nil || second == nil {
+		t.Fatal("bindProc was not called in both initializer scopes")
+	}
+	if first == second {
+		t.Error("bindProc reused a caller across different initializer scopes")
+	}
+}

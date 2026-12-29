@@ -57,3 +57,33 @@ func TestContainerAssertUntaggedHostMap(t *testing.T) {
 		t.Fatal("untagged host map rejected by the anonymous map assertion")
 	}
 }
+
+func TestIfaceNilMethodReceiverNormalizesToTypedNil(t *testing.T) {
+	method := &runtime.Function{Name: "M", Recv: "T"}
+	typT := &runtime.TypeDef{
+		Name:    "T",
+		Kind:    runtime.KindStruct,
+		Methods: map[string]*runtime.Function{"M": method},
+	}
+	ptrT := &runtime.TypeDef{Kind: runtime.KindPointer, Elem: typT}
+	v := &VM{H: Hooks{ElemOf: func(td *runtime.TypeDef) (*runtime.TypeDef, error) {
+		if td == ptrT {
+			return typT, nil
+		}
+		return nil, nil
+	}}}
+	ifaceNil := &runtime.IfaceNil{Typ: ptrT}
+
+	got := v.selectMember(nil, ifaceNil, "M")
+	bm, ok := got.(*runtime.BoundMethod)
+	if !ok {
+		t.Fatalf("selectMember returned %T, want *runtime.BoundMethod", got)
+	}
+	recv, ok := bm.Recv.(*runtime.TypedNil)
+	if !ok {
+		t.Fatalf("bound receiver = %T, want *runtime.TypedNil", bm.Recv)
+	}
+	if recv.Typ != ptrT {
+		t.Fatalf("bound receiver type = %#v, want the interface box's concrete *T", recv.Typ)
+	}
+}

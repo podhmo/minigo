@@ -41,3 +41,10 @@ func NamedSliceAppend() string {
 	xs = append(xs, 'a', 'b')
 	return fmt.Sprintf("%s/%d", xs, len(xs))
 }
+
+func OverlappingSpread() string {
+	b := make([]byte, 3, 8)
+	copy(b, "abc")
+	b = append(b[:1], b...)
+	return string(b)
+}

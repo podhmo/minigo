@@ -46,6 +46,15 @@ func AppendSpreadCalls() int {
 	return len(xs)
 }
 
+func AppendLargeSpreadCalls() int {
+	seed := []byte("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+/")
+	xs := make([]byte, 0, calls*len(seed))
+	for i := 0; i < calls; i++ {
+		xs = append(xs, seed...)
+	}
+	return len(xs)
+}
+
 type namedBytes []byte
 
 func AppendNamedSliceCalls() int {
