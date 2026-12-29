@@ -336,24 +336,7 @@ func (c *compiler) hoistOps(es []ast.Expr, targets int, prefix string, spreads m
 		if spreads[call] {
 			c.spreadTuple = true
 		}
-		c.expr(call)
-		c.spreadTuple = false
-		name := c.fresh(prefix)
-		slot := c.fs.declare(name, call.Pos())
-		if c.isIfaceExpr(call) {
-			c.fs.markIface(name)
-		}
-		// the assignability gate keeps the hoisted call's static type:
-		// `d < len(x)` compares Duration to int through the scratch name.
-		// A deferred result type (`p.T(v)` under IndexedOnly, where the
-		// conversion question is open) stays deferred through the temp.
-		if t := c.staticOpTyp(call); t.deferred {
-			c.fs.noteDeferTyp(name, t.dexpr)
-		} else if t.te != nil {
-			c.fs.noteDeclTyp(name, c.declTypCanon(t.te), t.teFile)
-		}
-		c.emit(bytecode.OpNewLocal, slot, 0, call.Pos())
-		names[call] = name
+		names[call] = c.scratch(call, prefix)
 	}
 	// Phase 2: swap each hoisted node for its scratch-slot load.
 	subs = make([]ast.Expr, len(es))
@@ -361,6 +344,28 @@ func (c *compiler) hoistOps(es []ast.Expr, targets int, prefix string, spreads m
 		subs[i] = substCallArg(e, names)
 	}
 	return subs, true
+}
+
+// scratch evaluates e into a new local variable and returns its name.
+func (c *compiler) scratch(e ast.Expr, prefix string) string {
+	c.expr(e)
+	c.spreadTuple = false
+	name := c.fresh(prefix)
+	slot := c.fs.declare(name, e.Pos())
+	if c.isIfaceExpr(e) {
+		c.fs.markIface(name)
+	}
+	// the assignability gate keeps the static type: `d < len(x)`
+	// compares Duration to int through the scratch name.
+	// A deferred result type (`p.T(v)` under IndexedOnly, where the
+	// conversion question is open) stays deferred through the temp.
+	if t := c.staticOpTyp(e); t.deferred {
+		c.fs.noteDeferTyp(name, t.dexpr)
+	} else if t.te != nil {
+		c.fs.noteDeclTyp(name, c.declTypCanon(t.te), t.teFile)
+	}
+	c.emit(bytecode.OpNewLocal, slot, 0, e.Pos())
+	return name
 }
 
 // undecidableCalls collects the package-qualified calls whose member

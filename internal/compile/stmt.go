@@ -142,6 +142,7 @@ func (c *compiler) stmt(s ast.Stmt) {
 				}
 				inits := vals
 				if !isConst {
+					vals = c.outerValues(vs.Names, vals)
 					inits = c.valueList(vals)
 				}
 				for i, name := range vs.Names {
@@ -530,7 +531,8 @@ func (c *compiler) noteBindVar(e ast.Expr, te ast.Expr, teFile *syntax.File, def
 	// the iface check and for the coerce the stamp emits.
 	c.pkgScopeTyp = teFile
 	iface := c.isIfaceTypeExpr(te)
-	if iface {
+	at, isArray := ast.Unparen(te).(*ast.ArrayType)
+	if iface || (!isArray || at.Len == nil) && c.retyped(id.Name, opTyp{te: te}) {
 		if b := c.fs.lookupBinding(id.Name); b != nil && b.declDefer == nil {
 			c.typeExpr(te)
 			c.emit(bytecode.OpCoerce, b.slot, 0, e.Pos())

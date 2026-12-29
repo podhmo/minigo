@@ -603,8 +603,75 @@ func (c *compiler) stampBinds(lhs, rhs []ast.Expr, coerce, keep bytecode.Op, ope
 		if len(rhs) == len(lhs) {
 			r, res = rhs[i], 0
 		}
-		c.keepTyp(keep, a, c.identOpTyp(id), r, res, id.Pos())
+		t := c.identOpTyp(id)
+		if c.retyped(id.Name, t) {
+			c.typeExprAt(t.te, t.teFile)
+			c.emit(coerce, a, 0, id.Pos())
+			continue
+		}
+		c.keepTyp(keep, a, t, r, res, id.Pos())
 	}
+}
+
+// retyped reports whether a variable of the unnamed container type t may be
+// assigned a value of a named one, which then takes the type of the
+// variable: after `y := make([]int, 1); y = named`, y still is a []int.
+func (c *compiler) retyped(name string, t opTyp) bool {
+	if t.iface || t.untyped || t.te == nil {
+		return false
+	}
+	switch ast.Unparen(t.te).(type) {
+	case *ast.ArrayType, *ast.MapType, *ast.ChanType, *ast.FuncType:
+	default:
+		return false
+	}
+	if c.evalBody == nil {
+		return true // a package variable, which is bound once
+	}
+	return c.reassignedNames()[name]
+}
+
+// reassignedNames returns the names that the function's body assigns
+// something else than a longer or shorter version of themselves.
+func (c *compiler) reassignedNames() map[string]bool {
+	if c.reassigned != nil {
+		return c.reassigned
+	}
+	c.reassigned = map[string]bool{}
+	ast.Inspect(c.evalBody, func(n ast.Node) bool {
+		switch x := n.(type) {
+		case *ast.AssignStmt:
+			for i, l := range x.Lhs {
+				id, ok := ast.Unparen(l).(*ast.Ident)
+				if !ok || len(x.Rhs) == len(x.Lhs) && x.Tok == token.ASSIGN && derivedFrom(x.Rhs[i], id.Name) {
+					continue
+				}
+				if x.Tok == token.ASSIGN || len(x.Lhs) > 1 {
+					c.reassigned[id.Name] = true
+				}
+			}
+		case *ast.UnaryExpr:
+			if id := rootIdent(x.X); id != nil && x.Op == token.AND {
+				c.reassigned[id.Name] = true
+			}
+		}
+		return true
+	})
+	return c.reassigned
+}
+
+// derivedFrom reports whether e is name, a slice of it or an append to it.
+func derivedFrom(e ast.Expr, name string) bool {
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		return x.Name == name || x.Name == "nil"
+	case *ast.SliceExpr:
+		return derivedFrom(x.X, name)
+	case *ast.CallExpr:
+		f, ok := ast.Unparen(x.Fun).(*ast.Ident)
+		return ok && f.Name == "append" && len(x.Args) > 0 && derivedFrom(x.Args[0], name)
+	}
+	return false
 }
 
 // keepTyp emits op, an OpKeepTyp, for a variable whose static type is t and

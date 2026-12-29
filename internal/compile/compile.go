@@ -67,6 +67,8 @@ type compiler struct {
 	evalBody *ast.BlockStmt
 	// loose is the cached result of looseNames.
 	loose map[string]looseness
+	// reassigned is the cached result of reassignedNames.
+	reassigned map[string]bool
 
 	// namedDepth bounds namedIdentOf on aliases that name each other.
 	namedDepth int

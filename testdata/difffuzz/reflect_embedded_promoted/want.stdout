@@ -1,0 +1,12 @@
+true true
+string int
+n {n}
+reflect: indirection through nil pointer to embedded struct
+3 struct uint64 int64 false true
+wall false false
+ext false false
+loc false false
+5
+&big.Rat{a:big.Int{neg:false, abs:big.nat{0x3}}, b:big.Int{neg:false, abs:big.nat{0x2}}}
+true
+&big.Rat{a:big.Int{neg:false, abs:big.nat{0x3}}, b:big.Int{neg:false, abs:big.nat{0x2}}} big.Int{neg:false, abs:big.nat{0xff}}

@@ -351,6 +351,7 @@ func (c *compiler) compileLit(x *ast.CompositeLit, lt litTyp) {
 		if isKV && len(c.hoistedArgCalls(kvel.Value)) > 0 {
 			if _, isMap := ownType().(*ast.MapType); isMap {
 				// an entry is a statement of its own: m[key] = value
+				keysAreExprs = true // the key may be a variable from now on
 				if pair := c.valueList([]ast.Expr{kvel.Key, kvel.Value}); pair[1] != kvel.Value {
 					kvel = &ast.KeyValueExpr{Key: pair[0], Colon: kvel.Colon, Value: pair[1]}
 				}

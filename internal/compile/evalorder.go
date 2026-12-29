@@ -23,6 +23,33 @@ func (c *compiler) valueList(es []ast.Expr) []ast.Expr {
 	return es
 }
 
+// outerValues returns the values of the local declaration `var names =
+// vals`. Its names are bound one by one, so a value that spells an earlier
+// one, which means an outer variable, is evaluated before all of them.
+func (c *compiler) outerValues(names []*ast.Ident, vals []ast.Expr) []ast.Expr {
+	res := vals
+	for i, val := range vals {
+		hidden := false
+		ast.Inspect(val, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			hidden = hidden || ok && slices.ContainsFunc(names[:i], func(n *ast.Ident) bool { return n.Name == id.Name })
+			return !hidden
+		})
+		if !hidden {
+			continue
+		}
+		res = make([]ast.Expr, len(vals))
+		for i, val := range c.valueList(vals) {
+			res[i] = val
+			if !c.isConstExpr(val) {
+				res[i] = &ast.Ident{Name: c.scratch(val, "$val"), NamePos: val.Pos()}
+			}
+		}
+		return res
+	}
+	return res
+}
+
 // assignOperands returns the targets and the values of an assignment to
 // emit, targets first. The calls on both sides run before anything else is
 // read, so `s[i] = f()` stores at the i and into the s that f leaves behind.

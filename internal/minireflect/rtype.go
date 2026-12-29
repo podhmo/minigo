@@ -1136,25 +1136,34 @@ func (t *RType) FieldByName(name string) (*StructField, bool) {
 			return t.Field(i), true
 		}
 	}
+	if len(st.EmbedIdx) == 0 {
+		return &StructField{}, false
+	}
+	if f, ok := t.FieldByNameFunc(func(n string) bool { return n == name }); ok {
+		return f, true
+	}
+	// the walk above enters script structs only
 	fts := t.e.fieldTypes(st)
 	for _, ei := range st.EmbedIdx {
-		if ei < len(fts) && fts[ei] != nil {
-			etd := fts[ei]
-			if etd.Kind == runtime.KindPointer {
-				// promotion through an embedded pointer field (*Inner)
-				if et := t.e.elemOf(etd); et != nil {
-					etd = et
-				}
+		if ei >= len(fts) || fts[ei] == nil {
+			continue
+		}
+		etd := fts[ei]
+		if etd.Kind == runtime.KindPointer {
+			if et := t.e.elemOf(etd); et != nil {
+				etd = et
 			}
-			if sub := t.e.rtypeOf(etd); sub.Kind() == reflect.Struct {
-				if f, ok := sub.FieldByName(name); ok {
-					f.Index = append([]int{ei}, f.Index...)
-					// Go reports the field's LOCAL offset inside the
-					// declaring struct — same as FieldByIndex — not
-					// the top-level position the embed chain implies.
-					return f, true
-				}
-			}
+		}
+		sub := t.e.rtypeOf(etd)
+		if sub.rt == nil {
+			sub = sub.hostStruct()
+		}
+		if sub == nil || sub.Kind() != reflect.Struct {
+			continue
+		}
+		if f, ok := sub.FieldByName(name); ok {
+			f.Index = append([]int{ei}, f.Index...)
+			return f, true
 		}
 	}
 	return &StructField{}, false
@@ -1181,6 +1190,9 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 	}
 	if t.Kind() != reflect.Struct {
 		trap("FieldByNameFunc of non-struct type %s", t.String())
+	}
+	if h := t.hostStruct(); h != nil {
+		return h.FieldByNameFunc(match)
 	}
 	type scan struct {
 		td    *runtime.TypeDef
@@ -1234,7 +1246,7 @@ func (t *RType) FieldByNameFunc(match func(string) bool) (*StructField, bool) {
 				// embedded struct fields queue for the next depth —
 				// only while no match exists at this one, and a type
 				// already queued marks itself multiply-reachable.
-				if ok || ntyp == nil || ntyp.Kind != runtime.KindStruct {
+				if ntyp = t.e.structTd(ntyp); ok || ntyp == nil || ntyp.Kind != runtime.KindStruct {
 					continue
 				}
 				if nextCount[ntyp] > 0 {

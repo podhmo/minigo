@@ -1239,11 +1239,10 @@ func (v *RValue) FieldByName(name string) *RValue {
 	if v.Kind() != reflect.Struct {
 		trap("call of reflect.Value.FieldByName on %s Value", v.kindStr())
 	}
-	s := structOf(v.get())
-	if s == nil {
-		trap("call of reflect.Value.FieldByName on %s Value", v.kindStr())
+	if f, ok := v.Type().FieldByName(name); ok {
+		return v.FieldByIndex(f.Index)
 	}
-	return v.fieldByNameRec(s, name)
+	return &RValue{e: v.e, vc: v.vc}
 }
 
 func (v *RValue) FieldByNameFunc(match func(string) bool) *RValue {
@@ -1366,33 +1365,6 @@ func (v *RValue) CanComplex() bool {
 		return true
 	}
 	return false
-}
-
-// fieldByNameRec resolves name on the struct value's own fields, then
-// descends into embedded fields — the promotion walk of FieldByName.
-func (v *RValue) fieldByNameRec(s *runtime.Struct, name string) *RValue {
-	for i, fn := range s.Def.Fields {
-		if fn == name {
-			return v.Field(i)
-		}
-	}
-	for _, ei := range s.Def.EmbedIdx {
-		sub := v.Field(ei)
-		for {
-			if st := structOf(sub.get()); st != nil {
-				if r := sub.fieldByNameRec(st, name); r.IsValid() {
-					return r
-				}
-				break
-			}
-			ev := sub.Elem()
-			if !ev.IsValid() {
-				break
-			}
-			sub = ev
-		}
-	}
-	return &RValue{e: v.e, vc: v.vc}
 }
 
 func (v *RValue) Len() int {
