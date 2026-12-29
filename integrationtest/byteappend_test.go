@@ -20,6 +20,7 @@ func TestByteAppendShapes(t *testing.T) {
 		{"WithinCapacityAliases", "2/zbc"},
 		{"GrowthDoesNotAlias", "2/abc"},
 		{"NamedSliceAppend", "ab/2"},
+		{"OverlappingSpread", "aabc"},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			got := run(t, e, "../testdata/byteappend", tc.fn)
