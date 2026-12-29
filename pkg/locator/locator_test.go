@@ -768,26 +768,27 @@ func TestGoEnvRetriesOutsideModuleMode(t *testing.T) {
 	t.Chdir(dir)
 	t.Setenv("GOPROXY", "off")
 
-	got, err := goEnv("GOROOT")
+	got, err := goEnv()
 	if err != nil {
-		t.Fatalf("goEnv(GOROOT) with an unavailable module toolchain: %v", err)
+		t.Fatalf("goEnv() with an unavailable module toolchain: %v", err)
 	}
-	if got == "" {
-		t.Fatal("goEnv(GOROOT) returned an empty path")
+	if !got.complete() {
+		t.Fatalf("goEnv() = %+v, want both values", got)
 	}
 }
 
-func TestGetGoModCache(t *testing.T) {
+func TestLookupGoPathsModCache(t *testing.T) {
 	t.Run("GOMODCACHE_is_set", func(t *testing.T) {
 		expected := "/test/gomodcache"
 		original := os.Getenv("GOMODCACHE")
 		os.Setenv("GOMODCACHE", expected)
 		defer os.Setenv("GOMODCACHE", original)
 
-		path, err := getGoModCache()
-		if err != nil {
-			t.Fatalf("getGoModCache() error = %v", err)
+		paths := lookupGoPaths()
+		if paths.goModCacheErr != nil {
+			t.Fatalf("lookupGoPaths() module cache error = %v", paths.goModCacheErr)
 		}
+		path := paths.goModCache
 		if path != expected {
 			t.Errorf("got %v, want %v", path, expected)
 		}
@@ -810,10 +811,11 @@ func TestGetGoModCache(t *testing.T) {
 		}()
 
 		expected := filepath.Join(gopath, "pkg", "mod")
-		path, err := getGoModCache()
-		if err != nil {
-			t.Fatalf("getGoModCache() error = %v", err)
+		paths := lookupGoPaths()
+		if paths.goModCacheErr != nil {
+			t.Fatalf("lookupGoPaths() module cache error = %v", paths.goModCacheErr)
 		}
+		path := paths.goModCache
 		if path != expected {
 			t.Errorf("got %v, want %v", path, expected)
 		}
