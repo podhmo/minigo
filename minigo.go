@@ -1221,6 +1221,11 @@ func (e *Engine) packageNameFrom(ctx context.Context, fromDir, path string) (str
 	if ok && p != nil && p.Name != "" && (mode != ModeSource || (runtime.IndexReady(p) && p.Index != nil)) {
 		return p.Name, nil
 	}
+	// A bound package that is not installed yet has the name bindTable gives
+	// it. Locating its source instead would read every file of the package.
+	if mode != ModeSource && e.pending.Registered(path) {
+		return lastElem(path), nil
+	}
 	if e.resolver == nil {
 		return "", fmt.Errorf("minigo: %w; cannot locate %q", e.resolverUnavailableError(), path)
 	}

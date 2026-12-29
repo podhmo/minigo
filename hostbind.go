@@ -121,7 +121,10 @@ func (e *Engine) bindInternTypedefs(p *runtime.Package, keys []string, seq uint6
 	var pending []internEntry
 	for _, k := range keys {
 		if v, ok := p.Globals.Peek(k); ok {
-			if td, ok := v.(*runtime.TypeDef); ok {
+			// An alias (os.FileMode) has the identity of the type it names,
+			// which the package that declares that type interns. Asking for
+			// it here would load that package with every install.
+			if td, ok := v.(*runtime.TypeDef); ok && td.Kind != runtime.KindAlias {
 				if tid := e.typeIDOf(td); tid != "" && tid != "?" {
 					pending = append(pending, internEntry{tid, td})
 				}

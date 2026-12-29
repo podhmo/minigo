@@ -102,6 +102,7 @@ func TestLazyControlFlowForms(t *testing.T) {
 		{fn: "RangeBody", skip: int64(0), take: int64(1), want: int64(1), taken: reachFailed},
 		{fn: "AfterReturn", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "Closure", skip: false, take: true, want: int64(1), taken: reachFailed},
+		{fn: "ClosureArg", skip: false, take: true, want: int64(1), normalIndexes: true, taken: reachFailed},
 		{fn: "SelectCase", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "AfterPanic", skip: false, take: true, want: int64(1), taken: reachFailed},
 		{fn: "BranchConst", skip: false, take: true, want: int64(1), taken: reachFailed},

@@ -66,6 +66,16 @@ func Closure(c bool) int {
 	return 1
 }
 
+func ClosureArg(c bool) int {
+	f := func() int { return pass(surface.Touched) }
+	if c {
+		return f()
+	}
+	return 1
+}
+
+func pass(n int) int { return n }
+
 func SelectCase(c bool) int {
 	ch := make(chan int, 1)
 	if c {

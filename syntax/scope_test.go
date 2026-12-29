@@ -156,3 +156,63 @@ func f(a A) {
 		t.Errorf("bindings mismatch (-want +got):\n%s", diff)
 	}
 }
+
+// TestLocalScopesScanOnDemand pins that a question about one declaration
+// does not scan the others of the file.
+func TestLocalScopesScanOnDemand(t *testing.T) {
+	src := `package p
+
+import "x"
+
+func f() { x := 1; _ = x }
+
+func g() { x := 2; _ = x }
+
+var _ = func() { x := 3; _ = x }
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := NewLocalScopes(f)
+	scanned := func() (out []bool) {
+		for i := range s.decls {
+			out = append(out, s.decls[i].bindings != nil)
+		}
+		return out
+	}
+	if s.At("x", f.Name.Pos()) || s.At("x", f.FileEnd) {
+		t.Error("x is local outside every declaration")
+	}
+	if diff := cmp.Diff([]bool{false, false, false, false}, scanned()); diff != "" {
+		t.Errorf("scanned before use (-want +got):\n%s", diff)
+	}
+	if !s.At("x", f.Decls[2].End()-1) {
+		t.Error("x is not local at the end of g")
+	}
+	if diff := cmp.Diff([]bool{false, false, true, false}, scanned()); diff != "" {
+		t.Errorf("scanned for g (-want +got):\n%s", diff)
+	}
+}
+
+// TestLocalScopesUnorderedDecls pins the answers for a file put together
+// from declarations that are not in source order.
+func TestLocalScopesUnorderedDecls(t *testing.T) {
+	src := `package p
+
+func f() { x := 1; _ = x }
+
+func g() { y := 2; _ = y }
+`
+	f, err := parser.ParseFile(token.NewFileSet(), "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Decls[0], f.Decls[1] = f.Decls[1], f.Decls[0]
+	s := NewLocalScopes(f)
+	inG, inF := f.Decls[0].End()-1, f.Decls[1].End()-1
+	got := []bool{s.At("x", inF), s.At("y", inF), s.At("x", inG), s.At("y", inG)}
+	if diff := cmp.Diff([]bool{true, false, false, true}, got); diff != "" {
+		t.Errorf("x and y in f, then in g (-want +got):\n%s", diff)
+	}
+}

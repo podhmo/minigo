@@ -3,6 +3,8 @@ package syntax
 import (
 	"go/ast"
 	"go/token"
+	"sort"
+	"sync"
 )
 
 // LocalScopes records where each name bound below package scope is in
@@ -19,7 +21,23 @@ import (
 //
 // each up to the end of the innermost enclosing block, if/for/switch,
 // select or case clause.
+//
+// A binding never leaves the top-level declaration it is in, so each
+// declaration is scanned when a position in it is first asked for. It is
+// safe for concurrent use.
 type LocalScopes struct {
+	decls []declScopes // in source order, without overlaps
+}
+
+type declScopes struct {
+	from, to token.Pos
+	node     ast.Node
+	once     sync.Once
+	bindings *localBindings
+}
+
+// localBindings are the bindings of one top-level declaration.
+type localBindings struct {
 	spans map[string][]span // every below-package binding, type parameters included
 	local map[string][]span // the same minus type parameters — they are declarations of the generic's own contract, not shadowable locals
 	binds map[string][]LocalBinding
@@ -49,9 +67,37 @@ type LocalBinding struct {
 	to        token.Pos
 }
 
-// NewLocalScopes collects the local bindings of f.
+// NewLocalScopes returns the local bindings of f.
 func NewLocalScopes(f *ast.File) *LocalScopes {
-	s := &LocalScopes{spans: map[string][]span{}, local: map[string][]span{}, binds: map[string][]LocalBinding{}}
+	s := &LocalScopes{decls: make([]declScopes, 0, len(f.Decls))}
+	last := token.NoPos
+	for _, d := range f.Decls {
+		if d.Pos() < last || d.End() < d.Pos() {
+			// Not the declarations of one parsed file: positions do not
+			// tell them apart.
+			return &LocalScopes{decls: []declScopes{{from: token.NoPos, to: maxPos, node: f}}}
+		}
+		last = d.End()
+		s.decls = append(s.decls, declScopes{from: d.Pos(), to: last, node: d})
+	}
+	return s
+}
+
+const maxPos = token.Pos(^uint(0) >> 1)
+
+// at returns the bindings of the declaration that contains pos, or nil.
+func (s *LocalScopes) at(pos token.Pos) *localBindings {
+	i := sort.Search(len(s.decls), func(i int) bool { return pos < s.decls[i].to })
+	if i == len(s.decls) || pos < s.decls[i].from {
+		return nil
+	}
+	d := &s.decls[i]
+	d.once.Do(func() { d.bindings = collectLocalBindings(d.node) })
+	return d.bindings
+}
+
+func collectLocalBindings(root ast.Node) *localBindings {
+	s := &localBindings{spans: map[string][]span{}, local: map[string][]span{}, binds: map[string][]LocalBinding{}}
 	// declared holds the names each block declares itself.
 	declared := map[ast.Node]map[string]bool{}
 	declare := func(block ast.Node, name string) (isNew bool) {
@@ -104,7 +150,7 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 		}
 		return nil, token.NoPos
 	}
-	ast.Inspect(f, func(n ast.Node) bool {
+	ast.Inspect(root, func(n ast.Node) bool {
 		if n == nil {
 			stack = stack[:len(stack)-1]
 			return true
@@ -200,21 +246,27 @@ func NewLocalScopes(f *ast.File) *LocalScopes {
 // At reports whether a local binding of name is in scope at pos,
 // type parameters included.
 func (s *LocalScopes) At(name string, pos token.Pos) bool {
-	return s.in(s.spans, name, pos)
+	b := s.at(pos)
+	return b != nil && inSpans(b.spans[name], pos)
 }
 
 // AtLocal reports whether a non-type-parameter local binding of name is
 // in scope at pos: the "is this name local here" question attribution
 // asks, where a type parameter keeps its own answer instead.
 func (s *LocalScopes) AtLocal(name string, pos token.Pos) bool {
-	return s.in(s.local, name, pos)
+	b := s.at(pos)
+	return b != nil && inSpans(b.local[name], pos)
 }
 
 // BindingAt returns the innermost binding of name visible at pos.
 func (s *LocalScopes) BindingAt(name string, pos token.Pos) (LocalBinding, bool) {
 	var out LocalBinding
+	d := s.at(pos)
+	if d == nil {
+		return out, false
+	}
 	found := false
-	for _, b := range s.binds[name] {
+	for _, b := range d.binds[name] {
 		if b.from <= pos && pos < b.to && (!found || out.from < b.from) {
 			out, found = b, true
 		}
@@ -222,8 +274,8 @@ func (s *LocalScopes) BindingAt(name string, pos token.Pos) (LocalBinding, bool)
 	return out, found
 }
 
-func (s *LocalScopes) in(m map[string][]span, name string, pos token.Pos) bool {
-	for _, sp := range m[name] {
+func inSpans(spans []span, pos token.Pos) bool {
+	for _, sp := range spans {
 		if sp.from <= pos && pos < sp.to {
 			return true
 		}
