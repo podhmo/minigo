@@ -22,6 +22,7 @@ func TestStringIndexByteIdentity(t *testing.T) {
 		{"TypeSwitchUint8", int64(97)},
 		{"FormatByte", "uint8/97"},
 		{"ReflectByte", "uint8/uint8/true"},
+		{"IndependentSharedReads", int64(195)},
 	} {
 		t.Run(tc.fn, func(t *testing.T) {
 			got := run(t, e, "../testdata/stringindex", tc.fn)

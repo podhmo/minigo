@@ -49,3 +49,9 @@ func ReflectByte() string {
 	t := reflect.TypeOf("a"[0])
 	return fmt.Sprintf("%s/%s/%v", t.String(), t.Kind(), t == reflect.TypeOf(uint8(0)))
 }
+
+func IndependentSharedReads() int {
+	a, b := "a"[0], "a"[0]
+	a++
+	return int(a) + int(b)
+}
