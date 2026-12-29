@@ -3262,6 +3262,11 @@ func ScriptTypeString(x runtime.Value) string {
 			}
 			return "*" + ScriptTypeString(dv)
 		}
+		if r, ok := t.(*runtime.FieldRef); ok {
+			if ft := hostbridge.HostFieldType(r); ft != nil {
+				return "*" + ft.String() // &e.Offset of a host struct
+			}
+		}
 		return "unsafe.Pointer"
 	case *runtime.GoValue:
 		if se, ok := t.V.(*hostbridge.ScriptError); ok {

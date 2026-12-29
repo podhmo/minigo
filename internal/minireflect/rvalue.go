@@ -1052,6 +1052,8 @@ func (v *RValue) IsZero() bool {
 		return v.Int() == 0
 	case reflect.Uint <= k && k <= reflect.Uintptr:
 		return v.Uint() == 0
+	case k == reflect.Complex64 || k == reflect.Complex128:
+		return v.Complex() == 0
 	}
 	return false
 }

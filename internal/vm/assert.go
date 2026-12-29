@@ -1312,6 +1312,11 @@ func (v *VM) pointeeTag(x runtime.Value) *runtime.TypeDef {
 	}
 	dv, ok := runtime.Deref(x)
 	if !ok {
+		if r, isField := runtime.Unwrap(x).(*runtime.FieldRef); isField {
+			if ft := hostbridge.HostFieldType(r); ft != nil {
+				return v.hostTypedefOf(ft)
+			}
+		}
 		// an engine-internal handle is the pointer itself — its pointee
 		// type synthesizes from the native element.
 		if td := v.internalTypedef(x); td != nil && td.Kind == runtime.KindPointer {
@@ -1860,8 +1865,13 @@ func isScriptRef(x runtime.Value) bool {
 	if _, ok := runtime.Deref(x); ok {
 		return true
 	}
-	r, ok := runtime.Unwrap(x).(*runtime.IndexRef)
-	return ok && r.Slice() != nil && r.Slice().Len() == 0
+	switch r := runtime.Unwrap(x).(type) {
+	case *runtime.IndexRef:
+		return r.Slice() != nil && r.Slice().Len() == 0
+	case *runtime.FieldRef:
+		return hostbridge.HostFieldType(r) != nil // &e.Offset of a host struct
+	}
+	return false
 }
 
 // hostPtrBox reports whether x is a GoValue wrapping a host pointer —

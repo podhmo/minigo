@@ -37,6 +37,22 @@ var asmImpls = map[string]func(vc runtime.VMCaller, args []runtime.Value) (runti
 	"math/big.mulAddVWW":         bigMulAddVWW,
 	"math/big.addMulVVWW":        bigAddMulVVWW,
 	"internal/chacha8rand.block": chacha8Block,
+	// a processor without extensions: the code that asks runs what it has in
+	// Go for those, where the assembly for the others cannot run.
+	"golang.org/x/sys/cpu.cpuid":                 cpuZeros(4),
+	"golang.org/x/sys/cpu.xgetbv":                cpuZeros(2),
+	"golang.org/x/sys/cpu.getisar0":              cpuZeros(1),
+	"golang.org/x/sys/cpu.getisar1":              cpuZeros(1),
+	"golang.org/x/sys/cpu.getmmfr1":              cpuZeros(1),
+	"golang.org/x/sys/cpu.getpfr0":               cpuZeros(1),
+	"golang.org/x/sys/cpu.getzfr0":               cpuZeros(1),
+	"github.com/klauspost/cpuid/v2.asmCpuid":     cpuZeros(4),
+	"github.com/klauspost/cpuid/v2.asmCpuidex":   cpuZeros(4),
+	"github.com/klauspost/cpuid/v2.asmXgetbv":    cpuZeros(2),
+	"github.com/klauspost/cpuid/v2.asmRdtscpAsm": cpuZeros(4),
+	"github.com/klauspost/cpuid/v2.asmDarwinHasAVX512": func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		return false, nil
+	},
 	// minigo has no collector of its own to run.
 	"runtime/debug.freeOSMemory": func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
 		return runtime.NIL, nil
@@ -174,6 +190,21 @@ func mapsClone(_ runtime.VMCaller, args []runtime.Value) (runtime.Value, error) 
 		return v
 	}
 	return clone(args[0]), nil
+}
+
+// cpuZeros returns an instruction that asks the processor what it can do and
+// answers n zeros: nothing.
+func cpuZeros(n int) func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+	return func(runtime.VMCaller, []runtime.Value) (runtime.Value, error) {
+		if n == 1 {
+			return int64(0), nil
+		}
+		r := make([]runtime.Value, n)
+		for i := range r {
+			r[i] = int64(0)
+		}
+		return &runtime.Tuple{Elems: r}, nil
+	}
 }
 
 // AsmImpl resolves a func declaration the interpreter cannot run — a

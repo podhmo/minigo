@@ -60,7 +60,7 @@ func scanTests(dir string, cfg resolve.BuildConfig) (*scanFiles, error) {
 	if err != nil {
 		return nil, err
 	}
-	bctx := cfg.Context()
+	bctx := cfg.DirContext(dir)
 
 	// the package clause the non-test files declare — test files split
 	// on <name> vs <name>_test. If no non-test file exists (a test-only
