@@ -1,31 +1,117 @@
 # target	package	test	verdict	since	cause
-chi	github.com/go-chi/chi/v5/middleware	TestRecoverer	fail	7b2b146d	recoverer_test.go:40: First func call line should refer to panickingHandler, but actual line:
-cobra	github.com/spf13/cobra/doc	TestGenManDoc	trap	7b2b146d	runtime trap: import github.com/russross/blackfriday/v2: /home/runner/go/pkg/mod/github.com/russross/blackfriday/v2@v2.1.0/block.go:1587:23: function instantiation requires go1.18 or later (-lang was …
-cobra	github.com/spf13/cobra/doc	TestGenManNoGenTag	trap	7b2b146d	runtime trap: import github.com/russross/blackfriday/v2: /home/runner/go/pkg/mod/github.com/russross/blackfriday/v2@v2.1.0/block.go:1587:23: function instantiation requires go1.18 or later (-lang was …
-cobra	github.com/spf13/cobra/doc	TestGenManNoHiddenParents	trap	7b2b146d	runtime trap: import github.com/russross/blackfriday/v2: /home/runner/go/pkg/mod/github.com/russross/blackfriday/v2@v2.1.0/block.go:1587:23: function instantiation requires go1.18 or later (-lang was …
-cobra	github.com/spf13/cobra/doc	TestGenManSeeAlso	trap	7b2b146d	runtime trap: import github.com/russross/blackfriday/v2: /home/runner/go/pkg/mod/github.com/russross/blackfriday/v2@v2.1.0/block.go:1587:23: function instantiation requires go1.18 or later (-lang was …
-cobra	github.com/spf13/cobra/doc	TestGenManTree	trap	7b2b146d	runtime trap: import github.com/russross/blackfriday/v2: /home/runner/go/pkg/mod/github.com/russross/blackfriday/v2@v2.1.0/block.go:1587:23: function instantiation requires go1.18 or later (-lang was …
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#2	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#3	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#4	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#5	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#6	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#7	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#8	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float32=0x…)#9	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#2	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#3	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#4	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#5	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#6	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#7	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#8	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*float64=0x…)#9	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#10	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#11	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#12	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#2	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#3	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#4	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#5	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#6	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#7	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#8	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestInfDecMode/mode=1/0x…_into_%!s(*interface_{}=0x…)#9	missing	a5615c21	
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/disable_fast_path/ConvertPreserveSignal_0x…#13	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/disable_fast_path/ConvertPreserveSignal_0x…#14	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/disable_fast_path/ConvertPreserveSignal_0x…#15	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/disable_fast_path/ConvertPreserveSignal_0x…#16	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/enable_fast_path/ConvertPreserveSignal_0x…#13	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/enable_fast_path/ConvertPreserveSignal_0x…#14	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/enable_fast_path/ConvertPreserveSignal_0x…#15	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestNaNConvert/enable_fast_path/ConvertPreserveSignal_0x…#16	fail	a5615c21	encode_test.go:4418: em.Marshal = 0x…, want 0x…
+cbor	github.com/fxamacker/cbor/v2	TestUnmarshalDeepNesting	trap	a5615c21	runtime trap: stack exhausted: frame limit 50000
+gin	github.com/gin-gonic/gin	TestBadFileDescriptor	trap	a5615c21	runtime trap: undefined: os.NewFile
+gin	github.com/gin-gonic/gin	TestFileDescriptor	trap	a5615c21	runtime trap: undefined: os.NewFile
+gin	github.com/gin-gonic/gin	TestRunQUIC	trap	a5615c21	runtime trap: undefined: syscall.Utsname
 go-cmp	github.com/google/go-cmp/cmp	TestDiff/Transformer/CyclicComplex	trap	7b2b146d	runtime trap: stack exhausted: frame limit 50000
 go-cmp	github.com/google/go-cmp/cmp	TestDiff/Transformer/CyclicString	trap	7b2b146d	runtime trap: stack exhausted: frame limit 50000
-go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/EquateEmpty+SortSlices+SortMaps	fail	7b2b146d	util_test.go:1164: unexpected Equal panic: got reflect.Value.Call: runtime trap: reflect.StructOf is not supported by minigo's reflect facade
-go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/SortMaps#01	fail	7b2b146d	util_test.go:1164: unexpected Equal panic: got reflect.Value.Call: runtime trap: reflect.StructOf is not supported by minigo's reflect facade
-go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/SortMaps#02	fail	7b2b146d	util_test.go:1164: unexpected Equal panic: got reflect.Value.Call: runtime trap: reflect.StructOf is not supported by minigo's reflect facade
-go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/SortMaps#04	fail	7b2b146d	util_test.go:1164: unexpected Equal panic: got reflect.Value.Call: runtime trap: reflect.StructOf is not supported by minigo's reflect facade
-go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/SortMaps#05	fail	7b2b146d	util_test.go:1164: unexpected Equal panic: got reflect.Value.Call: runtime trap: reflect.StructOf is not supported by minigo's reflect facade
+go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions	trap	a5615c21	
+go-cmp	github.com/google/go-cmp/cmp/cmpopts	TestOptions/SortMaps#01	trap	a5615c21	runtime trap: reflect.StructOf is not supported by minigo's reflect facade
 go-cmp	github.com/google/go-cmp/cmp/internal/function	TestNameOf/#06	fail	7b2b146d	func_test.go:47: NameOf() = <unknown>, want function.myType.valueMethod
 go-cmp	github.com/google/go-cmp/cmp/internal/function	TestNameOf/#07	fail	7b2b146d	func_test.go:47: NameOf() = <unknown>, want function.myType.ValueMethod
 go-cmp	github.com/google/go-cmp/cmp/internal/function	TestNameOf/#14	fail	7b2b146d	func_test.go:47: NameOf() = <unknown>, want function.myType.Write
 go-cmp	github.com/google/go-cmp/cmp/internal/function	TestNameOf/#15	fail	7b2b146d	func_test.go:47: NameOf() = reflect.methodValueCall, want bytes.Buffer.Write
-go-humanize	github.com/dustin/go-humanize	TestBigByteParsing	fail	bb66e6c3	bigbytes_test.go:54: Couldn't parse 42: bad verb '%f' for string
-go-humanize	github.com/dustin/go-humanize	TestParseVeryBig	fail	bb66e6c3	bigbytes_test.go:220: Error parsing "16 ZB": bad verb '%f' for string
+go-flags	github.com/jessevdk/go-flags	TestHelp	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-flags	github.com/jessevdk/go-flags	TestHelpCommand	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-flags	github.com/jessevdk/go-flags	TestHelpDefaultMask	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-flags	github.com/jessevdk/go-flags	TestHelpDefaults	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-flags	github.com/jessevdk/go-flags	TestHelpRestArgs	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-flags	github.com/jessevdk/go-flags	TestHiddenCommandNoBuiltinHelp	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-pretty	github.com/jedib0t/go-pretty/v6/progress	TestProgress_initForRender_terminal	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-pretty	github.com/jedib0t/go-pretty/v6/progress	TestProgress_updateTerminalSize_closedTerminal	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-pretty	github.com/jedib0t/go-pretty/v6/progress	TestProgress_watchTerminalSize	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-pretty	github.com/jedib0t/go-pretty/v6/progress	Test_terminalConn_pseudoTerminal	trap	a5615c21	runtime trap: unix.Syscall: scripts cannot make system calls
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestCTEBuildClone	trap	a5615c21	runtime trap: cannot convert int to *unsafe.Pointer
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestCTEBuilderClone	trap	a5615c21	runtime trap: cannot convert int to *unsafe.Pointer
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestCTEQueryBuilderClone	trap	a5615c21	runtime trap: cannot convert int to *[1073741824]byte
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestCreateTableClone	trap	a5615c21	runtime trap: cannot convert int to *[1073741824]byte
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestDeleteBuilderClone	trap	a5615c21	runtime trap: cannot keep a pointer to sqlbuilder.clause as *uintptr: only a direct read like *(*uintptr)(p) can look at it as another type
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestInsertBuilderClone	trap	a5615c21	runtime trap: cannot convert int to *[1073741824]byte
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestInsertBuilderSQLAfterSelectClone	trap	a5615c21	runtime trap: cannot convert int to *[1073741824]byte
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestSelectBuilderClone	trap	a5615c21	runtime trap: cannot keep a pointer to sqlbuilder.clause as *uintptr: only a direct read like *(*uintptr)(p) can look at it as another type
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestUnionBuilderClone	trap	a5615c21	runtime trap: cannot convert int to *[1073741824]byte
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestUpdateBuilderClone	trap	a5615c21	runtime trap: cannot keep a pointer to sqlbuilder.clause as *uintptr: only a direct read like *(*uintptr)(p) can look at it as another type
+go-sqlbuilder	github.com/huandu/go-sqlbuilder	TestUpdateBuilderFrom	trap	a5615c21	runtime trap: cannot keep a pointer to sqlbuilder.clause as *uintptr: only a direct read like *(*uintptr)(p) can look at it as another type
+goja	github.com/dop251/goja	TestFloat16ArrayExport	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestMapHash	trap	a5615c21	runtime trap: unsafe.Slice: a view of big.Word numbers as uint8 is supported only where the code reads it and nothing else
+goja	github.com/dop251/goja	TestTinyClassPropsBranching	fail	a5615c21	tinyobject_test.go:52: obj1 class is not freed
+goja	github.com/dop251/goja	TestToValueInterface	panic	a5615c21	panic: reflect: reflect.Value.Set: cannot marshal *mtesting.T to *testing.T [recovered]
+goja	github.com/dop251/goja	TestTypedArrayExport/bigint64	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/biguint64	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/float32	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/float64	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/int16	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/int32	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/int8	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/uint16	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExport/uint32	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/BigInt64Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/BigUint64Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Float16Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Float32Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Float64Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Int16Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Int32Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Int8Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Uint16Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArrayExportLastElement/Uint32Array	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestTypedArraySearchNegativeZero	trap	a5615c21	runtime trap: unsafe.Slice: the pointer is to memory that holds numbers of another type, and a slice of it is supported only for unsafe.Slice((*T)(p), n) that is read
+goja	github.com/dop251/goja	TestWeakMapSymbolKeyGarbageCollected	fail	a5615c21	builtin_weakmap_test.go:227: the key has not been garbage-collected
+goja	github.com/dop251/goja	TestWeakMapValueRefersKey	fail	a5615c21	builtin_weakmap_test.go:140: the key has not been garbage-collected
+goja	github.com/dop251/goja	TestWeakMapValueRemovedAfterMapIsGone	fail	a5615c21	builtin_weakmap_test.go:165: the value has not been garbage-collected
+goja	github.com/dop251/goja/parser	TestParseNestingDepth	trap	a5615c21	runtime trap: stack exhausted: frame limit 50000
+gopher-lua	github.com/yuin/gopher-lua	TestGlua	trap	a5615c21	runtime trap: undefined: os.ProcAttr
+gopher-lua	github.com/yuin/gopher-lua	TestLocalVarFree	fail	a5615c21	script_test.go:138: <string>:15: user datas not finalized after 100 gcs
 kong	github.com/alecthomas/kong	TestBindFor	fail	7b2b146d	options_test.go:60: Did not expect an error but got:
-logrus	github.com/sirupsen/logrus	TestCallerReportingOverhead	fail	7b2b146d	logrus_test.go:525: Error Trace: /home/runner/work/minigo/minigo/.bench/usecasefuzz/libtests/.src/logrus@6d6a132bc03324d4ceb78e1b927f995d014cda20/logrus_test.go:525
+logrus	github.com/sirupsen/logrus	TestCallerReportingOverhead	fail	7b2b146d	logrus_test.go:522: Error Trace: /home/runner/work/minigo/minigo/.bench/usecasefuzz/libtests/.src/logrus@6d6a132bc03324d4ceb78e1b927f995d014cda20/logrus_test.go:522
 logrus	github.com/sirupsen/logrus	TestDefer	fail	7b2b146d	alt_exit_test.go:64: expected exit 23, got 2 (out=minigo run: unknown flag "-test.run=^TestDefer$"
-logrus	github.com/sirupsen/logrus	TestEntryDerivationPreservesCaller	trap	7b2b146d	runtime trap: undefined: runtime.Frame
-logrus	github.com/sirupsen/logrus	TestFieldClashWithCaller	trap	7b2b146d	runtime trap: undefined: runtime.Frame
 logrus	github.com/sirupsen/logrus	TestHandler	fail	7b2b146d	alt_exit_test.go:92: expected exit 23, got 2 (out=minigo run: unknown flag "-test.run=^TestHandler$"
 logrus	github.com/sirupsen/logrus	TestRegister	fail	7b2b146d	alt_exit_test.go:40: expected exit 23, got 2 (out=minigo run: unknown flag "-test.run=^TestRegister$"
-logrus	github.com/sirupsen/logrus	TestReportCallerPreservesExistingCaller/disabled	trap	7b2b146d	runtime trap: undefined: runtime.Frame
-logrus	github.com/sirupsen/logrus	TestReportCallerPreservesExistingCaller/enabled	trap	7b2b146d	runtime trap: undefined: runtime.Frame
 mapstructure	github.com/go-viper/mapstructure/v2	TestWeakDecodeNamedBytesToString/named_elements_slice	trap	7b2b146d	runtime trap: cannot use []octet as []uint8
-semver	github.com/Masterminds/semver/v3	TestParseConstraint	fail	bb66e6c3	constraints_test.go:53: Wrong constraint found for >= 1.2
+msgpack	github.com/vmihailenco/msgpack/v5	TestTypes	trap	a5615c21	runtime trap: cannot use []byteAlias as []byte
+ojg	github.com/ohler55/ojg	TestError	fail	a5615c21	util.go:31: expect: (bool) true
+ozzo-validation	github.com/go-ozzo/ozzo-validation/v4	TestFindStructFieldCached	fail	a5615c21	struct_cache_test.go:100: Error Trace: /home/runner/work/minigo/minigo/.bench/usecasefuzz/libtests/.src/ozzo-validation@a3158d23487dad0e5785ebabb530891c17cd49e2/struct_cache_test.go:100
+tablewriter	github.com/olekukonko/tablewriter/pkg/twwidth	TestInitRespectsEnvironment/RUNEWIDTH_EASTASIAN=0	fail	a5615c21	width_test.go:55: command failed: fork/exec /home/runner/work/minigo/minigo/.bench/usecasefuzz/libtests/.src/tablewriter@5f0c87a871a3084b2632f3a7775e45a75ea0422d/pkg/twwidth: permission denied
+tablewriter	github.com/olekukonko/tablewriter/pkg/twwidth	TestInitRespectsEnvironment/RUNEWIDTH_EASTASIAN=1	fail	a5615c21	width_test.go:55: command failed: fork/exec /home/runner/work/minigo/minigo/.bench/usecasefuzz/libtests/.src/tablewriter@5f0c87a871a3084b2632f3a7775e45a75ea0422d/pkg/twwidth: permission denied
+testify	github.com/stretchr/testify/assert	TestErrorAs/ErrorAs(&fmt.wrapError{msg:"wrap:_fail",_err:(*assert.customError)(0x…)},(*assert.customError)(nil))	missing	a5615c21	
+testify	github.com/stretchr/testify/assert	TestNotErrorAs/NotErrorAs(&fmt.wrapError{msg:"wrap:_fail",_err:(*assert.customError)(0x…)},(*assert.customError)(nil))	missing	a5615c21	
+testify	github.com/stretchr/testify/internal/spew	TestAddedReflectValue	panic	a5615c21	panic: reflect: unsafe: cannot change the flags of a reflect.Value from 0x83 to 0x9f
+xxhash	github.com/cespare/xxhash/v2/dynamic	TestDynamic	trap	a5615c21	runtime trap: undefined: open (did you mean `Open`?)
